@@ -86,7 +86,7 @@ def panel(pg):
             pg.p_count = ui.label("").classes("text-sm font-semibold text-slate-700")
         with ui.row().classes("items-center"):
             ui.button("Run pick", on_click=lambda: pg.run_pick()).props("color=primary")
-            ui.button("Stop", on_click=lambda: stop_process(pg.log)).props("outline color=negative")
+            ui.button("Stop", on_click=lambda: stop_process(pg.log)).props("outline color=negative").classes("pyo-stop-proc")
             pg.pre_info = ui.label().classes("text-sm text-slate-600")
         with ui.expansion("Pre-screens: build once for a region and window, then picks there are fast",
                           icon="speed").classes("w-full border rounded"):

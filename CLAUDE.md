@@ -692,6 +692,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   Reach circle (1.5.4, user's wish): `reach_circle` in update_derived (every position/field change): pg.m
   generic_layer 'circle' (radius reach_km x 1000 m, else config max_shadow_dist; dashArray '2 6', orange, faint fill,
   not interactive), the old layer removed (pg.reach_layer). Checked in headless Chrome (one dashed path, 35 km).
+- Busy Stop buttons (2026-11-28, user's wish): classes pyo-stop-proc / pyo-stop-fav on the Stop buttons; gui.index adds
+  gui_common.BUSY_CSS and ui.timer(1 s) -> `busy_tick` (body classes pyo-busy-proc/-fav via run_javascript only on a
+  change). Stripes on a ::after overlay: Quasar's button background rule is !important inside a cascade layer and
+  beats any page rule on the button itself.
 - GUI job slots (2026-10-19): `Job.proc` = the main job (search, pick, pre-screen, setup, report, catalog: one at a
   time, blocking each other), `Job.fav` = the Favorites tab's path-verification tasks (run, export, compare, steps,
   keep), independent of the main job; `run_process(..., slot="fav")`, `stop_process(log, slot)`. The Favorites tab

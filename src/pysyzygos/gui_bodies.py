@@ -52,7 +52,7 @@ def panel(pg):
         pg.b_mag_note = ui.label().classes("text-xs text-slate-500")
         with ui.row():
             ui.button("Run", on_click=lambda: pg.run_bodies()).props("color=primary")
-            ui.button("Stop", on_click=lambda: stop_process(pg.log)).props("outline color=negative")
+            ui.button("Stop", on_click=lambda: stop_process(pg.log)).props("outline color=negative").classes("pyo-stop-proc")
             ui.button("Rebuild report", on_click=lambda: pg.build_bodies_report()).props("outline")
             ui.link("Open in a new tab", "/out/bodies_report.html", new_tab=True).classes("self-center")
             ui.button("CSV", on_click=lambda: pg.bodies_csv()).props("outline dense").tooltip(

@@ -230,6 +230,37 @@ def stop_process(log, slot="proc", why="Stop button"):
         log.push("--- stopping ...")
 
 
+# ---------------------------------------------------------------- busy Stop buttons
+# While a job runs, its Stop buttons (class pyo-stop-proc: the main job, pyo-stop-fav: the Favorites tab's) show moving
+# stripes, so a long step without new log lines does not look stalled. busy_tick (gui.index, every second) sets the
+# page's body classes pyo-busy-proc / pyo-busy-fav.
+BUSY_CSS = """<style>
+/* an overlay: Quasar's own button background rule is !important in a cascade layer, which wins over the page's */
+body.pyo-busy-proc .pyo-stop-proc::after, body.pyo-busy-fav .pyo-stop-fav::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background-image: repeating-linear-gradient(-45deg, rgba(220,38,38,.25) 0 8px, transparent 8px 16px);
+  background-size: 22.63px 22.63px; animation: pyo-busy 0.9s linear infinite; }
+@keyframes pyo-busy { from { background-position: 0 0; } to { background-position: 22.63px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  body.pyo-busy-proc .pyo-stop-proc::after, body.pyo-busy-fav .pyo-stop-fav::after { animation: none; } }
+</style>"""
+
+
+def busy_state():
+    """(main job running, Favorites job running)."""
+    return tuple(p is not None and p.returncode is None for p in (Job.proc, Job.fav))
+
+
+def busy_tick(shown):
+    """Called every second per page: update the body classes when a job starts or ends (shown: the page's last state,
+    a one-item list)."""
+    now = busy_state()
+    if now != shown[0]:
+        shown[0] = now
+        ui.run_javascript(f"document.body.classList.toggle('pyo-busy-proc', {str(now[0]).lower()});"
+                          f"document.body.classList.toggle('pyo-busy-fav', {str(now[1]).lower()});")
+
+
 # ---------------------------------------------------------------- resizable list boxes
 RESIZE_JS = """<script>
 // list boxes the user can make taller or shorter (drag the bottom-right corner): .pyo-resize[data-key][data-vh].

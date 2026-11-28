@@ -162,7 +162,8 @@ def panel(pg):
                     "The favorites' own tasks (path verification). They run independently of a search, pick or "
                     "pre-screen, whose output stays in the log of the other tabs")
                 ui.button("Clear", on_click=lambda: pg.fav_log.clear()).props("flat dense")
-                ui.button("Stop", on_click=lambda: stop_process(pg.fav_log, "fav")).props("flat dense color=negative")
+                ui.button("Stop", on_click=lambda: stop_process(pg.fav_log, "fav")).props("flat dense color=negative").classes(
+                    "pyo-stop-fav")
             pg.fav_log = ui.log(max_lines=2000).classes("w-full h-48 text-xs")
 
 

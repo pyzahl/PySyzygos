@@ -17,6 +17,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   and H (a 20-day pick at G 15 on the 70-day file: 0.52 instead of 2.64 GB). The GUI then offers to delete the
   merged file. When several pre-screens fit, "auto" now prefers, at equal build and window, the one with the fewest
   bytes to read (a sliced or smaller downloaded copy before the full file).
+- **Busy Stop buttons**: while a job runs, its Stop button (Pick, Search, Planets & Moons; the Favorites tab's for
+  its own tasks) shows moving red stripes, so a long step without new log lines does not look stalled (still stripes
+  without motion when the system asks for reduced motion).
 - **Progress during the pick's site test** on a whole-Earth pre-screen (reading, index test, site geometry, every few
   seconds) and a warning when free memory is short for the window: a big pick no longer looks hung.
 

@@ -62,7 +62,7 @@ def panel(pg):
                 "run's Warnings line says what came from where")
         with ui.row():
             ui.button("Run search", on_click=lambda: pg.run_search()).props("color=primary")
-            ui.button("Stop", on_click=lambda: stop_process(pg.log)).props("outline color=negative")
+            ui.button("Stop", on_click=lambda: stop_process(pg.log)).props("outline color=negative").classes("pyo-stop-proc")
 
 
 def handlers(pg):

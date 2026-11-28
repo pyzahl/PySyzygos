@@ -28,7 +28,7 @@ from pysyzygos import starcat
 from pysyzygos.sitesfile import load_sites
 from pysyzygos import (gui_bodies, gui_favorites, gui_pick, gui_results, gui_search, gui_site,  # the tabs
                        gui_system)
-from pysyzygos.gui_common import (HOOKS, Job, KSTARS_OPT, RESIZE_JS, SUPPLEMENT, catalog_options, load_ui_state,
+from pysyzygos.gui_common import (BUSY_CSS, HOOKS, Job, KSTARS_OPT, RESIZE_JS, busy_tick, SUPPLEMENT, catalog_options, load_ui_state,
                                   save_ui_state)
 
 
@@ -78,6 +78,9 @@ def index():
     pg.state = dict(name=pg.last["site"] if pg.last.get("site") in pg.sites else pg.default_site)
     ui.page_title("PySyzygos")
     ui.add_body_html(RESIZE_JS)                                  # resizable list boxes (resizable_box)
+    ui.add_head_html(BUSY_CSS)                                   # Stop buttons with moving stripes while a job runs
+    shown = [(False, False)]
+    ui.timer(1.0, lambda: busy_tick(shown))
     with ui.header().classes("items-center bg-slate-800"):
         ui.element("img").props('src=/pysyzygos_logo.svg alt=""').classes("w-9 h-9")
         ui.label("PySyzygos").classes("text-xl font-semibold")
