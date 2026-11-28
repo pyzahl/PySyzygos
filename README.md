@@ -1339,6 +1339,13 @@ the pick's "auto" uses as before for picks inside that window and those limits. 
 20 days at G <= 15 is 0.62 GB of the 2.3 GB; for a 70-day build at G <= 15 and H below 17, a 30-day window is about
 0.7 GB instead of 7 GB. `prescreen remote` lists the slices and their sizes; `--archive` takes the packed whole file.
 
+*Keep a big pre-screen in slices locally.* A whole-Earth file you have (built or downloaded whole) can be kept in
+slices too: `pysyzygos prescreen split prescreen/<name>.global.npy --local` (GUI Pick tab, pre-screens table: "Keep in
+slices") writes `prescreen/<name>.slices/`. A pick then reads only the slices up to its star limit and H, and the
+merged file can be deleted (the GUI offers it). Measured on the 70-day file (20-day pick at G <= 15, H below 17): 0.52
+GB read instead of 2.64 GB, same asteroids. With a sliced copy and the merged file of the same build, "auto" takes the
+one with less to read.
+
 The 40-day one of 2026-10-01 (G <= 16, with the supplement, 19.3 M events of 461,867 asteroids) is about 1.6 GB
 compressed. The pick's "auto" uses it like your own. Orbits are those of the build day, so prefer a recent one; the
 search always takes the current orbit from JPL Horizons. Maintainers publish a build with `pysyzygos prescreen publish

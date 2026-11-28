@@ -230,6 +230,17 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   0.44 GB -> 0.08 GB at G 13). First real 70 d split (2026-11-27): 8.94 GB in 8 slices (H>=17 ~54 % per band);
   ranged fetch from the BNL mirror works (1 d, G<=12: 52 MB in 4 s; blocks of 250k rows = ~2.5 days of the brightest
   slice, so short windows fetch some extra). Not yet: appending later days to a fetched file. tests/test_prescreen_slices.py.
+  Local slices (2026-11-28, after a pick on the 70-day file swapped the machine): `split` writes the entry also as
+  <folder>/meta.json (PS.SLICE_META); `PS.is_sliced` (<name>.slices; is_global True, has_index True), read_meta
+  (meta.json, else the folder's list entry), list_files (*.slices with meta.json), remove (SL.withdraw), describe
+  ("in G/H slices"), publish refuses it, manager local_items skips it; CLI `prescreen split FILE --local` (into
+  PS.DIR), GUI Pick `pg.slice_prescreen` ("Keep in slices", then offers to delete the merged file). `PS.select(...,
+  hmax=, progress=)`: `_sources` (the file, or SL.choose's slices), `_row_of_et` bisection (never np.searchsorted on
+  a memmap field: it copies the strided column = reads the whole file, 6.4 GB RSS), plain reads `_read_rows` in
+  SELECT_CHUNK 2 M rows, slices merged by a stable sort on et. `site_numbers(..., log=)` progress every 3 s + a
+  memory warning (mem_status < 2 x bytes), site_mask in SITE_BLOCK 100k; pick passes hmax and log. `best_fit` /
+  GUI auto by `PS.preference` = (built, -days, -read_bytes) (read_bytes: the needed slices' bytes for a sliced one).
+  Measured 2026-11-28 (20 d, G 15, H 17, all groups): merged file 6.9 -> 1.1 GB, slices 0.52 GB read, 2,512 asteroids each.
 - `pysyzygos/corridor.py`: per-asteroid path, magnitude cap and vectorized candidate scan; `corridor_candidates(plan, local)`
   takes the stars from `LocalGaia`. No archive access (removed 2026-10-01: archive too slow).
 - `linux_install.sh` (user's quick install, Linux/macOS): creates `.venv` with python3, installs the project via

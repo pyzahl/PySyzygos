@@ -166,6 +166,10 @@ def split(path, dest, g_edges=G_EDGES, h_split=H_SPLIT, h_of=None, sbdb_cache=No
                  itemsize=ST.DTYPE.itemsize, idx_itemsize=int(ix.dtype.itemsize), dtype=str(ST.DTYPE.descr),
                  idx_dtype=str(ix.dtype.descr), slices=slices, total_bytes=sum(s["bytes"] + s["idx_bytes"] for s in slices),
                  published=time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()), published_with=__version__)
+    mtmp = os.path.join(folder, PS.SLICE_META + ".tmp")          # the folder describes itself (a local copy is a
+    with open(mtmp, "w") as f:                                   # pre-screen of its own: PS.list_files, PS.select)
+        json.dump(entry, f)
+    os.replace(mtmp, os.path.join(folder, PS.SLICE_META))
     mp = os.path.join(dest, MANIFEST)
     lists = [load(mp)]
     man = merge([x for x in lists if x] + [dict(prescreens=[entry])])

@@ -103,6 +103,8 @@ def _item(m, **kw):
 def local_items(folder=PS.DIR):
     out = []
     for p, m in PS.list_files(folder):
+        if PS.is_sliced(p):                                     # a local sliced copy: for picks, not a build to share
+            continue
         files = [p] + ([PS._meta_path(p), PS._idx_path(p)] if PS.is_global(p) else [])
         x = _item(m, path=p, name=os.path.basename(p).rsplit(".global.npy", 1)[0].rsplit(".db", 1)[0],
                   bytes=sum(os.path.getsize(f) for f in files if os.path.exists(f)),

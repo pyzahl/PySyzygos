@@ -419,7 +419,9 @@ def main(argv=None):
                                                                 r.get("group"), r.get("a"), r.get("sig1")))
                     for r in want} if a.reach_sigma else {}
             keep, n_win, n_tested = PS.site_numbers(a.prescreen, spice, et0, et1, a.lat, a.lon, a.ele,
-                                                    dict(opt, widening=wide, only=[int(r["number"]) for r in want]))
+                                                    dict(opt, widening=wide, only=[int(r["number"]) for r in want],
+                                                         hmax=None if a.all else hmax),
+                                                    log=lambda t: print(t, file=sys.stderr, flush=True))
             how = (f"site test of {n_tested} of {n_win} events (G <= {a.cam_limit:g}, reach {a.reach:g} km"
                    + (", index" if PS.has_index(a.prescreen) else "; no index: pysyzygos prescreen index FILE")
                    + f") in {time.time() - t_q:.1f} s")

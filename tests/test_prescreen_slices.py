@@ -94,6 +94,33 @@ for start, days, gmax, hmax in (("2026-11-26", 10, 16, None), ("2026-11-29", 3, 
     assert not os.path.exists(f"dl/.{os.path.basename(out)[:-len('.global.npy')]}.fetch")   # cache removed
     PS.remove(out)
 
+# --- select() in chunks (plain reads) = the filter in one pass; chunk edges anywhere
+PS.SELECT_CHUNK = 333
+for start, days, gmax in (("2026-11-29", 3, 15), ("2026-11-26", 10, None)):
+    w0 = ET0 + (dt.date.fromisoformat(start) - dt.date(2026, 11, 26)).days * 86400.0
+    got, gx = PS.select(p, w0, w0 + days * 86400, gmax, with_index=True)
+    m = (ev["et"] + ev["half"] >= w0) & (ev["et"] - ev["half"] <= w0 + days * 86400) & (ev["g"] <= (gmax or 99) + 1e-4)
+    assert np.array_equal(got, ev[m]) and np.array_equal(gx, ix[m])
+assert np.array_equal(PS.select(p), ev)
+
+# --- a local sliced copy: a pre-screen of its own; picks read only the slices they need, best_fit prefers it
+sp = os.path.join("prescreen", name + ".slices")
+SL.split(p, "prescreen", h_of=h_of, log=quiet, block_rows=700)
+assert PS.is_sliced(sp) and PS.is_global(sp) and PS.has_index(sp)
+assert dict(PS.list_files("prescreen"))[sp]["kind"] == "sliced" and "slices" in PS.describe(sp)
+for start, days, gmax, hmax in (("2026-11-29", 3, 15, 17), ("2026-11-26", 10, 16, None), ("2026-12-04", 2, 13.5, 17)):
+    w0 = ET0 + (dt.date.fromisoformat(start) - dt.date(2026, 11, 26)).days * 86400.0
+    got, gx = PS.select(sp, w0, w0 + days * 86400, gmax, with_index=True, hmax=hmax)
+    want, wx = expected(start, days, gmax, hmax)
+    assert np.all(np.diff(got["et"]) >= 0) and np.array_equal(gx["lon_w"], got["star"] - 1)
+    assert np.array_equal(np.sort(got, order=["et", "star"]), np.sort(want, order=["et", "star"])), (start, gmax, hmax)
+opt = dict(cam_limit=15.0, reach_km=50.0, min_drop=0.1, max_sun_alt=0.0, min_alt=10.0, hmax=17.0)
+assert PS.read_bytes(sp, None, opt) < 0.7 * PS.read_bytes(p)                 # here G 8-16, H 10-21: ~56 %
+assert PS.best_fit(ET0, ET0 + 86400 * 5, 40.0, -73.0, opt, folder="prescreen")[0] == sp     # same build: fewer bytes
+PS.remove(sp)
+assert not os.path.exists(sp) and sp not in dict(PS.list_files("prescreen"))
+assert not json.load(open(os.path.join("prescreen", SL.MANIFEST)))["prescreens"]
+
 # --- resume (blocks kept) and a corrupt block refused
 base = SL.out_name(dt.date(2026, 11, 26), 10.0, 16.0, None)
 cache = f"dl/.{base}.fetch"

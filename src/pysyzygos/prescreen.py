@@ -615,7 +615,31 @@ def _write_global(con, out, meta):
 
 # ---------------------------------------------------------------- use
 def is_global(path):
-    return str(path).endswith(".global.npy")
+    """A whole-Earth pre-screen: one file (.global.npy) or a local folder of its G/H slices (.slices)."""
+    return str(path).endswith(".global.npy") or is_sliced(path)
+
+
+def is_sliced(path):
+    """A whole-Earth pre-screen kept in its G/H slices (prescreen_slices.split into prescreen/, or a share folder):
+    <name>.slices/ with the slice files and SLICE_META (the entry); a pick reads only the slices it needs."""
+    return str(path).rstrip("/").rstrip(os.sep).endswith(".slices")
+
+
+SLICE_META = "meta.json"        # in a .slices folder: its entry (prescreen_slices.split)
+
+
+def _sliced_meta(path):
+    path = str(path).rstrip("/").rstrip(os.sep)
+    mp = os.path.join(path, SLICE_META)
+    if os.path.exists(mp):
+        with open(mp) as f:
+            return json.load(f)
+    from pysyzygos import prescreen_slices as SL           # a folder split before meta.json: its list's entry
+    man = SL.load(os.path.join(os.path.dirname(path) or ".", SL.MANIFEST)) or {}
+    for e in man.get("prescreens", []):
+        if e.get("folder") == os.path.basename(path):
+            return e
+    raise ValueError(f"{path}: no {SLICE_META} and no entry in {SL.MANIFEST}")
 
 
 def _meta_path(path):
@@ -623,6 +647,8 @@ def _meta_path(path):
 
 
 def read_meta(path):
+    if is_sliced(path):
+        return _sliced_meta(path)
     if is_global(path):
         with open(_meta_path(path)) as f:
             return json.load(f)
@@ -666,25 +692,106 @@ def numbers(path, et0, et1, gmax=None, progress=None):
 
 
 # ---------------------------------------------------------------- global pre-screens: queries
-def select(path, et0=None, et1=None, gmax=None, with_index=False):
+SELECT_CHUNK = 2_000_000   # rows per read of select(): ~160 MB of events (+ 48 MB of index) at a time
+
+
+def _npy_layout(path):
+    """(rows, dtype, data offset) of a .npy file, from its header."""
+    with open(path, "rb") as f:
+        v = np.lib.format.read_magic(f)
+        shape, _, dtype = (np.lib.format.read_array_header_1_0(f) if v == (1, 0) else
+                           np.lib.format.read_array_header_2_0(f))
+        return int(shape[0]), dtype, f.tell()
+
+
+def _read_rows(path, layout, start, n):
+    """Rows start..start+n of a .npy file by a plain read (not memory-mapped: the process does not keep the pages)."""
+    rows, dtype, off = layout
+    with open(path, "rb") as f:
+        f.seek(off + start * dtype.itemsize)
+        return np.fromfile(f, dtype=dtype, count=n)
+
+
+def _row_of_et(path, layout, et):
+    """First row with et >= et in a time-sorted .npy (np.searchsorted, side left) by bisection on single rows: ~27
+    reads. (np.searchsorted on the memory-mapped field copies the strided column first and so reads every page of
+    the file: 6.4 GB of RSS for the 70-day file.)"""
+    rows, dtype, off = layout
+    lo, hi = 0, rows
+    with open(path, "rb") as f:
+        while lo < hi:
+            mid = (lo + hi) // 2
+            f.seek(off + mid * dtype.itemsize)
+            if np.fromfile(f, dtype=dtype, count=1)["et"][0] < et:
+                lo = mid + 1
+            else:
+                hi = mid
+    return lo
+
+
+def _sources(path, gmax=None, hmax=None):
+    """[(events file, index file or None)] holding the events of a global pre-screen for stars to gmax, asteroids to
+    hmax: the file itself, or the needed slices of a sliced one (prescreen_slices.choose)."""
+    if not is_sliced(path):
+        ip = _idx_path(path)
+        return [(str(path), ip if os.path.exists(ip) else None)]
+    from pysyzygos import prescreen_slices as SL
+    sl, _, _ = SL.choose(read_meta(path), gmax, hmax)
+    return [(os.path.join(path, x["file"]), os.path.join(path, x["idx_file"])) for x in sl if x["rows"]]
+
+
+def read_bytes(path, meta=None, opt=None):
+    """Bytes a pick (opt: cam_limit, hmax) reads from this pre-screen at most: the needed slices of a sliced one, the
+    files of the others. best_fit prefers the smaller of equal builds."""
+    opt = opt or {}
+    if is_sliced(path):
+        from pysyzygos import prescreen_slices as SL
+        sl, _, _ = SL.choose(meta or read_meta(path), opt.get("cam_limit"), opt.get("hmax"))
+        return sum(int(x.get("bytes", 0)) + int(x.get("idx_bytes", 0)) for x in sl)
+    return sum(os.path.getsize(p) for p in ([path, _idx_path(path)] if is_global(path) else [path]) if os.path.exists(p))
+
+
+def select(path, et0=None, et1=None, gmax=None, with_index=False, hmax=None, progress=None):
     """Events of a global pre-screen whose track touches et0..et1 (default: all) with a star G <= gmax: a ST.DTYPE
-    array in memory (the file is memory-mapped and sorted by time: a window reads only its part). with_index: also
-    their index rows (ST.IDX_DTYPE, or None without an index file)."""
-    a = np.load(path, mmap_mode="r")
-    i0, i1 = 0, len(a)
-    if et0 is not None:
-        i0, i1 = (int(x) for x in np.searchsorted(a["et"], [et0 - HALF_MAX_S, et1 + HALF_MAX_S]))
-    a = a[i0:i1]
-    m = np.ones(len(a), bool)
-    if et0 is not None:
-        m &= (a["et"] + a["half"] >= et0) & (a["et"] - a["half"] <= et1)
-    if gmax is not None:
-        m &= a["g"] <= gmax + 1e-4
-    ev = np.array(a[m])
+    array in memory, sorted by time. The files are sorted by time: a window reads only its part, in SELECT_CHUNK
+    rows at a time by plain reads (one pass; memory = the result plus one chunk; until 2026-11-28 the whole window part
+    was memory-mapped and gone through several times: 6.9 GB for 20 days of the 70-day file, the machine swapped).
+    A sliced pre-screen reads only the slices for gmax and hmax (None: all H). with_index: also the index rows
+    (ST.IDX_DTYPE, or None without an index file). progress(fraction, bytes to read) after each chunk."""
+    srcs, parts = _sources(path, gmax, hmax), []
+    for ep, ip in srcs:
+        lay = _npy_layout(ep)
+        i0, i1 = 0, lay[0]
+        if et0 is not None and lay[0]:
+            i0, i1 = _row_of_et(ep, lay, et0 - HALF_MAX_S), _row_of_et(ep, lay, et1 + HALF_MAX_S)
+        parts.append((ep, ip, lay, _npy_layout(ip) if (with_index and ip) else None, i0, i1))
+    total = sum(i1 - i0 for *_, i0, i1 in parts)
+    nbytes = sum((i1 - i0) * (lay[1].itemsize + (il[1].itemsize if il else 0)) for _, _, lay, il, i0, i1 in parts)
+    evs, bs, done = [], [], 0
+    for ep, ip, lay, il, i0, i1 in parts:
+        for j in range(i0, i1, SELECT_CHUNK):
+            k = min(SELECT_CHUNK, i1 - j)
+            a = _read_rows(ep, lay, j, k)
+            m = np.ones(k, bool)
+            if et0 is not None:
+                m &= (a["et"] + a["half"] >= et0) & (a["et"] - a["half"] <= et1)
+            if gmax is not None:
+                m &= a["g"] <= gmax + 1e-4
+            evs.append(a[m])
+            if il:
+                bs.append(_read_rows(ip, il, j, k)[m])
+            del a
+            done += k
+            if progress:
+                progress(done / max(total, 1), nbytes)
+    ev = np.concatenate(evs) if evs else np.zeros(0, ST.DTYPE)
+    b = (np.concatenate(bs) if bs else np.zeros(0, ST.IDX_DTYPE)) if with_index and all(x[3] for x in parts) else None
+    if len(parts) > 1 and len(ev):                           # slices: each sorted by time, together not
+        order = np.argsort(ev["et"], kind="stable")
+        ev = ev[order]
+        b = b[order] if b is not None else None
     if not with_index:
         return ev
-    ip = _idx_path(path)
-    b = np.array(np.load(ip, mmap_mode="r")[i0:i1][m]) if os.path.exists(ip) else None
     return ev, b
 
 
@@ -693,7 +800,7 @@ def _idx_path(path):
 
 
 def has_index(path):
-    return os.path.exists(_idx_path(path))
+    return is_sliced(path) or os.path.exists(_idx_path(path))
 
 
 def _index_job(args):
@@ -745,14 +852,36 @@ def index(path, workers=4, block=100_000):
 
 
 NEAR_BLOCK = 200000        # site_numbers: events per block of the index test (~0.5 GB of temporaries)
+SITE_BLOCK = 100000        # site_numbers: events per site_mask call (progress after each)
 
 
-def site_numbers(path, spice, et0, et1, lat, lon, ele_m, opt):
+def site_numbers(path, spice, et0, et1, lat, lon, ele_m, opt, log=None):
     """The asteroids of a global pre-screen with an event that can be seen from this site (ST.site_mask) in the
     window. opt: cam_limit, reach_km, min_alt, max_sun_alt (the pick's), widening {number: km} (reach.py), only:
     the asteroid numbers to test (None: all). With an index, only events whose track box
-    comes within reach of the site are tested. Returns (numbers set, events in the window, events tested)."""
-    ev, b = select(path, et0, et1, opt.get("cam_limit"), with_index=True)
+    comes within reach of the site are tested. opt hmax: a sliced pre-screen reads only the slices up to it. log(text):
+    progress lines every few seconds (a big window takes minutes: the pick must not look hung).
+    Returns (numbers set, events in the window, events tested)."""
+    t0, last, warned = time.time(), [0.0], []
+
+    def say(text):
+        now = time.time()
+        if log and now - last[0] >= 3.0:
+            last[0] = now
+            log(f"  site test: {text}, {now - t0:.0f} s")
+
+    def reading(frac, nbytes):
+        if log and not warned:
+            warned.append(1)
+            avail = mem_status()[0]
+            log(f"  site test: reading the window, {nbytes / 1e9:.2f} GB" + (f" (memory available {avail / 1e9:.1f} GB)"
+                                                                             if avail else ""))
+            if avail is not None and avail < 2 * nbytes:
+                log(f"  WARNING: little free memory for this pre-screen window ({avail / 1e9:.1f} GB available): "
+                    "the machine may swap. A smaller star limit or window, or local slices (pysyzygos prescreen "
+                    "split FILE --local), read less.")
+        say(f"reading {frac:.0%}")
+    ev, b = select(path, et0, et1, opt.get("cam_limit"), with_index=True, hmax=opt.get("hmax"), progress=reading)
     n_win = len(ev)
     if opt.get("only") is not None:                          # only these asteroids matter (the pick's groups)
         m = np.isin(ev["number"], np.asarray(list(opt["only"]), dtype=ev["number"].dtype))
@@ -772,8 +901,13 @@ def site_numbers(path, spice, et0, et1, lat, lon, ele_m, opt):
         for i in range(0, len(ev), NEAR_BLOCK):
             e = ev[i:i + NEAR_BLOCK]
             near[i:i + NEAR_BLOCK] = ST.near_site(b[i:i + NEAR_BLOCK], e, lat, lon, reach_of(e), opt["min_alt"])
+            say(f"index test {min(i + NEAR_BLOCK, len(ev)) / len(ev):.0%} of {len(ev)} events")
         ev = ev[near]
-    keep = ST.site_mask(spice, ev, lat, lon, ele_m, reach_of(ev), opt["min_alt"], opt["max_sun_alt"])
+    keep = np.zeros(len(ev), bool)
+    for i in range(0, len(ev), SITE_BLOCK):                  # time-sorted: each block spans a short time
+        e = ev[i:i + SITE_BLOCK]
+        keep[i:i + SITE_BLOCK] = ST.site_mask(spice, e, lat, lon, ele_m, reach_of(e), opt["min_alt"], opt["max_sun_alt"])
+        say(f"site geometry {min(i + SITE_BLOCK, len(ev)) / len(ev):.0%} of {len(ev)} events")
     return {int(x) for x in ev["number"][keep]}, n_win, len(ev)
 
 
@@ -884,15 +1018,26 @@ def best_fit(et0, et1, lat, lon, opt, folder=DIR):
         (other.append((p, m, bad)) if bad else fits.append((p, m)))
     if not fits:
         return None, None, other
-    p, m = max(fits, key=lambda x: (x[1].get("built", ""), -x[1]["days"]))
+    p, m = max(fits, key=lambda x: preference(x[0], x[1], opt))
     return p, m, other
+
+
+def preference(path, meta, opt=None):
+    """Order of the fitting pre-screens (the largest is used): the newest build, then the shorter window, then the
+    fewest bytes to read (a local sliced copy or a smaller fetched one before the full file of the same build)."""
+    try:
+        nb = read_bytes(path, meta, opt)
+    except (OSError, ValueError, KeyError):
+        nb = float("inf")
+    return meta.get("built", ""), -float(meta["days"]), -nb
 
 
 def list_files(folder=DIR):
     """[(path, meta)] of the region (.db) and global (.global.npy + .json) pre-screens in folder."""
     out = []
     paths = glob.glob(os.path.join(folder, "*.db")) + \
-        [p for p in glob.glob(os.path.join(folder, "*.global.npy")) if os.path.exists(_meta_path(p))]
+        [p for p in glob.glob(os.path.join(folder, "*.global.npy")) if os.path.exists(_meta_path(p))] + \
+        [p for p in glob.glob(os.path.join(folder, "*.slices")) if os.path.isfile(os.path.join(p, SLICE_META))]
     for p in sorted(paths):
         try:
             out.append((p, read_meta(p)))
@@ -902,7 +1047,12 @@ def list_files(folder=DIR):
 
 
 def remove(path):
-    """Delete a pre-screen (a global one with its meta file)."""
+    """Delete a pre-screen (a global one with its meta file; a sliced one: its folder and list entry)."""
+    if is_sliced(path):
+        from pysyzygos import prescreen_slices as SL
+        path = str(path).rstrip("/").rstrip(os.sep)
+        SL.withdraw(os.path.basename(path)[:-len(".slices")], os.path.dirname(path) or ".", log=lambda *a: None)
+        return
     for p in ([path, _meta_path(path), _idx_path(path)] if is_global(path) else [path]):
         if os.path.exists(p):
             os.remove(p)
@@ -974,6 +1124,8 @@ def publish(path, dest=SHARE_DIR, log=print, remote=None):
     entry. Upload those to the mirror's pre-screen folder (world-prescreens/). Returns the entry."""
     if not is_global(path):
         sys.exit("only global (whole-Earth) pre-screens are shared: a region one is cut from them in seconds")
+    if is_sliced(path):
+        sys.exit("a sliced pre-screen: publish the merged .global.npy (pysyzygos prescreen split makes the slices)")
     m = read_meta(path)
     cuts = (float(m.get("min_alt") or 0.0), float(m.get("max_sun_alt") or 0.0))
     if cuts != SHARED_CUTS:                                  # shared = any site: the geometric horizon, star and Sun
@@ -1224,7 +1376,7 @@ def describe(path, meta=None):
     only = PK.selection_text(meta_selection(m))
     return (f"{m.get('name', '?')}: {m['start']} + {m['days']:g} d, {where}, for picks up to G {m['cam_limit']:g}, "
             + (f"reach {m['reach_km']:g} km, " if reg else f"edge {m.get('reach_km', EDGE_KM):g} km, ") + f"H {m.get('hmax')}" + (f", only {only}" if only else "")
-            + f"; built {m.get('built', '?')[:16]}")
+            + f"; built {m.get('built', '?')[:16]}" + ("; in G/H slices" if m.get("kind") == "sliced" else ""))
 
 
 def main(argv=None):
@@ -1341,6 +1493,8 @@ def main(argv=None):
     spl.add_argument("file", help="a global pre-screen (.global.npy)")
     spl.add_argument("--to", default=SHARE_DIR, help=f"share folder (default {SHARE_DIR})")
     spl.add_argument("--synced", action="store_true", help="the share folder IS the mirror's folder (synced)")
+    spl.add_argument("--local", action="store_true", help=f"keep the slices here, in {DIR}/ (picks then read only "
+                     "the slices they need; the merged file can be deleted)")
     spl.add_argument("--g-edges", default="13,14,15,16", help="G band edges (default 13,14,15,16)")
     spl.add_argument("--h-split", type=float, default=17.0, help="H < this / >= this (default 17)")
     a = ap.parse_args(argv)
@@ -1414,7 +1568,7 @@ def main(argv=None):
         return 0
     if a.cmd == "split":
         from pysyzygos import prescreen_slices as SL
-        SL.split(a.file, a.to, [float(x) for x in a.g_edges.split(",")], a.h_split,
+        SL.split(a.file, DIR if a.local else a.to, [float(x) for x in a.g_edges.split(",")], a.h_split,
                  sbdb_cache=os.path.join(c("cache") or tempfile.gettempdir(), "PySyzygos_sbdb_cache.json"),
                  synced=a.synced)
         return 0

@@ -157,8 +157,9 @@ def asteroids(cache_path):
                 f"{st['orbits']} orbit files ({st['orbits_mb']:.1f} MB); copies of past picks and searches"))
     picks = sorted(glob.glob(os.path.join("picks", "*.csv")), key=os.path.getmtime)
     out.append(("Saved picks", f"{len(picks)}" + (f", newest {os.path.basename(picks[-1])}" if picks else "")))
-    pre = sorted(glob.glob(os.path.join("prescreen", "*.db")) + glob.glob(os.path.join("prescreen", "*.global.npy")))
-    out.append(("Pre-screens", ", ".join(os.path.basename(p).replace(".global.npy", " (whole Earth)").replace(".db", "")
+    pre = sorted(glob.glob(os.path.join("prescreen", "*.db")) + glob.glob(os.path.join("prescreen", "*.global.npy"))
+                 + glob.glob(os.path.join("prescreen", "*.slices")))
+    out.append(("Pre-screens", ", ".join(os.path.basename(p).replace(".global.npy", " (whole Earth)").replace(".slices", " (whole Earth, slices)").replace(".db", "")
                                          for p in pre) or "none"))
     return out
 

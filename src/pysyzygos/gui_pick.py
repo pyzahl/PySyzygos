@@ -128,6 +128,10 @@ def panel(pg):
                 ui.button("Build pre-screen", on_click=lambda: pg.run_prescreen()).props("outline")
                 ui.button("Delete selected", on_click=lambda: pg.delete_prescreens()).props(
                     "flat dense color=negative")
+                ui.button("Keep in slices", on_click=lambda: pg.slice_prescreen()).props("outline dense").tooltip(
+                    "Cut the selected whole-Earth pre-screen into G/H slices here (G <= 13, 13-14, 14-15, 15-16; "
+                    "H < 17 and above). A pick then reads only the slices it needs: at G 15 about a fifth of the "
+                    "file, much less memory and time. Afterwards the merged file can be deleted")
                 ui.button("Download shared", on_click=lambda: pg.prescreen_shared()).props("outline dense").tooltip(
                     "Whole-Earth pre-screens shared on the mirror (built by other users of PySyzygos): list them "
                     "and download one instead of building it (any site). Sliced ones: only the days, stars (G limit) "
@@ -253,7 +257,7 @@ def handlers(pg):
         if pg.p_pre.value == "all":
             pg.pre_info.text = "Screens all asteroids (any place and time; slower)."
         elif fit:
-            _, path, m = max(fit, key=lambda x: x[0]) if pg.p_pre.value == "auto" else \
+            _, path, m = max(fit, key=lambda x: PS.preference(x[1], x[2], want)) if pg.p_pre.value == "auto" else \
                 next(x for x in fit if x[1] == pg.p_pre.value)
             pg.pre_info.text = f"Screens only the asteroids of pre-screen {os.path.basename(path)} (fast)."
         else:
@@ -377,6 +381,39 @@ def handlers(pg):
         pg.prescreen_options()
         ui.notify(f"{len(sel)} pre-screen(s) deleted", type="positive")
     pg.delete_prescreens = delete_prescreens
+
+    async def slice_prescreen():
+        """Pick tab: the selected whole-Earth pre-screen kept in G/H slices here (prescreen split --local); then offer
+        to delete the merged file."""
+        from pysyzygos import prescreen as PS
+        sel = [r["path"] for r in pg.ps_table.selected if str(r["path"]).endswith(".global.npy")]
+        if len(sel) != 1:
+            ui.notify("Select one whole-Earth pre-screen (.global.npy) in the table first", type="warning")
+            return
+        src = sel[0]
+
+        async def done(rc):
+            pg.prescreen_options()
+            if rc != 0:
+                ui.notify("Slicing did not finish (see the log)", type="warning")
+                return
+            gb = PS.read_bytes(src) / 1e9
+            with ui.dialog() as dlg, ui.card().classes("max-w-md"):
+                ui.label("Slices ready").classes("font-semibold")
+                ui.label(f"Picks now read only the slices they need. Delete the merged file "
+                         f"{os.path.basename(src)} ({gb:.1f} GB)? It is needed only to publish it or to split "
+                         f"it again.").classes("text-sm")
+                with ui.row():
+                    def drop():
+                        PS.remove(src)
+                        dlg.close()
+                        pg.prescreen_options()
+                        ui.notify(f"{os.path.basename(src)} deleted", type="positive")
+                    ui.button("Delete merged file", on_click=drop).props("color=negative")
+                    ui.button("Keep it", on_click=dlg.close).props("flat")
+            dlg.open()
+        await run_process(PYSYZYGOS + ["prescreen", "split", src, "--local"], pg.log, on_done=done)
+    pg.slice_prescreen = slice_prescreen
 
     def pick_csv():
         p = next((p for p in pg.saved_list if p["py"] == pg.p_saved.value), None)

@@ -12,7 +12,20 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   what it has); when it is done, a message says to run the pick again. Shown only while the table is missing and
   the pick carries that warning (`gui_common.sigma_needed`, tests/test_sigma_needed.py).
 
+- **Whole-Earth pre-screens kept in slices locally** (`prescreen split FILE --local`, Pick tab button "Keep in
+  slices"): `prescreen/<name>.slices/` is a pre-screen of its own; a pick reads only the slices up to its star limit
+  and H (a 20-day pick at G 15 on the 70-day file: 0.52 instead of 2.64 GB). The GUI then offers to delete the
+  merged file. When several pre-screens fit, "auto" now prefers, at equal build and window, the one with the fewest
+  bytes to read (a sliced or smaller downloaded copy before the full file).
+- **Progress during the pick's site test** on a whole-Earth pre-screen (reading, index test, site geometry, every few
+  seconds) and a warning when free memory is short for the window: a big pick no longer looks hung.
+
 ### Fixed
+- **A pick on the 70-day whole-Earth pre-screen could make the machine swap and freeze the GUI** (Stop and Quit did
+  not react; 2026-11-28, all asteroid groups, G 15). Reading the window took ~6.9 GB: `np.searchsorted` on the
+  memory-mapped file's time column copied the whole column and so read every page of the 6.4 GB file, and the
+  window was then gone through several times. It now finds the window by bisection (~27 rows read) and reads it once
+  in chunks of 2 M rows with plain reads: ~1.1 GB, same result, a little faster.
 - **Report map legend: binary systems' lines were missing.** The legend under the shadow path map was fixed text
   (center line, limits, 1σ, 3σ); it is now built from the lines each event's map draws, in their own color and
   dash: for a binary (Didymos, Patroclus, ...) the hit's body and each other body by name ("(65803) Didymos center
