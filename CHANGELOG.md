@@ -13,6 +13,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   the pick carries that warning (`gui_common.sigma_needed`, tests/test_sigma_needed.py).
 
 ### Fixed
+- **Report map legend: binary systems' lines were missing.** The legend under the shadow path map was fixed text
+  (center line, limits, 1σ, 3σ); it is now built from the lines each event's map draws, in their own color and
+  dash: for a binary (Didymos, Patroclus, ...) the hit's body and each other body by name ("(65803) Didymos center
+  line", "Dimorphos (Didymos I) limits"), plus the site-height line, satellite zone and proper-motion lines when shown.
 - **Windows setup update failed right after a new PyPI version** ("no version of pysyzygos==1.7.1"): uv used its
   cached PyPI listing from the last install; the setup now refreshes it for pysyzygos (`--refresh-package`).
 - **Windows setup: a failed update left PySyzygos closed** (the System tab's Update ends it first); the setup now

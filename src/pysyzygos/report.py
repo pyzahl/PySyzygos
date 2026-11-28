@@ -656,6 +656,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .df{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);font-size:.85rem}
 .legend{margin-left:auto;color:var(--muted)}
 .legend i{display:inline-block;width:18px;height:3px;margin:0 5px 2px 12px;vertical-align:middle}
+.legend .lg{white-space:nowrap}.legend .lg i{box-shadow:0 0 0 1px rgba(128,128,128,.45)}
 .legend i.dash{background:repeating-linear-gradient(90deg,#d97706 0 6px,transparent 6px 10px)}
 .legend i.dot{background:repeating-linear-gradient(90deg,#7c3aed 0 2px,transparent 2px 5px)}
 """
@@ -879,8 +880,8 @@ DIALOG = """<dialog id="mapdlg" aria-label="Shadow path map">
 <div id="map"></div>
 <div class="df"><button class="tb" id="mapobs" type="button">Zoom to observer</button>
 <button class="tb" id="mapall" type="button">Whole path</button>
-<a id="mapgm" target="_blank" rel="noopener" hidden>Closest centre-line point in Google Maps</a>
-<span class="legend"><i style="background:#15803d"></i>centre line<i style="background:#dc2626"></i>shadow limits<i class="dot"></i>1σ limits<i class="dash"></i>3σ limits</span></div>
+<a id="mapgm" target="_blank" rel="noopener" hidden>Closest center-line point in Google Maps</a>
+<span class="legend" id="maplgd"></span></div>
 </dialog>"""
 
 MAP_JS = """
@@ -905,6 +906,28 @@ function zoomObs(){
   else if(obs)map.setView(obs,7);
   else zoomAll();
 }
+function lgdName(n,main){            /* legend label of a KML line name; main = the hit's body when bodies are shown */
+  var m=/^Body \\d+ (center|limit) (.+?)( [AB])?$/.exec(n);
+  if(m)return m[2]+(m[1]==='center'?' center line':' limits');
+  if(n.indexOf('Center line at site height')===0)return 'center line at site height';
+  if(n.indexOf('Centre')===0)return main?main+' center line':'center line';
+  if(n.indexOf('Shadow limit')===0)return main?main+' limits':'shadow limits';
+  if(n.indexOf('1-sigma')===0)return '1\u03c3 limits';
+  if(n.indexOf('3-sigma')===0)return '3\u03c3 limits';
+  if(n.indexOf('Satellite zone')===0)return 'satellite zone';
+  if(n.indexOf('Proper motion')===0)return 'proper motion '+n.slice(14);
+  return n;
+}
+function legend(lines,title){         /* one entry per kind of line drawn, in drawing order, with its own color/dash */
+  var main=lines.some(function(l){return l.name.indexOf('Body ')===0;})?String(title||'').split(' \u00b7 ')[0]:'',
+      seen={},el=document.getElementById('maplgd');el.textContent='';
+  lines.forEach(function(l){var t=lgdName(l.name,main);if(seen[t])return;seen[t]=1;
+    var i=document.createElement('i'),d=(l.dash||'').split(' ').map(Number);
+    i.style.height=(l.width>=2.5?3:2)+'px';
+    i.style.background=d.length>1&&d[0]?'repeating-linear-gradient(90deg,'+l.color+' 0 '+d[0]+'px,transparent '+d[0]+'px '+(d[0]+d[1])+'px)':l.color;
+    var sp=document.createElement('span');sp.className='lg';sp.appendChild(i);sp.appendChild(document.createTextNode(t));
+    el.appendChild(sp);});
+}
 function show(key,title){
   var d=DATA[key];if(!d)return;
   dlg.querySelector('h2').textContent=title;
@@ -925,6 +948,7 @@ function show(key,title){
       L.circleMarker(obs,{radius:7,color:'#fff',weight:2,fillColor:'#e11d48',fillOpacity:1}).bindTooltip('Observer',{permanent:true,direction:'right'}).addTo(layer);}
     else L.circleMarker([p.lat,p.lon],{radius:3,color:'#15803d',weight:1,fillOpacity:1}).bindTooltip(p.name+(p.desc?' · '+p.desc:'')).addTo(layer);
   });
+  legend(d.lines,title);
   near=(obs&&centre&&centre.length>1)?nearest(centre,obs):null;
   if(near){gm.href='__GMAPS__'+near.lat.toFixed(5)+','+near.lon.toFixed(5);gm.hidden=false;}
   else gm.hidden=true;

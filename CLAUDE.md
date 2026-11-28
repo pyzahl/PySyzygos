@@ -470,6 +470,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   stars stays within block_cells; pg.cat_build_tick every 10 s (ui.timer in connect): a
   finished build refreshes the header's catalog options once. Checked: a real start (13 files/min with 2 downloads,
   ETA ~4 h for G 18), progress, stop (all processes gone).
+- Report map legend (2026-11-28): built per event in MAP_JS `legend(lines, title)` / `lgdName` from the drawn
+  lines (KML names, first of each label, LINE_STYLES color + dash as swatch); with 'Body n' lines the Centre/Shadow
+  limit entries carry the hit's name from the dialog title (before ' · '), bodies by their KML name. DIALOG has an
+  empty `#maplgd`. The filter bar's buttons are `.mapbtn` too: a row's map button is `.mapbtn[data-k]`.
 - `pysyzygos/components.py` (2026-11-04, `pysyzygos binary <favorite key> | --list`). Search (user, 2026-11-04,
   after first deciding "on request only"): for KNOWN (7 systems with JPL per-body ephemerides; + cache) each body is a
   target '617+P' / '617+S1' instead of the system (search.search_bodies in pass 1, BODIES, other_bodies -> paths
