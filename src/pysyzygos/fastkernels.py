@@ -53,13 +53,20 @@ def _kernels():
         _STATE["nb"] = _build()
     except ImportError:
         _STATE["nb"] = False
-        if mode() != "off":
-            print("NumPy kernels (Numba not installed; optional: pip install \"pysyzygos[fast]\")",
-                  file=sys.stderr, flush=True)
+        if mode() != "off" and not os.environ.get("PYSYZYGOS_NUMBA_QUIET"):   # workers: the parent said it
+            print(f"NumPy kernels ({missing_text()})", file=sys.stderr, flush=True)
     except Exception as e:                                  # a compile problem: never stop the run for it
         _STATE["nb"] = False
         _note(f"Numba kernels unavailable ({type(e).__name__}: {str(e)[:120]}): NumPy was used")
     return _STATE["nb"] or None
+
+
+def missing_text():
+    """Why Numba is not used, with the way to get it where there is one."""
+    import platform
+    if sys.platform == "darwin" and platform.machine() == "x86_64":
+        return "Numba has no current release for Intel Macs"
+    return "Numba not installed; optional: uv sync --extra fast, or pip install \"pysyzygos[fast]\""
 
 
 def available():

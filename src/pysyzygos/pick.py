@@ -167,6 +167,8 @@ def single_thread_workers():
         os.environ.setdefault(k, "1")
     from pysyzygos import fastkernels as FK                 # the config's numba mode: workers do not load the config
     os.environ.setdefault("PYSYZYGOS_NUMBA", FK.mode())
+    FK.available()                                          # the "Numba not installed" line once, in the parent
+    os.environ["PYSYZYGOS_NUMBA_QUIET"] = "1"               # not again in every worker
 
 
 MEM_FRAC = 0.6                     # share of the available memory the workers' chunks may use
