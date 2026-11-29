@@ -1,0 +1,219 @@
+\chapter{The pick: finding the events at your site}
+\label{ch:pick}
+
+The pick answers the first question: \emph{which asteroids pass in front of a star, for me, in this window?} It
+screens every known asteroid, up to about 900{,}000 numbered ones, against the Gaia stars along its path. It solves
+each close pass for your site and keeps the events your equipment can observe. The asteroids of the best events
+become the \emph{targets} of the search.
+
+\section{How the pick works}
+\begin{enumerate}
+  \item \textbf{Asteroid list}: one download of JPL's Small-Body Database with full-precision orbital elements,
+    cached for 30 days.
+  \item \textbf{Orbits}: integrated for the whole window with the planets' gravity (and the Sun's relativistic term
+    for asteroids close to the Sun). They agree with JPL Horizons to about 0.01'', or about 2\,km at the shadow.
+  \item \textbf{Stars}: the actual Gaia stars along each path, read from the local catalog up to your star limit, and
+    only at times when the asteroid is up and the Sun is down somewhere it matters.
+  \item \textbf{Site test}: each candidate is solved for your site and kept if the shadow passes within $r_{\max} +
+    n\,\sigma + \text{reach}$ (Section~\ref{sec:reach}). Here $r_{\max}$ is the \emph{upper} bound of the asteroid's
+    size, so an asteroid whose size is only estimated from H is not dismissed too early.
+  \item \textbf{Observability}: OccultWatcher's criterion with your equipment (Section~\ref{sec:starlimit}), with
+    the duration from the upper size bound, and a minimum drop. The pick keeps any short dip; the search then applies
+    your site's minimum duration.
+\end{enumerate}
+The pick is therefore a superset: the search may drop a few of its events, but a real event at your site is not
+missed.
+
+\section{The settings}
+
+\begin{tabularx}{\linewidth}{@{}l c L@{}}
+  \toprule
+  \textbf{Field} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \gui{Start (UTC date)}, \gui{Days} & today, config & the window \\
+  \gui{Star G limit} & from the site & the faintest star used (\gui{↺}: back to the site's) \\
+  \gui{H below} & 17 & only asteroids brighter (larger) than this absolute magnitude \\
+  \gui{All numbered (slow)} & off & ignore the H limit: all numbered asteroids \\
+  \gui{Targets (top)} & 40 & how many asteroids the search computes (Section~\ref{sec:top}) \\
+  \gui{Workers} & half the CPUs & parallel processes \\
+  \gui{Rank by} & mag & the order of the events, and so which ones are the ``top'' \\
+  \gui{Asteroids} & auto & a fitting pre-screen, else all asteroids (Section~\ref{sec:prescreen}) \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{Rank by}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \cmd{mag} & brightest star first. These are the easiest events to record, but see the next section. \\
+  \cmd{margin} & the most magnitudes to spare below your equipment's observability limit first: the events
+    \emph{your} telescope and camera record best, whatever the star's brightness. \\
+  \cmd{drop} & the deepest brightness drop first. \\
+  \cmd{date} & in time order, for a plain calendar. \\
+  \bottomrule
+\end{tabularx}
+
+\section{How many targets? Do not stop at 40}
+\label{sec:top}
+
+The search computes only the asteroids of the best \gui{Targets (top)} events, with ``best'' as set by
+\gui{Rank by}. Every other event the pick found is never computed exactly, and it does not appear in your results.
+
+\begin{weadvise}[What we found: 40 brightest is too few]
+  The default, the 40 events with the brightest stars, is often not a good choice. It misses many of the events
+  that matter. One example from our test runs: a 20-day pick at G $\le$ 13.5, all 464{,}740 asteroids, found 998
+  events. Forty targets would have computed about 4\,\% of them.
+
+  Ranking by brightness also puts the \emph{far} events first. Bright stars are rare, so their events are kept
+  from far away: inside the uncertainty band and the reach, but often hundreds of km from the site. Of the ten
+  brightest events in that pick, the center line passed 314, 214, 524, 86, 57, 90, 57, 3, 288 and 80\,km from the
+  site. Of the 22 events among the first 370 whose center line passed within 15\,km of the site, only two ranked in
+  the top 40. A G 8.3 star with the line 0.9\,km from the site ranked 82nd. A G 9.0 star, 0.93\,s at 3\,km, ranked
+  159th. Neither would have been searched.
+\end{weadvise}
+
+Our recommendations:
+\begin{itemize}
+  \item \textbf{Use 300--500 targets} for a 2--3 week window at your site. A search is cheap per asteroid. A
+    400-target search, with its 430 events, took about 70\,s with maps once the orbits were cached. The first time,
+    each orbit download adds about 1\,s per asteroid, and the orbits are then kept for 7 days.
+  \item For a short window or a faint star limit, simply set \gui{Targets (top)} above the number of events
+    found. The search then computes them all, and the Results filters do the choosing, with exact numbers.
+  \item If you must keep the list short, rank by \cmd{margin} rather than \cmd{mag}: it ranks by what your
+    equipment can record, not by the star alone.
+  \item A target is an asteroid, not an event. The search computes \emph{all} of its events in the window, so
+    a few hundred targets can give more events than targets.
+\end{itemize}
+
+\section{Which asteroids to screen}
+\label{sec:groups}
+
+The box \gui{Which asteroids to screen} chooses the asteroids by their orbit, using JPL's orbit class. Ticked groups
+are screened:
+
+\begin{tabularx}{\linewidth}{@{}l l r L@{}}
+  \toprule
+  \textbf{Group} & \textbf{JPL classes} & \textbf{numbered} & \textbf{Notes} \\
+  \midrule
+  Main belt & MBA, IMB, OMB & 870{,}924 & with the Hungarias and the Hildas \\
+  Jupiter Trojans & TJN & 10{,}633 & Lucy and other campaigns \\
+  Mars-crossers & MCA & 9{,}196 & \\
+  NEO & APO, AMO, ATE, IEO & 3{,}874 & mostly smaller than H 17: raise \gui{H below} \\
+  TNO & TNO & 1{,}049 & large uncertainties: use a larger $n\sigma$ \\
+  Everything else & CEN and the rest & 234 & Centaurs and others \\
+  \bottomrule
+\end{tabularx}
+
+\begin{caution}[The main belt starts unticked]
+  The program starts with the main belt \emph{unticked}, so the first pick screens the rarer groups only, about
+  15{,}000 asteroids below H 17, in seconds. For all events at your site, tick \gui{Main belt}. The choice is
+  remembered.
+\end{caution}
+
+\textbf{Semi-major axis}: \gui{a from (AU)} and \gui{a to (AU)} narrow the choice further; empty means no limit.
+With \gui{exclude this range} the asteroids \emph{outside} it are screened. A click on a band of the table fills
+the range: Hungarias 1.78--2.0, inner/middle/outer main belt 2.0--2.5/2.5--2.82/2.82--3.3, Cybeles 3.3--3.7,
+Hildas 3.7--4.2, Jupiter Trojans 5.0--5.4\,AU. Groups and range combine: Main belt with 3.7--4.2\,AU gives the
+Hildas.
+
+A line below the box counts at once how many asteroids the settings screen, e.g.\ ``These settings screen 4,073 of
+464,740 asteroids with H $<$ 17''. It needs the asteroid list, so it appears after the first pick.
+
+\subsection{H, star limit and campaigns}
+\begin{itemize}
+  \item \gui{H below} 17 covers asteroids down to roughly 1--2\,km in diameter. An asteroid beyond the H
+    limit is never found by the pick, but the search computes it if you type its number in \tab{Search}.
+  \item Small, distant targets need faint stars. For campaign events raise \gui{Star G limit} up to your catalog's
+    (G 18 or more needs a deeper catalog, Section~\ref{sec:catalog}).
+  \item Above G 15, the first pick builds a deeper star index once, which takes a few minutes.
+\end{itemize}
+
+\section{Pre-screens: picks in seconds}
+\label{sec:prescreen}
+
+Most of a pick's work does not depend on your site: finding which asteroids pass close enough to a star for the
+shadow to touch the Earth at all. A \textbf{pre-screen} does that part once for a window and stores the result.
+Later picks then compute only the few asteroids that can matter at your site, in seconds instead of minutes, with the
+same events.
+
+\begin{tabularx}{\linewidth}{@{}l L L L@{}}
+  \toprule
+   & \textbf{No pre-screen (all)} & \textbf{Region pre-screen} & \textbf{Whole-Earth pre-screen} \\
+  \midrule
+  Build & nothing & 1--2\,h per month & 1--2\,h per month, or download a shared one \\
+  Size & -- & a few MB & about 1\,GB per month at G 16 \\
+  Serves & any site, any time & sites inside its region & any site, within its window \\
+  A pick takes & minutes & seconds & seconds \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{Using one}
+\gui{Asteroids} decides what a pick screens:
+\begin{itemize}
+  \item \gui{auto: a fitting pre-screen, else all} (default). It takes the newest pre-screen that fits this pick,
+    preferring the one with less to read, and otherwise screens all asteroids.
+  \item \gui{all asteroids: full screen, pre-screens ignored (slower)}.
+  \item One pre-screen by name (listed only if it fits).
+\end{itemize}
+The line next to \gui{Run pick} says which will be used. A pre-screen \emph{fits} if it covers the pick's window
+and site and was built with limits at least as loose as the pick's: star limit, H limit, reach (regional ones only),
+minimum drop, Sun and star altitude, and an asteroid selection that holds the pick's. The table's column
+\gui{This pick} says why one does not fit, e.g.\ ``star limit 13.5 beyond the pre-screen's 13.2''.
+
+\begin{tip}[A near miss costs minutes]
+  If the newest pre-screen was built to G 13.2 and you pick at G 13.5, the pick screens all asteroids again
+  (minutes). Pick at 13.2, or keep a pre-screen with a looser limit.
+\end{tip}
+
+\subsection{Building one}
+Open \gui{Pre-screens: build once for a region and window, then picks there are fast}:
+\begin{itemize}
+  \item \gui{Start (UTC date)}, \gui{Days}: the window, e.g.\ the coming month.
+  \item \gui{Region}: \gui{around this site} or \gui{around all my sites} (with \gui{Box (km)}, a latitude/longitude
+    box), a named region (USA, Europe, Australia, ...), or \gui{whole Earth (any site)}.
+  \item \gui{Reach / edge (km)}: for a region, the largest reach a pick will use. For the whole Earth, how far beyond
+    the Earth's edge and the day/night line events are kept (200\,km default). Any reach then fits.
+  \item \gui{Build pre-screen}. It uses the H limit, the asteroid selection and the workers above. A build sizes
+    itself to your free memory, saves every chunk, and resumes after \gui{Stop} when you click it again.
+    \gui{Start over} discards a stopped build instead.
+\end{itemize}
+
+\subsection{Shared pre-screens and slices}
+\gui{Download shared} lists whole-Earth pre-screens that other PySyzygos users have built, so you do not need to
+build one yourself. Newer ones come in \emph{slices} by star magnitude (G $\le$ 13, 13--14, 14--15, 15--16) and
+asteroid H (below 17, 17 and above). Only the slices, days and limits of your pick are downloaded, e.g.\ 0.7\,GB
+instead of 7\,GB for 30 days at G $\le$ 15. \gui{Keep in slices} cuts a whole-Earth file of your own the same way. A
+pick then reads only what it needs, much less memory and time, and the merged file can be deleted.
+
+\begin{weadvise}
+  Keep one whole-Earth pre-screen covering the next weeks, downloaded or built overnight. Rebuild or download a
+  fresh one every few weeks, as it carries the orbits of its build day. The final prediction always uses the current
+  JPL orbit anyway. If you pick only once per window for one site, a plain pick is fine.
+\end{weadvise}
+
+\section{Path uncertainties outside the main belt}
+\label{sec:sigmas}
+For the reach rule (Section~\ref{sec:reach}) the pick needs each asteroid's path uncertainty. For the main belt a
+fixed compromise is used. For NEOs, Mars-crossers, Trojans, Centaurs and TNOs, whose orbits differ wildly in quality,
+PySyzygos keeps a \textbf{sigma table} with each object's own value from JPL Horizons. Press \gui{Path uncertainties
+(outside the main belt)} in \tab{System} about once a month; it takes about an hour the first time. The first pick
+without it asks: \gui{Build it now, then pick} or \gui{Pick without it}. Without the table, those objects get a
+fixed allowance, and the pick says so in orange.
+
+\section{What the pick leaves you}
+\begin{itemize}
+  \item The table of events, sortable, with the target asteroids marked. It is also under
+    \gui{Saved picks of this site}, newest window first. \gui{Reload} rereads the list.
+  \item The pick is saved per site and window in \file{picks/}. \textbf{Every later search of this site whose window
+    lies inside the pick's uses it}, so one pick for a month serves all searches in that month.
+  \item \gui{Use for search} sets \tab{Search} to the pick's window and takes you there.
+  \item \gui{CSV} downloads the events (columns as configured in \file{csv\_exports.py}).
+  \item Orange lines are warnings: an older asteroid list, a missing sigma table, an Earth orientation prediction
+    used far ahead. They are kept with the pick.
+\end{itemize}
+
+\section{Speed and memory}
+A full pick of all 465{,}000 asteroids over 8 days takes about 5 minutes with 4 workers; longer windows take
+proportionally longer. Each worker needs about 0.5\,GB plus 55--60\,MB per day of the window. Keep
+workers~$\times$~(0.5\,GB + 55\,MB~$\times$~days) well below your free memory. The program sizes its chunks from the
+free memory by itself. With a whole-Earth pre-screen, the site test reads only the days and slices it needs. The
+optional Numba code (Section~\ref{sec:numba}) speeds up the site test about 10$\times$.

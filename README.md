@@ -56,6 +56,7 @@ NiceGUI: a local web interface to plan and run all tasks for easy event explorat
 - [Searching anywhere on Earth](#searching-anywhere-on-earth)
 - [Report: event list, maps and previews](#report-event-list-maps-and-previews)
 - [GUI step by step, with screenshots](GETTING_STARTED.md) (Getting started: from the install to a first prediction)
+- User manual (PDF, `docs/manual/`: `make` there, LaTeX): the workflow and every option, filter and export
 - [Server mode](SERVER_MODE.md) (the GUI from the observatory computer or a phone; the favorites API for programs)
 - [Contributing](#contributing)
 - [License](#license)

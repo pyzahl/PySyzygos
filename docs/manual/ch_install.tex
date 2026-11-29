@@ -1,0 +1,107 @@
+\chapter{Installing PySyzygos}
+\label{ch:install}
+
+PySyzygos runs on Linux, macOS and Windows. It is a Python program with a web interface that opens in your browser
+and runs only on your own computer. You need about 5\,GB of disk space for the star catalog and the planet data,
+and an internet connection for the first runs. Later, a search can run without a network
+(Section~\ref{sec:offline}).
+
+\section{Choose how to install}
+
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+  \toprule
+  \textbf{Way} & \textbf{For} & \textbf{Updates} \\
+  \midrule
+  Windows setup file & Windows users who want a Start menu entry & \gui{Update} in the program \\
+  git clone + uv & everyone who can use a terminal; the developer version & one click, \gui{Update} in
+    \tab{System} \\
+  PyPI (\cmd{uv tool install pysyzygos}) & releases only (1.6.0 and later) & \cmd{uv tool upgrade pysyzygos} \\
+  ZIP download & no git available & by hand (switching to git later keeps your data) \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{Windows: the setup file}
+Download \file{PySyzygos-Setup.cmd} from the latest GitHub release and double-click it. It installs a private copy
+of \emph{uv} and Python in your user folder, without administrator rights and without changing your PATH. It then
+installs PySyzygos, adds Start menu entries (PySyzygos, Observation Manager, Data setup, Check installation,
+Update, Uninstall) and a desktop icon, and starts the data setup. Closing the PySyzygos console window stops the
+program. Uninstalling keeps your data folder.
+
+\subsection{Linux and macOS (and Windows by hand): git and uv}
+\begin{enumerate}
+  \item Install uv, a small tool that brings the right Python and all packages:
+\begin{lstlisting}
+curl -LsSf https://astral.sh/uv/install.sh | sh        # Linux, macOS
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"   # Windows
+\end{lstlisting}
+    Open a new terminal afterwards.
+  \item Get PySyzygos and run the setup:
+\begin{lstlisting}
+git clone https://github.com/pyzahl/PySyzygos
+cd PySyzygos
+uv run pysyzygos setup
+\end{lstlisting}
+  \item Start it, from now on with this one command:
+\begin{lstlisting}
+uv run pysyzygos
+\end{lstlisting}
+\end{enumerate}
+On Linux and macOS, \file{linux\_install.sh} in the clone does the same without uv. It makes a virtual environment
+\file{.venv}, installs PySyzygos into it, runs the setup and starts the program.
+
+\section{The data setup}
+\label{sec:setup}
+
+\cmd{pysyzygos setup} asks a few questions, and pressing Enter takes the default:
+\begin{itemize}
+  \item \textbf{Your data folder}: where catalogs, results and settings live (default \file{\textasciitilde/PySyzygos},
+    or the clone itself). It can be anywhere, e.g.\ on a larger disk.
+  \item \textbf{Your site}: type \cmd{s} to skip it. You then set up your site in the program, on a map, which is
+    easier (Chapter~\ref{ch:site}).
+  \item \textbf{The star catalog}: G $\le$ 16 suits most telescopes, and its \textbf{parts} core + quality take about
+    4\,GB. It is downloaded from Zenodo or a mirror (resumable, checksum-verified).
+  \item The planet and Earth data (about 120\,MB) follow, then the optional path-uncertainty table
+    (Section~\ref{sec:sigmas}).
+\end{itemize}
+An interrupted setup continues where it stopped when you run it again. \cmd{pysyzygos setup -{}-status} (or
+\gui{Setup status} in \tab{System}) checks the installation.
+
+\section{Updates}
+In \tab{System} the top line says whether a newer version exists. \gui{What is new} lists the changes, and
+\gui{Update} installs it, followed by a restart (the power button in the header, then \gui{Restart}). A clone
+updates with \cmd{git pull}, a PyPI install with \cmd{uv tool upgrade pysyzygos}. Your data folder is never touched by
+an update.
+
+\section{Optional: faster picks with Numba}
+\label{sec:numba}
+Two of the pick's inner loops have compiled versions (Numba): the site test on a whole-Earth pre-screen (about
+10$\times$ faster) and the candidate scan (about 2$\times$). They give exactly the same events as the standard NumPy
+code, which stays the reference and the fallback. To install the optional part:
+\begin{lstlisting}
+uv sync --extra fast                  # in a clone
+pip install "pysyzygos[fast]"         # a pip/PyPI install
+\end{lstlisting}
+The first pick compiles the code once, which takes a few seconds; later picks load it from \file{.numba\_cache} in
+your data folder. The setting \key{numba} in \file{pysyzygos\_config.py} chooses the mode: \cmd{"auto"} (default),
+\cmd{"off"}, or \cmd{"verify"}, which runs both and reports any difference.
+
+\begin{note}[Intel Macs]
+  Numba has no current release for Intel Macs, so the optional part installs nothing there, and the pick uses the
+  NumPy code with the same results. The log says so once per pick.
+\end{note}
+
+\section{Where your data live}
+Everything PySyzygos keeps is in the data folder, which \tab{System} shows at the top:
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \file{sites.py}, \file{pysyzygos\_config.py} & your sites and your run settings (private, never in git) \\
+  \file{gaia\_dr3\_g16\_v2/} & the star catalog \\
+  \file{pysyzygos.db} & the results database: every search's events, favorites \\
+  \file{picks/}, \file{prescreen/} & saved picks and pre-screens \\
+  \file{maps/}, \file{favorites/} & KML paths, previews, globes; your favorites with their own copies \\
+  \file{horizons/}, \file{logs/} & horizon photos; every run's log (kept 30 days) \\
+  \bottomrule
+\end{tabularx}
+Downloads (orbit files, the asteroid list, size data) are cached in memory (\file{/dev/shm}) on Linux, else in the
+system's temporary folder, and fetched again after a restart. See Section~\ref{sec:offline} for keeping them.

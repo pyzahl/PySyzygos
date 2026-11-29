@@ -1,0 +1,137 @@
+\chapter{Results: the event list and its filters}
+\label{ch:results}
+
+\tab{Results} shows the report of the current results list: one row per event, brightest star first. Click any
+heading to sort; the page remembers the sort order. The report header shows the site, its equipment and limits, the
+run's statistics, the saved pick the targets came from, the Earth orientation data used, and any \gui{Warnings}.
+
+\section{The controls above the report}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \gui{Show} & \gui{Search results (your sites)}, \gui{Search results: anywhere on Earth}, or
+    \gui{Observed events (Occult archive)} (with the optional Occult data, Section~\ref{sec:observed}) \\
+  \gui{Rebuild report} & rebuild the page, e.g.\ after changing the distance setting \\
+  \gui{Check OWC Feeds} & look up the shown events in OccultWatcher Cloud: tags, number of stations, observers'
+    distances and commitments, shown under each asteroid \\
+  \gui{CSV} & download exactly the rows the table shows, in its order \\
+  \gui{KStars/Stellarium: set its location to the event site} & the pointing buttons move the planetarium program's
+    location to the event's site too (Section~\ref{sec:pointing}) \\
+  \bottomrule
+\end{tabularx}
+
+\section{The columns}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \textbf{Asteroid} & number and name; a link to its JPL page; hover for the orbit class and the orbit used \\
+  \textbf{Event time (UT)} & the closest approach at your site \\
+  \textbf{Star mag} & Gaia G of the star, with marks (below) \\
+  \textbf{Mag drop} & the brightness drop with the star fully covered \\
+  \textbf{Max dur (s)} & the duration on the center line; hover for how many detection frames it allows \\
+  \textbf{Altitude} & the star's altitude and compass direction; a checkbox in the heading shows the azimuth in
+    degrees instead \\
+  \textbf{Moon dist} & the Moon's distance from the star, while the Moon is up \\
+  \textbf{Shadow dist} & your distance from the center line, ``inside'' when within the shadow; hover for both the
+    ground and the plane value \\
+  \textbf{Chance} & the probability that the shadow covers your site, and the distance in path sigmas, e.g.\
+    ``33\,\% · 0.6$\sigma$'' \\
+  \textbf{Tools} & \favstar, \gui{KStars}, \gui{Stellarium}, \gui{Map}, \gui{Preview}, \gui{Globe}, \gui{KML} \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{Marks}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \textbf{*} after the name & size estimated from H with an assumed albedo: diameter, duration and shadow width
+    are uncertain by a factor of about 1.7 \\
+  \textbf{+moon} & a known satellite; for some binaries each body is its own event, marked \emph{primary} or
+    \emph{satellite} \\
+  \textbf{in 1$\sigma$} & your site is outside the shadow, but within the path's uncertainty band \\
+  \twimark\ $-8$° & twilight: the Sun is above $-12$° at the event \\
+  \hzmark\ yellow / red & the star is behind your horizon (kept only with a negative margin or a fixed limit) / close
+    to it \\
+  \supmark & a supplement star (Gaia two-parameter solution, or high RUWE) \\
+  \dblmark & a close or double star changes the drop; hover for the companions \\
+  \textbf{WDS 1.2''} & a known double in the Washington Double Star Catalog: the closest pair's separation \\
+  \textbf{var 0.8} & a known variable in AAVSO's VSX: its amplitude \\
+  \textbf{pm ?} & the proper-motion check of a two-parameter star could not be made \\
+  red / amber star badge & the star's own position uncertainty exceeds the shadow radius / half of it \\
+  \bottomrule
+\end{tabularx}
+
+\begin{caution}[A companion star]
+  A companion within a few arcseconds blends into the star's image. The drop is then smaller, and it may show as a
+  step when one star is covered and the other is not. A variable's brightness on the night may differ from the
+  catalog's.
+\end{caution}
+
+\section{The filter bar}
+\label{sec:filterbar}
+Open \gui{Filter} above the table. It filters at once and says ``showing n of m''.
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \gui{from (UTC)} / to & a time window of event times \\
+  \gui{G $\le$} & the faintest star \\
+  \gui{duration $\ge$} & the shortest event, s \\
+  \gui{drop $\ge$} & the smallest drop, mag \\
+  \gui{star alt $\ge$} & the lowest star altitude \\
+  \gui{Sun $\le$} & the highest Sun altitude; $-12$ removes twilight \\
+  \gui{RUWE $\le$} & Gaia's astrometric quality; stars without a value pass \\
+  \gui{chance $\ge$} & the chance that the shadow covers your site, \% \\
+  \gui{$\sigma$/path width $\le$} & the 1-$\sigma$ path uncertainty in shadow widths, as OccultWatcher's SigPW:
+    0.5 means the 1-$\sigma$ error is half the shadow's width \\
+  \gui{frames $\ge$} & at least this many data points across the drop. Each exposure is then duration/N, and the
+    star must still be bright enough for your telescope at that exposure. E.g.\ 10 \\
+  \gui{clear of horizon $\ge$} & the star at least this high above your horizon. It works on searches made before
+    the horizon was set too \\
+  class & a group (NEO, main belt, Jupiter Trojans, ...) or one JPL orbit class \\
+  \gui{hide:} & supplement stars, uncertain stars, close/double stars, WDS pairs, variable stars, twilight,
+    horizon, estimated sizes \\
+  \gui{only:} & \gui{+moon}: asteroids with a known satellite \\
+  \bottomrule
+\end{tabularx}
+
+\gui{Save as…} keeps the settings under a name, and \gui{Saved filter sets} brings them back. The sets are shared
+by Results, Favorites and Planets \& Moons. Each page remembers its last filter. \gui{CSV} and \gui{\favstar\ Star all shown} (and in
+\tab{Favorites} \gui{Map of all} and the mass actions) work on the shown rows only.
+
+\begin{weadvise}[A filter set to start with]
+  For a typical 25--35\,cm telescope with a video camera: G $\le$ 13, duration $\ge$ 0.5, drop $\ge$ 0.3,
+  Sun $\le$ $-12$, star alt $\ge$ 15 (or clear of horizon $\ge$ 5), chance $\ge$ 20. Then sort by \textbf{Chance}.
+  Save it as ``my nights'', and loosen it for campaign targets.
+\end{weadvise}
+
+\section{The SQL filter (advanced)}
+\gui{SQL filter (advanced)} takes a condition on the results database, for whatever the filter bar cannot say:
+\begin{lstlisting}
+mag < 11 AND chance > 30
+duration >= 1 AND sun_alt < -12
+name LIKE '%Phaethon%'
+class IN ('TJN', 'TNO')
+star_alt > horizon_alt(star_az) + 5
+(mag <= 12.5 AND chance >= 20) OR duration >= 3
+\end{lstlisting}
+\begin{itemize}
+  \item Opened while empty, the box starts with the filter bar's settings as SQL; \gui{From filter bar} does it at
+    any time. Then change an AND into an OR, add parentheses, and so on.
+  \item Field names appear as buttons while you type. \gui{Fields (click one to insert it)} lists them all, with
+    unit and meaning.
+  \item \cmd{horizon\_alt(star\_az)} is your horizon's altitude in the star's direction (NULL without a horizon).
+    \cmd{horizon\_alt(star\_az, site)} uses each event's own site.
+  \item \gui{Apply} rebuilds the report with the matching events, and a note says the filter is on. \gui{Clear}
+    shows all again. \gui{Save as ...} keeps a condition under a name.
+  \item The database is opened read-only. A condition is one expression, and a query running longer than 10\,s is
+    stopped.
+\end{itemize}
+The same condition works on the command line: \cmd{pysyzygos report hits\_log.csv -{}-where "mag < 11"}.
+
+\section{CSV downloads}
+\gui{CSV} exports the rows the table shows, in its order, with the filter bar, the SQL filter and the sorting
+applied. By default it takes the columns and values exactly as shown. \file{csv\_exports.py} in the data folder
+chooses other columns: a list of (heading, source) pairs per table, where the source is a shown value, a raw record
+field (\cmd{"raw:star\_ra"}), \cmd{"*"} for all remaining fields, or a Python function. The files are UTF-8, so
+spreadsheets show ° and the Moon symbols correctly.
+
+\section{Keeping events: \favstar}
+\favstar\ in a row adds the event to your favorites (Chapter~\ref{ch:review}). \gui{\favstar\ Star all shown}, below
+the filter bar, adds every event the table shows.

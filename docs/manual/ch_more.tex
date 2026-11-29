@@ -1,0 +1,79 @@
+\chapter{More: planets, the whole Earth, the System tab}
+\label{ch:more}
+
+\section{Planets and moons}
+\tab{Planets \& Moons} searches occultations by the planets Mars to Neptune, the dwarf planet Pluto and their moons.
+Per system it offers the planet and its larger moons (radius 150\,km and up) to tick, and one box for the smaller
+moons. No pick is needed. Choose \gui{Start (UTC date)}, \gui{Days}, \gui{Star G limit} and \gui{Moons: min. drop
+(mag)}, then \gui{Run}. The results are a list of their own:
+\begin{itemize}
+  \item per event the \textbf{disappearance (D)}, the closest approach and the \textbf{reappearance (R)} at your site,
+    the duration, the star, altitude, the Moon, the shadow distance and the chance;
+  \item map, preview (the planet as a disk with its moons), globe and KML, as for asteroids.
+\end{itemize}
+A star covered by a planet disappears completely, so planets have no drop limit, only the star limit. Moons need a
+measurable drop. Saturn's rings and the planets' atmospheres are not modeled. Positions come from JPL Horizons,
+or from NAIF's kernels when installed (\tab{System}, \gui{Planets and moons offline}).
+
+\section{Anywhere on Earth}
+\label{sec:earth}
+\tab{Search} \then \gui{Anywhere on Earth} finds every event of the listed targets whose shadow touches the Earth,
+by day or by night, without a site, a Sun or altitude limits, or a reach. Each event is described at its center-line
+point at the moment of closest approach to the Earth's center: altitudes, Sun and Moon there, and a map pin. Its
+results are a list of their own: \tab{Results} \then \gui{Show} \then \gui{Search results: anywhere on Earth}.
+Favorites from it get an ``anywhere'' site named by its position (on land or ocean).
+
+Use it for campaign targets (where is the next event anywhere?) and to plan travel.
+
+\section{Observed events from the Occult archive}
+\label{sec:observed}
+With the optional Occult data (\tab{System} \then \gui{Occult data}, D.~Herald's archive from IOTA), \gui{Show}
+\then \gui{Observed events (Occult archive)} lists about 17{,}000 observed events: chords, observers, the fitted
+size and its quality, satellites found. Click a row for the details per observer. \gui{Check at the ... site(s)}
+predicts the event at each observer's site with PySyzygos and compares it with the observed chord times.
+\gui{Check our predictions} in \tab{System} does this for the whole archive and writes a summary.
+
+\section{The System tab}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \textbf{Update} & the newer version, \gui{What is new}, \gui{Update}, then restart \\
+  \gui{Setup status} & checks the installation, in the log \\
+  \gui{Refresh Earth orientation} & downloads NAIF's newest Earth orientation file now \\
+  \gui{Path uncertainties (outside the main belt)} & the sigma table (Section~\ref{sec:sigmas}), monthly \\
+  \textbf{Shadow distance} & on the ground (default) or in the fundamental plane \\
+  \textbf{Orbits of TNOs and Centaurs} & JPL Horizons, or NIMA when newer, or NIMA always \\
+  \textbf{Data in use} & leap seconds, Earth orientation (measured to, predicted to), DE440, the star catalogs, the
+    asteroid data in the cache, offline copies, saved picks, pre-screens, planets and moons, the results database \\
+  \gui{Download orbits again}, \gui{Empty cache} & delete the cached orbit files, or also the asteroid list and
+    size data \\
+  \textbf{Star catalog} & its parts, ready-made catalogs, and deeper builds (Section~\ref{sec:catalog}) \\
+  \textbf{Planets and moons offline} & a NAIF kernel per planet system \\
+  \textbf{Double and variable stars} & \gui{Look up the result stars in the WDS and VSX after each search}; local
+    copies of both catalogs for big searches and offline use \\
+  \textbf{Occult data} & the optional IOTA/Occult files: diameters, magnitudes, binaries, observations, Gaia doubles \\
+  \gui{Keep copies of orbit downloads for use without network} & offline copies (Section~\ref{sec:offline}) \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{Star catalogs}
+\label{sec:catalog}
+The catalog selected in the header (\gui{Catalog}) is used by every run. The ready-made one goes to G 16 and has
+these parts: core (the stars), quality (RUWE, errors, flags), extras (colors, radial velocities) and star names
+(UCAC4, Tycho, HIP). Tick a part to add it. Untick it to switch it off and keep the files, or to delete it.
+\gui{Check online} lists ready-made deeper catalogs (G 18.7 on Zenodo). \gui{Build in the background} builds any limit
+from ESA's Gaia files, which takes hours. A build continues after the GUI is closed, and \gui{Retry the missing steps}
+finishes steps a busy server held up.
+
+\section{Server mode: the observatory computer or a phone}
+The GUI normally listens only on your own computer. On a home server it can serve your observatory computer or a
+phone, for one user, with a password: \cmd{pysyzygos gui -{}-set-password}, then \cmd{pysyzygos gui -{}-host
+0.0.0.0}. Pointing buttons and quitting are off in this mode. \file{SERVER\_MODE.md} covers the setup, a system
+service, HTTPS, and Tailscale for access from outside. Never open a port to the internet.
+
+\section{After the night: the Observation Manager}
+The Observation Manager is a separate app (\gui{Observations} in \tab{Favorites}, or \cmd{pysyzygos
+gui-observation}, port 8081). It collects your observed events and writes the report of each event and station as an
+IOTA-ES report form. PyStarLight's video analysis imports directly: the D and R times with their accuracy, and the
+recording's own data (GPS site and time, camera, telescope, observers), each field marked with where it came from.
+Its chord plot puts all stations of one event into one profile with a fitted ellipse. See
+\file{OBSERVATION-MANAGER.md}.

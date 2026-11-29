@@ -1,0 +1,137 @@
+\chapter{Reviewing an event}
+\label{ch:review}
+
+Each event row has its tools, and the favorites add a full event panel. This chapter goes through them in the order
+you would use them: where is the path, what will the camera see, how do I point at it, and is it worth the night?
+
+\section{The map}
+\gui{Map} opens the shadow path on OpenStreetMap, zoomed to the point of the path nearest your site. The lines:
+
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+  \toprule
+  \textbf{Line} & \textbf{Style} & \textbf{Meaning} \\
+  \midrule
+  center line & green & the track of the shadow's center \\
+  shadow limits & red & one radius to either side: the shadow's edges \\
+  1-$\sigma$ limits & purple, dotted & the edge's 1-$\sigma$ uncertainty: the true edge lies inside about 2 times
+    in 3 \\
+  3-$\sigma$ limits & orange, dashed & almost always inside \\
+  center line at site height & light green, dashed & the center line as seen from your site's height \\
+  satellite zone & cyan, dotted & where a known moon's shadow can pass \\
+  proper-motion alternatives & pink & the center line with other proper motions of a two-parameter star \\
+  body lines & own colors & binaries computed body by body: each body's center line and limits \\
+  \bottomrule
+\end{tabularx}
+
+The legend under the map names every line drawn, with each body's name for multi-body systems. Your site is
+pinned, with your reach as a dotted circle. A link opens the nearest path point in Google Maps.
+
+\begin{note}[The map needs a server]
+  OpenStreetMap tiles need the page to be served, as the GUI does. A report opened as a file from disk shows the
+  table, but no map tiles.
+\end{note}
+
+\section{The preview: what your camera will see}
+\gui{Preview} draws the star field around the target star at the event date, from the local catalog, with north up
+and east left:
+\begin{itemize}
+  \item your camera's frame, from the site's focal length and sensor;
+  \item the target star, and the asteroid's position and track with time ticks;
+  \item the search corridor as dotted lines along the track;
+  \item a \textbf{magnifier} at the top right on the target star: neighbors within 6 magnitudes, with their
+    magnitude difference and separation, each drawn with a seeing halo. Its field is 3 times the nearest
+    neighbor's distance, between 10 and 50'', or 30'' without one. Hover a star for its position angle, when the
+    asteroid passes it, and how far its own shadow falls from yours.
+\end{itemize}
+For planets and moons, the bodies of the system are drawn as disks at their size.
+
+\section{The globe}
+\gui{Globe} shows the whole Earth as seen from the star: the path with minute marks, day and night, and the event's
+parameters. On the A4 page, two panels below it show the geometry at true scale (in AU), and how the light paths
+bend. The Sun's gravity, and Jupiter's or Saturn's when they matter, deflect the starlight. The panel shows where the
+asteroid stands on the bent ray and how far that moves the shadow.
+
+\section{Pointing tools}
+\label{sec:pointing}
+
+\subsection{Stellarium (any system)}
+\gui{Stellarium} sets Stellarium to the event time with the clock stopped, turns the view to the star with a field
+like your camera's, and selects the star, by its HIP number or Gaia DR3 id when Stellarium's catalogs reach it. With
+\gui{KStars/Stellarium: set its location to the event site} it moves Stellarium to the site and its time zone too.
+
+\textbf{Setup, once}: Stellarium, Configuration (F2) \then Plugins \then \textbf{Remote Control}: tick \textbf{Load
+at startup} and restart Stellarium. Then \textbf{configure}: tick \textbf{Server enabled} and \textbf{Enable
+automatically on startup}. Keep port 8090, leave authentication off, and \textbf{Save settings}.
+
+\subsection{KStars (Linux)}
+With KStars running, each event gets a \gui{KStars} button. It sets the site, the time and the view on the star, with
+a field like the preview's. KStars can label a star only by a proper name, which occultation stars rarely have. So
+make a marker for the center once: Settings \then FOV Symbols \then \textbf{New...}, name it e.g.\ ``PySyzygos
+Pointer'', 0.5 $\times$ 0.5\,arcmin, shape \textbf{Crosshairs}, a bright color, and tick it. The crosshair then sits
+on the star after every click.
+
+\begin{note}[KStars' clock label]
+  KStars chooses the time zone of a location it is moved to by itself, so its local-time label can be off by an
+  hour or two. The sky is computed for the right UT.
+\end{note}
+
+\subsection{Your own programs: the favorites API}
+A camera or mount program can read your favorites directly: \cmd{GET /api/v1/favorites},
+\cmd{/api/v1/favorites/next} or \cmd{/api/v1/favorites/\{key\}} give each event's target, time and shadow window, the
+star's names and its ICRS and apparent position, and the altitude and azimuth at the site. A token
+(\cmd{pysyzygos gui -{}-new-token NAME}) gives a program read access, also from another computer in server mode.
+\file{SERVER\_MODE.md} describes the fields. They are kept stable, since outside programs read them.
+
+\section{Favorites: the event panel}
+\tab{Favorites} holds the events you starred, from any search and any site. Each favorite has its own copy of the
+map, preview and globe, so later searches do not change them. The table has the Results columns, plus a select box,
+the site and the status. An amber \textbf{note} flag under the status shows that the favorite has a note; hover it
+to read the note. \gui{times} switches between UT, your computer's time zone and each event's site.
+
+Click a row to open its panel below the table:
+\begin{itemize}
+  \item \textbf{Preview and path map} side by side.
+  \item \textbf{Event summary}, laid out like OccultWatcher Cloud's event page:
+    \begin{itemize}
+      \item Prediction: computed when, by which version and from which orbit solution, and the path error in
+        widths and in time.
+      \item Event: when the shadow is on the Earth, the combined magnitude, duration, drop, shadow width, the Moon,
+        and the solar elongation.
+      \item Star: constellation, ICRS and apparent position, RUWE, and close and double stars.
+      \item Object: diameter, distance, motion, H, albedo, shape and rotation, and satellites.
+    \end{itemize}
+  \item \textbf{Uncertainty ellipses} of the asteroid, the star and both combined, in one diagram, with the error
+    across the track in km.
+  \item \textbf{Size and shape}: the diameter and range used, its source, and SBDB's axes, rotation period, pole and
+    type where known. Then the earlier occultations by this asteroid.
+  \item \textbf{Horizon photo}: with a 360° photo of the site, the star at the event time drawn on it.
+  \item \gui{Double-star check (VizieR)}: WDS entries and Gaia's quality indicators for the star.
+  \item \gui{Predict each body (binary)}: for asteroids with a known moon, each body's offset from the system point,
+    its closest approach at your site, and its path on the map.
+  \item \textbf{Status} (planned, observed, cancelled, clouded) and a \textbf{note}; \gui{Save}.
+\end{itemize}
+
+\subsection{The buttons at the top}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \gui{Cloud forecast} & Open-Meteo's forecast for every favorite in the next 16 days: a symbol under each event's
+    time and the hours around it in the panel. Trust only the last 1--3 days before the night. \\
+  \gui{Map of all} & one map with every shown favorite's path (center line, shadow and 1-$\sigma$ limits), each in
+    its own color and labeled with asteroid and date, with a list to hide or zoom to single events \\
+  \gui{Lists} & save the current favorites under a name, load a list back (\gui{Load} replaces, \gui{Add} adds),
+    and move past observed events into a list of your own \\
+  \gui{Observations} & opens the Observation Manager for your reports after the night \\
+  \gui{Path verification} & shows the path tools in the panel (Chapter~\ref{ch:paths}) \\
+  \gui{CSV}, \gui{Check OWC Feeds} & as in Results \\
+  \bottomrule
+\end{tabularx}
+
+\begin{weadvise}[Before the night]
+  \begin{enumerate}
+    \item Search the event again (\tab{Search}, its asteroid alone, a one-day window). The panel says when the
+      prediction was computed and from which JPL orbit solution.
+    \item Check the \gui{Cloud forecast}, and the horizon photo for trees in the star's direction.
+    \item Point with \gui{Stellarium} or \gui{KStars} and compare the field with the \gui{Preview}.
+    \item Set the status, and after the night, enter your result and times in the note.
+  \end{enumerate}
+\end{weadvise}

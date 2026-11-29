@@ -1,0 +1,92 @@
+\chapter{Shadow paths and their export}
+\label{ch:paths}
+
+\section{What the lines mean}
+\label{sec:lines}
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+  \toprule
+  \textbf{Line} & \textbf{From the center line} & \textbf{Based on} \\
+  \midrule
+  shadow limits & $r$ & the asteroid's \textbf{size}, best estimate \\
+  1-$\sigma$ limits & $r + \sigma$ & the \textbf{orbit} (and star) uncertainty \\
+  3-$\sigma$ limits & $r + 3\sigma$ & the same \\
+  center line at site height & shifted by $h/\tan(\text{alt})$ & your \textbf{height} above the ellipsoid \\
+  satellite zone & $r$ + moon distance + its radius & a \textbf{moon} of the asteroid, position not predicted \\
+  \bottomrule
+\end{tabularx}
+
+\begin{itemize}
+  \item \textbf{Sigma is not a size uncertainty.} It is the uncertainty of the asteroid's \emph{position} at the
+    event, from JPL Horizons' error ellipse (or NIMA's table), taken across the track, combined with the star's
+    position error. Without a Horizons value, a default of 10\,km (3-$\sigma$) is used.
+  \item The \textbf{size uncertainty} (e.g.\ the SBDB diameter $\pm 3\sigma$, or the range from H) is not drawn. It
+    sets the search range, and the favorites show it in their size line.
+  \item \textbf{Heights}: all lines lie at height 0 on the WGS84 ellipsoid, as in Occult and OccultWatcher. Seen from
+    height $h$ the path shifts toward the star's azimuth by about $h/\tan(\text{star altitude})$: 2{,}000\,m at 30°
+    is 3.5\,km. The dashed light-green line is the center line at your site's height. The shadow distance and the
+    chance already include this, because the search solves for your site in 3-D.
+  \item \textbf{Light time per point}: each line point gets the asteroid's light time from that point on the ground,
+    not from the Earth's center, which matters by up to a few hundred meters.
+\end{itemize}
+
+\section{Distance on the ground and in the plane}
+\label{sec:distance}
+The solver works in the fundamental plane, which faces the star. On the ground, the shadow's footprint is stretched
+across the track by up to $1/\sin(\text{star altitude})$: 1.4$\times$ at 45°, 2.9$\times$ at 20°.
+\textbf{Shadow dist} in Results and Favorites shows the \emph{ground} distance across the track by default, and the
+hover gives both values. \tab{System}, \gui{Shadow distance in Results and Favorites}, switches the tables to
+\gui{in the fundamental plane}. The chance and the reach always use the plane distance. A ground reach would keep
+fewer events at low altitudes, so the plane reach keeps rather more.
+
+\section{KML for Google Earth and Google Maps}
+Every event's path is a KML file in \file{maps/} (\gui{KML} in each row; a copy in each favorite's folder). It holds
+all the lines above, plus minute marks.
+\begin{itemize}
+  \item \textbf{Google Earth}: open the file.
+  \item \textbf{Google My Maps} (the only way into Google Maps): \href{https://www.google.com/maps/d}{google.com/maps/d}
+    \then \textbf{Create a new map} \then under \emph{Untitled layer} \textbf{Import} \then drop the KML files.
+  \item Any GIS (QGIS and others) reads KML directly.
+\end{itemize}
+
+\section{Exporting and checking a path: Path verification}
+Tick \gui{Path verification} at the top of \tab{Favorites}, click an event, and scroll to its \emph{Path
+verification} section. These tasks run beside a search or pick, with their own log in the Favorites tab.
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \gui{Compute our path (fresh)} & runs the search for this event only, with today's orbit from JPL, and keeps the
+    path and the orbit files with the favorite, so a later comparison uses the same orbit \\
+  \gui{Export our path (Occult layout)} & our path as a text table in Occult's layout (longitude, latitude, UT,
+    altitudes, limits), every 1.45\,s, for Occult or any other program \\
+  \gui{Compare} & paste or load Occult's path listing, optionally its plot header (orbit JPL\#, star RA/Dec,
+    diameter), and compare: sample points, offsets across and along the track, a fit in the fundamental plane, and a
+    one-line result. Other path tables work too: only the center line's longitude, latitude and time are needed, in
+    any common layout \\
+  \gui{Step by step} & every step for this event: the star from the Gaia catalog through each correction with its
+    amount, the asteroid (geocentric and barycentric, light time, deflection), the Besselian elements in ICRF axes
+    and in axes of date at touch-down, center and leaving, and the geodetic points then \\
+  \gui{Last report} & the last comparison again; Markdown and CSV are kept in \file{favorites/<event>/pathcheck/} \\
+  \bottomrule
+\end{tabularx}
+
+\begin{tip}[Compare on the same day]
+  Orbits change with new observations. When you compare with another program, compute both sides on the same day.
+  \gui{Compute our path (fresh)} always downloads today's orbit.
+\end{tip}
+
+\section{Other exports}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \textbf{Map of all} & every shown favorite's path on one page (\file{favorites/glance.html}) \\
+  \textbf{Globe} & an SVG page per event (\file{maps/<event>\_globe.svg}), printable on A4 \\
+  \textbf{Preview} & an SVG per event (\file{maps/<event>.svg}) \\
+  \textbf{CSV} & events from Results, Favorites, Pick and Planets \& Moons, as shown or as configured \\
+  \textbf{favorites.csv} & every favorite with all fields, rewritten with every change \\
+  \textbf{Path arrays} & with \key{debug\_save\_paths} = True in \file{pysyzygos\_config.py}, every path line is
+    also saved as a NumPy file (\file{maps/<event>\_path.npz}): time, longitude, latitude per point \\
+  \textbf{Database} & \file{pysyzygos.db} (SQLite), view \cmd{hits}: all events with typed columns, for any SQLite
+    tool \\
+  \bottomrule
+\end{tabularx}
+
+On the command line, \cmd{pysyzygos path-check run|export|compare|steps <favorite key>} does the same as the buttons.

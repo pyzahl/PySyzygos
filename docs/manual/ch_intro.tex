@@ -1,0 +1,119 @@
+\chapter{What PySyzygos does}
+\label{ch:intro}
+
+PySyzygos predicts asteroid occultations of Gaia stars for \emph{one observer site}: the moments when an
+asteroid passes in front of a star and its shadow sweeps across the place where you observe. It checks every known
+asteroid against the stars along its path, computes the events that reach your site exactly, and gives you
+everything you need to observe one: the time, the star's brightness drop and the duration, the shadow path on a
+map, the star field your camera will see, the path's uncertainty, and tools to point your telescope.
+
+The name comes from the Greek \emph{sýzygos}, ``yoked together'', the root of \emph{syzygy}. During an
+occultation the observer, the asteroid and the star stand in one line.
+
+\section{A few terms first}
+
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=4pt,font=\sffamily\bfseries\color{accent}]
+  \item[Occultation and shadow]
+    Seen from the Earth, the asteroid covers the star for a few tenths of a second up to many seconds. The star's
+    light is blocked in a cylinder behind the asteroid, the \emph{shadow}. It is as wide as the asteroid, and it moves
+    across the Earth at typically 5 to 25\,km/s.
+  \item[Shadow path, center line, limits]
+    The ground track of the shadow. The \emph{center line} is the track of the shadow's middle. The \emph{shadow
+    limits} lie one asteroid radius to either side. Only observers between the limits see the star disappear.
+  \item[Path uncertainty ($\sigma$)]
+    The asteroid's orbit and the star's position are known only to some accuracy, so the true path may lie to one
+    side of the prediction. PySyzygos draws the 1-$\sigma$ and 3-$\sigma$ limits of the path. For small or distant
+    asteroids the uncertainty is often larger than the shadow itself.
+  \item[Star magnitude (G), drop, duration]
+    Star brightness is Gaia's G magnitude. The \emph{drop} is how much fainter the combined light of star and
+    asteroid becomes while the star is covered. The \emph{duration} is the length of the event on the center line,
+    the longest it can be. Off the center line the chord is shorter.
+  \item[Reach]
+    How far you are willing to travel from your site to get under a path. An event is kept if your site lies within
+    the shadow radius, plus $n\,\sigma$ (the path uncertainty), plus your reach, of the center line.
+  \item[Chance]
+    The probability that the shadow really covers your site. It follows from your distance to the center line, the
+    shadow radius and the path's $\sigma$.
+  \item[Fundamental plane]
+    The plane through the Earth's center facing the star. It is the natural place to compare shadow and observer.
+    Distances ``in the plane'' differ from distances ``on the ground'' when the star is low (Chapter~\ref{ch:paths}).
+\end{description}
+
+\section{The workflow at a glance}
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=7mm and 6mm,
+  box/.style={rectangle,rounded corners=3pt,draw=accent,line width=0.9pt,fill=accentlight,
+    minimum width=27mm,minimum height=13mm,align=center,font=\sffamily\small},
+  opt/.style={box,draw=rule!80!ink,fill=guibg},
+  arr/.style={-{Stealth[length=2.4mm]},line width=0.9pt,color=accent}]
+  \node[box] (site) {\textbf{Site}\\[-1pt]\footnotesize where and with what};
+  \node[box,right=of site] (pick) {\textbf{Pick}\\[-1pt]\footnotesize all asteroids,\\[-2pt]\footnotesize your site};
+  \node[box,right=of pick] (search) {\textbf{Search}\\[-1pt]\footnotesize exact prediction};
+  \node[box,right=of search] (results) {\textbf{Results}\\[-1pt]\footnotesize review, filter};
+  \node[box,below=of results] (fav) {\textbf{Favorites}\\[-1pt]\footnotesize plan the night};
+  \node[opt,left=of fav] (obs) {\textbf{Observation}\\[-1pt]\textbf{Manager}\\[-1pt]\footnotesize report};
+  \node[opt,below=of pick] (pre) {\textbf{Pre-screen}\\[-1pt]\footnotesize optional speed-up};
+  \draw[arr] (site) -- (pick);
+  \draw[arr] (pick) -- (search);
+  \draw[arr] (search) -- (results);
+  \draw[arr] (results) -- (fav);
+  \draw[arr] (fav) -- (obs);
+  \draw[arr,dashed] (pre) -- (pick);
+\end{tikzpicture}
+\end{center}
+
+\begin{enumerate}
+  \item \textbf{Site} (once): where you observe, your telescope and camera, and your limits (lowest star
+    altitude, the Sun, how far you travel). From your equipment PySyzygos derives the faintest usable star.
+  \item \textbf{Pick}: a fast screen of all known asteroids, up to about 465{,}000 of them, against the Gaia stars
+    along their paths. It runs for a window of days, with orbits integrated from JPL's elements. The pick finds the
+    events at your site and keeps the asteroids of the best ones as \emph{targets}.
+  \item \textbf{Search}: the exact prediction for these targets, with JPL Horizons' current orbit, the star's
+    position with all corrections, the size data, the path uncertainty and the maps.
+  \item \textbf{Results}: the event table with maps, star-field previews, a whole-Earth view, filters, and buttons
+    for Stellarium and KStars.
+  \item \textbf{Favorites}: the events you want to observe, each with its own copy of the map and preview, an event
+    summary, a weather forecast, a status and a note.
+  \item After the night, the \textbf{Observation Manager}, a separate app, collects your timings and writes the
+    report.
+\end{enumerate}
+
+\begin{note}[Why two steps, pick and search?]
+  Screening every asteroid exactly would take days. The pick integrates the orbits itself, to about 2\,km, and uses
+  generous margins. It is therefore a superset: it never drops a real event, and it may keep a few that the search
+  later rejects. The search then spends its effort only on the targets, with the best data available. A saved pick
+  is reused by every later search of the same site and window.
+\end{note}
+
+\section{Where the data come from}
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \textbf{Data} & \textbf{Source} \\
+  \midrule
+  Stars & Gaia DR3, as a local catalog on your disk (G $\le$ 16 ready-made, deeper ones can be built), with
+          supplementary stars, proper motions for two-parameter stars, and cross-identifications (UCAC4, Tycho,
+          HIP). \\
+  Asteroid list & JPL Small-Body Database (SBDB), full-precision orbital elements, for the pick. \\
+  Orbits & JPL Horizons for every target of the search. For TNOs and Centaurs, Lucky Star's NIMA can be used
+           instead. \\
+  Sizes & SBDB diameters (NEOWISE and others), else an estimate from H and an assumed albedo. \\
+  Planets, Earth & NASA NAIF SPICE kernels (DE440, Earth orientation, leap seconds). \\
+  Double, variable stars & Gaia flags, the Washington Double Star Catalog (WDS) and AAVSO's VSX. \\
+  Earlier occultations & NASA PDS ``Small Bodies Occultations'' and, optionally, D.~Herald's Occult archive. \\
+  \bottomrule
+\end{tabularx}
+
+The details of every computation, with sources, are in \file{ABOUT.md}. The comparisons with OccultWatcher and
+Occult are in \file{VERIFICATION.md}, and the formulas in the math slides \file{docs/math/pysyzygos\_math.pdf}.
+This manual is for using the program.
+
+\section{How to read this manual}
+
+Chapters~\ref{ch:install} and \ref{ch:firstrun} take you from the install to your first predicted event.
+Chapters~\ref{ch:site}--\ref{ch:paths} then go through every tab in working order: all its options and filters,
+how they behave, and what we recommend. Labels in \gui{this style} are exactly what the program shows, and
+\tab{Tabs} are named like this. \cmd{Commands} are things to type, and \key{keys} are settings in \file{sites.py}
+or \file{pysyzygos\_config.py}.

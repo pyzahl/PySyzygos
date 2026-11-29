@@ -1001,6 +1001,12 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   ID.n (\tag in displays, \eqtag in text lines); the function implementing one gets a comment block right above
   its def: `# Math: FP.1, FP.2 (slide FP): ...` (ranges ST2.1-ST2.3, "slide X" refs). After changing a formula or
   its code, run `python3 docs/math/check_xref.py` (tests/test_math_xref.py fails on references that do not exist).
+- `docs/manual/` (2026-11-29, tracked; user's request): the user manual, LaTeX (LuaLaTeX, plex-otf IBM Plex + IBM
+  Plex Math, tcolorbox boxes tip/note/caution/weadvise, \gui{label} = exact GUI label, \tab{}, \cmd{}, \key{}),
+  `pysyzygos_manual.tex` + one `ch_*.tex` per chapter (intro, install, firstrun, site, pick, search, results, review,
+  paths, more, reference), `Makefile` (version.tex from version.py, latexmk -lualatex); PDF not in git (like
+  docs/math). Keep GUI labels and defaults in step with the gui_*.py files. Pick chapter's top-N advice uses the
+  real numbers of a 20-day pick log (2026-11-29, 998 events).
 - `CONTRIBUTING.md`: fork/branch workflow, setup, tests, working with Claude Code, private files, pull requests,
   GPL-3.0-or-later for contributions. `LICENSE` (GPL-3.0 text), `CITATION.cff` (validated with cffconvert).
 - `tests/`: stand-in based tests, run each with `python tests/<name>.py` (no SPICE, astropy or network needed).

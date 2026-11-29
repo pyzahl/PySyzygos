@@ -82,6 +82,16 @@ weather_cache.json
 /docs/math/pysyzygos_math.pdf
 /docs/math/xref_table.tex.tmp
 /docs/math/version.tex
+# user manual (docs/manual): LaTeX build files; the PDF is built with make there
+/docs/manual/*.aux
+/docs/manual/*.log
+/docs/manual/*.out
+/docs/manual/*.toc
+/docs/manual/*.fls
+/docs/manual/*.fdb_latexmk
+/docs/manual/*.synctex.gz
+/docs/manual/pysyzygos_manual.pdf
+/docs/manual/version.tex
 /observations/
 /gui_observation_state.json
 /catalog_build.json

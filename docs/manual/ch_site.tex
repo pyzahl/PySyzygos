@@ -1,0 +1,159 @@
+\chapter{The site: where, with what, and your limits}
+\label{ch:site}
+
+Every pick and search is made for one site: the one selected at the top right, under \gui{Site for all runs}, on
+every tab. Next to it, \gui{Catalog} selects the local Gaia catalog. You can keep several sites, e.g.\ home, a
+dark-sky spot and a travel location, and switch between them. Sites are stored in \file{sites.py} in your data
+folder.
+
+\section{Position}
+\begin{itemize}
+  \item \textbf{On the map}: click to move the marker. The elevation is looked up.
+  \item \gui{Find a place} + \gui{Search}, or \gui{My IP location} for a rough start.
+  \item \textbf{Pasted coordinates}: paste into \gui{Latitude (°)}, \gui{Longitude (°, east +)} or
+    \gui{Elevation (m)}. Most formats are understood: decimal, degrees and minutes, DMS, N/S/E/W, labels, m/ft/km.
+    One paste fills all three fields, and a missing elevation is looked up.
+  \item \gui{MPC observatory}: the Minor Planet Center's list of about 2{,}700 observatories (type a code or a name).
+    \gui{MPC code} keeps your site's own code, if it has one.
+\end{itemize}
+
+The elevation is above mean sea level by default (\gui{above sea level}), as maps and most GPS displays give it.
+The computation needs the height above the WGS84 ellipsoid, so PySyzygos adds the geoid height there (EGM96, between
+$-107$ and $+85$\,m) when the site is saved. Choose \gui{above WGS84 ellipsoid} for heights that are already
+ellipsoidal (MPC codes, a GPS set to ellipsoid height).
+
+\begin{caution}[Height matters]
+  All path lines are drawn at height 0 on the WGS84 ellipsoid, as Occult and OccultWatcher draw them. At height $h$
+  the path shifts toward the star's azimuth by about $h/\tan(\text{star altitude})$: 1{,}000\,m at 30° altitude is
+  1.7\,km. The search computes your site in 3-D, and the map shows a separate center line at your site's height
+  (Section~\ref{sec:lines}).
+\end{caution}
+
+\section{Equipment}
+\begin{tabularx}{\linewidth}{@{}l c L@{}}
+  \toprule
+  \textbf{Field} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \gui{Aperture (cm)} & 25 & telescope aperture \\
+  \gui{Focal length (mm)} & 10 $\times$ aperture & with the sensor, it gives the camera field in the previews \\
+  \gui{Sensor (cameras)} & & a list of sensors with the cameras that use them; it fills the sensor width and height \\
+  \gui{Sensor width / height (mm)} & 5.6 / 3.2 & the sensor size \\
+  \gui{Detection frames} & 4 & frames the event must cover, as in OccultWatcher \\
+  \gui{Longest exposure (s)} & 0.64 & longest usable exposure; it sets the faintest star searched \\
+  \gui{MagAdjust (mag)} & 0 & OccultWatcher's MagAdjust: $+$ for a dark sky or a sensitive camera, $-$ for worse \\
+  \gui{Extinction (mag/airmass)} & 0 & recorded per event by the search, about 0.2 when used; never used to drop events \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{The faintest star: the Star G limit}
+\label{sec:starlimit}
+PySyzygos judges each event with OccultWatcher's General Observability Criterion. An event is observable if
+\[
+  G_\star < 5\log_{10}(\text{aperture}_{\text{cm}}) + 2.5\log_{10}\!\left(\frac{\text{duration}}{\text{frames}}\right) + 8.5 + \text{MagAdjust}.
+\]
+Bright stars therefore allow short events, and faint stars need long ones. The faintest star searched passes at the
+longest exposure, duration/frames = \gui{Longest exposure (s)}: about G 15.0 at 25\,cm and G 16.5 at 50\,cm. It is
+shown under the limits box and fills the \gui{Star G limit} field of \tab{Pick}, \tab{Search} and \tab{Planets \&
+Moons}. You can change it there for one run, and \gui{↺} restores it. The catalog's own limit (G 16 for the
+ready-made catalog) is always the upper bound.
+
+\section{Event limits: check these first}
+The amber box holds the limits that decide which events you get.
+
+\begin{tabularx}{\linewidth}{@{}l c L@{}}
+  \toprule
+  \textbf{Field} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \gui{Star altitude limit} + \gui{Min. (°)} & fixed, 10 & \gui{fixed min.}: the star must be higher than Min.
+    \gui{user horizon}: your horizon line decides (Section~\ref{sec:horizon}). \\
+  \gui{Max. Sun altitude (°)} & 0 & the Sun must be lower than this. Events in twilight (Sun above $-12$°) are kept
+    and marked \twimark\ in the results; set $-12$ to leave them out. \\
+  \gui{Min. duration (s)} & 0.4 & the shortest event, applied by the search to the nominal central duration \\
+  \gui{Reach (km)} & 20 & how far you travel from the site; drawn as a dotted circle on the map \\
+  \gui{Reach from n-σ limit (0-3)} & 1 & where the reach counts from (below) \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{Reach and the path uncertainty}
+\label{sec:reach}
+An event is kept when your site lies within
+\[
+  r + n\,\sigma_1 + \text{reach}
+\]
+of the center line, where $r$ is the asteroid's radius and $\sigma_1$ the 1-$\sigma$ path uncertainty across the
+track. With $n=0$ only the shadow's edge counts. With the default $n=1$ an event whose 1-$\sigma$ band comes within
+your reach is kept too, and the results mark it ``in 1$\sigma$'' with its chance.
+
+Why this matters: the predicted path is often uncertain by more than the shadow is wide. A sample of JPL Horizons
+uncertainties gave 3-$\sigma$ values above 50\,km for about 90\,\% of the main-belt asteroids smaller than 50\,km, and
+thousands of km for TNOs. With $n=0$ and a small reach, such events are dropped even though the shadow may well pass
+over you.
+
+\begin{weadvise}
+  Keep $n=1$. Use $n=2$ or 3 for campaign work on poorly known objects (TNOs, NEOs), where you want every event the
+  uncertainty allows. A larger reach (50--200\,km) suits observers who travel or who run remote stations.
+\end{weadvise}
+
+\section{Your horizon}
+\label{sec:horizon}
+Trees, houses and hills block parts of the sky. A horizon line lets PySyzygos keep only the events you can actually
+see, and mark the ones close to an obstacle. Open \gui{Horizon (optional): trees, buildings, hills}.
+
+\subsection{Getting a horizon}
+\begin{itemize}
+  \item \gui{Load UserHorizon.txt}: OccultWatcher's horizon file; the same file works in both programs. In a file
+    with several stations, the one named like the site is used, else the first.
+  \item \gui{Load a 360° photo}: an equirectangular photo (2:1), as a 360° camera or a phone's photo sphere saves it,
+    taken level at the telescope. The horizon line is found in it automatically when the sky is reasonably clear and
+    blue (a few clouds are fine), or exactly when the sky has been made transparent (PNG).
+  \begin{enumerate}
+    \item Align the photo. Its time is read from the photo (EXIF), filled into \gui{Sun at (site's local time)}, and
+      with the Sun in the photo the alignment is made by itself on loading. Otherwise type the time and click
+      \gui{Align by the Sun}. \gui{Fit to the horizon line} instead aligns the photo on horizon points you loaded
+      before. Azimuth ticks every 5° and 10° help to check.
+    \item \gui{Horizon from the photo} turns the line into horizon points, in whole degrees as in UserHorizon.txt.
+      \gui{Lower of photo and points} takes, per degree, the lower of the photo's line and the points loaded
+      before: clouds resting on a hill, which the photo takes for ground, are cut off.
+    \item \gui{UserHorizon.txt} downloads the result for OccultWatcher. \gui{Save sites.py} keeps everything.
+  \end{enumerate}
+  A GPS position in the photo is offered for the site when it differs from the site's by more than 100\,m.
+\end{itemize}
+
+\subsection{How the horizon acts}
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+  \toprule
+   & \gui{user horizon} (default once loaded) & \gui{fixed min.} \\
+  \midrule
+  Limit & the horizon line at the star's azimuth \emph{replaces} Min.\ in this site's picks and searches & Min.\ (°)
+    applies \\
+  Star behind the line & event left out & kept, marked \hzmark\ yellow \\
+  Closer than \gui{Margin (°)} & kept, marked \hzmark\ red & kept, marked \hzmark\ red \\
+  \bottomrule
+\end{tabularx}
+
+\begin{itemize}
+  \item \gui{Margin (°)} (default 15, OccultWatcher's warning threshold): a star closer than this to the line, in
+    any direction, is marked. A \emph{negative} margin, e.g.\ $-3$, is an allowance: stars up to that far
+    \emph{behind} the line are still kept (marked yellow). This is useful for a rough horizon.
+  \item The horizon is rough on purpose: no refraction, never below 0°.
+  \item Pre-screens never use a site's horizon or limits. They stop at the geometric horizon, so one pre-screen
+    serves any site.
+  \item The results filter \gui{clear of horizon $\ge$} works on events of searches made before you set the
+    horizon too (Section~\ref{sec:filterbar}).
+\end{itemize}
+
+\section{Saving and switching sites}
+\begin{itemize}
+  \item \gui{Add as new site} (or \gui{Add site}) makes a new site from what the map and form show, named as in
+    \gui{New site name}. It takes a horizon, photo or description only if you changed them in the form.
+  \item \gui{Save sites.py} stores the form into the selected site. The button turns amber, reading ``Save
+    changes'', while the form differs from what is saved.
+  \item Switching sites with unsaved changes asks first: save, discard or cancel.
+  \item A run saves the selected site's unsaved changes by itself.
+  \item \gui{Remove site} deletes the selected site after asking. \gui{Default for command-line runs} makes it the
+    site of runs without the GUI.
+\end{itemize}
+
+\begin{note}[Privacy]
+  \file{sites.py} holds your real coordinates. It stays in your data folder and is never part of the program's files.
+\end{note}

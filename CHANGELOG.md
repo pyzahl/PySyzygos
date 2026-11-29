@@ -7,6 +7,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **User manual** (`docs/manual/`, LaTeX with IBM Plex fonts; `make` there builds `pysyzygos_manual.pdf`): the
+  workflow from the site setup to a first search, then every tab's options and filters in working order (site and
+  horizon, pick with groups, ranking and pre-screens, search, results filters and SQL, event review with map,
+  preview, globe and pointing tools, favorites, shadow paths and their export), and a command-line and settings
+  reference. It recommends 300-500 pick targets instead of the default 40 (measured: the 40 brightest-star events
+  missed most of the events near the site).
 - **"Build the sigma table" next to the orange "no sigma table" warning** (Pick and Search tabs): one click starts
   the same job as the System tab's "Path uncertainties" (JPL Horizons, about 1 hour, shown in the log; Stop keeps
   what it has); when it is done, a message says to run the pick again. Shown only while the table is missing and

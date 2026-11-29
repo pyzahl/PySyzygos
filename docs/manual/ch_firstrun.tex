@@ -1,0 +1,72 @@
+\chapter{Your first prediction}
+\label{ch:firstrun}
+
+This chapter goes once through the whole workflow, from a fresh install to an event you will observe, with the
+defaults and the settings we recommend. The following chapters explain every option in detail.
+
+\begin{note}[The first time is the slow time]
+  Each step downloads data the first time: JPL's asteroid list for the pick (about 100\,MB, a minute or two), and
+  each target's orbit and size data for the search (about 1\,s per asteroid). Everything is kept, so later runs
+  take seconds to minutes.
+\end{note}
+
+\section{Step 1: your site}
+Start the program (\cmd{uv run pysyzygos}). The browser opens on the \tab{Site} tab.
+\begin{enumerate}
+  \item Click your observing place on the map. You can also search a place name, use \gui{My IP location}, or
+    paste coordinates into \gui{Latitude (°)}, in any usual format, e.g.\ \cmd{40.7128, -74.0060} or
+    \cmd{37°01'27"N 121°57'19"W}. The elevation is looked up. A shadow can be only a few km wide, so an exact
+    position matters.
+  \item Enter your telescope: \gui{Aperture (cm)}, \gui{Focal length (mm)}, and your camera in
+    \gui{Sensor (cameras)}. Type its name or sensor, e.g.\ ``174''.
+  \item Check the amber box \gui{Event limits: check these first}: the lowest star altitude, the Sun limit, the
+    shortest event, and your \gui{Reach (km)}, how far you would drive to get under a path. Below the box, PySyzygos
+    shows the faintest star your equipment can use.
+  \item Type a name in \gui{New site name} and click \gui{Add as new site}. The site is saved and selected at the
+    top right, under \gui{Site for all runs}, where every run takes it from.
+\end{enumerate}
+
+\section{Step 2: the pick}
+In \tab{Pick}, keep \gui{Start (UTC date)} (today) and set \gui{Days} to 7--14. Then decide two settings before the
+first run:
+\begin{itemize}
+  \item \gui{Which asteroids to screen}: at first the main belt is \emph{unticked}, so the pick screens only the
+    rarer groups (Trojans, NEOs, TNOs, ...: about 15{,}000 asteroids, seconds). Tick \gui{Main belt} for all
+    asteroids (about 465{,}000 at H $<$ 17, several minutes).
+  \item \gui{Targets (top)}: how many asteroids the search will compute. The default of 40 is small; we use a few
+    hundred (Section~\ref{sec:top}).
+\end{itemize}
+Click \gui{Run pick}. The log at the bottom shows the progress, and the table fills with the events found.
+Click \gui{Use for search}.
+
+\section{Step 3: the search}
+\tab{Search} now has the pick's window, and its targets come from the saved pick. Click \gui{Run search}. For each
+target, PySyzygos downloads the current orbit from JPL Horizons and computes each event exactly. The report appears
+in \tab{Results} when the run is done.
+
+\section{Step 4: review the events}
+\tab{Results} lists every event, brightest star first. Per event:
+\begin{itemize}
+  \item \gui{Map}: the shadow path near you, with limits, uncertainty lines and your site.
+  \item \gui{Preview}: the star field as your camera will see it, with a magnifier on the target star.
+  \item \gui{Globe}: the whole Earth seen from the star, with the path and minute marks.
+  \item \gui{Stellarium} and \gui{KStars}: point the planetarium program at the star, at the event time, from your site.
+  \item \favstar: keep the event in your favorites.
+\end{itemize}
+Open \gui{Filter} above the table to narrow the list, e.g.\ G $\le$ 12, duration $\ge$ 0.5\,s, Sun $\le -12$°, and
+chance $\ge$ 20\,\%.
+
+\section{Step 5: plan the night}
+In \tab{Favorites}, click a row. Below the table you get the preview and the path map side by side, an event summary,
+the uncertainty ellipses, the asteroid's size and shape, earlier occultations by it, a status and a note.
+\gui{Cloud forecast} adds the weather. Before the night, search the event again: orbits improve, and the favorite
+tells you from which orbit solution and run its prediction came.
+
+\begin{weadvise}[A good routine]
+  \begin{enumerate}
+    \item Once a month: \gui{Path uncertainties} in \tab{System}, and a fresh whole-Earth pre-screen, built or
+      downloaded (Section~\ref{sec:prescreen}).
+    \item Once a week: a pick for the next 2--3 weeks with \gui{Targets (top)} of 300--500, then the search.
+    \item Star the interesting events. One to two days before each one: search it again and check the weather.
+  \end{enumerate}
+\end{weadvise}

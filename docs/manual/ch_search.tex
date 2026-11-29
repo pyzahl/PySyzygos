@@ -1,0 +1,90 @@
+\chapter{The search: the exact prediction}
+\label{ch:search}
+
+The search computes each target's events exactly. It uses the current JPL Horizons orbit, the star's position with
+all its corrections, the size data and the path uncertainty. It writes the maps and previews, and it stores the
+events in the results database.
+
+\section{What the search does per target}
+\begin{enumerate}
+  \item Downloads the orbit from JPL Horizons as a SPICE file, two at a time. Files are kept for 7 days, and a file
+    of an earlier search whose window covers this one is reused.
+  \item Fetches the size data from SBDB (diameter and its uncertainty, or H and albedo), cached for 30 days.
+  \item Scans the asteroid's path against the local star catalog, with a corridor along the track.
+  \item For each candidate star: propagates the Gaia position to the event (proper motion, the frame correction for
+    bright stars, radial velocity for fast nearby stars), then corrects it for stellar parallax and light
+    deflection by the Sun, Jupiter and Saturn.
+  \item Solves for the closest approach at your site, with the asteroid's light time from your site, and keeps the
+    event if it passes the reach, drop, duration, altitude, Sun and horizon tests.
+  \item For every kept event: the path uncertainty from Horizons, the chance, double and companion stars, the
+    star's catalog entries, the shadow path (KML), the preview and the globe.
+\end{enumerate}
+
+\section{The settings}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \gui{Start (UTC date)}, \gui{Days} & the window; \gui{Use for search} in \tab{Pick} fills it \\
+  \gui{Star G limit} & faintest star, from the site (\gui{↺}: back to it) \\
+  \gui{Min. drop (mag)} & the smallest brightness drop kept (0.1) \\
+  \gui{At the site} / \gui{Anywhere on Earth} & your site, or every event of the targets whose shadow touches the
+    Earth (Section~\ref{sec:earth}) \\
+  \gui{Targets from the saved pick of this site (Pick tab)} & on: the newest saved pick of the selected site whose
+    window covers the search window. Off: the list below, which you can edit \\
+  \gui{Targets, comma separated} & asteroid numbers, or designations of unnumbered ones (\cmd{3200, 2026 ED138}) \\
+  \gui{Start a fresh results list} & on: \tab{Results} shows only this search (older results stay in the database);
+    off: add to the current list \\
+  \gui{KML maps}, \gui{Previews} & the path file and the star-field preview per event \\
+  \gui{Stellar parallax} & the star as seen from the Earth (up to several km on the path) \\
+  \gui{Light deflection (Sun, Jupiter, Saturn)} & gravitational light bending (up to about 6\,km) \\
+  \gui{Online Gaia check of the event stars} & one query to the Gaia archive after the search: double-star hints and
+    neighbors the local catalog leaves out \\
+  \gui{Local data only (no network)} & no look-ups at all: everything from the caches and offline copies \\
+  \bottomrule
+\end{tabularx}
+
+A line above the targets says which saved pick the search will use, or that none covers the window.
+
+\begin{tip}[A target the pick does not know]
+  Unnumbered asteroids, objects fainter than the pick's H limit, or a campaign target: switch the saved pick off and
+  type the numbers or designations. The search computes any asteroid JPL Horizons knows.
+\end{tip}
+
+\begin{note}[Same targets, another site]
+  A saved pick belongs to its site. To search the same targets at a nearby site, switch \gui{Targets from the saved
+  pick of this site} off: the list stays and is kept when you change the site.
+\end{note}
+
+\section{Settings in \tab{System} that change the search}
+\begin{itemize}
+  \item \gui{Orbits of TNOs and Centaurs}: JPL Horizons (default), NIMA when it has newer data, or NIMA whenever it
+    has the object. NIMA is the Lucky Star project's ephemeris, fitted with stellar-occultation positions, and for
+    many TNOs it is several times more precise than JPL's. The orbit used is named in each event's asteroid hover.
+  \item \gui{Look up the result stars in the WDS and VSX after each search}: known doubles and variables, online
+    (VizieR) or from local copies.
+  \item \gui{Shadow distance in Results and Favorites}: on the ground (default) or in the fundamental plane
+    (Section~\ref{sec:distance}).
+\end{itemize}
+
+\section{Working without a network}
+\label{sec:offline}
+Plan online, observe offline:
+\begin{itemize}
+  \item \tab{System}, \gui{Keep copies of orbit downloads for use without network}: every download (asteroid list,
+    orbits, size data) is also kept in the data folder's \file{offline/}. Without a network, a pick or search uses
+    these copies and says how old they are. \gui{Copy now} copies what is cached right away.
+  \item \gui{Local data only (no network)} in \tab{Search} runs without any network access, not even an attempt.
+    The path uncertainties then come from cached answers or the sigma table, and the run's \gui{Warnings} line says
+    what came from where.
+  \item When JPL Horizons does not answer, the search says so at once. It uses cached orbit files that cover the
+    window, however old, and names their download date.
+\end{itemize}
+
+\section{After the run}
+\begin{itemize}
+  \item The log ends with a \textbf{run summary}: where the time went, step by step.
+  \item \tab{Results} is rebuilt and shown.
+  \item Every automatic fallback (an old orbit, a skipped check, an Earth orientation prediction used far ahead) is
+    kept in the report header's orange \gui{Warnings} line, not only in the log.
+  \item Searching the same window again is fast: orbits and sizes are cached. Search a favorite again shortly before
+    the night: Horizons orbits improve with new observations, and an orbit older than 7 days is downloaded again.
+\end{itemize}

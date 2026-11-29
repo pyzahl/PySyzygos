@@ -1,0 +1,115 @@
+\chapter{Reference}
+\label{ch:reference}
+
+\section{The command line}
+Everything the GUI does is also available on the command line, for scripts, automation or a remote machine. Type
+\cmd{uv run pysyzygos ...} in a clone, or \cmd{pysyzygos ...} for a PyPI or Windows install. The site is
+\key{default\_site} in \file{sites.py}, or \cmd{PYSYZYGOS\_SITE=<name>} for one run.
+
+\begin{longtable}{@{}p{0.43\linewidth} p{0.53\linewidth}@{}}
+  \toprule
+  \textbf{Command} & \textbf{What it does} \\
+  \midrule
+  \endhead
+  \cmd{pysyzygos} & the GUI (\cmd{-{}-port}, \cmd{-{}-no-browser}) \\
+  \cmd{pysyzygos setup} & kernels, star catalog, sites; \cmd{-{}-status} checks \\
+  \cmd{pysyzygos sigmas build} & the sigma table (monthly) \\
+  \cmd{pysyzygos pick -{}-start D -{}-days N} & the pick; \cmd{-{}-top}, \cmd{-{}-sort}, \cmd{-{}-cam-limit},
+    \cmd{-{}-hmax}, \cmd{-{}-all}, \cmd{-{}-groups}, \cmd{-{}-a-min/-{}-a-max}, \cmd{-{}-reach}, \cmd{-{}-reach-sigma},
+    \cmd{-{}-prescreen auto|all|FILE}, \cmd{-{}-workers} \\
+  \cmd{pysyzygos picks list} & the saved picks \\
+  \cmd{pysyzygos prescreen build ... -{}-global} & a whole-Earth pre-screen (or \cmd{-{}-around-site KM},
+    \cmd{-{}-around-sites KM}, \cmd{-{}-region R}) \\
+  \cmd{pysyzygos prescreen list|remote|fetch|split} & list, see the shared ones, download, cut into slices \\
+  \cmd{pysyzygos search} & the search, with the settings of \file{pysyzygos\_config.py} \\
+  \cmd{pysyzygos run search '\{"days": 8\}'} & a run with settings changed for that run only \\
+  \cmd{pysyzygos report hits\_log.csv} & the HTML report; \cmd{-{}-where "..."}, \cmd{-{}-sort}, \cmd{-{}-distance} \\
+  \cmd{pysyzygos path-check run|export|compare|steps KEY} & the path tools of a favorite \\
+  \cmd{pysyzygos stellarium RA DEC UTC [FOV]} & point Stellarium \\
+  \cmd{pysyzygos catalog status|add|remove} & the star catalog's parts \\
+  \cmd{pysyzygos star-info status|add|remove} & local WDS and VSX copies \\
+  \cmd{pysyzygos offline on|off|copy|status} & offline copies \\
+  \cmd{pysyzygos info} & the data in use \\
+  \cmd{pysyzygos update [-{}-check]} & update PySyzygos \\
+  \cmd{pysyzygos cleanup [-{}-yes]} & remove downloads and outputs (a dry run without \cmd{-{}-yes}) \\
+  \cmd{pysyzygos gui-observation} & the Observation Manager \\
+  \bottomrule
+\end{longtable}
+
+\section{Settings you may want to change}
+In \file{pysyzygos\_config.py} in your data folder (a Python file; edit the values, keep the names). The GUI's
+settings apply to one run only and never change this file.
+
+\begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
+  \toprule
+  \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \key{max\_shadow\_dist} & 20 & reach in km, when a site has no \key{reach\_km} \\
+  \key{reach\_sigma} & 1 & the reach counts from the n-$\sigma$ limit \\
+  \key{min\_mag\_drop} & 0.1 & the smallest drop kept \\
+  \key{horizon\_limit} & True & a site's horizon replaces its minimum altitude \\
+  \key{orbit\_max\_age\_days} & 7 & orbits downloaded again after this \\
+  \key{sbdb\_max\_age\_days} & 30 & asteroid list and size data refreshed after this \\
+  \key{write\_maps}, \key{write\_previews}, \key{write\_globes} & True & the per-event files \\
+  \key{globe\_style}, \key{globe\_page} & color, A4 & or \cmd{"lines"}, \cmd{"square"} \\
+  \key{preview\_mag\_limit} & 16 & faintest star drawn in previews \\
+  \key{star\_parallax}, \key{light\_deflection} & True & the star corrections \\
+  \key{gaia\_online\_check} & True & the Gaia archive check after a search \\
+  \key{orbit\_nima} & off & \cmd{"auto"}, \cmd{"always"}: NIMA orbits for TNOs and Centaurs \\
+  \key{local\_only} & False & searches without any network \\
+  \key{numba} & auto & \cmd{"off"}, \cmd{"verify"} \\
+  \key{debug\_save\_paths} & False & path arrays as \file{.npz} \\
+  \bottomrule
+\end{longtable}
+
+\section{Site keys in \file{sites.py}}
+\begin{longtable}{@{}p{0.25\linewidth} p{0.12\linewidth} p{0.57\linewidth}@{}}
+  \toprule
+  \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \key{lat}, \key{lon}, \key{ele} & required & geodetic degrees (east positive), meters above sea level \\
+  \key{ele\_ref}, \key{geoid\_m} & msl, filled & or \cmd{"ellipsoid"} \\
+  \key{min\_alt}, \key{max\_sun\_alt} & 10, 0 & altitude limits, degrees \\
+  \key{alt\_limit} & (horizon) & \cmd{"fixed"}: the horizon only marks \\
+  \key{horizon}, \key{horizon\_margin} & , 15 & horizon points, warning margin \\
+  \key{reach\_km}, \key{reach\_sigma} & 20, 1 & travel distance, from the n-$\sigma$ limit \\
+  \key{aperture\_cm}, \key{focal\_mm} & 25, f/10 & telescope \\
+  \key{sensor\_mm} & (5.6, 3.2) & camera sensor, mm \\
+  \key{frames}, \key{max\_exp\_s}, \key{mag\_adjust} & 4, 0.64, 0 & observability \\
+  \key{min\_dur\_s} & 0.4 & the shortest event (search) \\
+  \key{mag\_limit} & derived & the faintest star, if you want to set it directly \\
+  \key{extinction} & 0 & mag per airmass, recorded only \\
+  \bottomrule
+\end{longtable}
+
+\section{When something goes wrong}
+\begin{description}[style=nextline,leftmargin=0pt,font=\sffamily\bfseries\color{accent}]
+  \item[No events]
+    Check the log. A short window or a small telescope can simply have no events; try 7--14 days. In \tab{Pick},
+    check that \gui{Main belt} is ticked.
+  \item[The pick takes minutes every time]
+    No pre-screen fits; the table's \gui{This pick} column says why. Often the star limit is a little above the
+    pre-screen's.
+  \item[A download fails]
+    You are offline, or a server is busy. Run it again later; downloads resume.
+  \item[The machine becomes slow during a pick]
+    Too many workers for the memory. Use fewer \gui{Workers} or a shorter window. With a big whole-Earth pre-screen,
+    use \gui{Keep in slices}.
+  \item[Something looks wrong in a prediction]
+    Open the event in \tab{Favorites}, tick \gui{Path verification}, and use \gui{Step by step}. Every correction is
+    listed with its amount.
+  \item[Start over]
+    \cmd{pysyzygos cleanup} lists what it would remove; add \cmd{-{}-yes} to do it. The large catalog files stay.
+\end{description}
+
+\section{Further reading}
+\begin{itemize}
+  \item \file{README.md}: every option, section by section.
+  \item \file{GETTING\_STARTED.md}: the first steps with screenshots.
+  \item \file{ABOUT.md}: what is computed and how, with sources.
+  \item \file{VERIFICATION.md}: comparisons with OccultWatcher and Occult, and the internal checks.
+  \item \file{docs/math/pysyzygos\_math.pdf}: the formulas, with the code that implements them.
+  \item \file{OBSERVATION-MANAGER.md}, \file{SERVER\_MODE.md}.
+\end{itemize}
