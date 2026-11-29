@@ -156,7 +156,7 @@ def _screen_chunk(args):
 
 
 BLAS_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
-             "NUMEXPR_NUM_THREADS")
+             "NUMEXPR_NUM_THREADS", "NUMBA_NUM_THREADS")   # Numba too: the workers are the parallelism (fastkernels)
 
 
 def single_thread_workers():
@@ -165,6 +165,8 @@ def single_thread_workers():
     before the pool starts, so the spawned workers read it when they import numpy; a value the user set is kept."""
     for k in BLAS_VARS:
         os.environ.setdefault(k, "1")
+    from pysyzygos import fastkernels as FK                 # the config's numba mode: workers do not load the config
+    os.environ.setdefault("PYSYZYGOS_NUMBA", FK.mode())
 
 
 MEM_FRAC = 0.6                     # share of the available memory the workers' chunks may use
@@ -422,7 +424,12 @@ def main(argv=None):
                                                     dict(opt, widening=wide, only=[int(r["number"]) for r in want],
                                                          hmax=None if a.all else hmax),
                                                     log=lambda t: print(t, file=sys.stderr, flush=True))
-            how = (f"site test of {n_tested} of {n_win} events (G <= {a.cam_limit:g}, reach {a.reach:g} km"
+            from pysyzygos import fastkernels as FK
+            WARNINGS.extend(x for x in FK.NOTES if x not in WARNINGS)   # Numba failed: NumPy used (run warning)
+            bad = [f"{n} {d} of {c}" for n, c, d in FK.MISMATCH if d]
+            if bad:
+                WARNINGS.append("site test: Numba differed from NumPy (" + ", ".join(bad) + " events; NumPy's result used)")
+            how = (f"site test of {n_tested} of {n_win} events (G <= {a.cam_limit:g}, reach {a.reach:g} km, {FK.engine()}"
                    + (", index" if PS.has_index(a.prescreen) else "; no index: pysyzygos prescreen index FILE")
                    + f") in {time.time() - t_q:.1f} s")
         else:

@@ -38,6 +38,11 @@ dependencies = [
     "pillow",
 ]
 
+[project.optional-dependencies]
+# faster pick site test (src/pysyzygos/fastkernels.py; NumPy is used without it). Intel Macs: no current Numba wheels
+# (the last, 0.62, needs NumPy < 2.4): left out there, they use NumPy; drop the marker once Numba supports them again
+fast = ["numba>=0.62; sys_platform != 'darwin' or platform_machine != 'x86_64'"]
+
 [project.urls]
 Homepage = "https://github.com/pyzahl/PySyzygos"
 Documentation = "https://github.com/pyzahl/PySyzygos#readme"

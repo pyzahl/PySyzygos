@@ -161,6 +161,7 @@ def build_chunk(spice, rows, et0, et1, index, opt, step_s=600.0, n_track=ST.N_TR
     import pandas as pd
     from pysyzygos import orbits as O, screen as SC
     from pysyzygos.corridor import find_candidates, propagate_linear, pad_for_pm, _unit, EARTH_R_KM, GAIA_EPOCH_YEAR
+    from pysyzygos import fastkernels as FK
     # the grid reaches PAD_S beyond the window: an event's track can start or end up to HALF_MAX_S from its
     # Earth-centre time, and the shadow elements need the orbit on both sides of it
     ets = np.arange(et0 - PAD_S, et1 + PAD_S + step_s, step_s)
@@ -204,8 +205,8 @@ def build_chunk(spice, rows, et0, et1, index, opt, step_s=600.0, n_track=ST.N_TR
             continue
         sdf = pd.DataFrame({c: stars[c].astype(float) for c in ("ra", "dec", "pmra", "pmdec", "phot_g_mean_mag")})
         sdf["source_id"] = stars["source_id"]
-        cands = find_candidates(sdf, dict(ets=ets, u=U[k], delta_km=delta[k], step_s=step_s), margin,
-                                block_cells=SCAN_CELLS)
+        cands = FK.find_candidates(sdf, dict(ets=ets, u=U[k], delta_km=delta[k], step_s=step_s), margin,
+                                   block_cells=SCAN_CELLS)                   # NumPy, or the optional Numba scan (same)
         if len(cands) == 0:
             continue
         tc = cands.et_guess.to_numpy()
@@ -862,6 +863,7 @@ def site_numbers(path, spice, et0, et1, lat, lon, ele_m, opt, log=None):
     comes within reach of the site are tested. opt hmax: a sliced pre-screen reads only the slices up to it. log(text):
     progress lines every few seconds (a big window takes minutes: the pick must not look hung).
     Returns (numbers set, events in the window, events tested)."""
+    from pysyzygos import fastkernels as FK                  # NumPy, or the optional Numba versions (same result)
     t0, last, warned = time.time(), [0.0], []
 
     def say(text):
@@ -875,7 +877,7 @@ def site_numbers(path, spice, et0, et1, lat, lon, ele_m, opt, log=None):
             warned.append(1)
             avail = mem_status()[0]
             log(f"  site test: reading the window, {nbytes / 1e9:.2f} GB" + (f" (memory available {avail / 1e9:.1f} GB)"
-                                                                             if avail else ""))
+                                                                             if avail else "") + f"; {FK.engine()}")
             if avail is not None and avail < 2 * nbytes:
                 log(f"  WARNING: little free memory for this pre-screen window ({avail / 1e9:.1f} GB available): "
                     "the machine may swap. A smaller star limit or window, or local slices (pysyzygos prescreen "
@@ -900,13 +902,13 @@ def site_numbers(path, spice, et0, et1, lat, lon, ele_m, opt, log=None):
         near = np.zeros(len(ev), bool)
         for i in range(0, len(ev), NEAR_BLOCK):
             e = ev[i:i + NEAR_BLOCK]
-            near[i:i + NEAR_BLOCK] = ST.near_site(b[i:i + NEAR_BLOCK], e, lat, lon, reach_of(e), opt["min_alt"])
+            near[i:i + NEAR_BLOCK] = FK.near_site(b[i:i + NEAR_BLOCK], e, lat, lon, reach_of(e), opt["min_alt"])
             say(f"index test {min(i + NEAR_BLOCK, len(ev)) / len(ev):.0%} of {len(ev)} events")
         ev = ev[near]
     keep = np.zeros(len(ev), bool)
     for i in range(0, len(ev), SITE_BLOCK):                  # time-sorted: each block spans a short time
         e = ev[i:i + SITE_BLOCK]
-        keep[i:i + SITE_BLOCK] = ST.site_mask(spice, e, lat, lon, ele_m, reach_of(e), opt["min_alt"], opt["max_sun_alt"])
+        keep[i:i + SITE_BLOCK] = FK.site_mask(spice, e, lat, lon, ele_m, reach_of(e), opt["min_alt"], opt["max_sun_alt"])
         say(f"site geometry {min(i + SITE_BLOCK, len(ev)) / len(ev):.0%} of {len(ev)} events")
     return {int(x) for x in ev["number"][keep]}, n_win, len(ev)
 

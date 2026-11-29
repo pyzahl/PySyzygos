@@ -86,6 +86,7 @@ weather_cache.json
 /gui_observation_state.json
 /catalog_build.json
 /prescreen_manager.json
+/.numba_cache/
 
 # per-asteroid path uncertainties outside the main belt (pysyzygos sigmas build; reach from the n-sigma limit)
 /sigma_table.json

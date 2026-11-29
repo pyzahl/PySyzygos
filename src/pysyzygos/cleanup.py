@@ -39,7 +39,7 @@ ORBIT_PATTERNS = ("PySyzygos_asteroid_*.bsp", "PySyzygos_body_*.bsp", "PySyzygos
 OUTPUTS = ("catalog_build.json", "pysyzygos.db", "pysyzygos.db-wal", "pysyzygos.db-shm", "owc_check.db", "owc_check.db-wal", "owc_check.db-shm",
            "hits_log.csv", "hits_report.html", "hits_report.md", "bodies_log.csv", "bodies_report.html",
            "earth_log.csv", "earth_log.runs.jsonl", "earth_report.html", "observed_report.html", "obs_checks",
-           "owc_check_hits.csv", "pick_events.csv", "pick_candidates.csv", "targets.py", "maps", "picks", "prescreen", "logs",
+           "owc_check_hits.csv", "pick_events.csv", "pick_candidates.csv", "targets.py", "maps", "picks", "prescreen", "logs", ".numba_cache",
            "build", "*.runs.jsonl", "*.log", "*~", "#*#", ".#*", "*.tmp",
            "pyoccult.db", "pyoccult.db-wal", "pyoccult.db-shm")                   # name before 1.0.0
 SETTINGS = ("sites.py", "pysyzygos_config.py", "csv_exports.py", "gui_state.json", "gui_observation_state.json", "prescreen_manager.json", "server_auth.json", "favorites", "offline", "horizons",

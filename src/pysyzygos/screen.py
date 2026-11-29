@@ -24,6 +24,7 @@ import numpy as np
 from pysyzygos import orbits as O
 from pysyzygos import reach            # the reach from the n-sigma limit
 from pysyzygos.corridor import find_candidates, propagate_linear, pad_for_pm, _unit, EARTH_R_KM, GAIA_EPOCH_YEAR
+from pysyzygos import fastkernels as FK
 
 AU_KM = O.AU_KM
 from pysyzygos.kernels import KERNELS
@@ -211,7 +212,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
             kinds = stars["kind"] if "kind" in names else np.zeros(len(stars), np.uint8)       # supplement stars
             ruwes = stars["ruwe"] if "ruwe" in names else np.full(len(stars), np.nan)
             path = dict(ets=ets, u=U[k], delta_km=delta[k], step_s=step_s)
-            cands = find_candidates(sdf, path, margin)
+            cands = FK.find_candidates(sdf, path, margin)          # NumPy, or the optional Numba scan (same)
             if len(cands) == 0:
                 continue
             # the site's event can be up to margin/speed (often 10-40 min) from the Earth-centre estimate: keep a candidate

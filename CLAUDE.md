@@ -692,6 +692,25 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   Reach circle (1.5.4, user's wish): `reach_circle` in update_derived (every position/field change): pg.m
   generic_layer 'circle' (radius reach_km x 1000 m, else config max_shadow_dist; dashArray '2 6', orange, faint fill,
   not interactive), the old layer removed (pg.reach_layer). Checked in headless Chrome (one dashed path, 35 km).
+- Optional Numba (2026-11-28, user's wish: optional, the proven NumPy code kept for comparison and fallback):
+  `pysyzygos/fastkernels.py` (dispatch, no numba import at module level) + `_nbkernels.py` (@njit cache=True
+  parallel=True: near_site with _reach_pad inlined, site_mask's per-event loop with early exit; the same formulas
+  and float32 places as shadowtrack: NumPy 2 computes (lon - lon_w) % 360 in float32). `mode()` env PYSYZYGOS_NUMBA
+  else config `numba` (only if pysyzygos.config is loaded) auto|off|verify; NOTES (fallbacks) and MISMATCH (verify)
+  -> pick WARNINGS; `engine()` in the site-test log lines. NUMBA_CACHE_DIR = HOME/.numba_cache (gitignored, cleanup
+  OUTPUTS). pyproject extra `fast` (marker: not Intel macOS; numba 0.62 there needs numpy < 2.4); selfupdate keeps
+  it (uv sync --extra fast / pip -e .[fast] when numba is importable). Called from prescreen.site_numbers only;
+  shadowtrack.py unchanged. Measured: 46.2 s -> 3.7 s (cached), verify: no differences. tests/test_fastkernels.py
+  (SPICE stand-in; without numba: fallback only).
+  find_candidates (same day): `FK.find_candidates` (screen.py and prescreen build; corridor_candidates of the
+  search unchanged) = the original's S and margin_c, `scan_minima` (per star, two passes: count, fill) -> pairs put in
+  the original order (lexsort: star block block_cells/20, sample block block_cells/stars, star, j) -> the original
+  _refine_candidates; verify compares the DataFrames (_same_frame). pick.single_thread_workers also sets
+  NUMBA_NUM_THREADS=1 and PYSYZYGOS_NUMBA = the parent's mode (workers do not load the config); verify differences
+  inside workers only print a WARNING to the log (FK.MISMATCH is per process). Measured: 600 kept asteroids 15.0 ->
+  6.7 s, 0 differences. Profile of screen.screen then (600 asteroids, 23.9 s with cProfile): find_candidates 41 %,
+  near_path 29 % (per-cell searchsorted, memmap slices, near_path_mask), propagate 11 %, solve_site 8 % (SPICE),
+  pandas ~5 %. Next candidate: starcat near_path.
 - Busy Stop buttons (2026-11-28, user's wish): classes pyo-stop-proc / pyo-stop-fav on the Stop buttons; gui.index adds
   gui_common.BUSY_CSS and ui.timer(1 s) -> `busy_tick` (body classes pyo-busy-proc/-fav via run_javascript only on a
   change). Stripes on a ::after overlay: Quasar's button background rule is !important inside a cascade layer and

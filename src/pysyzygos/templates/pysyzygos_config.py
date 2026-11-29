@@ -119,6 +119,8 @@ camera_sensor_mm = tuple(site.get("sensor_mm", (5.6, 3.2)))        # sensor widt
 ### CONFIG PICK TOOL (pysyzygos pick: event finder over all asteroids; equipment comes from the site above)
 
 pick_hmax = 17.0         # asteroids with H below this (pysyzygos pick --all: every numbered asteroid)
+numba = "auto"           # pick site test: "auto" (Numba if installed: pip install "pysyzygos[fast]", ~10x faster),
+                         # "off" (NumPy only), "verify" (both, NumPy's result, differences reported); env PYSYZYGOS_NUMBA
 
 ### CONFIG OUTPUT
 

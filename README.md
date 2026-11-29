@@ -254,6 +254,14 @@ into `.venv` in the PySyzygos folder (about a minute); later starts are instant.
 then `uv run pysyzygos` as before; uv brings the packages up to date by itself. Your data (sites, settings, kernels,
 catalogs, results) stays in the PySyzygos folder, see "Your data folder" below.
 
+*Optional: faster picks with Numba.* The pick's site test on a whole-Earth pre-screen has a compiled version
+(Numba), about 10x faster (a 20-day pick on the 70-day pre-screen: 46 s -> 4 s), and the screens' candidate scan
+(the pick's screen step and pre-screen builds, ~2x). Install it once with
+`uv sync --extra fast` (or `pip install "pysyzygos[fast]"`); updates keep it. Without it PySyzygos uses the same NumPy
+code as before; the results are identical (tested event for event). The first run compiles it (a few seconds, cached
+in `.numba_cache`). Config `numba` (or env `PYSYZYGOS_NUMBA`): `auto` (default), `off`, or `verify` (runs both and
+reports any difference). Not available on Intel Macs (no current Numba there): they use NumPy.
+
 ## Windows, step by step (with uv)
 
 This is the way to the developer version (git). For the releases, the

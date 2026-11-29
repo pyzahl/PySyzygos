@@ -23,6 +23,18 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 - **Progress during the pick's site test** on a whole-Earth pre-screen (reading, index test, site geometry, every few
   seconds) and a warning when free memory is short for the window: a big pick no longer looks hung.
 
+- **Optional compiled site test (Numba)**: `pip install "pysyzygos[fast]"` / `uv sync --extra fast`. The pick's site
+  test on a whole-Earth pre-screen runs ~12x faster (20-day pick on the 70-day file: 46 s -> 3.7 s, 9 s on the first
+  run while it compiles). The NumPy functions stay the reference and the fallback; the Numba ones
+  (`fastkernels.py`, `_nbkernels.py`) give identical results (tests on 72,000 random events at six sites; the real
+  pick: the same 2,512 asteroids). Config `numba` / env `PYSYZYGOS_NUMBA`: `auto`, `off`, `verify` (both, NumPy's
+  result, any difference becomes a run warning). The GUI's Update keeps the extra. Intel Macs: left out (no current
+  Numba wheels), NumPy as before.
+  Also the screens' candidate scan (`corridor.find_candidates`, used by the pick's screen and pre-screen builds; the
+  search's own scan is unchanged): identical candidates (29,296 in the tests; 600 real asteroids in verify mode, the
+  same 157 events), the pick's screen step ~2.2x faster (15.0 -> 6.7 s for 600 asteroids). Worker processes get one
+  Numba thread each (`NUMBA_NUM_THREADS`, like BLAS) and the parent's mode.
+
 ### Fixed
 - **A pick on the 70-day whole-Earth pre-screen could make the machine swap and freeze the GUI** (Stop and Quit did
   not react; 2026-11-28, all asteroid groups, G 15). Reading the window took ~6.9 GB: `np.searchsorted` on the

@@ -289,10 +289,12 @@ def update(log=print, repo=None, deps=True):
     changed = changed.splitlines()
     if deps and any(f in ("pyproject.toml", "uv.lock") for f in changed):
         uv = shutil.which("uv")
+        import importlib.util                                      # the optional extra 'fast' (Numba): kept when
+        fast = importlib.util.find_spec("numba") is not None       # installed (a plain uv sync would remove it)
         if uv and os.path.isfile(os.path.join(repo, "uv.lock")) and os.path.isdir(os.path.join(repo, ".venv")):
-            cmd = [uv, "sync"]
+            cmd = [uv, "sync"] + ["--extra", "fast"] * fast
         else:
-            cmd = [sys.executable, "-m", "pip", "install", "-e", repo]
+            cmd = [sys.executable, "-m", "pip", "install", "-e", repo + "[fast]" * fast]
         log("update: the dependencies changed: " + " ".join(cmd))
         p = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
         log((p.stdout or "")[-2000:] + (p.stderr or "")[-2000:])
