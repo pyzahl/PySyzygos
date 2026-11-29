@@ -61,7 +61,13 @@
 \setlist[enumerate]{label=\textsf{\textbf{\color{accent}\arabic*.}}}
 \setlist[itemize]{label=\textcolor{accent}{\textbullet}}
 \usepackage{graphicx}
-\graphicspath{{../../src/pysyzygos/}}
+\graphicspath{{../../src/pysyzygos/}{figures/}}
+\usepackage{caption}
+\captionsetup{font={small,sf},labelfont={bf,color=accent},justification=raggedright,singlelinecheck=false}
+% \shot{file}{caption}{label}: a screenshot, full text width, with a thin frame
+\newcommand{\shot}[3]{\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax]{#1}}
+  \caption{#2}\label{#3}\end{figure}}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
 \usepackage[most]{tcolorbox}
@@ -130,6 +136,12 @@
 \end{titlepage}
 
 \tableofcontents
+
+\chapter*{About the screenshots}
+The screenshots show an example site, ``Sardinien'', a random point in Sardinia with a 10.7\,cm telescope, a pick
+and a search of 20 days from 2026-11-29, and one favorite: (65803) Didymos on 2026-04-16, predicted body by body
+(Didymos and its moon Dimorphos). The site's 360° photo is a neutral landscape photo from that region, used to show
+the horizon tools. Your own screens show your site, window and events.
 
 \mainmatter
 \input{ch_intro}

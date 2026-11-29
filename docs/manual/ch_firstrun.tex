@@ -26,6 +26,9 @@ Start the program (\cmd{uv run pysyzygos}). The browser opens on the \tab{Site} 
     top right, under \gui{Site for all runs}, where every run takes it from.
 \end{enumerate}
 
+\shot{site_tab}{The \tab{Site} tab: position on the map, equipment, and the amber box of event limits with the
+faintest usable star.}{fig:site}
+
 \section{Step 2: the pick}
 In \tab{Pick}, keep \gui{Start (UTC date)} (today) and set \gui{Days} to 7--14. Then decide two settings before the
 first run:
@@ -38,6 +41,9 @@ first run:
 \end{itemize}
 Click \gui{Run pick}. The log at the bottom shows the progress, and the table fills with the events found.
 Click \gui{Use for search}.
+
+\shot{pick_settings}{The \tab{Pick} tab: window, star and H limits, the number of targets, ranking, and the box
+\gui{Which asteroids to screen}.}{fig:pick}
 
 \section{Step 3: the search}
 \tab{Search} now has the pick's window, and its targets come from the saved pick. Click \gui{Run search}. For each
@@ -56,11 +62,17 @@ in \tab{Results} when the run is done.
 Open \gui{Filter} above the table to narrow the list, e.g.\ G $\le$ 12, duration $\ge$ 0.5\,s, Sun $\le -12$°, and
 chance $\ge$ 20\,\%.
 
+\shot{results_tab}{\tab{Results}: the report header (site, equipment, limits, the run, warnings in orange) and the
+event table with its tools.}{fig:results}
+
 \section{Step 5: plan the night}
 In \tab{Favorites}, click a row. Below the table you get the preview and the path map side by side, an event summary,
 the uncertainty ellipses, the asteroid's size and shape, earlier occultations by it, a status and a note.
 \gui{Cloud forecast} adds the weather. Before the night, search the event again: orbits improve, and the favorite
 tells you from which orbit solution and run its prediction came.
+
+\shot{fav_panel}{A favorite's panel: the star-field preview and the path map side by side, then the event summary.
+Here Didymos, whose moon Dimorphos is predicted as a body of its own.}{fig:favpanel}
 
 \begin{weadvise}[A good routine]
   \begin{enumerate}

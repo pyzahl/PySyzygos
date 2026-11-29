@@ -23,6 +23,13 @@ you would use them: where is the path, what will the camera see, how do I point 
   \bottomrule
 \end{tabularx}
 
+\shot{results_map}{The map of an event: the path across the island, the site pinned, and the buttons
+\gui{Zoom to observer}, \gui{Whole path} and the Google Maps link.}{fig:map}
+
+\shot{didymos_bodies}{A binary computed body by body: (65803) Didymos (green center line, red limits) and its moon
+Dimorphos (black lines) about a kilometer apart, with the 1$\sigma$ and 3$\sigma$ limits and the center line at the
+site's height. The legend names each body.}{fig:bodies}
+
 The legend under the map names every line drawn, with each body's name for multi-body systems. Your site is
 pinned, with your reach as a dotted circle. A link opens the nearest path point in Google Maps.
 
@@ -45,11 +52,17 @@ and east left:
 \end{itemize}
 For planets and moons, the bodies of the system are drawn as disks at their size.
 
+\shot{preview}{The preview: the star field with the camera frame, the asteroid's track through the target star, and
+the magnifier at the top right.}{fig:preview}
+
 \section{The globe}
 \gui{Globe} shows the whole Earth as seen from the star: the path with minute marks, day and night, and the event's
 parameters. On the A4 page, two panels below it show the geometry at true scale (in AU), and how the light paths
 bend. The Sun's gravity, and Jupiter's or Saturn's when they matter, deflect the starlight. The panel shows where the
 asteroid stands on the bent ray and how far that moves the shadow.
+
+\shot{globe}{The globe on its A4 page: the Earth seen from the star with the path, and below it the geometry
+at true scale and the light deflection.}{fig:globe}
 
 \section{Pointing tools}
 \label{sec:pointing}
@@ -104,12 +117,19 @@ Click a row to open its panel below the table:
     across the track in km.
   \item \textbf{Size and shape}: the diameter and range used, its source, and SBDB's axes, rotation period, pole and
     type where known. Then the earlier occultations by this asteroid.
-  \item \textbf{Horizon photo}: with a 360° photo of the site, the star at the event time drawn on it.
+  \item \textbf{Horizon photo}: with a 360° photo of the site, the star at the event time drawn on it
+    (Figure~\ref{fig:favphoto}).
   \item \gui{Double-star check (VizieR)}: WDS entries and Gaia's quality indicators for the star.
   \item \gui{Predict each body (binary)}: for asteroids with a known moon, each body's offset from the system point,
     its closest approach at your site, and its path on the map.
   \item \textbf{Status} (planned, observed, cancelled, clouded) and a \textbf{note}; \gui{Save}.
 \end{itemize}
+
+\shot{fav_star_photo}{The site's 360° photo in a favorite's panel: the star at the event time (15° up in the
+southeast), the horizon line and the margin.}{fig:favphoto}
+
+\shot{fav_panel2}{Further down the panel: the uncertainty ellipses, earlier occultations, the status and note,
+and the path verification tools.}{fig:favpanel2}
 
 \subsection{The buttons at the top}
 \begin{tabularx}{\linewidth}{@{}l L@{}}
