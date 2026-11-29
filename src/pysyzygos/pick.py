@@ -301,7 +301,8 @@ def main(argv=None):
     ap.add_argument("--min-dur", type=float, default=c("min_dur", 0.4),
                     help="recorded only: the pick keeps any short dip")
     ap.add_argument("--sort", choices=sorted(SORT_KEYS), default="mag", help="ranking (default: brightest star first)")
-    ap.add_argument("--top", type=int, default=40, help="asteroids written to targets.py (best events first)")
+    ap.add_argument("--top", type=int, default=400,      # 40 until 1.7.1: missed most events near the site
+                    help="asteroids written to targets.py (best events first)")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="parallel processes")
     ap.add_argument("--mp-start", choices=("spawn", "forkserver", "fork"), default="spawn",
                     help="how worker processes start (default spawn; fork shares the parent's open SPICE kernel files "

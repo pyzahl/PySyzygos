@@ -33,7 +33,8 @@ def panel(pg):
                 "take longer). An asteroid with a larger H is never found by the pick, but the search finds it if "
                 "you enter its number")
             pg.p_all = ui.checkbox("All numbered (slow)")
-            pg.p_top = ui.number("Targets (top)", value=40, min=1, step=5).classes("w-28")
+            pg.p_top = ui.number("Targets (top)", value=400, min=1, step=50).classes("w-28").tooltip(
+                "How many asteroids (of the best events, by Rank by) the search computes. 400 by default: the 40 used before\n                missed most events near the site (brightest stars first are often far events); the search is cheap per asteroid")
             pg.p_workers = ui.number("Workers", value=max(1, (os.cpu_count() or 2) // 2), min=1, step=1).classes(
                 "w-28")
             pg.p_sort = ui.select(["mag", "date", "margin", "drop"], value="mag", label="Rank by").classes("w-28")

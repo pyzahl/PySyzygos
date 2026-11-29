@@ -34,7 +34,7 @@ missed.
   \gui{Star G limit} & from the site & the faintest star used (\gui{↺}: back to the site's) \\
   \gui{H below} & 17 & only asteroids brighter (larger) than this absolute magnitude \\
   \gui{All numbered (slow)} & off & ignore the H limit: all numbered asteroids \\
-  \gui{Targets (top)} & 40 & how many asteroids the search computes (Section~\ref{sec:top}) \\
+  \gui{Targets (top)} & 400 & how many asteroids the search computes (Section~\ref{sec:top}) \\
   \gui{Workers} & half the CPUs & parallel processes \\
   \gui{Rank by} & mag & the order of the events, and so which ones are the ``top'' \\
   \gui{Asteroids} & auto & a fitting pre-screen, else all asteroids (Section~\ref{sec:prescreen}) \\
@@ -52,14 +52,16 @@ missed.
   \bottomrule
 \end{tabularx}
 
-\section{How many targets? Do not stop at 40}
+\section{How many targets? Why 400, not 40}
 \label{sec:top}
 
 The search computes only the asteroids of the best \gui{Targets (top)} events, with ``best'' as set by
 \gui{Rank by}. Every other event the pick found is never computed exactly, and it does not appear in your results.
 
+The default is 400 targets. Up to version 1.7.1 it was 40, and this is why we changed it.
+
 \begin{weadvise}[What we found: 40 brightest is too few]
-  The default, the 40 events with the brightest stars, is often not a good choice. It misses many of the events
+  The old default, the 40 events with the brightest stars, was often not a good choice. It missed many of the events
   that matter. One example from our test runs: a 20-day pick at G $\le$ 13.5, all 464{,}740 asteroids, found 998
   events. Forty targets would have computed about 4\,\% of them.
 
@@ -73,7 +75,7 @@ The search computes only the asteroids of the best \gui{Targets (top)} events, w
 
 Our recommendations:
 \begin{itemize}
-  \item \textbf{Use 300--500 targets} for a 2--3 week window at your site. A search is cheap per asteroid. A
+  \item \textbf{The default of 400} suits a 2--3 week window at your site; 300--500 is a good range. A search is cheap per asteroid. A
     400-target search, with its 430 events, took about 70\,s with maps once the orbits were cached. The first time,
     each orbit download adds about 1\,s per asteroid, and the orbits are then kept for 7 days.
   \item For a short window or a faint star limit, simply set \gui{Targets (top)} above the number of events

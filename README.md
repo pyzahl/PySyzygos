@@ -774,7 +774,7 @@ commands" at the top of Install). The site is
 stays as it is), e.g. `pysyzygos run search '{"ct": "2026-10-01T00:00:00", "days": 8, "MAG_MIN": 15}'`; the GUI starts
 every run this way.
 
-Useful options: `pysyzygos pick --hmax 18 --reach 30 --frames 4 --top 40 --workers 4` (see "Pick tool: choose
+Useful options: `pysyzygos pick --hmax 18 --reach 30 --frames 4 --top 400 --workers 4` (see "Pick tool: choose
 targets" below), `pysyzygos pick --reach-sigma 2` (the reach from the path's 2-sigma limit; 0 = from the shadow's
 edge as before 1.5.4; default the site's `reach_sigma`, 1), `pysyzygos picks list` (saved picks), `PYSYZYGOS_CATALOG=gaia_dr3_g16 pysyzygos search`
 (another catalog for one run), `pysyzygos setup --status` (what is installed).

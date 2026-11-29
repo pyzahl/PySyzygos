@@ -6,6 +6,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+- **Pick: 400 targets by default** (GUI "Targets (top)", `pick --top`; was 40). The 40 events with the brightest
+  stars missed most events near the site: in a 20-day pick (998 events) only 2 of the 22 events whose center line
+  passed within 15 km were among the top 40 (bright-star events are kept from far away). A search costs ~0.1-1 s
+  per target, so 400 is cheap; the Results filters do the choosing with exact numbers.
+
 ### Added
 - **User manual** (`docs/manual/`, LaTeX with IBM Plex fonts; `make` there builds `pysyzygos_manual.pdf`): the
   workflow from the site setup to a first search, then every tab's options and filters in working order (site and
