@@ -64,6 +64,98 @@ these parts: core (the stars), quality (RUWE, errors, flags), extras (colors, ra
 from ESA's Gaia files, which takes hours. A build continues after the GUI is closed, and \gui{Retry the missing steps}
 finishes steps a busy server held up.
 
+\section{Sharing pre-screens: the mirror and the pre-screen manager}
+\label{sec:sharing}
+A whole-Earth pre-screen takes hours to build: about a day for 70 days on an 8-core machine. One build serves every
+site in the world, so finished builds are shared. A few machines build them and publish them to the project's mirror,
+and everyone else downloads them with \gui{Download shared} in \tab{Pick} (Section~\ref{sec:prescreen}). This
+section is for those who build.
+
+\subsection{How sharing works}
+\begin{itemize}
+  \item \textbf{The mirror} is a folder \file{world-prescreens/} on a file server, a Nextcloud share. Single files can
+    be read by anyone; writing needs the share's login, so a builder keeps the folder synced to the build machine with
+    the Nextcloud client. The mirror's own list, \file{prescreens.json} (and \file{prescreen\_slices.json} for the
+    slices), \emph{is} the truth: an entry whose files are gone is dropped.
+  \item \textbf{Two forms}: the packed archive (\file{<name>.tar.xz} with its \file{.sha256}), downloaded whole, and
+    the \textbf{slices}: disjoint parts by star G (up to 13, 13--14, 14--15, 15--16) and asteroid H (below 17, 17 and
+    up), each sorted by time. A client downloads only the slices, days and blocks its picks need, by byte ranges,
+    each block checked with SHA-256 and resumable. A 70-day build is about 9\,GB; a 30-day pick at G $\le$ 15 needs
+    about 0.7\,GB of it.
+  \item \textbf{Several builders} can publish to the same mirror: each publish merges the mirror's current list with
+    its new entry, so builds from different machines all stay listed.
+  \item \textbf{Your own mirror}: the environment variable \cmd{PYSYZYGOS\_PRESCREEN\_MIRROR} adds one, e.g.\ a
+    folder on your club's server.
+\end{itemize}
+
+\subsection{Publishing by hand}
+\begin{lstlisting}
+pysyzygos prescreen build --start 2026-12-01 --days 70 --global     # the build (hours)
+pysyzygos prescreen split prescreen/<name>.global.npy --to SHARE --synced    # the slices
+pysyzygos prescreen publish prescreen/<name>.global.npy --to SHARE --synced  # the archive
+pysyzygos prescreen merge --check        # combine lists; check every listed archive is there
+pysyzygos prescreen remote               # what the mirror offers now
+\end{lstlisting}
+\file{SHARE} is the synced mirror folder. Shared whole-Earth pre-screens must be built with the standard cuts (star
+above 0°, Sun below 0°), never with a site's limits: \cmd{build -{}-global} and \cmd{publish} refuse anything else.
+
+\subsection{The pre-screen manager}
+\cmd{pysyzygos prescreen manage} is a terminal screen (it works over ssh) for a build server. It lists the local
+pre-screens, running and stopped builds, and the mirror's list, and it shows the \emph{plan}: what it would do next.
+Tell it the synced mirror folder once:
+\begin{lstlisting}
+pysyzygos prescreen manage --share ~/Nextcloud/world-prescreens   # once (saved)
+pysyzygos prescreen manage                                        # the screen
+pysyzygos prescreen manage --status                               # the same as text, with the plan
+pysyzygos prescreen manage --auto --dry-run                       # what one maintenance step would do
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{@{}c L@{}}
+  \toprule
+  \textbf{Key} & \textbf{Action} \\
+  \midrule
+  \cmd{n} & start a new whole-Earth build \\
+  \cmd{r} / \cmd{s} & resume a stopped build / stop a running one \\
+  \cmd{p} & publish the selected build into the synced folder, as slices or as the packed archive \\
+  \cmd{d} & delete it locally, or withdraw it from the mirror (both forms) \\
+  \cmd{i} & rebuild a whole-Earth file's index \\
+  \cmd{m} & merge the sync client's conflict copies of the mirror's lists \\
+  \cmd{a} & run the plan now \\
+  \cmd{l} / \cmd{c} / \cmd{q} & the job's log / the settings / quit \\
+  \bottomrule
+\end{tabularx}
+
+\textbf{The plan}, one step at a time:
+\begin{enumerate}
+  \item Publish a finished, current build that is not on the mirror yet: slices first, then the archive
+    (\key{publish\_mode} \cmd{both}, or \cmd{slices} / \cmd{archive}).
+  \item Delete local pre-screens whose window is over, or that a newer build covers, and stale stopped builds.
+  \item Withdraw such pre-screens from the mirror. The newest \key{keep\_min} are never removed.
+  \item Start the next build (from today, \key{days} long, 70 by default) when the newest one covers fewer than
+    \key{lead\_days} (21) days ahead and no build runs, or resume a stopped one instead. It does not start a build
+    when memory, swap or disk are short (\key{min\_avail\_gb} 4, \key{max\_swap\_frac} 0.8, \key{min\_disk\_gb} 10):
+    a build with full swap once froze a desktop.
+\end{enumerate}
+Builds run detached: closing the screen or the ssh session does not stop them, and their logs go to \file{logs/}.
+The settings (key \cmd{c}) are kept in \file{prescreen\_manager.json} in the data folder: the build's \key{days},
+\key{cam\_limit} (16), \key{hmax} (17), \key{workers}, \key{mem\_frac}; the slice edges \key{g\_edges} and
+\key{h\_split}; and switches for building, publishing, deleting and withdrawing.
+
+\subsection{Hands-off: a daily timer}
+Run one maintenance step from a timer \textbf{daily}. The plan decides by itself when a build is due, so a day with
+nothing to do only prints ``covered N days ahead''. A monthly run would publish a finished build late and could let
+the coverage run out. For example with cron (\cmd{crontab -e}; try \cmd{-{}-auto -{}-dry-run} first):
+\begin{lstlisting}
+30 3 * * * cd ~/PySyzygos && .venv/bin/pysyzygos prescreen manage --auto >> logs/prescreen_manager.log 2>&1
+\end{lstlisting}
+With the defaults, a new 70-day build starts about every 7 weeks. When it is published, the one it supersedes is
+withdrawn from the mirror and deleted locally.
+
+\begin{caution}[One automatic builder per mirror]
+  Machines do not see each other's running builds, only the published results. Let only one machine build with
+  \cmd{-{}-auto}; set \key{auto\_build} to False on the others.
+\end{caution}
+
 \section{Server mode: the observatory computer or a phone}
 The GUI normally listens only on your own computer. On a home server it can serve your observatory computer or a
 phone, for one user, with a password: \cmd{pysyzygos gui -{}-set-password}, then \cmd{pysyzygos gui -{}-host
