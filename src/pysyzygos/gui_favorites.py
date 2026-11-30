@@ -434,8 +434,13 @@ def handlers(pg):
             lat, lon = float(site["lat"]), float(site["lon"])
         except (KeyError, TypeError, ValueError):
             return None
-        s = next((v for v in pg.sites.values() if abs(float(v.get("lat", 99)) - lat) < 2e-4
-                  and abs(float(v.get("lon", 999)) - lon) < 2e-4 and v.get("horizon_image")), None)
+        # sites at this position with a photo; the one named like the favorite's site first (site variants share a
+        # position, e.g. 'Home-Deck' and 'Home-Deck-Fall' with a photo per season), else the first
+        here = [(k, v) for k, v in pg.sites.items() if abs(float(v.get("lat", 99)) - lat) < 2e-4
+                and abs(float(v.get("lon", 999)) - lon) < 2e-4 and v.get("horizon_image")]
+        want = str(site.get("name") or "").strip().lower()
+        s = next((v for k, v in here if want and want in (str(k).lower(), str(v.get("name") or "").strip().lower())),
+                 here[0][1] if here else None)
         if not s or not os.path.isfile(s["horizon_image"]):
             return None
         f = lambda k: (lambda v: v if v == v else None)(float(r[k])) if str(r.get(k) or "").strip() not in (

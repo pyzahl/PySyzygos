@@ -658,7 +658,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   points), `save` -> horizons/<slug>.jpg (1440x720, sky SKY_FILL) + .json (profile, source), `svg` (north left, two
   image copies for the wrap, grid, horizon + dashed margin, star ring). sites.py keys horizon_image (relative),
   horizon_image_az. GUI: Site tab (pano_upload fits az if points exist, hz_az, hz_fit, hz_from, hz_dl, hz_draw),
-  favorites `fav_pano` (site by lat/lon in sites.py; star_alt/star_az, else report.alt_az) -> f_pano. Dependency
+  favorites `fav_pano` (site by lat/lon in sites.py, the one named like the favorite's site first: seasonal variants share a position; star_alt/star_az, else report.alt_az) -> f_pano. Dependency
   Pillow (uv.lock). horizons/ gitignored, in cleanup SETTINGS. tests/test_panorama.py (synthetic photo). First use:
   Seewis observatory (GoPro MAX, transparent-sky PNG): left edge 195.8 deg, 1.2 deg median vs its UserHorizon.
   `points_lower(prof, az_left, pts)` (2026-11-23, user: clouds over a hill): per whole degree min(photo

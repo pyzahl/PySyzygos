@@ -6,6 +6,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- **Favorites panel: the horizon photo of the right site.** Sites at the same position (e.g. a summer and a fall
+  variant of one site, each with its own photo and horizon) showed the first site's photo; the panel now takes the
+  site named like the favorite's site, and the position only as a fallback.
+
 ### Changed
 - **Pick: 400 targets by default** (GUI "Targets (top)", `pick --top`; was 40). The 40 events with the brightest
   stars missed most events near the site: in a 20-day pick (998 events) only 2 of the 22 events whose center line
