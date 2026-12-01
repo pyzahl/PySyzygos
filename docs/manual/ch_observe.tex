@@ -1,0 +1,178 @@
+\chapter{After the night: from the recording to the report}
+\label{ch:observe}
+
+This chapter is the quick path from a recorded event to a submitted report. Three programs share the work:
+\begin{itemize}
+  \item \textbf{PyStarLight} analyzes the recording: it measures the light curve and fits the disappearance (D) and
+    reappearance (R).
+  \item The \textbf{Observation Manager}, the second PySyzygos app, collects the result. It joins it with your
+    prediction and your station, checks the prediction, and writes the report.
+  \item \textbf{IOTA Hub}, or your region's coordinator, receives the report.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=6mm and 7mm,
+  box/.style={rectangle,rounded corners=3pt,draw=accent,line width=0.9pt,fill=accentlight,
+    minimum width=30mm,minimum height=14mm,align=center,font=\sffamily\small},
+  fil/.style={rectangle,draw=rule!80!ink,fill=guibg,align=left,font=\ttfamily\scriptsize,inner sep=4pt},
+  arr/.style={-{Stealth[length=2.4mm]},line width=0.9pt,color=accent}]
+  \node[box] (psl) {\textbf{PyStarLight}\\[-1pt]\footnotesize analysis, D/R fit};
+  \node[fil,right=of psl] (files) {<movie>.report.json\\<movie>.event.json\\light curve .csv\\analysis log .txt};
+  \node[box,right=of files] (om) {\textbf{Observation}\\[-1pt]\textbf{Manager}\\[-1pt]\footnotesize report, check};
+  \node[box,below=9mm of om,xshift=-22mm] (es) {\textbf{IOTA-ES form}\\[-1pt]\footnotesize .txt by e-mail};
+  \node[box,below=9mm of om,xshift=22mm] (hub) {\textbf{IOTA Hub}\\[-1pt]\footnotesize draft, checks, submit};
+  \draw[arr] (psl) -- (files);
+  \draw[arr] (files) -- node[above,font=\sffamily\scriptsize,color=ink]{API} (om);
+  \draw[arr] (om) -- (es);
+  \draw[arr] (om) -- (hub);
+\end{tikzpicture}
+\end{center}
+
+\section{Once: set up the Observation Manager}
+\begin{enumerate}
+  \item Start it: \tab{Favorites} \then \gui{Observations} in the search GUI, or \cmd{pysyzygos gui-observation}.
+    It opens at \url{http://127.0.0.1:8081}. It runs beside the search GUI, and each can restart on its own.
+  \item \tab{System} \then \textbf{Report defaults}: fill in what never changes and what the recording cannot
+    know:
+    \begin{itemize}
+      \item observers, e-mail, station name;
+      \item the nearest city and country code;
+      \item datum, telescope type and description, focal length, reducer, mount;
+      \item camera, observing method, the usual conditions;
+      \item your \gui{IOTA region}.
+    \end{itemize}
+    Click \gui{Save defaults}. A report fills its empty fields from these, marked ``from your defaults''.
+  \item \tab{System} \then \textbf{IOTA Hub}: paste your API key from
+    \href{https://iota-hub.com/developers/keys}{iota-hub.com/developers/keys}, with permissions \emph{read} and
+    \emph{observations:write}. Click \gui{Save}, then \gui{Test}. The key is kept in your settings folder,
+    readable by you only, and the page shows it only masked.
+\end{enumerate}
+
+\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=0.8\linewidth]{om_system}}
+  \caption{The Observation Manager's \tab{System} tab: the report defaults (\diamondmark{} = goes into the Tangra
+  JSON report) and the IOTA Hub key.}\label{fig:omsystem}
+\end{figure}
+
+\section{Step 1: analyze the recording in PyStarLight}
+Analyze the video as usual. The camera tool's recording already carries the station, GPS time, camera and target in
+its metadata, and PyStarLight reads them.
+
+PyStarLight then writes its result next to the movie:
+\begin{itemize}
+  \item \file{<movie>.event.json}: PyStarLight's own analysis file. It holds the step fit, the D/R times with
+    their 1$\sigma$ accuracy, the SNR, the recording span and the recording's metadata.
+  \item \file{<movie>.report.json}: the report as a \textbf{Tangra JSON report}, format version 1. Hristo Pavlov
+    defined this format for Tangra 4, and other programs are welcome to write it; IOTA Hub accepts it as an
+    observation's report. Reference:
+    \href{http://www.hristopavlov.net/json-report-format.html}{hristopavlov.net/json-report-format.html}.
+    \begin{itemize}
+      \item PyStarLight fills what the measurement knows: the result, the events (D and R with all corrections
+        applied, errors as 1$\sigma$, SNR, second star), the timing method, source and device from the video's
+        metadata, the camera, the recording span, the light-curve file, and itself as the generator.
+      \item Everything else it leaves empty for the Observation Manager.
+    \end{itemize}
+  \item The light curve (\file{.csv}) and PyStarLight's analysis log (\file{.txt}): IOTA Hub needs both for a
+    positive or unsure result.
+\end{itemize}
+
+\section{Step 2: the result reaches the Observation Manager}
+There are three ways, and the first one needs nothing from you:
+\begin{enumerate}
+  \item \textbf{Sent by PyStarLight}, on the same computer.
+    \begin{itemize}
+      \item At every start the Observation Manager writes a connection file (\file{observation\_api.json}, in
+        your PySyzygos settings folder) with its address and a key. PyStarLight reads it and sends its result to
+        the Manager's API:
+        \begin{itemize}
+          \item \cmd{POST /api/obs/v1/analysis}: the \file{event.json};
+          \item \cmd{POST /api/obs/v1/report}: the Tangra JSON report with its light curve, log and plots.
+        \end{itemize}
+      \item When the Manager isn't running, PyStarLight drops the file into its inbox folder instead, and the
+        Manager lists it at the next start.
+    \end{itemize}
+  \item \textbf{From another computer}, e.g.\ the observatory PC or the camera's Raspberry Pi.
+    \begin{itemize}
+      \item Run the Manager in server mode: \cmd{pysyzygos gui-observation -{}-host 0.0.0.0}, with the search
+        GUI's login.
+      \item Give PyStarLight a token: \cmd{pysyzygos gui -{}-new-token PyStarLight}. The token can only send
+        results; it cannot open the pages.
+    \end{itemize}
+  \item \textbf{By hand}, in the Report form: \gui{Find PyStarLight analysis} searches your PyStarLight
+    folders for this date and asteroid. Or upload the \file{.event.json} directly.
+\end{enumerate}
+Any other program can send a Tangra JSON report the same way. The interface is described in
+\file{docs/observation\_interface.md}.
+
+\begin{note}[Being completed]
+  Analyses sent as \file{event.json} are listed under \tab{Events} and open in the Report form; a
+  \file{<movie>.report.json} beside them is used for the Tangra JSON report. Reports sent to \cmd{/api/obs/v1/report}
+  are received, stored, completed and checked; listing them under \tab{Events} on their own is being finished.
+\end{note}
+
+\section{Step 3: the report}
+\begin{enumerate}
+  \item \tab{Events} \then \gui{Events from}: \gui{Received from PyStarLight} (or your favorites) \then choose the
+    event \then \gui{Open the report form}. The analysis is matched to your favorite of the same asteroid and night.
+  \item The form fills itself, and every field says where its value came from:
+    \begin{itemize}
+      \item \textbf{the recording} (green): station, GPS, camera;
+      \item \textbf{the analysis}: D, R, accuracy, SNR;
+      \item \textbf{the prediction}: predicted times, distance, chance;
+      \item \textbf{your defaults}.
+    \end{itemize}
+    A value you change is marked ``edited'', with the original kept. \diamondmark{} marks the
+    fields that go into the Tangra JSON report; all fields go into the IOTA-ES form. A line above the form lists
+    what is still missing for a submission.
+  \item \gui{Check prediction} searches the event again at your station with today's orbit and compares, in one
+    table:
+    \begin{itemize}
+      \item D, R, the mid-time and the duration, predicted against observed;
+      \item the distance from the center line that your chord implies, against the predicted one in km and
+        $\sigma$;
+      \item the result, inside or outside the shadow;
+      \item the prediction your favorite was made with.
+    \end{itemize}
+    Empty prediction fields at the bottom of the form are filled from this check.
+  \item \gui{Save}. Several stations of the same event come together in \tab{Chords}: a profile with a fitted
+    ellipse, as Occult draws it.
+\end{enumerate}
+
+\shot{om_report}{The Report form: the buttons, what is still missing for a submission, and the first section of
+fields with their marks (\diamondmark{}) and origins (``from the prediction'').}{fig:omreport}
+
+\shot{om_check}{\gui{Check prediction}: predicted (today's orbit), observed, their difference and the favorite's
+prediction in one table. Here an event without observed times: the station was outside the shadow.}{fig:omcheck}
+
+\section{Step 4: submit}
+\begin{itemize}
+  \item \textbf{IOTA Hub}, through its API. The Hub reads every observation detail from the report file; its API
+    takes files only.
+    \begin{enumerate}
+      \item \gui{IOTA Hub draft} builds the Tangra JSON report from the form. A \file{<movie>.report.json} that
+        PyStarLight wrote beside its analysis takes precedence where it has values; the timing source and device
+        come from it. The report is completed from the favorite and your defaults.
+      \item It refuses while a required member is missing, and names it.
+      \item It asks before uploading, then sends the report with the light curve and the log found beside the
+        PyStarLight analysis, as a \emph{draft}. A draft is private and can be deleted.
+      \item The box under the buttons shows the Hub's checks, findings and missing files, with \gui{Refresh},
+        \gui{Open on iota-hub.com}, \gui{Delete draft} and \gui{Submit to IOTA Hub}. Submitting asks once more;
+        the report then goes to the reviewers.
+    \end{enumerate}
+  \item \textbf{Tangra JSON file}: \gui{Tangra JSON (.json)} downloads the same report. Upload it on the Hub's web
+    page, or keep it with your records.
+  \item \textbf{IOTA-ES form}: \gui{IOTA-ES report (.txt)} saves the report and downloads the IOTA-ES report form
+    text. Send it with the light curve, the usual way for your region.
+\end{itemize}
+
+\begin{weadvise}[The morning after]
+  \begin{enumerate}
+    \item Analyze in PyStarLight. The result arrives in the Observation Manager by itself.
+    \item Open it, check the fields that are not from the recording or the analysis, and click \gui{Check
+      prediction}.
+    \item Save, then submit. Set the favorite's status to \emph{observed} in the search GUI.
+  \end{enumerate}
+\end{weadvise}
+
+The Observation Manager's own guide, with every tab and option, is \file{OBSERVATION-MANAGER.md}.

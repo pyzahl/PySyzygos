@@ -17,7 +17,7 @@ Standard library only (no SPICE): used by the observation GUI's API and tests.
 """
 from pysyzygos.version import __version__
 import json, os, re, tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 SPEC_URL = "http://www.hristopavlov.net/json-report-format.html"
 FORMAT_VERSION = 1
@@ -342,3 +342,111 @@ def reports(folder=None):
                         date=f["date"], generator=" ".join(str(g.get(k) or "") for k in ("application", "version")).strip(),
                         received=meta.get("received", ""), files=meta.get("files", [])))
     return sorted(out, key=lambda x: x["received"], reverse=True)
+
+
+# ------------------------------------------------------------------------- from the report form (Observation Manager)
+TRANSPARENCY_WORDS = {"1": "Clear", "2": "Fog", "3": "ThinCloud", "4": "ThickCloud", "5": "BrokenCloud",
+                      "6": "StarFaint", "7": "AvertedVision"}
+STABILITY_WORDS = {"1": "Steady", "2": "SlightFlickering", "3": "StrongFlickering"}
+VIDEO_METHODS = ("a", "b", "d")          # IOTA-ES methods that are frame-by-frame analysis (video, sequential images)
+
+
+def _num_or_none(v):
+    try:
+        x = float(str(v).strip())
+        return x if x == x else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _star_parts(star, gaia_id):
+    """('UCAC4', '339-098595') from 'UCAC4 339-098595' or '339-098595'; ('Gaia DR3', id) when only the Gaia id."""
+    s = str(star or "").strip()
+    m = re.fullmatch(r"(\d{3}-\d{6})", s)
+    if m:
+        return "UCAC4", m.group(1)
+    m = re.fullmatch(r"(UCAC4|4UC|TYC|HIP|Gaia DR3|Gaia DR2|UCAC2|UCAC3|URAT1|NOMAD|J-coords)\s*(.+)", s, re.I)
+    if m:
+        cat = {"4uc": "UCAC4"}.get(m.group(1).lower(), m.group(1))
+        return cat, m.group(2).strip()
+    g = str(gaia_id or "").strip()
+    return ("Gaia DR3", g) if g else ("", s)
+
+
+def from_fields(f, received=None, generator=None):
+    """A Tangra JSON report from the Observation Manager's report form (obsreport fields). received: a Tangra JSON
+    report the measuring program sent (its values win: they come from the recording and the analysis; the form only
+    adds what it lacks). The timing source and device are left to the measuring program (the IOTA-ES form's time
+    source list does not match the spec's); without a received report they are missing (check names them)."""
+    from pysyzygos import obsreport
+    day = str(f.get("date") or "")[:10]
+
+    def at(hms):
+        s = obsreport.seconds_of_day(hms)
+        if s is None or not day:
+            return _utc_z(hms) or None                          # an ISO time as it is
+        return f"{day}T{int(s // 3600) % 24:02d}:{int(s % 3600 // 60):02d}:{s % 60:06.3f}Z"
+    outcome = str(f.get("outcome") or "").upper()
+    cat, num = _star_parts(f.get("star"), f.get("gaia_id"))
+    an = str(f.get("asteroid_number") or "").strip()
+    loc = ", ".join(x for x in (str(f.get("nearest_city") or "").strip(), str(f.get("country") or "").strip()) if x)
+    rd = dict(formatVersion=FORMAT_VERSION,
+              result={"POSITIVE": "Positive", "NEGATIVE": "Negative"}.get(outcome),
+              event=dict(date=day or None, predictedTimeAtSiteUtc=at(f.get("predict_time")) if f.get("predict_time") else None),
+              asteroid=dict(number=int(an) if an.isdigit() else None, name=str(f.get("asteroid_name") or "").strip() or None),
+              star=dict(catalogue=cat or None, number=num or None),
+              observers=dict(names=[x for x in (str(f.get("observer1") or "").strip(), str(f.get("observer2") or "").strip()) if x],
+                             moreThanListed=bool(str(f.get("more_obs") or "").strip())),
+              site=dict(location=loc or None, longitude=_num_or_none(f.get("lon")), latitude=_num_or_none(f.get("lat")),
+                        altitudeMetres=_num_or_none(f.get("alt_m")),
+                        datum=DATUM_WORDS.get(str(f.get("datum") or ""), "Other")),
+              telescope=dict(apertureCm=_num_or_none(f.get("aperture_cm")),
+                             type=TELESCOPE_WORDS.get(str(f.get("telescope") or ""))),
+              timing=dict(method="VideoFrameAnalysis" if str(f.get("method") or "") in VIDEO_METHODS else None,
+                          source=None, device=None),
+              conditions=dict(stability=STABILITY_WORDS.get(str(f.get("stability") or "")),
+                              transparency=TRANSPARENCY_WORDS.get(str(f.get("transparency") or ""))),
+              comments=str(f.get("comments") or ""), events=[])
+    if outcome == "POSITIVE":
+        d, r = at(f.get("d_time")) if f.get("d_time") else None, at(f.get("r_time")) if f.get("r_time") else None
+        if d and r and r < d:                                    # R after midnight
+            r = (datetime.fromisoformat(r[:-1]) + timedelta(days=1)).isoformat(timespec="milliseconds") + "Z"
+        ev = dict(secondStar=False, snr=_num_or_none(f.get("snr")))
+        for k, t, acc in (("d", d, f.get("d_acc")), ("r", r, f.get("r_acc"))):
+            if t:
+                e = _num_or_none(acc)
+                ev[k] = dict(timeUtc=t, errorSeconds=max(0.001, round(e, 4)) if e is not None else None)
+        rd["events"] = [ev]
+    od = dict(generator=generator or dict(application="PySyzygos Observation Manager", version=__version__),
+              submission=dict(station=str(f.get("station") or "").strip() or None,
+                              email=str(f.get("email") or "").strip() or None),
+              equipment=dict(camera=str(f.get("camera") or "").strip() or None),
+              timing=dict(exposureSeconds=_num_or_none(f.get("exp_time"))),
+              recording=dict(startUtc=at(f.get("start_obs")) if f.get("start_obs") else None,
+                             endUtc=at(f.get("end_obs")) if f.get("end_obs") else None))
+    js = dict(reportData=rd, optionalData=od)
+    if received:                                                  # the measuring program's values win
+        def merge(dst, src):
+            for k, v in src.items():
+                if isinstance(v, dict) and isinstance(dst.get(k), dict):
+                    merge(dst[k], v)
+                elif not _empty(v) or isinstance(v, bool) or v == 0:
+                    dst[k] = v
+        js = json.loads(json.dumps(js))
+        merge(js, json.loads(json.dumps(received)))
+    js = _prune(js)
+    js.setdefault("reportData", {}).setdefault("asteroid", {}).setdefault("number", None)   # null = unnumbered
+    return js
+
+
+def _prune(x):
+    """Members that are None left out (the spec: unknown = null or left out), empty dicts too; lists kept."""
+    if isinstance(x, dict):
+        out = {}
+        for k, v in x.items():
+            v = _prune(v)
+            if v is None or (isinstance(v, dict) and not v):
+                continue
+            out[k] = v
+        return out
+    return [_prune(v) for v in x] if isinstance(x, list) else x

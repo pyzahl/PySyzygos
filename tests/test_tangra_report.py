@@ -118,3 +118,31 @@ st = O.tangra_settings(dict(observer1="Ann Observer", observer2="Bob", more_obs=
 assert st == dict(observers=["Ann Observer", "Bob"], more_than_listed=False, location="Testtown, US", datum="WGS84",
                   telescope_type="SCT", region="Europe", email="a@b.c"), st
 print("test_tangra_report: defaults ok")
+
+# from the report form: words for the codes, times on the date, R after midnight, the sender's values win
+form = dict(outcome="POSITIVE", asteroid_number="43169", asteroid_name="1999 XE167", star="339-098595",
+            gaia_id="609148653178171136", date="2026-11-29", predict_time="23:59:59.5", observer1="Ann Observer",
+            nearest_city="Testtown", country="US", lat="41.5", lon="-73.25", alt_m="30", datum="", telescope="3",
+            aperture_cm="10.7", method="a", d_time="23:59:59.600", d_acc="0.03", r_time="00:00:00.400", r_acc="0.0004",
+            snr="9.1", transparency="1", stability="2", comments="", station="Test site", camera="QHY174 GPS",
+            exp_time="0.05", start_obs="23:58:00", end_obs="00:02:00")
+js = TR.from_fields(form)
+rd = js["reportData"]
+assert rd["star"] == {"catalogue": "UCAC4", "number": "339-098595"} and rd["telescope"] == {"apertureCm": 10.7, "type": "SCT"}
+assert rd["site"]["datum"] == "WGS84" and rd["site"]["location"] == "Testtown, US"
+assert rd["conditions"] == {"stability": "SlightFlickering", "transparency": "Clear"}
+ev = rd["events"][0]
+assert ev["d"]["timeUtc"] == "2026-11-29T23:59:59.600Z" and ev["r"]["timeUtc"] == "2026-11-30T00:00:00.400Z", ev
+assert ev["r"]["errorSeconds"] == 0.001 and ev["snr"] == 9.1
+probs = TR.check(js)
+assert probs == ["missing: reportData.timing.source", "missing: reportData.timing.device"], probs
+sent = {"reportData": {"timing": {"method": "VideoFrameAnalysis", "source": "GpsOtherLinking", "device": "GPS"},
+                       "events": [{"secondStar": False, "d": {"timeUtc": "2026-11-29T23:59:59.610Z", "errorSeconds": 0.02},
+                                   "r": {"timeUtc": "2026-11-30T00:00:00.390Z", "errorSeconds": 0.02}, "snr": 10.0}]},
+        "optionalData": {"generator": {"application": "PyStarLight", "version": "0.3.0"}}}
+both = TR.from_fields(form, received=sent)
+assert TR.check(both) == [] and both["reportData"]["events"] == sent["reportData"]["events"]
+assert both["optionalData"]["generator"]["application"] == "PyStarLight"
+neg = TR.from_fields(dict(form, outcome="NEGATIVE"), received={"reportData": {"timing": sent["reportData"]["timing"]}})
+assert neg["reportData"]["events"] == [] and TR.check(neg) == [], TR.check(neg)
+print("test_tangra_report: from the form ok")

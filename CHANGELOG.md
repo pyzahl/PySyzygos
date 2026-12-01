@@ -18,6 +18,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   exposure, conditions, ...) and the IOTA region; filled into a report where its field is empty (opening an event,
   a PyStarLight analysis or a pushed report), marked "from your defaults". "IOTA Hub": the API key (masked, Save,
   Remove, Test). The report form marks with ◆ the fields that go into the Tangra JSON report (hover: where).
+- **Report form: IOTA Hub and Tangra JSON** (Observation Manager). **Tangra JSON (.json)** downloads the report as a
+  Tangra JSON report (`tangra_report.from_fields`: the form's fields as the spec's words; a `<movie>.report.json`
+  PyStarLight wrote beside its analysis wins where it has values; completed from the favorite and the defaults;
+  what is still missing is shown). **IOTA Hub draft** uploads it with the light curve and the log found beside the
+  analysis as a draft (asks first; refuses while required members are missing) and shows the Hub's checks, with
+  Refresh, Open on iota-hub.com, Submit to IOTA Hub (asks again) and Delete draft. The Status tab is gone.
 - **Report form: "Check prediction"** (Observation Manager). Searches the reported event again at the report's
   station with today's orbit (the same search as the archive check, `obscheck.search_at`) and compares: observed
   D/R and duration, the mid-time minus the predicted closest approach (s and km along the track), the duration

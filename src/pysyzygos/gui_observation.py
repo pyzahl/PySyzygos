@@ -510,17 +510,13 @@ def build_page():
                     new_tab=True).classes("text-sm")
             ui.button("Close", on_click=about.close).props("flat")
     with ui.tabs().classes("w-full") as tabs:
-        t_status, t_events, t_report = ui.tab("Status"), ui.tab("Events"), ui.tab("Report")
+        t_events, t_report = ui.tab("Events"), ui.tab("Report")
         t_chords = ui.tab("Chords")
         t_system = ui.tab("System")
     with ui.tab_panels(tabs, value=t_events).classes("w-full"):
         with ui.tab_panel(t_system):
             defaults_panel()
             hub_panel()
-        with ui.tab_panel(t_status):
-            status_box = ui.column().classes("w-full gap-1")
-            ui.button("Refresh", on_click=lambda: show_status()).props("flat dense")
-            ui.markdown(NOT_YET).classes("text-sm")
         with ui.tab_panel(t_events):
             with ui.row().classes("w-full items-end gap-3"):
                 src_sel = ui.select(dict(sources()), value=S["src"] if S["src"] in dict(sources()) else "fav",
@@ -582,6 +578,13 @@ def build_page():
                 ui.button("Save", on_click=lambda: do_save()).props("color=primary")
                 ui.button("IOTA-ES report (.txt)", on_click=lambda: do_export()).props("outline").tooltip(
                     "Save, then download the report as IOTA-ES report form text (for the submission)")
+                ui.button("Tangra JSON (.json)", on_click=lambda: tangra_download()).props("outline").tooltip(
+                    "Download the report as a Tangra JSON report (format version 1, the file IOTA Hub reads): the "
+                    "fields marked \u25c6, completed from the favorite and your defaults; what is still missing is "
+                    "shown")
+                ui.button("IOTA Hub draft", on_click=lambda: hub_draft()).props("outline").tooltip(
+                    "Upload the Tangra JSON report with the light curve and the log as a DRAFT to IOTA Hub (asks "
+                    "first); the Hub's checks are shown; submitting is a separate click")
                 ui.button("Check prediction", on_click=lambda: check_prediction()).props("outline").tooltip(
                     "Search this event again at the report's station with today's orbit and compare the observed D/R "
                     "with it: mid-time, duration against the predicted chord, the distance from the center line the "
@@ -593,6 +596,8 @@ def build_page():
             psl_in = ui.input("PyStarLight folder(s), comma separated",
                               value=", ".join(pystarlight_roots())).classes("w-full")
             missing_lbl = ui.label("").classes("text-sm text-amber-700")
+            hub_box = ui.column().classes("w-full gap-1 border rounded p-2 bg-sky-50")
+            hub_box.set_visibility(False)
             check_box = ui.column().classes("w-full gap-0 border rounded p-2 bg-slate-50")
             check_box.set_visibility(False)
             ui.label("\u25c6 goes into the Tangra JSON report (IOTA Hub); all fields go into the IOTA-ES form. Empty "
@@ -678,14 +683,6 @@ def build_page():
     def show_missing():
         m = obsreport.missing(get_fields())
         missing_lbl.text = ("Still missing for a submission: " + ", ".join(m)) if m else "Complete for a submission."
-
-    def show_status():
-        status_box.clear()
-        with status_box:
-            with ui.grid(columns=2).classes("gap-x-6 gap-y-1"):
-                for k, v in status_lines():
-                    ui.label(k).classes("font-medium")
-                    ui.label(v)
 
     async def fill_table():
         from nicegui import run
@@ -863,6 +860,7 @@ def build_page():
             ui.notify("Choose an event in the table first", type="warning")
             return
         src, S["imports"], S["report_path"], S["origin"], S["given"] = src_sel.value, [], None, {}, {}
+        S["psl_path"] = None
         psl = None
         if src == "inbox":
             g, note, og = obsreport.from_pystarlight(S["sel"])
@@ -914,7 +912,9 @@ def build_page():
         if og:
             set_fields({k: f[k] for k in og}, only_known=True, origin=og)
 
-    def apply_import(f, note, origin=None, kind="", software=""):
+    def apply_import(f, note, origin=None, kind="", software="", path=None):
+        if path:
+            S["psl_path"] = path
         set_fields(f, only_known=True, origin=origin)
         fill_defaults()
         S["imports"].append(dict(kind=kind, note=note, software=software))
@@ -937,7 +937,7 @@ def build_page():
                     ui.label(f"{day} · {obj}").classes("grow")
                     ui.label(os.path.relpath(p, roots[0]) if roots else p).classes("text-xs text-slate-500")
                     ui.button("Use", on_click=lambda p=p: (dlg.close(), apply_import(
-                        *obsreport.from_pystarlight(p), kind="pystarlight", software=obsreport.software_of(p)))
+                        *obsreport.from_pystarlight(p), kind="pystarlight", software=obsreport.software_of(p), path=p))
                               ).props("dense")
             ui.button("Close", on_click=dlg.close).props("flat")
         dlg.open()
@@ -965,6 +965,162 @@ def build_page():
                 ui.notify(f"{name}: no report form fields found", type="warning")
                 return
             apply_import(f, f"IOTA-ES report {name}: {len(f)} fields", None, "iotaes")
+
+    def favorite_of_report():
+        key = (S.get("source") or {}).get("key")
+        return next((e for e in list_entries("favall") if e.get("key") == key), None) if key else None
+
+    def tangra_now():
+        """(the Tangra JSON report of the form, problems, file stem): from the fields (a report the measuring program
+        sent beside its analysis wins where it has values), completed from the favorite and the defaults."""
+        from pysyzygos import tangra_report as TR
+        f = get_fields()
+        received = None
+        pp = S.get("psl_path")
+        if pp:
+            rj = re.sub(r"\.event\.json$", ".report.json", pp)
+            if rj != pp and os.path.isfile(rj):
+                try:
+                    with open(rj, encoding="utf-8") as fh:
+                        received = json.load(fh)
+                except (OSError, ValueError):
+                    received = None
+        defaults = load_state().get("report_defaults") or {}
+        js = TR.from_fields(f, received=received)
+        site = dict(aperture_cm=float(f["aperture_cm"])) if TR._num_or_none(f.get("aperture_cm")) else None
+        js, _ = TR.complete(js, favorite_of_report(), site, obsreport.tangra_settings(f, defaults))
+        res = {"POSITIVE": "POS", "NEGATIVE": "NEG"}.get(str(f.get("outcome") or "").upper(), "UNS")
+        last = (str(f.get("observer1") or "").split() or ["Observer"])[-1]
+        stem = "_".join(x for x in (str(f.get("date") or "").replace("-", ""), str(f.get("asteroid_number") or ""),
+                                    str(f.get("asteroid_name") or "").replace(" ", "_"), last, res) if x)
+        return js, TR.check(js), re.sub(r"[^A-Za-z0-9_+-]", "_", stem)
+
+    def tangra_download():
+        js, probs, stem = tangra_now()
+        ui.download(json.dumps(js, indent=1, ensure_ascii=False).encode("utf-8"), stem + ".json")
+        if probs:
+            ui.notify("Downloaded; still missing for IOTA Hub: " + "; ".join(probs), type="warning", multi_line=True,
+                      timeout=12000)
+
+    def psl_files():
+        """[(slot, path)] of the light curve and the log beside the PyStarLight analysis (same movie name)."""
+        pp = S.get("psl_path")
+        if not pp:
+            return []
+        stem = re.sub(r"\.event\.json$", "", os.path.basename(pp))
+        folder = os.path.dirname(pp)
+        out = []
+        csv = [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.startswith(stem) and n.lower().endswith(".csv")]
+        log = [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.startswith(stem) and "log" in n.lower()
+               and n.lower().endswith(".txt")]
+        if csv:
+            out.append(("lightcurve", csv[0]))
+        if log:
+            out.append(("log", log[0]))
+        return out
+
+    def show_hub(obs, note=""):
+        hub_box.set_visibility(True)
+        hub_box.clear()
+        ck = obs.get("checks") or {}
+        rd_ = obs.get("readiness") or {}
+        with hub_box:
+            ui.label(f"IOTA Hub: observation {obs.get('observation_id', '?')} \u2014 {obs.get('submission_status', '?')}"
+                     f" ({obs.get('status', '?')})").classes("font-semibold")
+            if note:
+                ui.label(note).classes("text-sm")
+            if rd_.get("missing_required"):
+                ui.label("Missing files: " + ", ".join(map(str, rd_["missing_required"]))).classes("text-sm text-amber-700")
+            fnd = ck.get("findings") or []
+            ui.label(f"Checks: {ck.get('status', '?')}" + (f", {len(fnd)} finding(s)" if fnd else "")).classes("text-sm")
+            for x in fnd[:12]:
+                ui.label("\u2022 " + str(x.get("title") or x.get("message") or x.get("code") or x)).classes("text-xs")
+            with ui.row().classes("items-center gap-2"):
+                if obs.get("web_url"):
+                    ui.link("Open on iota-hub.com", obs["web_url"], new_tab=True).classes("text-sm")
+                ui.button("Refresh", on_click=lambda: hub_refresh(obs["observation_id"])).props("flat dense")
+                if obs.get("submission_status") == "draft":
+                    ui.button("Submit to IOTA Hub", on_click=lambda: hub_submit(obs["observation_id"])).props(
+                        "dense color=primary")
+                    ui.button("Delete draft", on_click=lambda: hub_delete(obs["observation_id"])).props(
+                        "flat dense color=negative")
+
+    async def hub_refresh(oid):
+        from nicegui import run
+        from pysyzygos import iotahub as H
+        try:
+            show_hub(await run.io_bound(lambda: H.Hub().observation(oid)))
+        except Exception as ex:
+            ui.notify(f"IOTA Hub: {ex}", type="warning")
+
+    async def hub_draft():
+        import tempfile
+        from nicegui import run
+        from pysyzygos import iotahub as H
+        if not H.load_config().get("api_key"):
+            ui.notify("No IOTA Hub key: System tab, IOTA Hub", type="warning")
+            return
+        js, probs, stem = tangra_now()
+        if probs:
+            ui.notify("Not complete for IOTA Hub: " + "; ".join(probs), type="warning", multi_line=True, timeout=15000)
+            return
+        files = psl_files()
+        with ui.dialog() as dlg, ui.card().classes("w-[640px] max-w-full"):
+            ui.label("Upload to IOTA Hub as a draft?").classes("font-semibold")
+            ui.label(f"report: {stem}.json (Tangra JSON)").classes("text-sm")
+            for slot, p in files:
+                ui.label(f"{slot}: {os.path.basename(p)}").classes("text-sm")
+            if not files and str(get_fields().get("outcome") or "").upper() == "POSITIVE":
+                ui.label("No light curve or log found beside the PyStarLight analysis: the Hub keeps the draft until "
+                         "they are added (on its page).").classes("text-sm text-amber-700")
+            ui.label("A draft is private and can be deleted; nothing is submitted.").classes("text-xs text-slate-500")
+            with ui.row():
+                ui.button("Upload draft", on_click=lambda: dlg.submit(True)).props("color=primary")
+                ui.button("Cancel", on_click=lambda: dlg.submit(False)).props("flat")
+        if not await dlg:
+            return
+        tmp = tempfile.mkdtemp(prefix="pysyzygos-hub-")
+        rp = os.path.join(tmp, stem + ".json")
+        with open(rp, "w", encoding="utf-8") as fh:
+            json.dump(js, fh, indent=1, ensure_ascii=False)
+        ui.notify("Uploading to IOTA Hub ...")
+        try:
+            obs = await run.io_bound(lambda: H.Hub().create_draft([("report", rp)] + files))
+        except Exception as ex:
+            ui.notify(f"IOTA Hub: {ex}", type="negative", multi_line=True, timeout=15000)
+            return
+        finally:
+            import shutil
+            shutil.rmtree(tmp, ignore_errors=True)
+        save_state(**{"hub_last": dict(observation_id=obs.get("observation_id"), report=stem)})
+        show_hub(obs, "Draft created. The Hub runs its checks now: Refresh in a minute.")
+
+    async def hub_submit(oid):
+        from nicegui import run
+        from pysyzygos import iotahub as H
+        with ui.dialog() as dlg, ui.card():
+            ui.label("Submit this observation to IOTA Hub? It then goes to the reviewers.").classes("font-semibold")
+            with ui.row():
+                ui.button("Submit", on_click=lambda: dlg.submit(True)).props("color=primary")
+                ui.button("Cancel", on_click=lambda: dlg.submit(False)).props("flat")
+        if not await dlg:
+            return
+        try:
+            await run.io_bound(lambda: H.Hub().submit(oid))
+            show_hub(await run.io_bound(lambda: H.Hub().observation(oid)), "Submitted.")
+        except Exception as ex:
+            ui.notify(f"IOTA Hub: {ex}", type="negative", multi_line=True, timeout=15000)
+
+    async def hub_delete(oid):
+        from nicegui import run
+        from pysyzygos import iotahub as H
+        try:
+            await run.io_bound(lambda: H.Hub().delete_draft(oid))
+            hub_box.clear()
+            hub_box.set_visibility(False)
+            ui.notify("Draft deleted")
+        except Exception as ex:
+            ui.notify(f"IOTA Hub: {ex}", type="negative", multi_line=True)
 
     async def check_prediction():
         from nicegui import run
@@ -1035,7 +1191,6 @@ def build_page():
         ui.download(txt, os.path.basename(txt))
 
     src_sel.on_value_change(lambda *_: fill_table())
-    show_status()
     ui.timer(0.1, fill_table, once=True)
     show_missing()
 

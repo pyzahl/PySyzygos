@@ -68,8 +68,6 @@ The exact keys, the connection file, the API and what the camera tool should sti
 
 ## The tabs
 
-* **Status**: favorites marked observed, saved lists, the Occult archive, where PyStarLight analyses are searched,
-  analyses received, saved reports, the connection file, and what is not built yet.
 * **Events**: the events to report on: favorites marked observed (or all), a saved list (e.g. the one the search
   GUI's "Move past observed to list…" fills), the Occult archive of observed occultations (with the Occult data
   add-on; search by number, name or date; choose one of its observers to see that chord), the analyses **Received
@@ -91,8 +89,22 @@ The exact keys, the connection file, the API and what the camera tool should sti
 * **Report**: the observation report of one event and station. Prefilled from the event: asteroid, star (UCAC4 and
   Gaia DR3 id), date, predicted time and the predicted D and R at your site, the site, the prediction details. Then
   the PyStarLight analysis (above), or an IOTA-ES report form (`.txt`, e.g. from the DVTI tools). An orange line lists
-  what a submission still needs. **Save** keeps the report; **IOTA-ES report (.txt)** saves it and downloads it as
-  report form text, to submit.
+  what a submission still needs. Empty fields are filled from your **Report defaults** (System tab), marked "from
+  your defaults"; ◆ marks the fields that go into the Tangra JSON report (hover: where). Buttons:
+  * **Save** keeps the report; **IOTA-ES report (.txt)** saves it and downloads it as report form text, to submit.
+  * **Tangra JSON (.json)** downloads the report as a Tangra JSON report, format version 1
+    ([specification](http://www.hristopavlov.net/json-report-format.html), the file IOTA Hub reads), completed from
+    the favorite and your defaults; what is still missing is shown. A `<movie>.report.json` that PyStarLight wrote
+    beside its analysis takes precedence where it has values (timing source and device come from it).
+  * **IOTA Hub draft** uploads that report, with the light curve (`.csv`) and the log (`.txt`) found beside the
+    PyStarLight analysis, as a **draft** to IOTA Hub (it asks first). The Hub's checks and missing files are shown,
+    with **Refresh**, **Open on iota-hub.com**, **Submit to IOTA Hub** (asks again) and **Delete draft**.
+  * **Check prediction** searches the event again at the report's station with today's orbit and shows one table:
+    D, R, mid-time, duration and the distance from the center line, predicted against observed, the result, and the
+    favorite's prediction; empty prediction fields of the form are filled from it.
+* **System**: **Report defaults** (observers, e-mail, station, nearest city and country, datum, telescope, camera,
+  method, conditions, IOTA region: filled into empty report fields) and **IOTA Hub** (your API key: masked, Save,
+  Remove, Test).
 
 ## Where every value came from
 
@@ -114,7 +126,8 @@ with accuracy, conditions, prediction details. The first line names the programs
 **PySyzygos extra fields** (a switch) adds our own lines under EXTRA_FIELDS: telescope model, focal reducer,
 personal equation, Gaia DR3 id, more events, and where each field came from. Off: only the form's lines.
 
-Online submission is not built yet: submit the text the usual way.
+Online submission: the Tangra JSON report to IOTA Hub as a draft, then submit there or with the button (see the
+Report tab above); or submit the IOTA-ES text the usual way.
 
 ## Chords: the profile of an event
 
