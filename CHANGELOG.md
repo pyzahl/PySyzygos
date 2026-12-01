@@ -18,6 +18,13 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   exposure, conditions, ...) and the IOTA region; filled into a report where its field is empty (opening an event,
   a PyStarLight analysis or a pushed report), marked "from your defaults". "IOTA Hub": the API key (masked, Save,
   Remove, Test). The report form marks with ◆ the fields that go into the Tangra JSON report (hover: where).
+- **Report form: "Check prediction"** (Observation Manager). Searches the reported event again at the report's
+  station with today's orbit (the same search as the archive check, `obscheck.search_at`) and compares: observed
+  D/R and duration, the mid-time minus the predicted closest approach (s and km along the track), the duration
+  against the predicted chord, the distance from the center line the observed chord implies (either side) against
+  the predicted one in km and path sigmas, a miss against the prediction, and how far the prediction moved since
+  the favorite's. Map, preview and globe of the fresh prediction and check.json are kept in
+  observations/checks/<event>/ (`obscheck.check_report`, `compare_report`; tests/test_check_report.py).
 - **IOTA Hub client** (`iotahub.py`, standard library): read events and observations, check for duplicates, create
   a draft from a report's files (S3 upload, finalize) and submit it; the API key in the user's settings folder
   (`iota_hub.json`, mode 600). Not in the GUI yet.

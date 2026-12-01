@@ -576,6 +576,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   port/host/--server/--no-auth (checked: same port, page reconnects); `port_free` sets SO_REUSEADDR (not on
   Windows) so a restart's TIME_WAIT does not count as taken. The two apps restart independently. PyStarLight instructions (for the
   user's PyStarLight session) were given as a scratch file, not in the repo.
+- Report form "Check prediction" (2026-12-01): gui_observation `check_prediction` -> obscheck.check_report(fields,
+  old favorite record, log, keep=observations/checks/<slug>) = search_at (factored out of the archive check's
+  per-site search: +-1 h, today's orbit, no limits, geoid for WGS84) + hit on the report's Gaia id + compare_report
+  (circular shadow r_km of the search; path_sigma1_km across; implied distance r sqrt(1-(dur/central)^2), side
+  unknown). check_event still has its own copy of the search call (could use search_at).
 - `pysyzygos/tangra_report.py` + `pysyzygos/iotahub.py` (2026-11-30, user's request; plan in memory iota-hub-plan):
   the report as a Tangra JSON report v1 (spec URL_TANGRA_JSON_SPEC; contract docs/observation_interface.md 2c: the
   measuring program writes events/timing/generator, the Observation Manager `complete`s nulls from favorite/site/

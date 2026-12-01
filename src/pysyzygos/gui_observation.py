@@ -582,6 +582,10 @@ def build_page():
                 ui.button("Save", on_click=lambda: do_save()).props("color=primary")
                 ui.button("IOTA-ES report (.txt)", on_click=lambda: do_export()).props("outline").tooltip(
                     "Save, then download the report as IOTA-ES report form text (for the submission)")
+                ui.button("Check prediction", on_click=lambda: check_prediction()).props("outline").tooltip(
+                    "Search this event again at the report's station with today's orbit and compare the observed D/R "
+                    "with it: mid-time, duration against the predicted chord, the distance from the center line the "
+                    "chord implies, and how the prediction moved since the favorite's")
                 extras_chk = ui.checkbox("PySyzygos extra fields", value=bool(load_state().get("extras", True))).tooltip(
                     "Also write PySyzygos' own lines into the report form (Gaia DR3 id, personal equation, telescope "
                     "model, focal reducer, more events, and where each field came from). Off: only the form's lines")
@@ -589,6 +593,8 @@ def build_page():
             psl_in = ui.input("PyStarLight folder(s), comma separated",
                               value=", ".join(pystarlight_roots())).classes("w-full")
             missing_lbl = ui.label("").classes("text-sm text-amber-700")
+            check_box = ui.column().classes("w-full gap-0 border rounded p-2 bg-slate-50")
+            check_box.set_visibility(False)
             ui.label("\u25c6 goes into the Tangra JSON report (IOTA Hub); all fields go into the IOTA-ES form. Empty "
                      "fields are filled from your defaults (System tab), marked 'from your defaults'.").classes(
                 "text-xs text-slate-500")
@@ -959,6 +965,37 @@ def build_page():
                 ui.notify(f"{name}: no report form fields found", type="warning")
                 return
             apply_import(f, f"IOTA-ES report {name}: {len(f)} fields", None, "iotaes")
+
+    async def check_prediction():
+        from nicegui import run
+        from pysyzygos import obscheck
+        f = get_fields()
+        old = None
+        key = (S.get("source") or {}).get("key")
+        if key:
+            old = next((e.get("record") for e in list_entries("favall") if e.get("key") == key), None)
+        slug = obsreport._slug(f"{f.get('asteroid_number') or f.get('asteroid_name')}_{f.get('date')}_"
+                               f"{f.get('station') or f.get('observer1') or 'station'}")
+        keep = os.path.join(ROOT, obsreport.DIR, "checks", slug)
+        check_box.set_visibility(True)
+        check_box.clear()
+        with check_box:
+            ui.label("Checking the prediction: a fresh search at the station (today's orbit, ~1 min) ...").classes(
+                "text-sm")
+        try:
+            res = await run.io_bound(obscheck.check_report, f, old, lambda *a: None, keep)
+        except Exception as ex:
+            check_box.clear()
+            with check_box:
+                ui.label(f"Check failed: {ex}").classes("text-sm text-red-700")
+            return
+        check_box.clear()
+        with check_box:
+            ui.label(f"Prediction check ({res['checked'][:16]} UTC, PySyzygos {res['version']})").classes(
+                "font-semibold")
+            for line in res["lines"]:
+                ui.label(line).classes("text-sm")
+            ui.label(f"Map, preview and globe of the fresh prediction: {keep}").classes("text-xs text-slate-500")
 
     def do_save():
         f = get_fields()

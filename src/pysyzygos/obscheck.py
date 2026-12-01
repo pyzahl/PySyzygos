@@ -472,6 +472,152 @@ def check_event(key, log=print, folder=None):
     return n_added
 
 
+def search_at(target, utc, lat, lon, alt_m, work, label, mag=None, datum=""):
+    """Search `target` +-1 h around utc at one site (height above mean sea level; the geoid added for WGS84), with
+    today's orbit and no limits, into the folder work. Returns (hits [records], run summary, process)."""
+    import calendar, time as _t
+    from pysyzygos import geoid, home
+    t = calendar.timegm(_t.strptime(str(utc)[:19], "%Y-%m-%dT%H:%M:%S"))
+    os.makedirs(work, exist_ok=True)
+    g = geoid.height(lat, lon) if (datum or "WGS84") in ("", "WGS84", "unspecified") else 0.0
+    h = float(alt_m or 0.0)
+    ov = dict(ct=_t.strftime("%Y-%m-%dT%H:%M:%S", _t.gmtime(t - 3600)), days=2.0 / 24.0, targets=[str(target)],
+              targets_source="list", LAT=lat, LON=lon, ELE=h + g, ELE_MSL=h, GEOID_M=g, MIN_STAR_ALT=-90.0,
+              horizon_limit=False, MAX_SUN_ALT=90.0, max_shadow_dist=20000.0,
+              MAG_MIN=min(float(mag or 15.0) + 0.5, 21.0), min_mag_drop=0.0, pick_min_dur_s=0.0,
+              write_maps=True, write_previews=True, write_globes=True, map_dir=work,
+              results_db=os.path.join(work, "check.db"), hits_output_cvs_file=os.path.join(work, "hits.csv"),
+              results_new_series=True, gaia_online_check=False, site_name=label,
+              site=dict(name=label, lat=lat, lon=lon, ele=h, ele_ref="msl"))
+    p = subprocess.run([sys.executable, "-u", "-m", "pysyzygos", "run", "search", json.dumps(ov)],
+                       env=dict(os.environ, PYSYZYGOS_HOME=home.HOME), capture_output=True, text=True)
+    hits, run_ = [], {}
+    if os.path.exists(os.path.join(work, "check.db")):
+        con = db.connect(os.path.join(work, "check.db"))
+        hits = db.events(con, lst="main")
+        run_ = (db.runs(con, lst="main") or [{}])[-1]
+        con.close()
+    return hits, run_, p
+
+
+def _fnum(v):
+    try:
+        x = float(v)
+        return x if x == x else None
+    except (TypeError, ValueError):
+        return None
+
+
+def compare_report(fields, hit, old=None):
+    """Observed (report fields: date, d_time/r_time, accuracies, outcome) against a fresh prediction at the station
+    (hit: the search record) and, if given, the prediction the favorite was made with (old record). Circular shadow
+    of the search's radius. Returns a dict of numbers and 'lines' (text)."""
+    from datetime import datetime, timedelta, timezone
+    from pysyzygos import obsreport
+    day = datetime.strptime(str(fields.get("date"))[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    sec = lambda k: obsreport.seconds_of_day(fields.get(k))
+    tca = datetime.fromisoformat(str(hit["best_utc"])[:26]).replace(tzinfo=timezone.utc)
+    r, d, dur_c = _fnum(hit.get("r_km")), _fnum(hit.get("min_distance")), _fnum(hit.get("max_duration_s"))
+    s1 = _fnum(hit.get("path_sigma1_km")) or ((_fnum(hit.get("sigma3_km")) or 0) / 3.0) or None   # across the track
+    v = 2 * r / dur_c if r and dur_c else None
+    out = dict(pred_utc=tca.isoformat(timespec="milliseconds")[:23], dist_km=d, r_km=r, dur_central_s=dur_c,
+               sigma1_km=s1, chance=_fnum(hit.get("p_site")), speed_kms=v, orbit=hit.get("orbit_source") or "")
+    chord = dur_c * (1 - (d / r) ** 2) ** 0.5 if r and d is not None and dur_c and d < r else None
+    out["pred_chord_s"] = chord
+    L = [f"Fresh prediction at the station: closest approach {out['pred_utc'][11:23]} UT, "
+         f"{d:.2f} km from the center line (shadow radius {r:.2f} km"
+         + (f", 1σ {s1:.1f} km" if s1 else "") + ")"
+         + (f", chance {100 * out['chance']:.0f} %" if out["chance"] is not None else "")]
+    if chord:
+        L.append(f"Predicted chord {chord:.2f} s: D {(tca - timedelta(seconds=chord / 2)).strftime('%H:%M:%S.%f')[:12]}, "
+                 f"R {(tca + timedelta(seconds=chord / 2)).strftime('%H:%M:%S.%f')[:12]} UT (central {dur_c:.2f} s)")
+    else:
+        L.append(f"Predicted: outside the shadow by {d - r:.2f} km (central duration {dur_c:.2f} s)" if r and d is not None
+                 else "Predicted chord: unknown")
+    a, b = sec("d_time"), sec("r_time")
+    if a is not None and b is not None:
+        if b < a:
+            b += 86400
+        D, R = day + timedelta(seconds=a), day + timedelta(seconds=b)
+        if abs((D - tca).total_seconds()) > 43200:            # a date at midnight: the nearer day
+            D, R = (D - timedelta(days=1), R - timedelta(days=1)) if D > tca else (D + timedelta(days=1), R + timedelta(days=1))
+        mid, dur = D + (R - D) / 2, (R - D).total_seconds()
+        dt = (mid - tca).total_seconds()
+        out.update(obs_dur_s=dur, dt_mid_s=dt, along_km=dt * v if v else None)
+        L.append(f"Observed: D {D.strftime('%H:%M:%S.%f')[:12]}, R {R.strftime('%H:%M:%S.%f')[:12]} UT, "
+                 f"duration {dur:.3f} s")
+        L.append(f"Observed minus predicted: mid-time {dt:+.3f} s" + (f" ({dt * v:+.2f} km along the track)" if v else "")
+                 + (f"; duration {dur - chord:+.3f} s against the predicted chord" if chord else ""))
+        if dur_c and r:
+            if dur <= dur_c:
+                imp = r * (1 - (dur / dur_c) ** 2) ** 0.5
+                out["implied_dist_km"] = imp
+                L.append(f"The observed chord puts the station {imp:.2f} km from the center line (either side; "
+                         f"predicted {d:.2f} km: {imp - d:+.2f} km" + (f", {(imp - d) / s1:+.1f}σ" if s1 else "") + ")")
+            else:
+                L.append(f"The chord is {dur - dur_c:.2f} s longer than the central duration: the asteroid is larger "
+                         f"than the {2 * r:.1f} km used, or the timing is off")
+    elif str(fields.get("outcome") or "").upper().startswith("NEG"):
+        L.append("Observed: a miss." + (f" The prediction had the station inside the shadow ({d:.2f} km < {r:.2f} km)."
+                                         if r and d is not None and d < r else " The prediction agrees (outside the shadow)."))
+    if old:
+        try:
+            t_old = datetime.fromisoformat(str(old.get("best_utc"))[:26]).replace(tzinfo=timezone.utc)
+            out["old_shift_s"] = (tca - t_old).total_seconds()
+            L.append(f"Since the favorite's prediction ({str(old.get('best_utc'))[:19]} UT, "
+                     f"{_fnum(old.get('min_distance')) or 0:.2f} km): the time moved {out['old_shift_s']:+.2f} s, the "
+                     f"distance {(d or 0) - (_fnum(old.get('min_distance')) or 0):+.2f} km")
+        except (TypeError, ValueError):
+            pass
+    out["lines"] = L
+    return out
+
+
+def check_report(fields, old=None, log=print, keep=None):
+    """'Check prediction' for an own report (Observation Manager): a fresh search at the report's station, the hit on
+    the report's star (Gaia DR3 id; else the nearest in time), compared with the observed times (compare_report).
+    keep: a folder to keep map/preview/globe and the result in (else they are removed). Returns the result dict."""
+    import shutil, tempfile
+    from pysyzygos import obsreport
+    f = fields
+    target = str(f.get("asteroid_number") or f.get("asteroid_name") or "").strip()
+    lat, lon = _fnum(f.get("lat")), _fnum(f.get("lon"))
+    if not target or lat is None or lon is None or not f.get("date"):
+        raise ValueError("the report needs the asteroid, the date and the station's latitude and longitude")
+    sec = obsreport.seconds_of_day(f.get("predict_time"))
+    sec = sec if sec is not None else obsreport.seconds_of_day(f.get("d_time"))
+    if sec is None:
+        raise ValueError("the report needs the predicted time or the D time")
+    utc = f"{str(f['date'])[:10]}T{int(sec // 3600) % 24:02d}:{int(sec % 3600 // 60):02d}:{int(sec % 60):02d}"
+    work = keep or tempfile.mkdtemp(prefix="pysyzygos-check-")
+    label = f.get("station") or f.get("observer1") or "station"
+    log(f"check prediction: {target} around {utc} UT at {lat:.5f}, {lon:.5f}, {f.get('alt_m') or 0} m (today's orbit) ...")
+    datum = {"": "WGS84"}.get(str(f.get("datum") or ""), "other")
+    hits, run_, p = search_at(target, utc, lat, lon, _fnum(f.get("alt_m")) or 0.0, work, label,
+                              mag=_fnum(f.get("star_mag")), datum=datum)
+    gaia = str(f.get("gaia_id") or "").strip()
+    hit = next((h for h in hits if gaia and str(h.get("star")).split(".")[0] == gaia), None)
+    if hit is None and hits and not gaia:
+        hit = hits[0]
+    if hit is None:
+        if not keep:
+            shutil.rmtree(work, ignore_errors=True)
+        raise ValueError(f"no event on star {gaia or '?'} found by the search (exit {p.returncode}): "
+                         + (p.stdout or p.stderr or "")[-300:])
+    res = compare_report(f, hit, old)
+    from datetime import datetime, timezone
+    res.update(checked=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__,
+               star=str(hit.get("star")), target=target)
+    if keep:
+        with open(os.path.join(work, "check.json"), "w", encoding="utf-8") as fh:
+            json.dump(res, fh, indent=1)
+    else:
+        shutil.rmtree(work, ignore_errors=True)
+    for line in res["lines"]:
+        log("  " + line)
+    return res
+
+
 def apply_to_db(results, log=print):
     """Write the chk_* fields into the observations database (and its CSV export); returns the count."""
     _, dbp, csvp = observed.paths()
