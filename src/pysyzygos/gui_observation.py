@@ -980,7 +980,7 @@ def build_page():
         check_box.set_visibility(True)
         check_box.clear()
         with check_box:
-            ui.label("Checking the prediction: a fresh search at the station (today's orbit, ~1 min) ...").classes(
+            ui.label("Checking the prediction: a search at the station with today's orbit (~1 min) ...").classes(
                 "text-sm")
         try:
             res = await run.io_bound(obscheck.check_report, f, old, lambda *a: None, keep)
@@ -990,12 +990,27 @@ def build_page():
                 ui.label(f"Check failed: {ex}").classes("text-sm text-red-700")
             return
         check_box.clear()
+        cols = [dict(name="what", label="", field="what", align="left"),
+                dict(name="pred", label="Predicted (today's orbit)", field="pred", align="left"),
+                dict(name="obs", label="Observed (this report)", field="obs", align="left"),
+                dict(name="diff", label="Observed \u2212 predicted", field="diff", align="left")]
+        if res.get("has_old"):
+            cols.append(dict(name="old", label="Favorite's prediction", field="old", align="left"))
         with check_box:
             ui.label(f"Prediction check ({res['checked'][:16]} UTC, PySyzygos {res['version']})").classes(
                 "font-semibold")
-            for line in res["lines"]:
-                ui.label(line).classes("text-sm")
-            ui.label(f"Map, preview and globe of the fresh prediction: {keep}").classes("text-xs text-slate-500")
+            ui.table(columns=cols, rows=[dict(r, n=i) for i, r in enumerate(res["rows"])], row_key="n").props(
+                "dense flat bordered").classes("w-full")
+            for n in res.get("notes") or []:
+                ui.label(n).classes("text-sm")
+            ui.label(f"Map, preview and globe of this prediction: {keep}").classes("text-xs text-slate-500")
+        # the form's empty prediction fields from this prediction (marked: from the prediction)
+        cur = get_fields()
+        fill = {k: v for k, v in (res.get("fill") or {}).items()
+                if k in W and str(cur.get(k) if cur.get(k) is not None else "").strip() == ""}
+        if fill:
+            set_fields(fill, only_known=True, origin={k: "prediction" for k in fill})
+            ui.notify(f"{len(fill)} empty prediction field(s) filled from this prediction", type="positive")
 
     def do_save():
         f = get_fields()

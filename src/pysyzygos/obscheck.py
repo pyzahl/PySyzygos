@@ -509,72 +509,91 @@ def _fnum(v):
 
 
 def compare_report(fields, hit, old=None):
-    """Observed (report fields: date, d_time/r_time, accuracies, outcome) against a fresh prediction at the station
-    (hit: the search record) and, if given, the prediction the favorite was made with (old record). Circular shadow
-    of the search's radius. Returns a dict of numbers and 'lines' (text)."""
+    """Observed (report fields: date, d_time/r_time, outcome) against a new prediction at the station (hit: the search
+    record, today's orbit) and, if given, the prediction the favorite was made with (old record). Circular shadow of
+    the search's radius. Returns a dict: numbers, 'rows' for a table [dict(what, pred, obs, diff, old)], 'notes' and
+    'lines' (text for a log)."""
     from datetime import datetime, timedelta, timezone
     from pysyzygos import obsreport
     day = datetime.strptime(str(fields.get("date"))[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
     sec = lambda k: obsreport.seconds_of_day(fields.get(k))
-    tca = datetime.fromisoformat(str(hit["best_utc"])[:26]).replace(tzinfo=timezone.utc)
+    utc = lambda x: datetime.fromisoformat(str(x)[:26]).replace(tzinfo=timezone.utc)
+    hms = lambda t: t.strftime("%H:%M:%S.%f")[:12]
+    tca = utc(hit["best_utc"])
     r, d, dur_c = _fnum(hit.get("r_km")), _fnum(hit.get("min_distance")), _fnum(hit.get("max_duration_s"))
     s1 = _fnum(hit.get("path_sigma1_km")) or ((_fnum(hit.get("sigma3_km")) or 0) / 3.0) or None   # across the track
     v = 2 * r / dur_c if r and dur_c else None
     out = dict(pred_utc=tca.isoformat(timespec="milliseconds")[:23], dist_km=d, r_km=r, dur_central_s=dur_c,
-               sigma1_km=s1, chance=_fnum(hit.get("p_site")), speed_kms=v, orbit=hit.get("orbit_source") or "")
+               sigma1_km=s1, chance=_fnum(hit.get("p_site")), speed_kms=v)
     chord = dur_c * (1 - (d / r) ** 2) ** 0.5 if r and d is not None and dur_c and d < r else None
     out["pred_chord_s"] = chord
-    L = [f"Fresh prediction at the station: closest approach {out['pred_utc'][11:23]} UT, "
-         f"{d:.2f} km from the center line (shadow radius {r:.2f} km"
-         + (f", 1σ {s1:.1f} km" if s1 else "") + ")"
-         + (f", chance {100 * out['chance']:.0f} %" if out["chance"] is not None else "")]
-    if chord:
-        L.append(f"Predicted chord {chord:.2f} s: D {(tca - timedelta(seconds=chord / 2)).strftime('%H:%M:%S.%f')[:12]}, "
-                 f"R {(tca + timedelta(seconds=chord / 2)).strftime('%H:%M:%S.%f')[:12]} UT (central {dur_c:.2f} s)")
-    else:
-        L.append(f"Predicted: outside the shadow by {d - r:.2f} km (central duration {dur_c:.2f} s)" if r and d is not None
-                 else "Predicted chord: unknown")
+    pD = tca - timedelta(seconds=chord / 2) if chord else None
+    pR = tca + timedelta(seconds=chord / 2) if chord else None
+    o = {}
+    if old:
+        try:
+            o["t"], o["d"] = utc(old.get("best_utc")), _fnum(old.get("min_distance"))
+            out["old_shift_s"] = (tca - o["t"]).total_seconds()
+        except (TypeError, ValueError):
+            o = {}
+    D = R = mid = dur = imp = None
     a, b = sec("d_time"), sec("r_time")
     if a is not None and b is not None:
         if b < a:
             b += 86400
         D, R = day + timedelta(seconds=a), day + timedelta(seconds=b)
         if abs((D - tca).total_seconds()) > 43200:            # a date at midnight: the nearer day
-            D, R = (D - timedelta(days=1), R - timedelta(days=1)) if D > tca else (D + timedelta(days=1), R + timedelta(days=1))
+            sh = timedelta(days=-1 if D > tca else 1)
+            D, R = D + sh, R + sh
         mid, dur = D + (R - D) / 2, (R - D).total_seconds()
         dt = (mid - tca).total_seconds()
         out.update(obs_dur_s=dur, dt_mid_s=dt, along_km=dt * v if v else None)
-        L.append(f"Observed: D {D.strftime('%H:%M:%S.%f')[:12]}, R {R.strftime('%H:%M:%S.%f')[:12]} UT, "
-                 f"duration {dur:.3f} s")
-        L.append(f"Observed minus predicted: mid-time {dt:+.3f} s" + (f" ({dt * v:+.2f} km along the track)" if v else "")
-                 + (f"; duration {dur - chord:+.3f} s against the predicted chord" if chord else ""))
-        if dur_c and r:
-            if dur <= dur_c:
-                imp = r * (1 - (dur / dur_c) ** 2) ** 0.5
-                out["implied_dist_km"] = imp
-                L.append(f"The observed chord puts the station {imp:.2f} km from the center line (either side; "
-                         f"predicted {d:.2f} km: {imp - d:+.2f} km" + (f", {(imp - d) / s1:+.1f}σ" if s1 else "") + ")")
-            else:
-                L.append(f"The chord is {dur - dur_c:.2f} s longer than the central duration: the asteroid is larger "
-                         f"than the {2 * r:.1f} km used, or the timing is off")
-    elif str(fields.get("outcome") or "").upper().startswith("NEG"):
-        L.append("Observed: a miss." + (f" The prediction had the station inside the shadow ({d:.2f} km < {r:.2f} km)."
-                                         if r and d is not None and d < r else " The prediction agrees (outside the shadow)."))
-    if old:
-        try:
-            t_old = datetime.fromisoformat(str(old.get("best_utc"))[:26]).replace(tzinfo=timezone.utc)
-            out["old_shift_s"] = (tca - t_old).total_seconds()
-            L.append(f"Since the favorite's prediction ({str(old.get('best_utc'))[:19]} UT, "
-                     f"{_fnum(old.get('min_distance')) or 0:.2f} km): the time moved {out['old_shift_s']:+.2f} s, the "
-                     f"distance {(d or 0) - (_fnum(old.get('min_distance')) or 0):+.2f} km")
-        except (TypeError, ValueError):
-            pass
-    out["lines"] = L
+        if dur_c and r and dur <= dur_c:
+            imp = r * (1 - (dur / dur_c) ** 2) ** 0.5
+            out["implied_dist_km"] = imp
+    ds = lambda x: f"{x:+.3f} s" if x is not None else ""
+    rows = [dict(what="D (UT)", pred=hms(pD) if pD else "\u2014", obs=hms(D) if D else "",
+                 diff=ds((D - pD).total_seconds()) if D and pD else "", old=""),
+            dict(what="R (UT)", pred=hms(pR) if pR else "\u2014", obs=hms(R) if R else "",
+                 diff=ds((R - pR).total_seconds()) if R and pR else "", old=""),
+            dict(what="Mid-time / closest approach (UT)", pred=hms(tca), obs=hms(mid) if mid else "",
+                 diff=(ds(out["dt_mid_s"]) + (f" ({out['along_km']:+.2f} km along)" if out.get("along_km") is not None
+                                              else "")) if mid else "",
+                 old=hms(o["t"]) if o.get("t") else ""),
+            dict(what="Duration (s)", pred=f"{chord:.3f}" if chord else "0 (outside)", obs=f"{dur:.3f}" if dur else "",
+                 diff=f"{dur - (chord or 0):+.3f} s" if dur is not None else "", old=""),
+            dict(what="Distance from the center line (km)",
+                 pred=f"{d:.2f}" + (f" \u00b1 {s1:.1f} (1\u03c3)" if s1 else "") if d is not None else "",
+                 obs=f"{imp:.2f} (either side)" if imp is not None else "",
+                 diff=(f"{imp - d:+.2f} km" + (f" ({(imp - d) / s1:+.1f}\u03c3)" if s1 else "")) if imp is not None and d is not None else "",
+                 old=f"{o['d']:.2f}" if o.get("d") is not None else ""),
+            dict(what="Central duration (s) / shadow width (km)",
+                 pred=f"{dur_c:.3f} / {2 * r:.2f}" if dur_c and r else "", obs="", diff="", old=""),
+            dict(what="Chance at the station", pred=f"{100 * out['chance']:.0f} %" if out["chance"] is not None else "",
+                 obs="", diff="", old="")]
+    res_obs = str(fields.get("outcome") or "").upper()
+    inside = r is not None and d is not None and d < r
+    agree = ("agrees" if (res_obs.startswith("POS") == inside) else "differs") if res_obs[:3] in ("POS", "NEG") else ""
+    rows.append(dict(what="Result", pred="inside the shadow" if inside else "outside the shadow",
+                     obs={"POS": "positive", "NEG": "miss"}.get(res_obs[:3], res_obs.lower()), diff=agree, old=""))
+    notes = []
+    if dur is not None and dur_c and dur > dur_c:
+        notes.append(f"The chord is {dur - dur_c:.2f} s longer than the central duration: the asteroid is larger than "
+                     f"the {2 * r:.1f} km used, or the timing is off.")
+    if imp is not None:
+        notes.append("One chord gives the distance from the center line but not the side.")
+    if o.get("t"):
+        notes.append(f"Since the favorite's prediction the time moved {out['old_shift_s']:+.2f} s"
+                     + (f", the distance {(d or 0) - o['d']:+.2f} km" if o.get("d") is not None and d is not None else "")
+                     + ".")
+    out.update(rows=rows, notes=notes, has_old=bool(o.get("t")))
+    out["lines"] = [f"{x['what']}: predicted {x['pred']}" + (f", observed {x['obs']}" if x["obs"] else "")
+                    + (f", O-C {x['diff']}" if x["diff"] else "") for x in rows] + notes
     return out
 
 
 def check_report(fields, old=None, log=print, keep=None):
-    """'Check prediction' for an own report (Observation Manager): a fresh search at the report's station, the hit on
+    """'Check prediction' for an own report (Observation Manager): a new search at the report's station, the hit on
     the report's star (Gaia DR3 id; else the nearest in time), compared with the observed times (compare_report).
     keep: a folder to keep map/preview/globe and the result in (else they are removed). Returns the result dict."""
     import shutil, tempfile
@@ -605,6 +624,10 @@ def check_report(fields, old=None, log=print, keep=None):
         raise ValueError(f"no event on star {gaia or '?'} found by the search (exit {p.returncode}): "
                          + (p.stdout or p.stderr or "")[-300:])
     res = compare_report(f, hit, old)
+    site = dict(name=label, lat=lat, lon=lon, ele=_fnum(f.get("alt_m")) or 0.0)
+    pf = obsreport.from_favorite(dict(record=hit, site=site, version=__version__), None)
+    keys = [k for k, _l, sec_, *_ in obsreport.FIELDS if sec_ == "Prediction"] + ["predict_time", "pred_d", "pred_r"]
+    res["fill"] = {k: pf[k] for k in keys if pf.get(k) not in ("", None)}
     from datetime import datetime, timezone
     res.update(checked=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__,
                star=str(hit.get("star")), target=target)

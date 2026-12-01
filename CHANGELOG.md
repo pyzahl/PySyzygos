@@ -23,7 +23,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   D/R and duration, the mid-time minus the predicted closest approach (s and km along the track), the duration
   against the predicted chord, the distance from the center line the observed chord implies (either side) against
   the predicted one in km and path sigmas, a miss against the prediction, and how far the prediction moved since
-  the favorite's. Map, preview and globe of the fresh prediction and check.json are kept in
+  the favorite's, shown as one table (predicted | observed | observed − predicted | the favorite's prediction).
+  The form's empty prediction fields are filled from it (marked: from the prediction). Map, preview and globe of this prediction and check.json are kept in
   observations/checks/<event>/ (`obscheck.check_report`, `compare_report`; tests/test_check_report.py).
 - **IOTA Hub client** (`iotahub.py`, standard library): read events and observations, check for duplicates, create
   a draft from a report's files (S3 upload, finalize) and submit it; the API key in the user's settings folder
