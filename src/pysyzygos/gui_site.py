@@ -29,6 +29,10 @@ def panel(pg):
                 "and photo only if you changed them here (nothing else of the site shown carries over)")
             pg.is_default = ui.checkbox("Default for command-line runs").tooltip(
                 "default_site in sites.py: used by `pysyzygos search` / `pysyzygos pick` run without the GUI")
+            pg.auto_chk = ui.checkbox("Use for automation").tooltip(
+                "The Automation tab runs a pick and a search for every site ticked here, one after the other "
+                "(sites.py key automation)")
+            pg.auto_chk.on_value_change(lambda e: pg.update_derived())
             pg.save_btn = ui.button("Save sites.py", on_click=lambda: pg.save()).props("color=primary")
             ui.button("Remove site", on_click=lambda: pg.remove_site()).props("outline color=negative").tooltip(
                 "Remove the site selected at the top right from sites.py (asks first; saved at once)")
@@ -192,6 +196,7 @@ def handlers(pg):
             else:
                 pg.fields[key].value = s.get(key, default)
         pg.is_default.value = name == pg.state.get("default", pg.default_site)
+        pg.auto_chk.value = bool(s.get("automation"))
         pg.hz_margin.value = 15 if s.get("horizon_margin") is None else s["horizon_margin"]
         pg.hz_filter.value = bool(s.get("horizon_filter", False))
         pg.ALT["want"] = "fixed" if s.get("alt_limit") == "fixed" else "horizon"
@@ -496,6 +501,8 @@ def handlers(pg):
             s["ele_ref"] = "ellipsoid"                            # else above sea level: geoid_m added when saved
         if (pg.mpc.value or "").strip():
             s["mpc_code"] = pg.mpc.value.strip()
+        if pg.auto_chk.value:
+            s["automation"] = True                            # the Automation tab runs this site
         for key, _, default, _ in SITE_KEYS:
             v = pg.fields[key].value
             if key in ("sensor_w_mm", "sensor_h_mm") or v is None or v == "":

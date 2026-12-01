@@ -156,6 +156,26 @@ withdrawn from the mirror and deleted locally.
   \cmd{-{}-auto}; set \key{auto\_build} to False on the others.
 \end{caution}
 
+\section{Automation: several sites in one job}
+\label{sec:automation}
+\tab{Automation} runs a pick and a search for every site ticked \gui{Use for automation} in the \tab{Site} tab (save
+the site after ticking it), one site after the other:
+\begin{enumerate}
+  \item a pick with the \tab{Pick} tab's settings: window, H limit, asteroid groups and range, number of targets,
+    workers, ranking, and pre-screen \cmd{auto};
+  \item a search of that pick's targets with the \tab{Search} tab's settings: minimum drop, maps, previews, corrections,
+    online check;
+  \item the next site.
+\end{enumerate}
+Every site uses its own star limit, from its equipment, not the value shown in the Pick or Search tab for the selected
+site. All events go into the current results list; tick \gui{Start a fresh results list first} for a new one. The
+report is built at the end and shown in \tab{Results}.
+
+The tab shows the queue: each site's status (waiting, pick, search, done, failed, stopped), the pick's events and
+targets, the search's hits and the time, a progress bar, and a line such as ``Site 2 of 4: Home --- search $\cdot$ 2
+site(s) to go''. \gui{Stop} ends the current step and the rest of the queue. The job runs in the program, not in the
+page: it goes on when the browser is closed or reloaded, and the run logs are in \file{logs/}.
+
 \section{Server mode: the observatory computer or a phone}
 The GUI normally listens only on your own computer. On a home server it can serve your observatory computer or a
 phone, for one user, with a password: \cmd{pysyzygos gui -{}-set-password}, then \cmd{pysyzygos gui -{}-host

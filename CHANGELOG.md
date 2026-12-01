@@ -6,6 +6,14 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Automation tab** (search GUI): one job that runs, for every site ticked **Use for automation** (Site tab;
+  sites.py key `automation`), a pick with the Pick tab's settings and then a search with that pick's targets and the
+  Search tab's settings, one site after the other, all added to the current results list (option: start a fresh list
+  first); each site's own star limit; the report at the end. A queue table shows each site's status, pick events,
+  targets, search hits and time, with a progress bar and "Site n of m: <site> — pick/search · k site(s) to go";
+  Stop ends the current step and the queue (`gui_automation.py`).
+
 ### Fixed
 - **GUI "reset" to the Site tab after a long run** (reported for searches of 500+ targets; reproduced here at the
   end of a 938-target search with the swap full): a browser stalled longer than the reconnect window (60 s) got a

@@ -26,7 +26,7 @@ from pysyzygos import favorites
 from pysyzygos import exports
 from pysyzygos import starcat
 from pysyzygos.sitesfile import load_sites
-from pysyzygos import (gui_bodies, gui_favorites, gui_pick, gui_results, gui_search, gui_site,  # the tabs
+from pysyzygos import (gui_automation, gui_bodies, gui_favorites, gui_pick, gui_results, gui_search, gui_site,  # the tabs
                        gui_system)
 from pysyzygos.gui_common import (BUSY_CSS, HOOKS, Job, KSTARS_OPT, RESIZE_JS, busy_tick, SUPPLEMENT, catalog_options, load_ui_state,
                                   save_ui_state)
@@ -163,13 +163,14 @@ def index():
         pg.t_bod = ui.tab("Planets & Moons")
         pg.t_search, pg.t_res = ui.tab("Search"), ui.tab("Results")
         pg.t_fav = ui.tab("Favorites")
+        pg.t_auto = ui.tab("Automation")
         pg.t_sys = ui.tab("System")
     pg.log_card = None
 
     # the tab shown last (gui_state last_tab): a page rebuilt after a long disconnect (a swapped-out browser) opens
     # there, not on Site
     tab0 = pg.last.get("last_tab") if pg.last.get("last_tab") in (
-        "Site", "Pick", "Planets & Moons", "Search", "Results", "Favorites", "System") else "Site"
+        "Site", "Pick", "Planets & Moons", "Search", "Results", "Favorites", "Automation", "System") else "Site"
     with ui.tab_panels(pg.tabs, value=tab0).classes("w-full"):
         gui_site.panel(pg)
         gui_search.panel(pg)
@@ -177,6 +178,7 @@ def index():
         gui_bodies.panel(pg)
         gui_results.panel(pg)
         gui_favorites.panel(pg)
+        gui_automation.panel(pg)
         gui_system.panel(pg)
 
     with ui.card().classes("w-full") as pg.log_card:
@@ -224,6 +226,7 @@ def index():
     gui_bodies.handlers(pg)
     gui_results.handlers(pg)
     gui_favorites.handlers(pg)
+    gui_automation.handlers(pg)
     gui_system.handlers(pg)
 
     def catalog_limit(*_):                                        # the catalog's limit caps the star limits
@@ -315,6 +318,7 @@ def index():
     gui_search.connect(pg)
     gui_pick.connect(pg)
     gui_system.connect(pg)
+    gui_automation.connect(pg)
     gui_results.connect(pg)
     gui_favorites.connect(pg)
 
