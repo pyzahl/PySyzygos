@@ -13,6 +13,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   the origin of every value; never overwriting the sender's), and stores pushed reports. The Observation Manager
   takes them at `POST /api/obs/v1/report` (multipart: report, lightcurve, log, attachments), for PyStarLight and any
   other program (docs/observation_interface.md 2c).
+- **Observation Manager: System tab.** "Report defaults": the report fields that neither the recording, the
+  analysis nor the prediction gives (observers, e-mail, station, nearest city, datum, telescope, camera, method,
+  exposure, conditions, ...) and the IOTA region; filled into a report where its field is empty (opening an event,
+  a PyStarLight analysis or a pushed report), marked "from your defaults". "IOTA Hub": the API key (masked, Save,
+  Remove, Test). The report form marks with ◆ the fields that go into the Tangra JSON report (hover: where).
 - **IOTA Hub client** (`iotahub.py`, standard library): read events and observations, check for duplicates, create
   a draft from a report's files (S3 upload, finalize) and submit it; the API key in the user's settings folder
   (`iota_hub.json`, mode 600). Not in the GUI yet.

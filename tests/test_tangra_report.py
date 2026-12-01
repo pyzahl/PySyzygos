@@ -106,3 +106,15 @@ for body in (b"{not json", b'{"reportData": 1}'):
 lst = TR.reports(d)
 assert len(lst) == 1 and lst[0]["generator"] == "PyStarLight 0.3.0" and lst[0]["date"] == "2026-11-29", lst
 print("test_tangra_report: ok")
+
+# the Observation Manager's defaults: only empty fields, marked; settings for complete() from report fields
+from pysyzygos import obsreport as O
+f, og = O.apply_defaults(dict(observer1="", camera="QHY174 GPS", telescope=""),
+                         dict(observer1="Ann Observer", camera="ignored", telescope="3", region="Europe"))
+assert f["observer1"] == "Ann Observer" and f["camera"] == "QHY174 GPS" and f["telescope"] == "3"
+assert og == {"observer1": "defaults", "telescope": "defaults"}, og
+st = O.tangra_settings(dict(observer1="Ann Observer", observer2="Bob", more_obs="", nearest_city="Testtown",
+                            country="US", datum="", telescope="3", lat="41.5", email="a@b.c"), dict(region="Europe"))
+assert st == dict(observers=["Ann Observer", "Bob"], more_than_listed=False, location="Testtown, US", datum="WGS84",
+                  telescope_type="SCT", region="Europe", email="a@b.c"), st
+print("test_tangra_report: defaults ok")

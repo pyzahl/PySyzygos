@@ -109,6 +109,54 @@ FIELDS = [
 KEYS = [f[0] for f in FIELDS]
 SECTIONS = list(dict.fromkeys(f[2] for f in FIELDS))
 
+# The fields that go into the Tangra JSON report (tangra_report.py; docs/observation_interface.md 2c), with their place
+# there; the form marks them. The others are kept for the IOTA-ES form only (prediction details, mount, wind, ...).
+TANGRA_PATH = {
+    "outcome": "reportData.result", "asteroid_number": "reportData.asteroid.number",
+    "asteroid_name": "reportData.asteroid.name", "star": "reportData.star (catalogue + number)",
+    "date": "reportData.event.date", "predict_time": "reportData.event.predictedTimeAtSiteUtc",
+    "observer1": "reportData.observers.names", "observer2": "reportData.observers.names",
+    "more_obs": "reportData.observers.moreThanListed", "email": "optionalData.submission.email",
+    "station": "optionalData.submission.station", "nearest_city": "reportData.site.location",
+    "country": "reportData.site.location", "lat": "reportData.site.latitude", "lon": "reportData.site.longitude",
+    "alt_m": "reportData.site.altitudeMetres", "datum": "reportData.site.datum", "telescope": "reportData.telescope.type",
+    "aperture_cm": "reportData.telescope.apertureCm", "method": "reportData.timing.method",
+    "camera": "optionalData.equipment.camera", "start_obs": "optionalData.recording.startUtc",
+    "end_obs": "optionalData.recording.endUtc", "d_time": "reportData.events[].d.timeUtc",
+    "d_acc": "reportData.events[].d.errorSeconds", "r_time": "reportData.events[].r.timeUtc",
+    "r_acc": "reportData.events[].r.errorSeconds", "exp_time": "optionalData.timing.exposureSeconds",
+    "snr": "reportData.events[].snr", "transparency": "reportData.conditions.transparency",
+    "stability": "reportData.conditions.stability", "comments": "reportData.comments"}
+# Fields with a default (Observation Manager, System tab): what neither the recording nor the analysis nor the
+# prediction gives. Filled only where a report's field is still empty, marked as "your defaults".
+DEFAULT_KEYS = ("observer1", "observer2", "more_obs", "email", "address", "station", "nearest_city", "country",
+                "datum", "telescope", "telescope_text", "aperture_cm", "focal_cm", "reducer", "mount", "method",
+                "time_source", "camera", "exp_time", "pe_s", "transparency", "stability")
+REGIONS = ("Australasia", "Europe", "NorthAmerica", "Other")     # the Tangra JSON's submission.region (no form field)
+
+
+def apply_defaults(fields, defaults):
+    """(the fields with every empty DEFAULT_KEYS field set from defaults, {key: 'defaults'} for those)."""
+    out, origin = dict(fields), {}
+    for k in DEFAULT_KEYS:
+        v = (defaults or {}).get(k)
+        if v not in (None, "") and str(out.get(k) if out.get(k) is not None else "").strip() == "":
+            out[k], origin[k] = v, "defaults"
+    return out, origin
+
+
+def tangra_settings(fields, defaults=None):
+    """The observer's settings for tangra_report.complete from report fields (and the defaults' region): observers,
+    moreThanListed, location 'City, Country', datum / telescope type as the spec's words, region, email."""
+    from pysyzygos import tangra_report as TR
+    f = fields or {}
+    loc = ", ".join(x for x in (str(f.get("nearest_city") or "").strip(), str(f.get("country") or "").strip()) if x)
+    return dict(observers=[x for x in (str(f.get("observer1") or "").strip(), str(f.get("observer2") or "").strip()) if x],
+                more_than_listed=bool(str(f.get("more_obs") or "").strip()), location=loc,
+                datum=TR.DATUM_WORDS.get(str(f.get("datum") or ""), "Other") if f.get("lat") not in (None, "") else None,
+                telescope_type=TR.TELESCOPE_WORDS.get(str(f.get("telescope") or "")),
+                region=(defaults or {}).get("region") or None, email=str(f.get("email") or "").strip() or None)
+
 
 def blank():
     return {k: "" for k in KEYS}
@@ -277,7 +325,7 @@ RECORDING_KEYS = (("OBSERVER", "observer1"), ("OBSERVER-2", "observer2"), ("OBSE
 
 TIME_SOURCE_WORDS = {"gps utc": "a", "ntp": "b", "gps": "a", "phone": "c", "radio": "d",   # first match wins:
                      "internal": "e", "clock": "e"}         # 'GPS trigger pulse, Pi clock (NTP)' is NTP time
-PSL_ORIGIN = {"recording": "the recording (camera, GPS)", "analysis": "the PyStarLight analysis",
+PSL_ORIGIN = {"defaults": "your defaults (System tab)", "recording": "the recording (camera, GPS)", "analysis": "the PyStarLight analysis",
               "prediction": "the prediction", "edited": "edited by hand"}
 
 

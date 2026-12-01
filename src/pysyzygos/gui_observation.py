@@ -345,6 +345,44 @@ NOT_YET = """**Not built yet** (this first version: lists, archive, report form,
 """
 
 
+def defaults_panel():
+    """System tab, report defaults: the report fields neither the recording, the analysis nor the prediction gives
+    (observers, station, telescope, camera, conditions, ...), filled into a report where its field is empty; the
+    IOTA region for the Tangra JSON report. Kept in the data folder's gui_observation_state.json."""
+    from nicegui import ui
+    have = load_state().get("report_defaults") or {}
+    W = {}
+    with ui.column().classes("w-full max-w-5xl gap-2 border rounded p-3 mb-3"):
+        ui.label("Report defaults").classes("text-lg font-semibold")
+        ui.label("Filled into a report where its field is still empty, when you open an event, a PyStarLight analysis "
+                 "or a pushed report; the report marks them 'from your defaults'. Values from the recording, the "
+                 "analysis and the prediction always come first. \u25c6 goes into the Tangra JSON report too "
+                 "(IOTA Hub).").classes("text-sm text-slate-600")
+        by = {k: (lab, kind, ch) for k, lab, _s, kind, ch in obsreport.FIELDS}
+        with ui.grid(columns=3).classes("w-full gap-x-4"):
+            for k in obsreport.DEFAULT_KEYS:
+                lab, kind, ch = by[k]
+                lab = lab + (" \u25c6" if k in obsreport.TANGRA_PATH else "")
+                v = str(have.get(k) or "")
+                if kind == "choice":
+                    opts = {c: c for c in ch} if isinstance(ch, tuple) else {c: f"{c or '_'} {t}" for c, t in ch.items()}
+                    opts = {"": "\u2014", **opts} if "" not in opts else opts
+                    W[k] = ui.select(opts, label=lab, value=v if v in opts else "")
+                else:
+                    W[k] = ui.input(lab, value=v)
+                if k in obsreport.TANGRA_PATH:
+                    W[k].tooltip("goes into the Tangra JSON report: " + obsreport.TANGRA_PATH[k])
+            W["region"] = ui.select({"": "\u2014", **{r: r for r in obsreport.REGIONS}}, label="IOTA region \u25c6",
+                                    value=have.get("region") if have.get("region") in obsreport.REGIONS else "").tooltip(
+                "goes into the Tangra JSON report: optionalData.submission.region")
+
+        def save():
+            d = {k: w.value for k, w in W.items() if w.value not in (None, "")}
+            save_state(report_defaults=d)
+            ui.notify(f"Defaults saved ({len(d)} fields)")
+        ui.button("Save defaults", on_click=save).props("outline dense")
+
+
 def hub_panel():
     """System tab, IOTA Hub: the API key (home.config_dir()/iota_hub.json, mode 600; shown masked, never sent to the
     page), Save / Remove, and a read test."""
@@ -477,6 +515,7 @@ def build_page():
         t_system = ui.tab("System")
     with ui.tab_panels(tabs, value=t_events).classes("w-full"):
         with ui.tab_panel(t_system):
+            defaults_panel()
             hub_panel()
         with ui.tab_panel(t_status):
             status_box = ui.column().classes("w-full gap-1")
@@ -550,12 +589,16 @@ def build_page():
             psl_in = ui.input("PyStarLight folder(s), comma separated",
                               value=", ".join(pystarlight_roots())).classes("w-full")
             missing_lbl = ui.label("").classes("text-sm text-amber-700")
+            ui.label("\u25c6 goes into the Tangra JSON report (IOTA Hub); all fields go into the IOTA-ES form. Empty "
+                     "fields are filled from your defaults (System tab), marked 'from your defaults'.").classes(
+                "text-xs text-slate-500")
             for sec in obsreport.SECTIONS:
                 with ui.expansion(sec, value=sec in ("Event", "Observation")).classes("w-full border rounded"):
                     with ui.grid(columns=3).classes("w-full gap-x-4"):
                         for key, lab, s_, kind, choices in obsreport.FIELDS:
                             if s_ != sec:
                                 continue
+                            lab = lab + (" \u25c6" if key in obsreport.TANGRA_PATH else "")
                             if kind == "choice":
                                 opts = ({c: c for c in choices} if isinstance(choices, tuple) else
                                         {c: f"{c or '_'} {t}" for c, t in choices.items()})
@@ -566,6 +609,8 @@ def build_page():
                             else:
                                 W[key] = ui.input(lab)
                             W[key].on_value_change(lambda e, key=key: edited(key))
+                            if key in obsreport.TANGRA_PATH:
+                                W[key].tooltip("goes into the Tangra JSON report: " + obsreport.TANGRA_PATH[key])
 
     def get_fields():
         return {k: ("" if w.value is None else w.value) for k, w in W.items()}
@@ -842,7 +887,9 @@ def build_page():
         set_fields({**obsreport.blank(), **f}, origin=pred)
         if psl:
             apply_import(*psl, kind="pystarlight", software=obsreport.software_of(S["sel"]))
-        elif S["report_path"]:
+        elif not S["report_path"]:
+            fill_defaults()
+        if S["report_path"]:
             r = obsreport.load(S["report_path"])
             S["origin"].update(r.get("origin") or {})
             for k in S["origin"]:
@@ -855,8 +902,15 @@ def build_page():
             (f" \u00b7 {f['station'] or f.get('observer1', '')}" if f.get("station") or f.get("observer1") else "")
         tabs.value = t_report
 
+    def fill_defaults():
+        """Empty fields from the defaults (System tab), marked 'from your defaults'."""
+        f, og = obsreport.apply_defaults(get_fields(), load_state().get("report_defaults") or {})
+        if og:
+            set_fields({k: f[k] for k in og}, only_known=True, origin=og)
+
     def apply_import(f, note, origin=None, kind="", software=""):
         set_fields(f, only_known=True, origin=origin)
+        fill_defaults()
         S["imports"].append(dict(kind=kind, note=note, software=software))
         ui.notify(note, type="positive", multi_line=True)
 
@@ -1052,7 +1106,11 @@ def add_api(app, local=True):
         f = TR.match_fields(js)
         entries = list_entries("favall") + [e for v, _ in sources() if v.startswith("list:") for e in list_entries(v)]
         fav = obsreport.matching(f, entries)
-        done, _ = TR.complete(js, fav[0] if fav else None)
+        ff, _ = obsreport.apply_defaults(obsreport.from_favorite(fav[0], sites_dict()) if fav else obsreport.blank(),
+                                         load_state().get("report_defaults") or {})
+        done, _ = TR.complete(js, fav[0] if fav else None,
+                              dict(aperture_cm=float(ff["aperture_cm"])) if ff.get("aperture_cm") not in ("", None) else None,
+                              obsreport.tangra_settings(ff, load_state().get("report_defaults") or {}))
         return dict(ok=True, file=os.path.basename(p), asteroid=" ".join(
             x for x in (f.get("asteroid_number"), f.get("asteroid_name")) if x), date=f.get("date", ""),
                     favorites=[e["key"] for e in fav], missing=TR.check(done))
