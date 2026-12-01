@@ -118,7 +118,7 @@ def panel(pg):
                             pg.f_status = ui.select(list(favorites.STATUSES), label="Status").classes("w-40")
                             pg.f_kml = ui.link("KML (ground track)", "#")
                             pg.f_globe = ui.link("Globe (whole-Earth view)", "#", new_tab=True)
-                        pg.f_note = ui.textarea("Note").classes("w-full")
+                        pg.f_note = ui.textarea("Memo").classes("w-full")
                         with ui.row():
                             ui.button("Save", on_click=lambda: pg.save_fav()).props("color=primary")
                             ui.button("Remove from favorites", on_click=lambda: pg.remove_fav()).props(

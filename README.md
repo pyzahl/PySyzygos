@@ -654,9 +654,9 @@ pysyzygos                 # opens http://127.0.0.1:8080 in your browser (local o
    events** of the IOTA / Occult archive (with the add-on below); the filter bar and the SQL filter work on each.
 6. **Favorites**: the events you starred, from any search and any site, each with its own copy of map and preview
    (later searches do not change them). The table is the Results table (same columns, sorting and tools: KStars,
-   Map, Preview, KML) plus a select box, the site and the status (an amber **note** flag under it when the favorite
-   has a note: hover it to read the note). Check rows to set their status (planned / observed / cancelled / clouded)
-   or remove them; **Remove past events** drops every favorite whose event is before today (UTC); **Move past
+   Map, Preview, KML) plus a select box, the site and the status (a memo icon 🗒 next to it when the favorite has a
+   memo: hover the status to read it). Check rows to set their status (planned / observed / cancelled / clouded),
+   **Set memo** for them (one memo for all selected; empty removes it), or remove them; **Remove past events** drops every favorite whose event is before today (UTC); **Move past
    observed to list…** moves every past event marked observed (any outcome) into a saved list of your choice (e.g.
    "my observed events", added to what it holds); **times** switches the event times between UT, your computer's time zone (Local)
    and the time zone of each event's site (Site). Click a row to see its star-field preview and shadow path map side by side

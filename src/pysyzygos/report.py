@@ -675,21 +675,22 @@ document.addEventListener('DOMContentLoaded',function(){var d=document.getElemen
  try{if(localStorage.getItem('pyo_notes')==='closed')d.open=false;}catch(e){}
  d.addEventListener('toggle',function(){try{localStorage.setItem('pyo_notes',d.open?'open':'closed');}catch(e){}});});
 // a question in the page's own style (the browser's confirm/prompt boxes show "127.0.0.1:8081 says" at the top edge):
-// onYes() on OK; with value (a string) an input field too, onYes(text)
-function pyoAsk(msg,ok,onYes,value){var d=document.createElement('dialog');
+// onYes() on OK; with value (a string) an input field too, onYes(text); opts {multi: a text area, empty: allow ''}
+function pyoAsk(msg,ok,onYes,value,opts){opts=opts||{};var d=document.createElement('dialog');
  d.style.cssText='width:min(440px,92vw);height:fit-content;padding:18px 20px;border-radius:10px';
  var p=document.createElement('p');p.style.cssText='margin:0 0 14px;white-space:pre-line';p.textContent=msg;d.appendChild(p);
- var inp=null;if(typeof value==='string'){inp=document.createElement('input');inp.value=value;
+ var inp=null;if(typeof value==='string'){inp=document.createElement(opts.multi?'textarea':'input');inp.value=value;
+  if(opts.multi)inp.rows=5;
   inp.style.cssText='width:100%;box-sizing:border-box;font:inherit;padding:4px 6px;margin:0 0 14px';d.appendChild(inp);}
  var row=document.createElement('div');row.style.cssText='display:flex;justify-content:flex-end;gap:8px';
  function btn(t,f){var b=document.createElement('button');b.className='tb';b.type='button';b.textContent=t;
   b.addEventListener('click',f);row.appendChild(b);return b;}
  function close(){d.close();d.remove();}
  btn('Cancel',close);
- var y=btn(ok||'OK',function(){var v=inp?inp.value.trim():undefined;if(inp&&!v)return;close();onYes(v);});
+ var y=btn(ok||'OK',function(){var v=inp?inp.value.trim():undefined;if(inp&&!v&&!opts.empty)return;close();onYes(v);});
  y.style.cssText='background:var(--accent);color:#fff;border-color:var(--accent)';
  d.appendChild(row);d.addEventListener('cancel',function(){d.remove();});
- if(inp)inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();y.click();}});
+ if(inp&&!opts.multi)inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();y.click();}});
  document.body.appendChild(d);d.showModal();(inp||y).focus();}
 </script>"""
 
@@ -768,12 +769,13 @@ FAVPAGE_CSS = """<style>
 .favbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 10px;font-size:.9rem}
 .favbar select{font:inherit;padding:2px 4px}
 th,td{padding:8px 6px} tr.favrow{cursor:pointer} tr.favrow.cur td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
-td.fstat{position:relative}td.fstat .nflag{display:inline-block;margin-top:3px;padding:0 6px;border-radius:4px;
- font-size:.72rem;font-weight:600;line-height:1.5;background:#fde68a;color:#78350f;cursor:help}
+td.fstat{position:relative;white-space:nowrap}td.fstat[data-memo]{cursor:help}
+td.fstat .nflag{display:inline-block;margin-left:5px;padding:0 3px;border-radius:4px;font-size:.95rem;line-height:1.3;
+ background:#fde68a;vertical-align:middle}
 td.fstat .nbub{display:none;position:absolute;right:0;top:100%;z-index:20;width:max-content;
  max-width:24em;white-space:pre-wrap;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);
  color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:.85rem;line-height:1.35;text-align:left}
-td.fstat .nflag:hover+.nbub,td.fstat .nflag:focus+.nbub{display:block}
+td.fstat:hover .nbub,td.fstat .nflag:focus+.nbub{display:block}
 tr.favrow td:last-child{white-space:normal;min-width:9.5em}
 </style>"""
 FAVPAGE_JS = FAVPAGE_CSS + """<script>
@@ -794,6 +796,11 @@ function call(url,done){fetch(url).then(function(r){return r.json();}).then(func
 function need(){var k=sel();if(!k.length){pyoToast('Select events first (check boxes on the left)');return null;}return k;}
 document.getElementById('favsetst').addEventListener('click',function(){var k=need();if(!k)return;
  call('/api/favorites/update?'+new URLSearchParams({keys:k.join(','),status:document.getElementById('favstatus').value}));});
+document.getElementById('favsetmemo').addEventListener('click',function(){var k=need();if(!k)return;
+ var cur='';if(k.length===1){var b=boxes.find(function(x){return x.value===k[0];});
+  var n=b&&b.closest('tr')?b.closest('tr').querySelector('td.fstat .nbub'):null;cur=n?n.textContent:'';}
+ pyoAsk('Memo for '+k.length+' selected event(s) (empty: remove the memo):','Set memo',function(t){
+  call('/api/favorites/update?'+new URLSearchParams({keys:k.join(','),note:t}));},cur,{multi:true,empty:true});});
 document.getElementById('favdel').addEventListener('click',function(){var k=need();if(!k)return;
  pyoAsk('Remove '+k.length+' favorite(s) with their copied maps and previews?','Remove',function(){
   call('/api/favorites/remove?'+new URLSearchParams({keys:k.join(',')}));});});
@@ -1411,7 +1418,8 @@ def html_row(e):
                 f'value="{esc(f["key"])}" aria-label="Select {esc(e["label"])}"></td>')
         mid = f'<td data-s="{esc(site)}">{esc(site)}</td>'
         calc = ""
-        tail = (f'<td data-s="{esc(f["status"])}" class="fstat">{esc(f["status"])}{note_flag(f["note"])}</td>')
+        memo = ' data-memo="1"' if str(f.get("note") or "").strip() else ""
+        tail = (f'<td data-s="{esc(f["status"])}" class="fstat"{memo}>{esc(f["status"])}{note_flag(f["note"])}</td>')
     else:
         lead, mid, tail = f"<tr{filter_attrs(e)}>", "", ""
         calc = ""                                                # calculation time: in hits_log.csv only
@@ -1549,7 +1557,7 @@ def note_flag(note):
     note = str(note or "").strip()
     if not note:
         return ""
-    return (f'<br><span class="nflag" tabindex="0" aria-label="Note: {esc(note)}">note</span>'
+    return (f'<span class="nflag" tabindex="0" title="" aria-label="Memo: {esc(note)}">\U0001f5d2</span>'
             f'<span class="nbub" role="tooltip">{esc(note)}</span>')
 
 
@@ -1830,6 +1838,8 @@ def to_html(events, meta):
         table = (f'<div class="favbar"><span id="favcount">0 selected</span>'
                  f'<label>status <select id="favstatus">{opts}</select></label>'
                  f'<button class="mapbtn" id="favsetst" type="button">Set status</button>'
+                 f'<button class="mapbtn" id="favsetmemo" type="button" title="Write a memo for the selected '
+                 f'events (empty: remove it)">Set memo</button>'
                  f'<button class="mapbtn" id="favdel" type="button">Remove selected</button>'
                  f'<button class="mapbtn" id="favpast" type="button" title="Remove every favorite whose event is '
                  f'before today (UTC)">Remove past events</button>'

@@ -7,6 +7,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **Favorites: memos.** The favorite's note is now its memo: a memo icon 🗒 next to the status when it has one, the
+  memo in a bubble when hovering the status cell; **Set memo** beside **Set status** writes one memo (several lines)
+  for all selected favorites, empty removes it (`/api/favorites/update?note=`). The panel's field is named Memo.
 - **Automation tab** (search GUI): one job that runs, for every site ticked **Use for automation** (Site tab;
   sites.py key `automation`), a pick with the Pick tab's settings and then a search with that pick's targets and the
   Search tab's settings, one site after the other, all added to the current results list (option: start a fresh list

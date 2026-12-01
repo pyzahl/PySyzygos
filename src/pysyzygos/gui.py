@@ -489,8 +489,14 @@ def main():
         return {"keys": favorites.keys(), "edited": favorites.edited()}
 
     @app.get("/api/favorites/update")
-    def favorites_update(keys: str, status: str):
-        ok, msg = favorites.update_many([k for k in keys.split(",") if k], status=status)
+    def favorites_update(keys: str, status: str = "", note: str | None = None):
+        """Set the status and/or the memo (note; '' removes it) of the favorites keys (comma separated)."""
+        fields = dict(status=status) if status else {}
+        if note is not None:
+            fields["note"] = note.strip()
+        if not fields:
+            return {"ok": False, "msg": "nothing to change"}
+        ok, msg = favorites.update_many([k for k in keys.split(",") if k], **fields)
         favorites.write_page()
         return {"ok": ok, "msg": msg}
 

@@ -175,8 +175,9 @@ In the **Favorites** tab, **click a row**. Below the table you get:
 * the uncertainty: ellipses for the asteroid's and the star's position, and how far the path may lie from its
   prediction, in km;
 * the asteroid's size, shape and rotation where known, and earlier occultations by it;
-* a **status** (planned, observed, cancelled, clouded) and a **note** to keep. In the table, a small amber **note**
-  flag under the status shows that a favorite has a note: hover it to read the note;
+* a **status** (planned, observed, cancelled, clouded) and a **memo** to keep. In the table, a small memo icon 🗒
+  next to the status shows that a favorite has a memo: hover the status to read it. **Set memo** (next to **Set
+  status**) writes one memo for all selected favorites (empty: removes it);
 * when the prediction was computed (the search run) and from which JPL orbit solution. An older prediction may be
   out of date: search the event again before the night.
 
