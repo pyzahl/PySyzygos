@@ -94,6 +94,12 @@ URL_IPINFO = "https://ipinfo.io/json"                                           
 # data/egm96_30min.npy (`python -m pysyzygos.geoid build`; not downloaded at run time)
 URL_EGM96_GEOID = "https://sourceforge.net/projects/geographiclib/files/geoids-distrib/egm96-15.tar.bz2/download"
 
+# --- IOTA Hub (observation reports; iotahub.py): public API, its description and the Tangra JSON report spec
+URL_IOTA_HUB = "https://api.iota-hub.com"                         # + /public/v1/...
+URL_IOTA_HUB_WEB = "https://iota-hub.com"
+URL_IOTA_HUB_OPENAPI = "https://iota-hub.com/developers/openapi.json"
+URL_TANGRA_JSON_SPEC = "http://www.hristopavlov.net/json-report-format.html"
+
 # --- maps in the report and favorites pages
 URL_OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"               # report --tile-url default
 URL_LEAFLET_CSS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"

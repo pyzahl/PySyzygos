@@ -6,6 +6,17 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- **Observation reports as Tangra JSON reports** (format version 1, H. Pavlov's spec, accepted by IOTA Hub):
+  `tangra_report.py` checks a report against the spec (required members, closed lists, event times and errors),
+  completes the members a sender left empty from the matching favorite, its site and the observer's settings (with
+  the origin of every value; never overwriting the sender's), and stores pushed reports. The Observation Manager
+  takes them at `POST /api/obs/v1/report` (multipart: report, lightcurve, log, attachments), for PyStarLight and any
+  other program (docs/observation_interface.md 2c).
+- **IOTA Hub client** (`iotahub.py`, standard library): read events and observations, check for duplicates, create
+  a draft from a report's files (S3 upload, finalize) and submit it; the API key in the user's settings folder
+  (`iota_hub.json`, mode 600). Not in the GUI yet.
+
 ### Fixed
 - **Favorites panel: the horizon photo of the right site.** Sites at the same position (e.g. a summer and a fall
   variant of one site, each with its own photo and horizon) showed the first site's photo; the panel now takes the

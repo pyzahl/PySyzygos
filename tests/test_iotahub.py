@@ -1,0 +1,76 @@
+"""iotahub.py against a stand-in of IOTA Hub's public API (the real call contracts: X-API-Key, cursor pages,
+draft -> S3 form upload without the key -> finalize, errors with code/message/hint); the key file (mode 600,
+masked display). No network."""
+import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
+import io, json, os, stat, sys, tempfile, urllib.error
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+from pysyzygos import iotahub as H
+
+calls = []
+
+
+class Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def opener(req, timeout=30, context=None):
+    url, h = req.full_url, {k.lower(): v for k, v in req.header_items()}
+    calls.append((req.get_method(), url, h, req.data))
+    if url.startswith("https://s3.example/"):
+        assert "x-api-key" not in h, "the key must never go to the upload URL"
+        assert b'name="key"' in req.data and (b'filename="report.json"' in req.data or b'filename="lc.csv"' in req.data)
+        return Resp(b"")
+    assert h.get("x-api-key") == "iotahub_abcdef123456_SECRET"
+    if url.endswith("/public/v1/events?limit=2") or "cursor=c1" in url:
+        page = 2 if "cursor=c1" in url else 1
+        return Resp(json.dumps(dict(items=[dict(event_id=f"e{page}a"), dict(event_id=f"e{page}b")],
+                                    next_cursor="c1" if page == 1 else None)).encode())
+    if url.endswith("/observations/drafts"):
+        body = json.loads(req.data)
+        assert body["auto_submit_when_clean"] is False and body["files"][0]["slot"] == "report"
+        assert h.get("idempotency-key")
+        return Resp(json.dumps(dict(observation=dict(observation_id="o1"), uploads=[
+            dict(slot=f["slot"], upload_url="https://s3.example/up", fields=dict(key="k/" + f["filename"]))
+            for f in body["files"]])).encode())
+    if url.endswith("/observations/o1/finalize"):
+        return Resp(b"")
+    if url.endswith("/observations/o1"):
+        return Resp(json.dumps(dict(observation_id="o1", submission_status="draft")).encode())
+    if url.endswith("/observations/missing"):
+        raise urllib.error.HTTPError(url, 404, "nf", {}, io.BytesIO(json.dumps(
+            dict(code="not_found", message="No such observation", hint="check the id")).encode()))
+    raise AssertionError(url)
+
+
+hub = H.Hub(api_key="iotahub_abcdef123456_SECRET", base_url="https://api.example", opener=opener)
+ev = hub.pages("/events", limit=2)
+assert [e["event_id"] for e in ev] == ["e1a", "e1b", "e2a", "e2b"], ev
+try:
+    hub.observation("missing")
+    raise AssertionError("no error")
+except H.HubError as ex:
+    assert ex.status == 404 and ex.code == "not_found" and ex.hint == "check the id"
+
+d = tempfile.mkdtemp()
+rep = os.path.join(d, "report.json")
+open(rep, "w").write("{}")
+lc = os.path.join(d, "lc.csv")
+open(lc, "w").write("t,f\n")
+obs = hub.create_draft([("report", rep), ("lightcurve", lc)])
+assert obs["observation_id"] == "o1" and obs["submission_status"] == "draft"
+assert [c[1].split("/public/v1")[-1] if "/public/v1" in c[1] else c[1] for c in calls[-5:]] == [
+    "/observations/drafts", "https://s3.example/up", "https://s3.example/up", "/observations/o1/finalize",
+    "/observations/o1"], calls[-5:]
+
+# the key file: mode 600, masked display, removal
+kf = os.path.join(d, "cfg", "iota_hub.json")
+H.save_key("iotahub_fd3915aa_SECRETPART", path=kf)
+assert stat.S_IMODE(os.stat(kf).st_mode) == 0o600 and H.load_config(kf)["api_key"].endswith("SECRETPART")
+assert "SECRET" not in H.masked("iotahub_fd3915aa_SECRETPART") and H.masked("") == ""
+H.save_key("", path=kf)
+assert not os.path.exists(kf)
+print("test_iotahub: ok")

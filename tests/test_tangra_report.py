@@ -1,0 +1,108 @@
+"""tangra_report.py: check, complete (from a favorite, its site, the observer's settings; never overwriting what the
+sender gave) and store a Tangra JSON report; the spec's own example passes the check."""
+import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
+import copy, json, os, sys, tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+from pysyzygos import tangra_report as TR
+
+# the spec's example (json-report-format.html, "A positive observation with one event"), shortened optionalData
+SPEC = {
+    "reportData": {
+        "formatVersion": 1, "result": "Positive",
+        "event": {"date": "2026-08-19", "predictedTimeAtSiteUtc": "2026-08-19T10:27:31.000Z"},
+        "asteroid": {"number": 60, "name": "Echo"},
+        "star": {"catalogue": "UCAC4", "number": "361-172758"},
+        "observers": {"names": ["Hanna Observer"], "moreThanListed": False},
+        "site": {"location": "Dunedin, New Zealand", "longitude": 170.503611, "latitude": -45.874167,
+                 "altitudeMetres": 12, "datum": "WGS84"},
+        "telescope": {"apertureCm": 20.3, "type": "SCT"},
+        "timing": {"method": "VideoFrameAnalysis", "source": "GpsTimeInserted", "device": "IOTA-VTI"},
+        "conditions": {"stability": "SlightFlickering", "transparency": "Clear"},
+        "comments": "Star faint, 2x integration.",
+        "events": [{"secondStar": False, "d": {"timeUtc": "2026-08-19T10:27:31.245Z", "errorSeconds": 0.04},
+                    "r": {"timeUtc": "2026-08-19T10:27:35.805Z", "errorSeconds": 0.04}, "snr": 7.4}]},
+    "optionalData": {"generator": {"application": "Tangra", "version": "4.0.1", "addin": "TOTA"},
+                     "submission": {"region": "Australasia", "station": "Home", "stationNo": 2}}}
+
+assert TR.check(SPEC) == [], TR.check(SPEC)
+
+# a negative: events [] passes, events with a positive's entries do not
+neg = copy.deepcopy(SPEC)
+neg["reportData"].update(result="Negative", events=[])
+assert TR.check(neg) == []
+neg["reportData"]["events"] = SPEC["reportData"]["events"]
+assert any("negative" in p for p in TR.check(neg))
+
+# bad values: closed list, time format, error, D == R
+bad = copy.deepcopy(SPEC)
+bad["reportData"]["telescope"]["type"] = "Cassegrain"
+e = bad["reportData"]["events"][0]
+e["d"]["timeUtc"] = "2026-08-19 10:27:31"
+e["r"]["errorSeconds"] = 0.0
+probs = TR.check(bad)
+assert any("telescope.type" in p for p in probs) and any("ISO 8601" in p for p in probs) \
+    and any("errorSeconds" in p for p in probs), probs
+
+# what PyStarLight sends: the analysis part only, the rest null
+psl = {"reportData": {"formatVersion": 1, "result": "Positive", "asteroid": None, "star": None,
+                      "timing": {"method": "VideoFrameAnalysis", "source": "GpsOtherLinking", "device": "GPS"},
+                      "events": [{"secondStar": False, "d": {"timeUtc": "2026-11-29T08:38:44.100Z", "errorSeconds": 0.02},
+                                  "r": {"timeUtc": "2026-11-29T08:38:44.900Z", "errorSeconds": 0.03}, "snr": 9.1}]},
+       "optionalData": {"generator": {"application": "PyStarLight", "version": "0.3.0"},
+                        "timing": {"exposureSeconds": 0.05, "videoSystem": "Digital", "videoFileFormat": "SER"}}}
+missing = TR.check(psl)
+for m in ("asteroid.name", "star.catalogue", "observers.names", "site.longitude", "telescope.apertureCm",
+          "site.location", "telescope.type"):
+    assert any(m in p for p in missing), (m, missing)
+
+fav = {"key": "43169_20261129T0838", "version": "1.7.1", "phys": {"orbit": ["JPL#53", "ref"]},
+       "record": {"target_id": "43169", "target_name": "43169 (1999 XE167)", "best_utc": "2026-11-29T08:38:44.487",
+                  "star": "609148653178171136", "star_ucac4": "", "star_tyc": "1234-567-1", "star_hip": ""},
+       "site": {"name": "Test site", "lat": 41.5, "lon": -73.25, "ele": 30.0}}
+site = {"aperture_cm": 10.7, "location": "Testtown, NY, USA"}
+settings = {"observers": ["Ann Observer"], "telescope_type": "Refractor", "region": "NorthAmerica"}
+done, origins = TR.complete(psl, fav, site, settings, owc_id="2116-43169-1")
+assert TR.check(done) == [], TR.check(done)
+rd, od = done["reportData"], done["optionalData"]
+assert rd["asteroid"] == {"number": 43169, "name": "1999 XE167"}, rd["asteroid"]
+assert rd["star"] == {"catalogue": "TYC", "number": "1234-567-1"}          # no UCAC4: TYC before Gaia
+assert rd["event"] == {"date": "2026-11-29", "predictedTimeAtSiteUtc": "2026-11-29T08:38:44.487Z"}
+assert rd["site"]["longitude"] == -73.25 and rd["site"]["datum"] == "WGS84" and rd["site"]["location"] == "Testtown, NY, USA"
+assert rd["telescope"] == {"apertureCm": 10.7, "type": "Refractor"} and rd["comments"] == ""
+assert rd["timing"]["source"] == "GpsOtherLinking"                          # the sender's value kept
+assert rd["events"] == psl["reportData"]["events"]
+assert od["prediction"] == {"owcEventId": "2116-43169-1"} and "source" not in od["prediction"]
+assert od["pysyzygos"]["favorite"] == "43169_20261129T0838" and od["pysyzygos"]["orbit"] == "JPL#53"
+assert od["submission"] == {"station": "Test site", "region": "NorthAmerica"}
+assert origins["reportData.asteroid.name"] == "favorite" and origins["reportData.telescope.type"] == "settings" \
+    and "reportData.timing.source" not in origins and "reportData.events" not in origins
+assert psl["reportData"]["asteroid"] is None                                 # the input is not changed
+
+# never overwrite: the spec's complete report stays as it is
+same, o2 = TR.complete(SPEC, fav, site, settings)
+assert same["reportData"] == SPEC["reportData"], "complete() changed a sender's value"
+assert set(o2) <= {"optionalData.pysyzygos"}, o2
+
+# store: a folder per report with its files; refusals
+d = tempfile.mkdtemp()
+p = TR.store(json.dumps(psl).encode(), [("lightcurve", "../evil/lc.csv", b"t,f\n"), ("log", "psl_log.txt", b"log"),
+                                       ("attachment", "plot.png", b"png")], d)
+assert p.endswith(TR.REPORT_SUFFIX) and sorted(os.listdir(p)) == ["lc.csv", "plot.png", "psl_log.txt",
+                                                                  "received.json", "report.json"], os.listdir(p)
+for files, msg in (([("lightcurve", "lc.txt", b"")], "must be .csv"), ([("attachment", "x.exe", b"")], "not accepted"),
+                   ([("log", "a_log.txt", b""), ("log", "b_log.txt", b"")], "more than one"),
+                   ([("video", "x.ser", b"")], "unknown part")):
+    try:
+        TR.store(json.dumps(psl).encode(), files, d)
+        raise AssertionError(msg)
+    except ValueError as ex:
+        assert msg in str(ex), (msg, ex)
+for body in (b"{not json", b'{"reportData": 1}'):
+    try:
+        TR.store(body, [], d)
+        raise AssertionError(body)
+    except ValueError:
+        pass
+lst = TR.reports(d)
+assert len(lst) == 1 and lst[0]["generator"] == "PyStarLight 0.3.0" and lst[0]["date"] == "2026-11-29", lst
+print("test_tangra_report: ok")

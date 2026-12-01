@@ -25,7 +25,7 @@ from the network (--host 0.0.0.0 or --server) with the search GUI's login and pr
 `pysyzygos gui --set-password`, `pysyzygos gui --new-token PyStarLight`), a token may only use /api/obs/v1/.
 """
 from pysyzygos.version import __version__, __codename__, __author__, __copyright__, __license__, __url__
-from pysyzygos import chords, favorites, obsreport, observed
+from pysyzygos import chords, favorites, obsreport, observed, urls as U
 from pysyzygos.home import HOME as ROOT, PKG
 import argparse, json, os, re, sqlite3, time
 
@@ -345,6 +345,59 @@ NOT_YET = """**Not built yet** (this first version: lists, archive, report form,
 """
 
 
+def hub_panel():
+    """System tab, IOTA Hub: the API key (home.config_dir()/iota_hub.json, mode 600; shown masked, never sent to the
+    page), Save / Remove, and a read test."""
+    from nicegui import run, ui
+    from pysyzygos import iotahub as H
+    with ui.column().classes("w-full max-w-3xl gap-2 border rounded p-3"):
+        ui.label("IOTA Hub").classes("text-lg font-semibold")
+        ui.label("Your API key for IOTA Hub's public API: reading events and observations, and creating drafts of your "
+                 "own observations (made on the Hub's developers page with the permissions read and "
+                 "observations:write). It is kept in your settings folder, readable by you only, never in the data "
+                 "folder.").classes("text-sm text-slate-600")
+        ui.link("Make or manage keys on iota-hub.com", U.URL_IOTA_HUB_WEB + "/developers/keys",
+                new_tab=True).classes("text-sm")
+        now = ui.label().classes("text-sm")
+        with ui.row().classes("w-full items-end gap-2"):
+            new = ui.input("New API key", password=True, password_toggle_button=True).props(
+                "dense autocomplete=off").classes("grow")
+            ui.button("Save", on_click=lambda: save()).props("outline dense")
+            ui.button("Remove", on_click=lambda: remove()).props("flat dense color=negative")
+            ui.button("Test", on_click=lambda: test()).props("outline dense")
+        result = ui.label().classes("text-sm")
+
+        def show():
+            k = H.load_config().get("api_key")
+            now.text = (f"Key in use: {H.masked(k)}  ({H.key_file()})" if k else
+                        f"No key set ({H.key_file()}).")
+
+        def save():
+            k = (new.value or "").strip()
+            if not k.startswith("iotahub_"):
+                ui.notify("That does not look like an IOTA Hub key (iotahub_...)", type="warning")
+                return
+            H.save_key(k)
+            new.value = ""
+            show()
+            ui.notify("Key saved")
+
+        def remove():
+            H.save_key("")
+            show()
+            ui.notify("Key removed")
+
+        async def test():
+            result.text = "asking IOTA Hub ..."
+            try:
+                ev = await run.io_bound(lambda: H.Hub().events(limit=5, max_items=5))
+                ob = await run.io_bound(lambda: H.Hub().observations(limit=5, max_items=5))
+                result.text = f"OK: the key reads events ({len(ev)} shown) and observations ({len(ob)} shown)."
+            except Exception as ex:                       # HubError, network
+                result.text = f"Failed: {ex}"
+        show()
+
+
 def build_page():
     from nicegui import ui
     S = dict(src=load_state().get("source", "fav"), sel=None, entry=None, archive=None, source=None,
@@ -421,7 +474,10 @@ def build_page():
     with ui.tabs().classes("w-full") as tabs:
         t_status, t_events, t_report = ui.tab("Status"), ui.tab("Events"), ui.tab("Report")
         t_chords = ui.tab("Chords")
+        t_system = ui.tab("System")
     with ui.tab_panels(tabs, value=t_events).classes("w-full"):
+        with ui.tab_panel(t_system):
+            hub_panel()
         with ui.tab_panel(t_status):
             status_box = ui.column().classes("w-full gap-1")
             ui.button("Refresh", on_click=lambda: show_status()).props("flat dense")
@@ -940,7 +996,7 @@ def add_api(app, local=True):
     @app.get(API)
     def api_status():
         return dict(ok=True, app="PySyzygos observation GUI", version=__version__,
-                    inbox=len(obsreport.inbox(obsreport.DIR)), send=API + "analysis")
+                    inbox=len(obsreport.inbox(obsreport.DIR)), send=API + "analysis", report=API + "report")
 
     @app.post(API + "analysis")
     async def api_analysis(request: Request):
@@ -961,6 +1017,45 @@ def add_api(app, local=True):
         return dict(ok=True, file=os.path.basename(p), asteroid=" ".join(
             x for x in (f.get("asteroid_number"), f.get("asteroid_name")) if x), date=f.get("date", ""),
                     favorites=keys, msg=note)
+
+    @app.post(API + "report")
+    async def api_report(request: Request):
+        """A Tangra JSON report (docs/observation_interface.md 2c) as multipart/form-data: part 'report' (the JSON),
+        'lightcurve' (.csv), 'log' (.txt), 'attachment' (any number). Stored in the inbox; the answer says which
+        favorites it belongs to and which required members are still missing after completing it from the first."""
+        from pysyzygos import tangra_report as TR
+        if local and not obsreport.api_key_ok(request.headers.get("authorization")):
+            return JSONResponse(dict(ok=False, msg=f"key missing or wrong: see {obsreport.api_file()}"),
+                                status_code=401)
+        size = int(request.headers.get("content-length") or 0)
+        if size > obsreport.INBOX_MAX_BYTES * 10:
+            return JSONResponse(dict(ok=False, msg="too large"), status_code=413)
+        try:
+            form = await request.form(max_files=40, max_fields=60)
+        except Exception as ex:
+            return JSONResponse(dict(ok=False, msg=f"not multipart/form-data ({ex})"), status_code=400)
+        report, files = None, []
+        for part, v in form.multi_items():
+            data = await v.read() if hasattr(v, "read") else str(v).encode("utf-8")
+            if part == "report":
+                report = data
+            else:
+                files.append((part, getattr(v, "filename", None) or part, data))
+        if report is None:
+            return JSONResponse(dict(ok=False, msg="no 'report' part"), status_code=400)
+        try:
+            p = TR.store(report, files, obsreport.DIR)
+        except ValueError as ex:
+            return JSONResponse(dict(ok=False, msg=str(ex)), status_code=400)
+        with open(os.path.join(p, "report.json"), encoding="utf-8") as fh:
+            js = json.load(fh)
+        f = TR.match_fields(js)
+        entries = list_entries("favall") + [e for v, _ in sources() if v.startswith("list:") for e in list_entries(v)]
+        fav = obsreport.matching(f, entries)
+        done, _ = TR.complete(js, fav[0] if fav else None)
+        return dict(ok=True, file=os.path.basename(p), asteroid=" ".join(
+            x for x in (f.get("asteroid_number"), f.get("asteroid_name")) if x), date=f.get("date", ""),
+                    favorites=[e["key"] for e in fav], missing=TR.check(done))
 
 
 def main(argv=None):

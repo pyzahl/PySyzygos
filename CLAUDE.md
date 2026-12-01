@@ -576,6 +576,17 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   port/host/--server/--no-auth (checked: same port, page reconnects); `port_free` sets SO_REUSEADDR (not on
   Windows) so a restart's TIME_WAIT does not count as taken. The two apps restart independently. PyStarLight instructions (for the
   user's PyStarLight session) were given as a scratch file, not in the repo.
+- `pysyzygos/tangra_report.py` + `pysyzygos/iotahub.py` (2026-11-30, user's request; plan in memory iota-hub-plan):
+  the report as a Tangra JSON report v1 (spec URL_TANGRA_JSON_SPEC; contract docs/observation_interface.md 2c: the
+  measuring program writes events/timing/generator, the Observation Manager `complete`s nulls from favorite/site/
+  settings with origins, `check` before upload; prediction.source left out until "PySyzygos" is in the closed list,
+  owcEventId + own optionalData.pysyzygos). `store` -> observations/inbox/<stamp>_<name>.report/ (report.json,
+  received.json, files), `reports()`. gui_observation `POST /api/obs/v1/report` (multipart report/lightcurve/log/
+  attachment; answer favorites + missing). iotahub: key in home.config_dir()/iota_hub.json (save_key mode 600,
+  masked), Hub(): pages/events/observations/check, create_draft (declare -> S3 form POST without the key ->
+  finalize, Idempotency-Key), submit (user's click only), delete_draft, report_files. Not yet: GUI (System-tab key,
+  Hub view, Report tab completion + upload of the COMPLETED report with Hub file names), live endpoint test.
+  tests/test_tangra_report.py, test_iotahub.py (stand-in server).
 - `pysyzygos/nima.py` (2026-11-06, user's request after a NIMA vs JPL check of our TNO targets: 2007 JJ43 56 mas
   apart, Achlys 103 mas, Quaoar 2.7): Lucky Star's NIMA ephemerides. `index` (URL_NIMA_INDEX page's `var Mtable`:
   [page, name, label, version, updated y/m0/d, last obs y/m0/d, a, H], months from 0; `target_key` number or

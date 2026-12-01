@@ -103,6 +103,39 @@ To cross-check with the form's requirements:
 - A negative observation: the analysis has no event; does the form need the searched interval as M lines?
 - The light curve (CSV) and the plots: a path or the data, to attach to a report.
 
+## 2c. The report as a Tangra JSON report (format version 1)
+
+Decided 2026-11-30. The report file is the asteroid occultation report JSON that Tangra 4 writes, defined by
+H. Pavlov at http://www.hristopavlov.net/json-report-format.html (Markdown for programs:
+http://www.hristopavlov.net/json-report-format.md). The spec invites other programs to write it, and IOTA Hub
+accepts it as an observation's `report` file. Any program that measures an occultation (PyStarLight first, others
+later) writes this file and sends it to the Observation Manager (section 3); no program-specific layout is needed.
+
+Who fills what:
+
+| Part | Written by | Notes |
+|---|---|---|
+| `reportData.events[]` | the analysis (PyStarLight) | `d`/`r` `timeUtc` final, all delays and corrections applied, the middle of the error interval; `errorSeconds` = **1 sigma** (68 %), at least 0.001; `snr`; `secondStar`; one entry per event (second star, satellite) |
+| `reportData.result` | the analysis | `Positive`, or `Negative` with `events: []` |
+| `reportData.timing.method/source/device` | the analysis, **from the video file's metadata** (any timing camera, ours included) | closed lists as in the spec; `method` is `VideoFrameAnalysis` |
+| `optionalData.timing`, `equipment.camera`, `equipment.cameraModelForDelays`, `recording`, `lightCurve` | the analysis, from the video metadata and the fit | `videoSystem` `Digital` for digital cameras; `videoFileFormat` the extension (SER, FITS, RAVF, ...) |
+| `optionalData.generator` | the analysis | `application` "PyStarLight", `version`, `addin` optional |
+| `reportData.asteroid`, `star`, `event.date`, `event.predictedTimeAtSiteUtc` | the analysis if it knows them (from the recording's target metadata), else the Observation Manager from the matching favorite | predicted time at the SITE, not geocentric |
+| `reportData.observers`, `site`, `telescope`, `conditions`, `comments`, `optionalData.submission` | the recording's metadata if present, else the Observation Manager (favorite's site, the observer's settings, the Report form) | the Observation Manager completes and checks the file before any upload |
+| `optionalData.prediction` | the Observation Manager | see below |
+
+- **Missing values**: a sender writes `null` (or leaves the member out) for what it does not know. The file it sends
+  may therefore be incomplete in `reportData`; the Observation Manager fills the rest, marks each value's origin
+  (recording, analysis, prediction, entered), and refuses an upload while a required member is missing.
+- **The prediction**: our first choice is `prediction.source` `"PySyzygos"`, which is not in the spec's closed list
+  (OccultWatcherCloudMyEvents, OccultWatcherCloudSearch, OccultLocal, Pasted) yet; we ask for it to be added. Until
+  then `source` is left out, `owcEventId` is set when the OccultWatcher Cloud check found the event (also a cross
+  check of our prediction), and our own member says where the prediction came from:
+  `"pysyzygos": {"version": "...", "favorite": "<favorite key>", "predictedUtc": "...", "orbit": "JPL#..."}`.
+- **Never** copy a `reportData` value into `optionalData` (the spec's rule); own members only in `optionalData`.
+- The light curve (`.csv`) and the analysis log (`.txt`) are sent with the report (section 3): IOTA Hub needs both
+  for a positive or unsure observation. The log is the analysis program's own log, never imitating another program's.
+
 ## 3. Sending an analysis to the observation GUI
 
 ```
@@ -127,6 +160,11 @@ POST /api/obs/v1/analysis    body: the event.json (application/json, up to 20 MB
   the search GUI's login (`pysyzygos gui --set-password`) and give the camera tool a token:
   `pysyzygos gui --new-token PyStarLight` (shown once). The program sends `Authorization: Bearer <token>`; that token
   can only use `/api/obs/v1/` (not the pages). See SERVER_MODE.md for HTTPS and access from outside.
+- **Planned (2026-11-30, section 2c): the report.** `POST /api/obs/v1/report` as `multipart/form-data`: part
+  `report` = the Tangra JSON report (application/json), parts `lightcurve` (.csv), `log` (.txt) and any number of
+  `attachment` parts (plots). Same authorization as `analysis`. Answer as for `analysis`, plus `missing` (the
+  required `reportData` members still empty after completing from the favorite). Any program may send it; the
+  existing `analysis` route stays for PyStarLight's event.json.
 - Stored in `observations/inbox/`; the Events tab lists them under "Received from PyStarLight" and opens the report
   of the matching favorite (same asteroid and night) with the analysis applied. Dropping an `event.json` into that
   folder by hand works as well.
