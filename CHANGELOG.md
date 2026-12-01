@@ -6,6 +6,13 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- **GUI "reset" to the Site tab after a long run** (reported for searches of 500+ targets; reproduced here at the
+  end of a 938-target search with the swap full): a browser stalled longer than the reconnect window (60 s) got a
+  new page, which opens on Site. Now both GUIs wait 5 minutes (`reconnect_timeout=300`; the Observation Manager had
+  NiceGUI's 3 s), and a rebuilt page opens on the tab shown last (gui_state `last_tab`). The server process itself
+  never restarted.
+
 ### Added
 - **Observation reports as Tangra JSON reports** (format version 1, H. Pavlov's spec, accepted by IOTA Hub):
   `tangra_report.py` checks a report against the spec (required members, closed lists, event times and errors),

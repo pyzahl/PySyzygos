@@ -1369,7 +1369,7 @@ def main(argv=None):
     ui.number.default_props("lang=en")
     ui.run(host=a.host, port=a.port, title="PySyzygos Observation Manager",
            favicon=os.path.join(PKG, "pysyzygos_logo.svg"), show=not (a.no_browser or server), reload=False,
-           language="en-US")
+           reconnect_timeout=300, language="en-US")       # a busy or swapped-out browser keeps its page (5 min)
 
 
 if __name__ in {"__main__", "__mp_main__"}:

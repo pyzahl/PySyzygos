@@ -166,7 +166,11 @@ def index():
         pg.t_sys = ui.tab("System")
     pg.log_card = None
 
-    with ui.tab_panels(pg.tabs, value=pg.t_site).classes("w-full"):
+    # the tab shown last (gui_state last_tab): a page rebuilt after a long disconnect (a swapped-out browser) opens
+    # there, not on Site
+    tab0 = pg.last.get("last_tab") if pg.last.get("last_tab") in (
+        "Site", "Pick", "Planets & Moons", "Search", "Results", "Favorites", "System") else "Site"
+    with ui.tab_panels(pg.tabs, value=tab0).classes("w-full"):
         gui_site.panel(pg)
         gui_search.panel(pg)
         gui_pick.panel(pg)
@@ -209,6 +213,8 @@ def index():
     HOOKS["steps"] = pg.show_steps
     # the Favorites tab has its own log (its tasks only): the main one is not shown there
     pg.tabs.on_value_change(lambda e: pg.log_card.set_visibility(e.value not in (pg.t_fav, "Favorites")))
+    pg.tabs.on_value_change(lambda e: save_ui_state(last_tab=getattr(e.value, "_props", {}).get("name", e.value)
+                                                    if not isinstance(e.value, str) else e.value))
     pg.log_card.set_visibility(pg.tabs.value not in (pg.t_fav, "Favorites"))
 
     # every tab's functions and state (attributes of pg), then the wiring, in the order the tabs need it
@@ -612,7 +618,7 @@ def main():
     ui.add_head_html("<script>document.documentElement.lang = 'en';</script>", shared=True)
     ui.number.default_props("lang=en")
     ui.run(host=a.host, port=a.port, title="PySyzygos", favicon=os.path.join(PKG, "pysyzygos_logo.svg"),
-           show=not (a.no_browser or server_mode.MODE["server"]), reload=False, reconnect_timeout=60, language="en-US")   # a busy browser keeps its page
+           show=not (a.no_browser or server_mode.MODE["server"]), reload=False, reconnect_timeout=300, language="en-US")   # a busy or swapped-out browser keeps its page (5 min)
 
 
 if __name__ in {"__main__", "__mp_main__"}:
