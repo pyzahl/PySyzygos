@@ -7,6 +7,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **Results: filter by site.** A results list can hold several sites (Automation, searches at several sites): the
+  filter bar's **site** select (all, or one site with its number of events; listed from the events shown), also in
+  saved filter sets and as `site = '...'` in the SQL filter. Each event's site comes from its run (`site_name`,
+  added by the CSV export, also for older events); **Rebuild report** writes the CSV fresh from the database first.
 - **Favorites: memos.** The favorite's note is now its memo: a memo icon 🗒 next to the status when it has one, the
   memo in a bubble when hovering the status cell; **Set memo** beside **Set status** writes one memo (several lines)
   for all selected favorites, empty removes it (`/api/favorites/update?note=`). The panel's field is named Memo.
@@ -18,6 +22,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   Stop ends the current step and the queue (`gui_automation.py`).
 
 ### Fixed
+- **The same event at two sites showed only once** in Results: the report's duplicate check (reruns) now compares
+  the site too.
 - **GUI "reset" to the Site tab after a long run** (reported for searches of 500+ targets; reproduced here at the
   end of a 938-target search with the swap full): a browser stalled longer than the reconnect window (60 s) got a
   new page, which opens on Site. Now both GUIs wait 5 minutes (`reconnect_timeout=300`; the Observation Manager had

@@ -233,6 +233,9 @@ def filter_to_sql(spec):
             parts.append(f"(class IS NULL OR class IN ({', '.join(repr(c) for c in GROUPS[v[2:]])}))")
         elif re.fullmatch(r"[A-Z]{3}", v):
             parts.append(f"(class IS NULL OR class = '{v}')")
+    v = str((spec or {}).get("site") or "").strip()               # one site of the list
+    if v:
+        parts.append("site = '" + v.replace("'", "''") + "'")
     v = (spec or {}).get("hzc")                                   # clear of the site's horizon by at least v deg
     if isinstance(v, (int, float)):
         parts.append(f"(horizon_alt(star_az, site) IS NULL OR star_alt - horizon_alt(star_az, site) >= {v:g})")
@@ -404,6 +407,17 @@ def export(con, csv_path, series=None, lst="main"):
     as <stem>.runs.jsonl. No events: the CSV is removed (as an empty hit log was before), the summaries are written."""
     series = current_series(con, lst) if series is None else series
     recs = events(con, series)
+    # each event's site (site_name, from its run's summary; a list can mix sites: Automation, several searches)
+    site_of = {}
+    for row in con.execute("SELECT id, summary FROM runs WHERE series=? AND summary IS NOT NULL", (series,)):
+        try:
+            site_of[row["id"]] = ((json.loads(row["summary"]).get("site") or {}).get("name") or "")
+        except ValueError:
+            pass
+    run_ids = [r["run_id"] for r in con.execute("SELECT run_id FROM events WHERE series=? ORDER BY id", (series,))]
+    for rec, rid in zip(recs, run_ids):
+        if not rec.get("site_name") and site_of.get(rid):
+            rec["site_name"] = site_of[rid]
     cols = []
     for r in recs:
         cols += [k for k in r if k not in cols]

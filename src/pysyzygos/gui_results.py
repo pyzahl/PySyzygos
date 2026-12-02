@@ -157,6 +157,17 @@ def handlers(pg):
                           src, "No search results yet (run a search)"), type="warning", multi_line=True)
             show_frame()
             return
+        if src in ("site", "earth") and os.path.isfile(f["db"]):    # the CSV fresh from the database (site_name, ...)
+            def export(dbp=f["db"], csvp=f["csv"], lst=f["lst"]):
+                con = db.connect(dbp)                               # in the worker thread (sqlite: one thread)
+                try:
+                    return db.export(con, csvp, None, lst)
+                finally:
+                    con.close()
+            try:
+                await run.io_bound(export)
+            except Exception as ex:                                 # the report then reads the CSV as it is
+                print(f"export before the report: {ex}")
         await run_process(PYSYZYGOS + ["report", f["csv"], "-o", f["out"], "--db", f["db"], "--list", f["lst"]]
                           + dist_args()
                           + (["--sort", "date"] if src == "observed" else []) + (["--where", where] if where else []),

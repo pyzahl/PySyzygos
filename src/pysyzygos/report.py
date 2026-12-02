@@ -426,7 +426,7 @@ def build_event(r, lat, lon, kml_dir, out_dir):
     body = ":" in tid                                            # a planet or moon (bodies.py: P:Jupiter, M:Io)
     label = (r.get("target_name") or tid.split(":", 1)[1]).strip() if body else target_label(tid, r.get("target_name"))
     return dict(when=when, label=label, full=(r.get("target_name") or "").strip(), tid=tid, body=body,
-                cls=class_text(r), ccode=class_code(r), orbit=str(r.get("orbit_source") or "").replace("nan", "").strip(), kind=(r.get("kind") or ("asteroid" if not body else "")).strip(),
+                cls=class_text(r), ccode=class_code(r), site_name=str(r.get("site_name") or "").strip(), orbit=str(r.get("orbit_source") or "").replace("nan", "").strip(), kind=(r.get("kind") or ("asteroid" if not body else "")).strip(),
                 d_utc=(r.get("d_utc") or "").strip(), r_utc=(r.get("r_utc") or "").strip(),
                 contact_dur=num(r.get("duration_s")) if (r.get("d_utc") or "").strip() else None,
                 star=r.get("star", "").strip(), star_name=star_label(r)[0], star_tip=star_label(r)[1], sky_names=sky_names(r),
@@ -486,11 +486,13 @@ def group_mark(e):
 
 
 def dedupe(events, tol=300.0):
-    """Reruns append the same event again; the later log line replaces the earlier one."""
+    """Reruns append the same event again; the later log line replaces the earlier one. The same event at another
+    site (a list of several sites: Automation, searches at several sites) is an event of its own."""
     kept = []
     for ev in events:
         for i, k in enumerate(kept):
-            if k["tid"] == ev["tid"] and k["star"] == ev["star"] and abs((k["when"] - ev["when"]).total_seconds()) < tol:
+            if k["tid"] == ev["tid"] and k["star"] == ev["star"] and (k.get("site_name") or "") == (
+                    ev.get("site_name") or "") and abs((k["when"] - ev["when"]).total_seconds()) < tol:
                 kept[i] = ev
                 break
         else:
@@ -1585,7 +1587,8 @@ def filter_attrs(e):
             + (f' data-fevt="{esc(e["grp"])}"' if e.get("grp") else "")
             + (f' data-fnres="{e["nres"]}"' if e.get("nres") is not None else "")
             + (f' data-pick="{esc(e["pick"])}"' if e.get("pick") else "")
-            + (f' data-fsite="{esc((e.get("site") or {}).get("name") or "")}"' if e.get("site") else ""))
+            + (f' data-fsite="{esc((e.get("site") or {}).get("name") or "")}"' if e.get("site") else
+               f' data-fsite="{esc(e["site_name"])}"' if e.get("site_name") else ""))
 
 
 def horizon_js(events, meta):
@@ -1656,6 +1659,9 @@ def filter_bar(groups=None, nres=False):
             + num("hzc", "clear of horizon ≥", "°", "1", "star at least this high above your site's horizon "
                   "(sites.py horizon); sites without a horizon pass")
             + class_select()
+            + '<label title="Only the events of one site (a results list can hold several sites: Automation, '
+              'searches at several sites); empty: all sites">site <select data-s="site"><option value="">all'
+              '</option></select></label>'
             + ('</div><div class="frow">' + (event_select(groups) if groups else "")
                + (num("nres", "results per event ≥", "", "1", "events with at least this many results (chords: "
                       "stations, sites or reports; the archive: observers); 2 = multi-chord events") if nres else "")
@@ -1715,6 +1721,7 @@ function pass(r,s){var tm=parseFloat(r.dataset.ftime);
  if(s.hzc!==undefined){var az=parseFloat(r.dataset.faz),al=parseFloat(r.dataset.falt),h=hzAlt(r.dataset.fsite||HZ0,az);
   if(h!==null&&!isNaN(az)&&!isNaN(al)&&al-h<s.hzc)return false;}
  if(!clsOk(r.dataset.fcls||'',s.cls))return false;if(s.evt&&r.dataset.fevt!==s.evt)return false;
+ if(s.site&&(r.dataset.fsite||'')!==s.site)return false;
  if(!isNaN(tm)){if(s.from&&tm<tsec(s.from))return false;if(s.to&&tm>tsec(s.to,true))return false;}
  for(var k in LIM){if(s[k]===undefined)continue;var v=r.dataset['f'+k];if(v===undefined||v==='')continue;
   v=parseFloat(v);if(LIM[k]<0?v>s[k]:v<s[k])return false;}
@@ -1752,6 +1759,11 @@ document.getElementById('fdel').addEventListener('click',function(){var n=sel.va
  if(!n){pyoToast('Choose a saved filter set first');return;}
  pyoAsk('Delete the filter set \\u201c'+n+'\\u201d?','Delete',function(){
   delete sets[n];fill('');store('/api/filters/delete?'+new URLSearchParams({name:n}));apply();});});
+(function(){var ss=bar.querySelector('select[data-s="site"]');if(!ss)return;var seen={};   // the sites of the rows
+ rows.forEach(function(r){var n=r.dataset.fsite;if(n)seen[n]=(seen[n]||0)+1;});
+ Object.keys(seen).sort().forEach(function(n){var o=document.createElement('option');o.value=n;
+  o.textContent=n+' ('+seen[n]+')';ss.appendChild(o);});
+ if(!Object.keys(seen).length)ss.closest('label').style.display='none';})();
 var last={};try{last=JSON.parse(localStorage.getItem(PK)||'{}')||{};}catch(e){}
 setForm(last.spec);apply();if(last.spec&&Object.keys(last.spec).length)bar.open=true;
 load(function(){fill(last.name);});})();
