@@ -158,23 +158,72 @@ withdrawn from the mirror and deleted locally.
 
 \section{Automation: several sites in one job}
 \label{sec:automation}
-\tab{Automation} runs a pick and a search for every site ticked \gui{Use for automation} in the \tab{Site} tab (save
-the site after ticking it), one site after the other:
-\begin{enumerate}
-  \item a pick with the \tab{Pick} tab's settings: window, H limit, asteroid groups and range, number of targets,
-    workers, ranking, and pre-screen \cmd{auto};
-  \item a search of that pick's targets with the \tab{Search} tab's settings: minimum drop, maps, previews, corrections,
-    online check;
-  \item the next site.
-\end{enumerate}
-Every site uses its own star limit, from its equipment, not the value shown in the Pick or Search tab for the selected
-site. All events go into the current results list; tick \gui{Start a fresh results list first} for a new one. The
-report is built at the end and shown in \tab{Results}.
+\tab{Automation} runs a pick and a search for every site ticked for it, one site after the other, in one job.
 
-The tab shows the queue: each site's status (waiting, pick, search, done, failed, stopped), the pick's events and
-targets, the search's hits and the time, a progress bar, and a line such as ``Site 2 of 4: Home --- search $\cdot$ 2
-site(s) to go''. \gui{Stop} ends the current step and the rest of the queue. The job runs in the program, not in the
-page: it goes on when the browser is closed or reloaded, and the run logs are in \file{logs/}.
+\subsection{Choosing the sites}
+In the \tab{Site} tab, tick \gui{Use for automation} (next to \gui{Default for command-line runs}) and save the
+site. The checkbox is stored as \key{automation} in \file{sites.py}, and like any other change it marks the form
+unsaved until you save. \tab{Automation} lists the ticked sites in the order of \file{sites.py}; \gui{Reload sites}
+reads them again.
+
+\subsection{The workflow}
+For each ticked site:
+\begin{enumerate}
+  \item \textbf{A pick} with the \tab{Pick} tab's settings, the same for every site: the window (start and days), the
+    H limit or all numbered asteroids, the asteroid groups and the semi-major-axis range, the number of targets,
+    the workers and the ranking. The pre-screen is always \cmd{auto}: a pre-screen chosen by name covers one region
+    only. The pick is saved for that site and window, as a pick from the \tab{Pick} tab is.
+  \item \textbf{A search} of that pick's targets with the \tab{Search} tab's settings, again the same for every site:
+    minimum drop, KML maps, previews, stellar parallax, light deflection, the online Gaia check and \gui{Local data
+    only}.
+  \item \textbf{The next site.} When all sites are done, the report is built and shown in \tab{Results}.
+\end{enumerate}
+All sites use the catalog selected in the header.
+
+\subsection{What each site brings itself}
+The pick and the search of each site run as that site, so everything that belongs to the site comes from its own
+entry in \file{sites.py}, not from the site shown in the other tabs:
+\begin{itemize}
+  \item \textbf{the star limit}: from the site's equipment (aperture, detection frames, longest exposure, MagAdjust),
+    or its \key{mag\_limit}, capped at the catalog. The \gui{Star G limit} of the \tab{Pick} and \tab{Search} tabs,
+    and its override, apply only to the site shown there;
+  \item the observability test of each event with that equipment;
+  \item the position and the height above the ellipsoid (the geoid added);
+  \item \textbf{the reach} and where it counts from (\gui{Reach (km)}, \gui{Reach from n-σ limit});
+  \item \textbf{the altitude limit}: the site's horizon line (user horizon) or its fixed minimum altitude, and the
+    horizon's margin;
+  \item the Sun limit, the shortest event, and the extinction recorded per event.
+\end{itemize}
+
+\subsection{Results}
+Every site's events are \emph{added} to the current results list, each marked with its site (the \textbf{Site}
+column of the favorites, and the SQL filter's \cmd{site}). Tick \gui{Start a fresh results list first} to start a
+new list with the first site; the other sites are then added to it.
+
+\subsection{Progress}
+\begin{itemize}
+  \item A progress bar and a line such as ``Site 2 of 4: Home --- search $\cdot$ 2 site(s) to go''.
+  \item A table with one row per site: status (waiting, pick, search, done, failed, stopped), the pick's events and
+    targets, the search's hits, the time, and a note (e.g.\ the exit code of a failed step).
+  \item Each pick and search also appears in the log, under a header ``=== Automation $n$/$m$: site: pick''
+    (or search), and in \file{logs/} as usual.
+\end{itemize}
+
+\subsection{Stop, reload, and running unattended}
+\begin{itemize}
+  \item \gui{Stop} ends the current step and the rest of the queue. Sites not reached are marked stopped; events
+    found until then stay in the results.
+  \item The queue lives in the program, not in the page. A reloaded or second page shows the same progress, and the
+    job goes on when the browser is closed. A finished run stays visible until you click \gui{Reload sites} or
+    \gui{Run automation}.
+  \item While the automation runs, it holds the main job slot: another pick or search waits until it is done.
+\end{itemize}
+
+\begin{tip}[Before a long run]
+  Check the \tab{Pick} tab's window, groups and number of targets once: they apply to every site. A run over several
+  sites with many targets takes a while (a few minutes per site with a pre-screen and cached orbits, longer the first
+  time), so start it, close the browser if you like, and come back to \tab{Results}.
+\end{tip}
 
 \section{Server mode: the observatory computer or a phone}
 The GUI normally listens only on your own computer. On a home server it can serve your observatory computer or a

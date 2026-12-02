@@ -95,6 +95,8 @@
 \newcommand{\key}[1]{\texttt{\small\color{amber}#1}}
 \newcommand{\sym}[1]{{\color{accent}#1}}
 \newfontfamily\symbolfont{DejaVu Sans}[Scale=0.85]
+\newfontfamily\greekfont{Noto Serif}[Scale=0.93]   % Greek (IBM Plex Serif has none)
+\newcommand{\greek}[1]{{\greekfont #1}}
 \newcommand{\diamondmark}{{\symbolfont\char"25C6}}
 \newcommand{\favstar}{\sym{\faStar[regular]}}
 \newcommand{\hzmark}{\sym{\faMountain}}
@@ -137,13 +139,72 @@
   \end{center}
 \end{titlepage}
 
-\tableofcontents
+\chapter*{Preface}
 
-\chapter*{About the screenshots}
-The screenshots show an example site, ``Sardinien'', a random point in Sardinia with a 10.7\,cm telescope, a pick
+My interest in astronomy was kicked off in July 1994, in my first semesters of physics at the University of
+Hannover, Germany, when comet Shoemaker--Levy~9 hit Jupiter. A year later I built my own telescope, a 150\,mm Schiefspiegler, revived in 2016 after a long sleep. A few years ago I watched my first asteroid occultation live at a
+friend's observatory: a star simply switched off for a moment. I had no equipment for occultations then, and no way to
+predict them myself; I could only take the ready-made predictions as they came.
+
+PySyzygos started as a challenge to myself: can I predict occultations of stars by asteroids from scratch, in Python?
+The first script, on 2026 September 28, did one thing: it solved the closest approach of an asteroid's shadow at
+\emph{one} observer, in a plane facing the star, leaving the most demanding parts of the computation to
+established libraries such as Astropy and SpiceyPy. That is still the heart of the program. Coming from physics rather
+than from the traditional astronomy community, I started from scratch. The prediction itself is a fairly simple
+problem of vector algebra, and the coordinates follow from comparing the asteroid's direction with that of many
+stars: the observer's telescope at a given site is carried from the rotating, ``wobbly'' Earth into the fixed celestial
+frame anchored to distant quasars (the ICRS), where all the stars live anyway. This is one of the differences from
+the classical schemes, which go back to the historical methods of eclipse prediction, where an Earth-centered frame is
+the more natural choice.
+
+The asteroid's position from JPL Horizons and the star's from Gaia DR3 were the first data sources. The first
+predictions were made for a single site; the shadow paths on the map came later, derived
+to the same precision. From there it grew quickly: a local Gaia catalog, a pick that screens all known asteroids,
+whole-Earth pre-screens shared for download, and the corrections that make a prediction good to a fraction of a
+second. It was called PyOccult at first; with version
+1.0.0 it became PySyzygos, after the Greek \greek{σύζυγος} (\emph{sýzygos}), ``yoked together'': observer, asteroid and star in one line.
+
+Two principles guided it. It does not re-implement what professional teams maintain: the planets and the Earth come
+from JPL's DE440 and NASA/NAIF's SPICE, the Earth's orientation from NAIF and the IAU's SOFA algorithms, the asteroids
+from JPL's Horizons and Small-Body Database, the stars from Gaia DR3. And everything it adds on top is written down
+as numbered formulas, cited where they are implemented, and checked: against Occult and OccultWatcher, the established
+tools that remain the reference, and against thousands of observed chords of the occultation archive.
+
+PySyzygos was planned and built by a scientist working with a state-of-the-art AI coding agent, Claude Code. I set the goals, the design and the
+conventions, and decided what was right; the agent wrote most of the code, the tests and the first drafts of the
+documentation, and hunted down the sources of differences. Code written
+this fast must be checked harder, not less, which is why verification runs through the whole project.
+
+The first comparisons were made against OccultWatcher Cloud. Later, the geodetic paths of a near-Earth asteroid,
+(3200) Phaethon, were compared with Occult, with the help and support of Steve Preston: across the track they agree
+to the rounding of Occult's listing. Finally, every observation in the archive to date was checked against the
+predictions: 27{,}308 observed chords, each re-predicted at its observer's own site. The predictions match the
+observations with astonishing precision and no bias (Figure~\ref{fig:ocpreface}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{oc_vs_date}
+  \caption{Every positive chord of the IOTA archive on a Gaia DR3 star, re-predicted at the observer's own site with
+  today's JPL orbit: chord mid-time, observed minus predicted, against the date of the event. Blue: video,
+  photometer and CCD chords; orange: visual. Points beyond $\pm5$\,s are drawn at the edge (triangles). Black: the
+  yearly median of the instrumental chords with their 16--84\,\% band. The median stays at zero from the first video
+  years to today; the scatter narrows as the orbits improve and the timing moves to video.}
+  \label{fig:ocpreface}
+\end{figure}
+
+My thanks go to the occultation community: to David Herald for Occult and its archive, to Hristo Pavlov for
+OccultWatcher and Tangra, to IOTA and its regional groups, and to the colleagues who compared predictions, tested the
+program and asked the good questions. I hope PySyzygos makes planning easier and more enjoyable, and that you catch
+many shadows with it.
+ 
+\begin{flushright}\itshape Percy Zahl (PyZahl)\end{flushright}
+
+\vspace{-1ex}{\small\textbf{\sffamily\color{accent}About the screenshots.} The screenshots show an example site, ``Sardinien'', a random point in Sardinia with a 10.7\,cm telescope, a pick
 and a search of 20 days from 2026-11-29, and one favorite: (65803) Didymos on 2026-04-16, predicted body by body
 (Didymos and its moon Dimorphos). The site's 360° photo is a neutral landscape photo from that region, used to show
-the horizon tools. Your own screens show your site, window and events.
+the horizon tools. Your own screens show your site, window and events.\par}
+
+\tableofcontents
 
 \mainmatter
 \input{ch_intro}
