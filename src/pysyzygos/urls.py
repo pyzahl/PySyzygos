@@ -31,6 +31,7 @@ URL_CHANGELOG_RAW = "https://raw.githubusercontent.com/pyzahl/PySyzygos/main/CHA
 URL_PYPI_JSON = "https://pypi.org/pypi/pysyzygos/json"                                       # selfupdate: newest on PyPI
 URL_PYPI_PAGE = "https://pypi.org/project/pysyzygos/"                                         # + <version>/
 URL_GITHUB_REPO = "https://github.com/pyzahl/PySyzygos"                                       # clone / developer version
+URL_MANUAL_PDF = "https://github.com/pyzahl/PySyzygos/releases/latest/download/pysyzygos_manual.pdf"  # gui About box
 URL_ZENODO_CATALOG_RECORD = "https://zenodo.org/api/records/23113337"           # concept record: newest version
 # mirrors of the ready-made catalog archives (starcat.fetch; the same file names, checked against the SHA-256 stored
 # in starcat.ARCHIVE_SHA256): folder addresses ending in /, tried with Zenodo, the fastest wins. Env

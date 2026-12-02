@@ -17,6 +17,7 @@ import argparse, asyncio, json, os, sys
 from types import SimpleNamespace
 
 from pysyzygos import home
+from pysyzygos import urls as U
 from pysyzygos.home import HOME as ROOT, PKG                      # ROOT: the data folder (sites.py, maps/, ...)
 os.chdir(ROOT)
 from nicegui import app, ui
@@ -156,7 +157,9 @@ def index():
         ui.label(f"{__copyright__}. Free software under the GNU GPL v3 or later ({__license__}); no warranty. "
                  "Gaia data: CC BY-NC 3.0 IGO.").classes("text-xs text-slate-600 mt-2")
         with ui.row().classes("w-full items-center justify-between mt-2"):
-            ui.link(__url__, __url__, new_tab=True).classes("text-sm")
+            with ui.column().classes("gap-0"):
+                ui.link(__url__, __url__, new_tab=True).classes("text-sm")
+                ui.link("User manual (PDF)", U.URL_MANUAL_PDF, new_tab=True).classes("text-sm")
             ui.button("Close", on_click=lambda: pg.about.close()).props("flat")
     with ui.tabs().classes("w-full") as pg.tabs:
         pg.t_site, pg.t_pick = ui.tab("Site"), ui.tab("Pick")
