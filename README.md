@@ -6,7 +6,7 @@
 > An occultation is one: for a few seconds the observer, the asteroid and the star stand in one line. Up to version
 > 0.18 the project was called PyOccult.
 
-Python Occultation Searcher by PyZahl (C) 2026, version 1.7.1 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
+Python Occultation Searcher by PyZahl (C) 2026, version 1.8.0 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
 The version and its code name (it changes at major milestones) are kept in `pysyzygos/version.py`; the GUI header and
 its **About** box show both, the report and `--version` of every tool show the version. What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). How the predictions were verified: [VERIFICATION.md](VERIFICATION.md).
@@ -56,7 +56,7 @@ NiceGUI: a local web interface to plan and run all tasks for easy event explorat
 - [Searching anywhere on Earth](#searching-anywhere-on-earth)
 - [Report: event list, maps and previews](#report-event-list-maps-and-previews)
 - [GUI step by step, with screenshots](GETTING_STARTED.md) (Getting started: from the install to a first prediction)
-- User manual (PDF, `docs/manual/`: `make` there, LaTeX): the workflow and every option, filter and export
+- [User manual (PDF, v1.8.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.8.0/pysyzygos_manual.pdf): the workflow and every option, filter and export (LaTeX source in [docs/manual](docs/manual): `make` there)
 - [Server mode](SERVER_MODE.md) (the GUI from the observatory computer or a phone; the favorites API for programs)
 - [Contributing](#contributing)
 - [License](#license)

@@ -1,6 +1,13 @@
 \chapter{After the night: from the recording to the report}
 \label{ch:observe}
 
+\begin{caution}[Developer note: EXPERIMENTAL --- TO BE TESTED]
+  The Observation Manager's report workflow in this chapter is new and still experimental: the Tangra JSON report,
+  the upload of drafts to IOTA Hub, and the push from PyStarLight have been checked only with tests and stand-ins,
+  not yet with real observations and submissions. Check every report before you submit it, delete test drafts on
+  iota-hub.com, and please report problems. This note will be removed once the workflow has been tested in practice.
+\end{caution}
+
 This chapter is the quick path from a recorded event to a submitted report. Three programs share the work:
 \begin{itemize}
   \item \textbf{PyStarLight} analyzes the recording: it measures the light curve and fits the disappearance (D) and

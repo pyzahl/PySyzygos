@@ -6,6 +6,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.8.0] "Beyond Horizons" - 2026-12-01
+
+Highlights: the Automation tab (pick and search for several sites in one job), the Observation Manager's
+IOTA Hub link (Tangra JSON reports, drafts, "Check prediction"), the user manual, optional Numba speed-ups
+of the pick, and 400 pick targets by default.
+
 ### Added
 - **Results: filter by site.** A results list can hold several sites (Automation, searches at several sites): the
   filter bar's **site** select (all, or one site with its number of events; listed from the events shown), also in
@@ -20,17 +26,6 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   first); each site's own star limit; the report at the end. A queue table shows each site's status, pick events,
   targets, search hits and time, with a progress bar and "Site n of m: <site> — pick/search · k site(s) to go";
   Stop ends the current step and the queue (`gui_automation.py`).
-
-### Fixed
-- **The same event at two sites showed only once** in Results: the report's duplicate check (reruns) now compares
-  the site too.
-- **GUI "reset" to the Site tab after a long run** (reported for searches of 500+ targets; reproduced here at the
-  end of a 938-target search with the swap full): a browser stalled longer than the reconnect window (60 s) got a
-  new page, which opens on Site. Now both GUIs wait 5 minutes (`reconnect_timeout=300`; the Observation Manager had
-  NiceGUI's 3 s), and a rebuilt page opens on the tab shown last (gui_state `last_tab`). The server process itself
-  never restarted.
-
-### Added
 - **Observation reports as Tangra JSON reports** (format version 1, H. Pavlov's spec, accepted by IOTA Hub):
   `tangra_report.py` checks a report against the spec (required members, closed lists, event times and errors),
   completes the members a sender left empty from the matching favorite, its site and the observer's settings (with
@@ -59,19 +54,6 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 - **IOTA Hub client** (`iotahub.py`, standard library): read events and observations, check for duplicates, create
   a draft from a report's files (S3 upload, finalize) and submit it; the API key in the user's settings folder
   (`iota_hub.json`, mode 600). Not in the GUI yet.
-
-### Fixed
-- **Favorites panel: the horizon photo of the right site.** Sites at the same position (e.g. a summer and a fall
-  variant of one site, each with its own photo and horizon) showed the first site's photo; the panel now takes the
-  site named like the favorite's site, and the position only as a fallback.
-
-### Changed
-- **Pick: 400 targets by default** (GUI "Targets (top)", `pick --top`; was 40). The 40 events with the brightest
-  stars missed most events near the site: in a 20-day pick (998 events) only 2 of the 22 events whose center line
-  passed within 15 km were among the top 40 (bright-star events are kept from far away). A search costs ~0.1-1 s
-  per target, so 400 is cheap; the Results filters do the choosing with exact numbers.
-
-### Added
 - **User manual** (`docs/manual/`, LaTeX with IBM Plex fonts; `make` there builds `pysyzygos_manual.pdf`): the
   workflow from the site setup to a first search, then every tab's options and filters in working order (site and
   horizon, pick with groups, ranking and pre-screens, search, results filters and SQL, event review with map,
@@ -106,7 +88,23 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   same 157 events), the pick's screen step ~2.2x faster (15.0 -> 6.7 s for 600 asteroids). Worker processes get one
   Numba thread each (`NUMBA_NUM_THREADS`, like BLAS) and the parent's mode.
 
+### Changed
+- **Pick: 400 targets by default** (GUI "Targets (top)", `pick --top`; was 40). The 40 events with the brightest
+  stars missed most events near the site: in a 20-day pick (998 events) only 2 of the 22 events whose center line
+  passed within 15 km were among the top 40 (bright-star events are kept from far away). A search costs ~0.1-1 s
+  per target, so 400 is cheap; the Results filters do the choosing with exact numbers.
+
 ### Fixed
+- **The same event at two sites showed only once** in Results: the report's duplicate check (reruns) now compares
+  the site too.
+- **GUI "reset" to the Site tab after a long run** (reported for searches of 500+ targets; reproduced here at the
+  end of a 938-target search with the swap full): a browser stalled longer than the reconnect window (60 s) got a
+  new page, which opens on Site. Now both GUIs wait 5 minutes (`reconnect_timeout=300`; the Observation Manager had
+  NiceGUI's 3 s), and a rebuilt page opens on the tab shown last (gui_state `last_tab`). The server process itself
+  never restarted.
+- **Favorites panel: the horizon photo of the right site.** Sites at the same position (e.g. a summer and a fall
+  variant of one site, each with its own photo and horizon) showed the first site's photo; the panel now takes the
+  site named like the favorite's site, and the position only as a fallback.
 - **A pick on the 70-day whole-Earth pre-screen could make the machine swap and freeze the GUI** (Stop and Quit did
   not react; 2026-11-28, all asteroid groups, G 15). Reading the window took ~6.9 GB: `np.searchsorted` on the
   memory-mapped file's time column copied the whole column and so read every page of the 6.4 GB file, and the
@@ -1621,8 +1619,9 @@ show it). It collects the work since the first commit:
   orientation coverage in the report header, progress output for long downloads, OWC reference comparisons.
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
-[Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...main
-[1.7.1]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...main
+[Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...main
+[1.8.0]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...v1.8.0
+[1.7.1]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/pyzahl/PySyzygos/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/pyzahl/PySyzygos/compare/v1.5.1...v1.6.0
 [1.5.2]: https://github.com/pyzahl/PySyzygos/compare/v1.5.1...main
