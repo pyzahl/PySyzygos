@@ -25,7 +25,12 @@ UCAC5_COLS = "RAgaia,DEgaia,pmRA,e_pmRA,pmDE,e_pmDE,Gmag"
 UCAC4_COLS = "UCAC4,RAJ2000,DEJ2000,e_RAJ2000,e_DEJ2000,EpRA,EpDE,pmRA,e_pmRA,pmDE,e_pmDE,f.mag,a.mag"
 RADIUS_ARCSEC = 3.0
 MATCH_ARCSEC = 1.0                                  # the catalog's position (moved to 2016) within this of Gaia's
-GAIA_EPOCH = 2016.0
+GAIA_EPOCH = 2016.0                                 # DR3's; the catalog in use: _epoch() (corridor.GAIA_EPOCH_YEAR)
+
+
+def _epoch():
+    from pysyzygos import corridor
+    return corridor.GAIA_EPOCH_YEAR
 LABEL_J2000 = "UCAC4 J2000 to Gaia (as Occult)"
 
 
@@ -69,9 +74,9 @@ FAILED = []      # (ra, dec) of stars whose VizieR query failed in this process 
 
 
 def estimates(ra, dec, g, used=(0.0, 0.0), years=10.0, ra_err=None, dec_err=None, fetch=None):
-    """The proper-motion estimates of the star at (ra, dec) (Gaia DR3 2016.0, deg), magnitude G: list of dicts
+    """The proper-motion estimates of the star at (ra, dec) (the catalog's epoch: Gaia DR3 2016.0, DR4 2017.5; deg), magnitude G: list of dicts
     label, pmra, pmdec (mas/yr, pmRA*cosDec), err (larger axis, mas/yr; None if not given), east, north (mas: its
-    position at the event minus the one with the motion `used`, after `years` since 2016.0). Empty if VizieR does not
+    position at the event minus the one with the motion `used`, after `years` since that epoch). Empty if VizieR does not
     answer or nothing matches. fetch(url) -> text stands in for VizieR (tests)."""
     out = []
     try:
@@ -101,7 +106,7 @@ def estimates(ra, dec, g, used=(0.0, 0.0), years=10.0, ra_err=None, dec_err=None
         mag = _num(r, "f.mag") if _num(r, "f.mag") is not None else _num(r, "a.mag")
         if mag is not None and abs(mag - g) > 1.5:
             continue
-        s = _sep_arcsec(ra, dec, p[0] + p[2] * 16.0 / 3.6e6 / cosd, p[1] + p[3] * 16.0 / 3.6e6)
+        s = _sep_arcsec(ra, dec, p[0] + p[2] * (_epoch() - 2000.0) / 3.6e6 / cosd, p[1] + p[3] * (_epoch() - 2000.0) / 3.6e6)
         if s <= MATCH_ARCSEC and (best is None or s < best[0]):
             best = (s, r)
     if best:
@@ -119,11 +124,11 @@ def estimates(ra, dec, g, used=(0.0, 0.0), years=10.0, ra_err=None, dec_err=None
             rec["pmrac"], rec["pmdc"] = round(pa * 10), round(pd * 10)
             rec["sigra"], rec["sigdc"] = min(int(sra), 255) - 128, min(int(sde), 255) - 128
             a, d, s1, s2, ok = starcat.epoch_pm(rec, [ra], [dec], None if ra_err is None else [ra_err],
-                                                None if dec_err is None else [dec_err])
+                                                None if dec_err is None else [dec_err], epoch=_epoch())
             if ok[0]:
                 out.append(dict(label="UCAC4 epoch to Gaia", pmra=float(a[0]), pmdec=float(d[0]),
                                 err=float(max(s1[0], s2[0]))))
-        dt = GAIA_EPOCH - 2000.0                       # Occult's way: from the J2000 position to Gaia's
+        dt = _epoch() - 2000.0                         # Occult's way: from the J2000 position to Gaia's
         out.append(dict(label=LABEL_J2000, pmra=((ra - ra4 + 180) % 360 - 180) * cosd * 3.6e6 / dt,
                         pmdec=(dec - de4) * 3.6e6 / dt, err=None))
     for e in out:

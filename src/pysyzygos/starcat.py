@@ -38,6 +38,28 @@ import numpy as np
 
 FORMAT = 2
 RELEASE = "Gaia DR3"
+RELEASES = {"dr3": ("Gaia DR3", 2016.0), "dr4": ("Gaia DR4", 2017.5)}     # build --release: (name, reference epoch)
+DR4_NOTE = ("EXPERIMENTAL: Gaia DR4 catalog (J2017.5, new source ids). Searches work with it; DR3-only steps are left "
+            "out: the 2-parameter proper motions from UCAC, star names (UCAC4/Tycho-2/HIP), the radial-velocity table, "
+            "the Gaia archive and OWC/Occult star-id matches")
+
+
+def release_of(man):
+    """The Gaia release of a catalog (catalog.json 'release'; catalogs before 2026-12-02 are DR3)."""
+    return str((man or {}).get("release") or RELEASE)
+
+
+def epoch_of(man):
+    """The reference epoch (Julian year, TCB) of a catalog (catalog.json 'ref_epoch'; DR3: 2016.0)."""
+    return float((man or {}).get("ref_epoch") or 2016.0)
+
+
+def is_dr3(d):
+    """Is folder d a Gaia DR3 catalog (or not a format-2 one: the old format is DR3)?"""
+    try:
+        return release_of(_manifest(d)) == RELEASE
+    except (OSError, ValueError):
+        return True
 CELL = 0.25                                                    # deg
 N_RA, N_DEC = int(round(360 / CELL)), int(round(180 / CELL))
 N_CELLS = N_RA * N_DEC
@@ -46,6 +68,7 @@ G_MMAG_NONE = 0xFFFF
 CORR_NONE = -128
 HIGH_PM_MAS = 1500.0                                           # as gaia_local (the corridor pm pad)
 RUWE_MAX = 1.4
+F2_MAX = 65000.0                                               # largest value stored in the float16 parts
 KIND_MAIN, KIND_RUWE, KIND_2P, KIND_2P_UCAC5, KIND_2P_UCAC4, KIND_2P_EPOCH = 0, 1, 2, 3, 4, 5    # as gaia_local
 KINDS_2P_PM = (KIND_2P_UCAC5, KIND_2P_UCAC4, KIND_2P_EPOCH)       # 2-parameter stars with a proper motion (not Gaia's)
 FLAG_KIND, FLAG_DUP, FLAG_NSS = 0x07, 0x08, 0x10
@@ -158,9 +181,10 @@ def part_rows(df, gmax):
     dup = df.duplicated_source.astype(str).str.strip().str.lower().isin(("true", "1", "t")).to_numpy()
     nss = np.nan_to_num(col("non_single_star")).astype(np.int64)
     out["flags"] = kind | np.where(dup, FLAG_DUP, 0) | np.where(nss > 0, FLAG_NSS, 0)
-    out["ruwe"] = ruwe
+    f2 = lambda x: np.minimum(x, F2_MAX)                    # float16 parts: a huge value stays huge, not inf
+    out["ruwe"] = f2(ruwe)
     for c in ERR_COLS:
-        out[c] = col(c)
+        out[c] = f2(col(c))
     for c in CORR_COLS:
         out[c] = _corr(col(c))
     out["nss"] = np.clip(nss, 0, 255)
@@ -168,6 +192,16 @@ def part_rows(df, gmax):
     out["bp"], out["rp"] = _mmag(col("phot_bp_mean_mag")), _mmag(col("phot_rp_mean_mag"))
     out["rv"], out["rv_error"], out["teff"] = col("radial_velocity"), col("radial_velocity_error"), col("teff_gspphot")
     return out
+
+
+def stem(name):
+    """The part file's stem of an ESA source file: GaiaSource_000000-003111 (DR3 .csv.gz), GaiaSource_000_001_001
+    (DR4 data/region=.../sector_.../*.parquet)."""
+    base = name.replace("\\", "/").rsplit("/", 1)[-1]
+    for ext in (".csv.gz", ".parquet"):
+        if base.endswith(ext):
+            return base[:-len(ext)]
+    return base
 
 
 def process_file(name, parts_dir, gmax):
@@ -192,6 +226,51 @@ def process_file(name, parts_dir, gmax):
     return name, len(df), len(arr), time.time() - t0
 
 
+MIN_FREE_BYTES = 2.0e9                                        # build: no new file while less memory is available
+MIN_FREE_FRAC = 0.08                                          # ... or less than this share of the physical memory
+
+
+def low_memory(mem=None):
+    """Is the available memory below MIN_FREE_BYTES / MIN_FREE_FRAC of the total? (prescreen.mem_status; mem: (available,
+    total) for tests). False when the system does not tell."""
+    if mem is None:
+        try:
+            from pysyzygos.prescreen import mem_status
+            mem = mem_status()[:2]
+        except Exception:
+            return False
+    avail, total = mem
+    if not avail:
+        return False
+    return avail < max(MIN_FREE_BYTES, MIN_FREE_FRAC * (total or 0))
+
+
+def throttled(ex, fn, names, args, inflight, low=low_memory, wait_s=5.0):
+    """(name, future) of the jobs fn(name, *args) as they finish, with at most `inflight` submitted at a time, and none
+    added while low() (little memory available: the running ones finish first; with none running it waits): a build
+    never pushes the desktop into the OOM killer (Firefox was killed once by systemd-oomd, 2026-12-02)."""
+    from concurrent.futures import wait, FIRST_COMPLETED
+    pending, todo, said = {}, list(names), False
+    while todo or pending:
+        while todo and len(pending) < inflight:
+            if low():
+                if not said:
+                    print("\n   little memory available: no new file until there is more (other programs keep "
+                          "theirs)", flush=True)
+                    said = True
+                if pending:
+                    break
+                time.sleep(wait_s)
+                continue
+            n = todo.pop(0)
+            pending[ex.submit(fn, n, *args)] = n
+        if not pending:
+            continue
+        done, _ = wait(list(pending), timeout=wait_s, return_when=FIRST_COMPLETED)
+        for f in done:
+            yield pending.pop(f), f
+
+
 def _write_json(path, obj):
     from pysyzygos import gaia_local as GL
     fd, tmp = tempfile.mkstemp(prefix="pysyzygos-", dir=os.path.dirname(os.path.abspath(path)), suffix=".tmp")
@@ -200,12 +279,24 @@ def _write_json(path, obj):
     GL.replace_file(tmp, path)
 
 
-def build(out_dir, gmax=16.0, workers=6, groups=("quality", "extras"), files=None, keep_parts=False):
+def build(out_dir, gmax=16.0, workers=6, groups=("quality", "extras"), files=None, keep_parts=False, release="dr3",
+          max_files=None):
     """Build (or resume) a format-2 catalog in out_dir from ESA's Gaia files: 1) each source file -> parts/<stem>.npy
     (resumable), 2) merge into cell order, sorted by G in each cell (low memory: memory-mapped output), 3) catalog.json.
-    files: [(name, size)] instead of ESA's listing (tests). Returns status(out_dir)."""
+    files: [(name, size)] instead of ESA's listing (tests). release: 'dr3' (csv.gz files, epoch 2016.0) or 'dr4'
+    (EXPERIMENTAL: Parquet files, only the needed columns fetched by HTTP range requests, epoch 2017.5; starcat_dr4).
+    max_files: only that many source files, spread over the list (a partial sky, for tests). Returns status(out_dir)."""
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from pysyzygos import gaia_local as GL
+    if is_format2(out_dir) and not is_dr3(out_dir) and not _manifest(out_dir).get("nss_fix"):
+        from pysyzygos.starcat_dr4 import fix_nss, _region       # a DR4 build stopped in its last step: resumed
+        bj = os.path.join(out_dir, "build.json")
+        b = json.load(open(bj)) if os.path.isfile(bj) else {}
+        fix_nss(out_dir, regions={_region(n) for n in b.get("files", [])} if b.get("partial_sky") else None)
+        if not keep_parts:
+            shutil.rmtree(os.path.join(out_dir, "parts"), ignore_errors=True)
+            if os.path.isfile(bj):
+                os.remove(bj)
     if is_format2(out_dir):
         print(f"{out_dir}: complete")
         return status(out_dir)
@@ -215,39 +306,60 @@ def build(out_dir, gmax=16.0, workers=6, groups=("quality", "extras"), files=Non
     parts = os.path.join(out_dir, "parts")
     os.makedirs(parts, exist_ok=True)
     bpath = os.path.join(out_dir, "build.json")
+    release = str(release or "dr3").lower()
+    if release not in RELEASES:
+        sys.exit(f"unknown release {release}: {', '.join(RELEASES)}")
+    rel_name, rel_epoch = RELEASES[release]
+    if release == "dr4":
+        from pysyzygos import starcat_dr4 as D4
+        D4.require()
+        worker, source = None, U.URL_GAIA_DR4_FILES               # set below, with the files' sizes
+        print(DR4_NOTE, flush=True)
+    else:
+        worker, source = process_file, U.URL_GAIA_DR3_FILES
+    b = json.load(open(bpath)) if os.path.isfile(bpath) else None
+    if b and abs(b["gmax"] - gmax) > 1e-9:
+        sys.exit(f"{out_dir} holds a partial build with G <= {b['gmax']:g}; use another folder")
+    if b and b.get("release", "dr3") != release:
+        sys.exit(f"{out_dir} holds a partial {b.get('release', 'dr3').upper()} build; use another folder")
+    if files is None and b and b.get("sizes"):                 # resume: the same file list as started
+        files = list(zip(b["files"], b["sizes"]))
     if files is None:
-        print("listing ESA's Gaia DR3 files ...", flush=True)
-        files = GL.list_files()
-    if os.path.isfile(bpath):
-        b = json.load(open(bpath))
-        if abs(b["gmax"] - gmax) > 1e-9:
-            sys.exit(f"{out_dir} holds a partial build with G <= {b['gmax']:g}; use another folder")
-    _write_json(bpath, dict(format=FORMAT, gmax=gmax, groups=list(groups), source=U.URL_GAIA_DR3_FILES,
-                            files=[n for n, _ in files], started=time.strftime("%Y-%m-%d %H:%M:%S")))
+        print(f"listing ESA's {rel_name} files ...", flush=True)
+        files = D4.list_files() if release == "dr4" else GL.list_files()
+        if max_files and max_files < len(files):              # spread over the list: a partial sky (tests)
+            step = len(files) / float(max_files)
+            files = [files[int(i * step)] for i in range(int(max_files))]
+    _write_json(bpath, dict(format=FORMAT, gmax=gmax, groups=list(groups), source=source, release=release,
+                            files=[n for n, _ in files], sizes=[int(z) for _, z in files],
+                            partial_sky=bool(max_files), started=time.strftime("%Y-%m-%d %H:%M:%S")))
+    if worker is None:
+        worker = functools.partial(D4.process_file_sized, sizes=dict(files))
+        workers = D4.workers_for(workers) if workers > 0 else 0   # from the free memory (Firefox was OOM-killed once)
     for t in os.listdir(parts):
         if t.endswith(".tmp"):
             os.remove(os.path.join(parts, t))
-    todo = [n for n, _ in files if not os.path.isfile(os.path.join(parts, n[:-len(".csv.gz")] + ".npy"))]
+    todo = [n for n, _ in files if not os.path.isfile(os.path.join(parts, stem(n) + ".npy"))]
     gb = sum(s for n, s in files if n in set(todo)) / 1e9
-    print(f"{len(files)} source files, {len(todo)} to do ({gb:.0f} GB to download), G <= {gmax:g}, {workers} workers",
-          flush=True)
+    share = "" if release == "dr3" else f"; only the needed columns are fetched, ~{gb * 0.31:.1f} GB"
+    print(f"{len(files)} source files, {len(todo)} to do ({gb:.1f} GB of files{share}), G <= {gmax:g}, "
+          f"{workers} workers", flush=True)
     done, kept, seen, failed = 0, 0, 0, []
     if todo:
         ex = ProcessPoolExecutor(max_workers=workers) if workers > 0 else None
-        futs = {ex.submit(process_file, n, parts, gmax): n for n in todo} if ex else {}
         prog = GL.Progress("ESA build", len(todo), fmt=lambda x: f"{x:.0f} files", rate=lambda r: f"{r * 60:.1f} files/min")
         prog(0, " (first files take a minute or two)", force=True)
-        stream = ((n, None) for n in todo) if ex is None else ((futs[f], f) for f in as_completed(futs))
+        stream = ((n, None) for n in todo) if ex is None else throttled(ex, worker, todo, (parts, gmax), workers + 1)
         try:
             for name, fut in stream:
                 try:
-                    _, n_in, n_keep, _ = process_file(name, parts, gmax) if fut is None else fut.result()
+                    _, n_in, n_keep, _ = worker(name, parts, gmax) if fut is None else fut.result()
                 except Exception as e:                   # this file failed after its retries: a rerun resumes it
                     failed.append(name)
                     print(f"\n   failed: {name}: {str(e)[:160]}", flush=True)
                     if len(failed) >= max(3, workers) and done == len(failed) - 1:
                         raise RuntimeError(f"the first {len(failed)} Gaia files all failed to download from "
-                                           f"{U.URL_GAIA_DR3_FILES}: offline, server down, or blocked by a proxy or "
+                                           f"{source}: offline, server down, or blocked by a proxy or "
                                            f"firewall. Last error: {str(e)[:200]}") from None
                     continue
                 finally:
@@ -262,15 +374,19 @@ def build(out_dir, gmax=16.0, workers=6, groups=("quality", "extras"), files=Non
     if failed:
         print(f"{len(failed)} files failed (network); rerun to fetch just those (it resumes)")
         return status(out_dir)
-    merge(out_dir, gmax, groups, [os.path.join(parts, n[:-len(".csv.gz")] + ".npy") for n, _ in files],
-          source=U.URL_GAIA_DR3_FILES)
+    merge(out_dir, gmax, groups, [os.path.join(parts, stem(n) + ".npy") for n, _ in files], source=source,
+          release=rel_name, epoch=rel_epoch, partial_sky=bool(b.get("partial_sky") if b else max_files))
+    if release == "dr4":                                       # ESA's known issue: NSS stars without pm
+        from pysyzygos.starcat_dr4 import fix_nss, _region
+        fix_nss(out_dir, regions={_region(n) for n, _ in files} if json.load(open(bpath)).get("partial_sky") else None)
     if not keep_parts:
         shutil.rmtree(parts, ignore_errors=True)
         os.remove(bpath)
     return status(out_dir)
 
 
-def merge(out_dir, gmax, groups, part_files, source="", block=4_000_000):
+def merge(out_dir, gmax, groups, part_files, source="", block=4_000_000, release=RELEASE, epoch=2016.0,
+          partial_sky=False):
     """Parts -> core.npy (+ groups), offsets.npy, hpm.npy, catalog.json. Peak memory: one part or one block."""
     from pysyzygos import gaia_local as GL
     t0 = time.time()
@@ -326,7 +442,8 @@ def merge(out_dir, gmax, groups, part_files, source="", block=4_000_000):
         if g != "core":
             _write_json(os.path.join(out_dir, f"{g}.json"), dict(group=g, build_id=build_id, n_stars=n))
     _write_json(os.path.join(out_dir, "catalog.json"), dict(
-        format=FORMAT, release=RELEASE, gmax=float(gmax), cell_deg=CELL, n_stars=n, build_id=build_id,
+        format=FORMAT, release=release, ref_epoch=float(epoch), gmax=float(gmax), cell_deg=CELL, n_stars=n,
+        build_id=build_id, partial_sky=bool(partial_sky),
         groups=names, ruwe_max=RUWE_MAX, high_pm_mas=HIGH_PM_MAS, source=source, version=__version__,
         created=time.strftime("%Y-%m-%d %H:%M:%S"),
         contents=f"all stars G <= {gmax:g} with a position; kinds {KIND_MAIN} main, {KIND_RUWE} RUWE >= {RUWE_MAX}, "
@@ -700,8 +817,8 @@ EPOCH_METHOD = ("UCAC4 central-epoch position -> Gaia DR3 2016.0 position, used 
                 "is smaller than the UCAC5/UCAC4 one")
 
 
-def epoch_pm(rec, ra, dec, e_ra=None, e_dec=None):
-    """Proper motion from UCAC4's MEASURED position to Gaia's 2016.0 one, with its errors (mas/yr, per axis). UCAC4's
+def epoch_pm(rec, ra, dec, e_ra=None, e_dec=None, epoch=2016.0):
+    """Proper motion from UCAC4's MEASURED position to Gaia's (epoch: 2016.0 for DR3, 2017.5 for DR4), with its errors (mas/yr, per axis). UCAC4's
     J2000 positions are its central-epoch measurements (cepra/cepdc, ~1998) carried forward with its own, often poor,
     proper motion, so they are first taken back to the central epochs. Errors: UCAC4's position errors at the central
     epochs (sigra/sigdc) and Gaia's (e_ra/e_dec, mas) over the interval. rec: UCAC4_REC rows matching ra/dec (deg).
@@ -716,7 +833,7 @@ def epoch_pm(rec, ra, dec, e_ra=None, e_dec=None):
     ra_u, de_u = rec["ra"] / 3.6e6, (rec["spd"] - 324000000) / 3.6e6
     ra_c = ra_u + rec["pmrac"] / 10.0 * (cra - 2000.0) / 3.6e6 / cosd       # back to the central epochs
     de_c = de_u + rec["pmdc"] / 10.0 * (cde - 2000.0) / 3.6e6
-    tra, tde = 2016.0 - cra, 2016.0 - cde
+    tra, tde = epoch - cra, epoch - cde
     ok = (rec["cepra"] > 0) & (rec["cepdc"] > 0) & (tra >= EPOCH_MIN_YEARS) & (tde >= EPOCH_MIN_YEARS)
     tra, tde = np.where(ok, tra, 1.0), np.where(ok, tde, 1.0)
     dra = ((ra - ra_c + 180.0) % 360.0 - 180.0) * cosd * 3.6e6
@@ -1067,7 +1184,7 @@ def data_version(d):
 
 def update_available(d):
     """The newer published data version for format-2 catalog d (a ready-made limit), or None."""
-    if not is_format2(d):
+    if not is_format2(d) or not is_dr3(d):                   # the published data versions are DR3 catalogs
         return None
     latest = DATA_LATEST.get(float(_manifest(d)["gmax"]))
     v = data_version(d)
@@ -1133,11 +1250,15 @@ def build_steps(d, xmatch=True, xref=True):
     """The steps of a catalog build as [(step, 'done' | 'pending' | 'skipped', detail)]: the stars from ESA's files,
     the proper motions of the 2-parameter stars (CDS XMatch: UCAC5/UCAC4), the star names (xref: UCAC4 zone files
     from CDS or its CfA mirror, Tycho-2/Hipparcos from ESA's Gaia archive). For the GUI and the build's last lines."""
+    dr4 = not is_dr3(d) if is_format2(d) else _build_release(d) == "dr4"
+    if dr4:                                                       # EXPERIMENTAL: the DR3-only steps are left out
+        xmatch = xref = False
     if not is_format2(d):
         s = status(d)
         detail = f"{s['done']} of {s['total']} ESA files" if s.get("total") else ""
         return [("stars from ESA's Gaia files", "pending", detail),
-                ("proper motions of the 2-parameter stars", "pending" if xmatch else "skipped", "CDS XMatch"),
+                ("proper motions of the non-single stars (ESA's NSS tables, DR4 known issue)", "pending", "")
+                if dr4 else ("proper motions of the 2-parameter stars", "pending" if xmatch else "skipped", "CDS XMatch"),
                 ("star names (UCAC4 / Tycho-2 / HIP)", "pending" if xref else "skipped", "")]
     man = _manifest(d)
     pm = man.get("pm_xmatch") or {}
@@ -1150,8 +1271,23 @@ def build_steps(d, xmatch=True, xref=True):
         steps.append(("proper motions of the 2-parameter stars", "pending" if xmatch else "skipped",
                       "CDS XMatch, else the UCAC5/UCAC4 zone files (CDS or its CfA mirror)"))
     steps.append(("star names (UCAC4 / Tycho-2 / HIP)", "done" if have_x else "pending" if xref else "skipped",
-                  "" if have_x else "needs the UCAC4 zone files (CDS or its CfA mirror) and ESA's Gaia archive"))
+                  "" if have_x else "Gaia DR3 only (for now)" if dr4 else
+                  "needs the UCAC4 zone files (CDS or its CfA mirror) and ESA's Gaia archive"))
+    if dr4:                                                       # instead of UCAC: ESA's own NSS tables
+        nf = man.get("nss_fix") or {}
+        steps[1] = ("proper motions of the non-single stars (ESA's NSS tables, DR4 known issue)",
+                    "done" if nf else "pending",
+                    f"{nf.get('filled', 0):,} of {nf.get('wanted', 0):,}" if nf else "build again to resume")
     return steps
+
+
+def _build_release(d):
+    """The release of a build in progress in d ('dr3' when unknown)."""
+    try:
+        with open(os.path.join(d, "build.json")) as f:
+            return json.load(f).get("release", "dr3")
+    except (OSError, ValueError):
+        return "dr3"
 
 
 def groups_present(d):
@@ -1170,13 +1306,14 @@ def status(d):
         man = _manifest(d)
         gs = groups_present(d)
         return dict(total=1, done=1, gb=sum(group_bytes(d, g) for g in gs) / 1e9, complete=True, gmax=man["gmax"],
-                    format=FORMAT, n_stars=man["n_stars"], groups=gs, pm_xmatch=man.get("pm_xmatch"))
+                    format=FORMAT, n_stars=man["n_stars"], groups=gs, pm_xmatch=man.get("pm_xmatch"),
+                    release=release_of(man), ref_epoch=epoch_of(man), partial_sky=bool(man.get("partial_sky")))
     b = os.path.join(d, "build.json")
     if os.path.isfile(b):
         bj = json.load(open(b))
         parts = os.path.join(d, "parts")
         have = {f for f in os.listdir(parts) if f.endswith(".npy")} if os.path.isdir(parts) else set()
-        done = sum((n[:-len(".csv.gz")] + ".npy") in have for n in bj["files"])
+        done = sum((stem(n) + ".npy") in have for n in bj["files"])
         return dict(total=len(bj["files"]), done=done, gb=0.0, complete=False, gmax=bj["gmax"], format=FORMAT,
                     groups=[])
     return dict(total=0, done=0, gb=0.0, complete=False, format=FORMAT, groups=[])
@@ -1248,6 +1385,9 @@ class StarCatalog:
         self.dir = d
         self.man = _manifest(d)
         self.gmax = float(self.man["gmax"])
+        self.release, self.epoch = release_of(self.man), epoch_of(self.man)
+        from pysyzygos import corridor
+        corridor.set_catalog(self.release, self.epoch)          # every propagation of this process from its epoch
         self.sup = _use_supplement() if supplement is None else bool(supplement)
         self.offsets = np.load(os.path.join(d, "offsets.npy"))
         self.core = np.load(os.path.join(d, "core.npy"), mmap_mode="r")
@@ -1304,6 +1444,10 @@ class StarCatalog:
         two_p_pm = np.isin(r["kind"], KINDS_2P_PM)
         df["pm_err"] = (np.where(two_p_pm, np.maximum(q["pmra_error"], q["pmdec_error"]), np.nan).astype(np.float64)
                         if q is not None else np.nan)
+        if self.release != RELEASE and self.extras is not None and not full:
+            # DR4: the catalog's own radial velocities (extras) for the perspective acceleration (corridor
+            # propagate_exact); DR3 catalogs use starrv's table of DR3 ids instead
+            df["radial_velocity"] = np.asarray(self.extras["rv"][idx], np.float64)
         if full:
             df["duplicated_source"] = (c["flags"] & FLAG_DUP) > 0
             if q is not None:
@@ -1700,6 +1844,10 @@ def main(argv=None):
     ap.add_argument("--gmax", type=float, default=None,
                     help="build: faintest G (default: config gaia_local_gmax or 16); fetch: 16 (the ready-made one)")
     ap.add_argument("--workers", type=int, default=6, help="build: parallel downloads")
+    ap.add_argument("--release", choices=sorted(RELEASES), default="dr3",
+                    help="build: dr3 (default) or dr4 (EXPERIMENTAL: Gaia DR4, epoch J2017.5, needs pyarrow)")
+    ap.add_argument("--max-files", type=int, default=None,
+                    help="build: only N of ESA's source files, spread over the list (a partial sky, for tests)")
     ap.add_argument("--groups", default="quality", help="fetch: optional parts, comma-separated (quality,extras; "
                                                         "'none' for the core only)")
     ap.add_argument("--no-xmatch", action="store_true", help="build: leave the 2-parameter stars without proper motion")
@@ -1716,7 +1864,9 @@ def main(argv=None):
     if a.mirror:
         os.environ["PYSYZYGOS_CATALOG_MIRROR"] = a.mirror
     if a.cmd == "build":
-        st = build(a.dir, g0 if a.gmax is None else a.gmax, a.workers)
+        st = build(a.dir, g0 if a.gmax is None else a.gmax, a.workers, release=a.release, max_files=a.max_files)
+        if st["complete"] and not is_dr3(a.dir):                  # DR4: the DR3-only steps are left out
+            a.no_xmatch, a.xref = True, False
         failed = []                                                # each later step on its own: another may work
         if st["complete"] and not a.no_xmatch and not (_manifest(a.dir).get("pm_xmatch") or {}):
             try:
@@ -1749,6 +1899,8 @@ def main(argv=None):
     elif a.cmd == "on":
         if not enable_group(a.dir, a.group):
             sys.exit(f"{a.dir}: no switched-off {a.group} to switch on (pysyzygos catalog add {a.group} downloads it)")
+    elif a.cmd in ("xmatch", "xref", "pm-epoch") and not is_dr3(a.dir):
+        sys.exit(f"{a.dir} is a {release_of(_manifest(a.dir))} catalog: '{a.cmd}' is for Gaia DR3 catalogs only (for now)")
     elif a.cmd == "xmatch":
         xmatch(a.dir)
     elif a.cmd == "xref":

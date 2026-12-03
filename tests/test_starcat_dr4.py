@@ -1,0 +1,157 @@
+"""starcat_dr4.py (EXPERIMENTAL Gaia DR4 catalog build) and the per-catalog epoch: a build from made-up DR4 Parquet
+files served by a stand-in for the range requests (no network): only the needed column chunks are fetched, rows
+filtered by G batch by batch, DR4 kinds (no RUWE = main, unreliable = RUWE, no pm = 2-parameter), the NSS known issue
+filled from a made-up NSS file, catalog.json release/epoch, the catalog's epoch reaching corridor (propagation, no
+DR3-only corrections), the memory throttle, report star names. Skipped (with a note) without pyarrow."""
+import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
+import io, json, os, sys, tempfile, threading, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+import numpy as np
+import pandas as pd
+from pysyzygos import starcat as SC, corridor, report
+
+# ---- the epoch switch (no pyarrow needed)
+corridor.set_catalog("Gaia DR4", 2017.5)
+assert corridor.GAIA_EPOCH_YEAR == 2017.5 and not corridor.is_dr3()
+try:
+    t = corridor.epoch_time()
+    assert abs(t.jd - (2451545.0 + 17.5 * 365.25)) < 1e-9 and t.scale == "tcb"
+    corridor.set_catalog()
+    assert abs(corridor.epoch_time().jd - 2457389.0) < 1e-9                 # J2016.0 = 2016-01-01T12:00 TCB
+except ImportError:
+    pass                                                                     # no astropy here
+corridor.set_catalog("Gaia DR4", 2017.5)
+d = pd.DataFrame(dict(pmra=[5.0], pmdec=[-3.0], ra=[10.0], dec=[20.0], phot_g_mean_mag=[9.0]))
+assert corridor.gaia_pm(d, True) == (d.pmra.to_numpy(), d.pmdec.to_numpy()) or \
+    np.allclose(corridor.gaia_pm(d, True), (d.pmra.to_numpy(), d.pmdec.to_numpy()))   # no EDR3 bias for DR4
+corridor.set_catalog()
+assert corridor.is_dr3() and corridor.GAIA_EPOCH_YEAR == 2016.0
+
+# ---- names, steps, kinds, memory throttle (no pyarrow needed)
+assert SC.stem("data/region=0012/sector_001/GaiaSource_0012_001_001.parquet") == "GaiaSource_0012_001_001"
+assert SC.stem("GaiaSource_000000-003111.csv.gz") == "GaiaSource_000000-003111"
+r = dict(star="123", star_release="Gaia DR4")
+assert report.star_label(r)[0] == "Gaia DR4 123" and report.sky_names(r) == ""
+assert report.star_label(dict(star="123"))[0] == "Gaia DR3 123" and report.sky_names(dict(star="123")) == "Gaia DR3 123"
+assert SC.low_memory((1.0e9, 32e9)) and not SC.low_memory((10e9, 32e9)) and SC.low_memory((2.2e9, 32e9))
+assert not SC.low_memory((None, None))
+
+from concurrent.futures import ThreadPoolExecutor
+state = {"low": True, "running": 0, "max": 0}
+lock = threading.Lock()
+
+
+def job(n, k):
+    with lock:
+        state["running"] += 1
+        state["max"] = max(state["max"], state["running"])
+    time.sleep(0.02)
+    with lock:
+        state["running"] -= 1
+    return n * k
+
+
+calls = []
+
+
+def low():
+    calls.append(1)
+    if len(calls) > 3:                                                       # memory comes back after a while
+        state["low"] = False
+    return state["low"]
+
+
+with ThreadPoolExecutor(4) as ex:
+    got = sorted(f.result() for _, f in SC.throttled(ex, job, list(range(10)), (2,), 3, low=low, wait_s=0.01))
+assert got == [2 * i for i in range(10)] and state["max"] <= 3, (got, state)
+try:
+    import pyarrow  # noqa: F401
+    import pyarrow as pa, pyarrow.parquet as pq
+except ImportError:
+    print("test_starcat_dr4: pyarrow not installed: the Parquet part skipped (pip install pyarrow)")
+    sys.exit(0)
+from pysyzygos import starcat_dr4 as D4
+assert D4.workers_for(6, mem=10e9) == 6 and D4.workers_for(6, mem=2e9) == 1 and D4.workers_for(6, mem=3e9) == 2
+
+# ---- made-up DR4 files
+rng = np.random.default_rng(4)
+N = 5000
+ra, dec = rng.uniform(30, 31, N), rng.uniform(10, 11, N)
+g = rng.uniform(5, 20, N)
+kind_in = rng.choice(["ok", "noruwe", "unrel", "highruwe", "twop", "nssbug"], N, p=[.6, .1, .05, .1, .05, .1])
+pm = rng.normal(0, 10, (N, 2))
+ruwe = np.where(kind_in == "highruwe", 3.0, np.where(np.isin(kind_in, ["noruwe", "nssbug"]), np.nan, 1.0))
+nopm = np.isin(kind_in, ["twop", "nssbug"])
+origin = np.where(np.isin(kind_in, ["noruwe", "nssbug"]), "nss_two_body_orbit", "all_source_astrometry")
+cols = dict(solution_id=np.zeros(N, np.int64), source_id=np.arange(N, dtype=np.int64) * 7 + 1000,
+            ra=ra, dec=dec, parallax=np.where(nopm, np.nan, 1.0), pmra=np.where(nopm, np.nan, pm[:, 0]),
+            pmdec=np.where(nopm, np.nan, pm[:, 1]), phot_g_mean_mag=g.astype(np.float32), ruwe=ruwe.astype(np.float32),
+            astrometry_origin=origin, unreliable_astrometry=kind_in == "unrel", ref_epoch=np.full(N, 2017.5),
+            designation=np.array([f"Gaia DR4 {i}" for i in range(N)]), l=rng.uniform(0, 360, N),
+            b=rng.uniform(-90, 90, N), big_unused=rng.normal(0, 1, N))        # columns we never fetch
+for c in SC.ERR_COLS:
+    cols[c] = np.full(N, 0.02, np.float32)
+for c in SC.CORR_COLS:
+    cols[c] = np.full(N, 0.1, np.float32)
+tab = pa.table(cols)
+buf = io.BytesIO()
+pq.write_table(tab, buf, row_group_size=1500, compression="zstd")           # several row groups
+FILES = {D4.U.URL_GAIA_DR4_FILES + "data/region=0012/sector_001/GaiaSource_0012_001_001.parquet": buf.getvalue()}
+nss = pa.table(dict(source_id=cols["source_id"][kind_in == "nssbug"], solution_type=["Orbital"] * int((kind_in == "nssbug").sum()),
+                    parallax=np.full(int((kind_in == "nssbug").sum()), 2.0), parallax_error=np.full(int((kind_in == "nssbug").sum()), 0.03),
+                    pmra=np.full(int((kind_in == "nssbug").sum()), 7.0), pmra_error=np.full(int((kind_in == "nssbug").sum()), 0.04),
+                    pmdec=np.full(int((kind_in == "nssbug").sum()), -7.0), pmdec_error=np.full(int((kind_in == "nssbug").sum()), 0.05)))
+nb = io.BytesIO()
+pq.write_table(nss, nb)
+eb = io.BytesIO()
+pq.write_table(nss.slice(0, 0), eb)                                          # the acceleration table: none of them
+for t in D4.NSS_TABLES:
+    FILES[D4.U.URL_GAIA_DR4_NSS + t + "/data/region=0012/sector_001/x.parquet"] = (
+        nb.getvalue() if t == "NssTwoBodyOrbit" else eb.getvalue())
+fetched = {"bytes": 0, "requests": 0}
+
+
+def get(url, a, b):
+    data = FILES[url]
+    if a is None:
+        return len(data)
+    fetched["bytes"] += b - a + 1
+    fetched["requests"] += 1
+    return data[a:b + 1]
+
+
+D4._range = lambda url, a, b, get_=None: get(url, a, b)                       # the stand-in for every range request
+D4.list_files_at = lambda base, text=None: [(u[len(base):], len(v)) for u, v in FILES.items()
+                                            if u.startswith(base) and u[len(base):].startswith("data/")]
+
+# only the needed columns: far less than the file (no merging of nearby chunks in a file this small)
+D4.MERGE_GAP = 0
+url = next(iter(FILES))
+size = len(FILES[url])
+t14 = D4.read_columns(url, size, gmax=14.0)
+assert t14.num_rows == int((g <= 14.0).sum()) and int(t14.schema.metadata[b"rows_in_file"]) == N
+assert "big_unused" not in t14.column_names and fetched["bytes"] < 0.8 * size, (fetched, size)
+
+# a whole build (serial), the NSS step, the catalog's epoch
+out = os.path.join(tempfile.mkdtemp(), "gaia_dr4_t")
+name = url[len(D4.U.URL_GAIA_DR4_FILES):]
+st = SC.build(out, gmax=16.0, workers=0, files=[(name, size)], release="dr4")
+man = json.load(open(os.path.join(out, "catalog.json")))
+assert st["complete"] and man["release"] == "Gaia DR4" and man["ref_epoch"] == 2017.5
+assert man["nss_fix"]["wanted"] == man["nss_fix"]["filled"] == int(((kind_in == "nssbug") & (g <= 16)).sum())
+C = SC.StarCatalog(out)
+assert C.release == "Gaia DR4" and corridor.GAIA_EPOCH_YEAR == 2017.5 and not SC.is_dr3(out)
+core = np.asarray(C.core)
+sid = core["source_id"]
+i = (sid - 1000) // 7
+k = SC.kind_of(core["flags"])
+want = np.select([kind_in[i] == "twop", np.isin(kind_in[i], ["unrel", "highruwe"])], [2, 1], 0)
+assert np.array_equal(k, want), (np.unique(k[k != want]), np.unique(kind_in[i][k != want]))
+bug = kind_in[i] == "nssbug"
+assert np.allclose(core["pmra"][bug], 7.0) and np.allclose(core["parallax"][bug], 2.0)
+assert np.all((core["flags"][np.isin(kind_in[i], ["noruwe", "nssbug"])] & SC.FLAG_NSS) > 0)
+assert len(core) == int((g <= 16).sum())
+steps = SC.build_steps(out)
+assert steps[1][1] == "done" and steps[2][1] == "skipped" and SC.update_available(out) is None
+corridor.set_catalog()
+print("test_starcat_dr4: ok")

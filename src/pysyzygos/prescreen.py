@@ -160,7 +160,8 @@ def build_chunk(spice, rows, et0, et1, index, opt, step_s=600.0, n_track=ST.N_TR
     the dark with the star up somewhere)."""
     import pandas as pd
     from pysyzygos import orbits as O, screen as SC
-    from pysyzygos.corridor import find_candidates, propagate_linear, pad_for_pm, _unit, EARTH_R_KM, GAIA_EPOCH_YEAR
+    from pysyzygos.corridor import find_candidates, propagate_linear, pad_for_pm, _unit, EARTH_R_KM
+    from pysyzygos import corridor
     from pysyzygos import fastkernels as FK
     # the grid reaches PAD_S beyond the window: an event's track can start or end up to HALF_MAX_S from its
     # Earth-centre time, and the shadow elements need the orbit on both sides of it
@@ -170,7 +171,7 @@ def build_chunk(spice, rows, et0, et1, index, opt, step_s=600.0, n_track=ST.N_TR
               rot=np.array([spice.pxform("J2000", "ITRF93", float(t)) for t in ets]))      # (T,3,3)
     sun_bary = np.asarray(spice.spkpos("SUN", ets, "J2000", "NONE", "0")[0]) / O.AU_KM
     pad = pad_for_pm(1500.0, ets)
-    years = 2000.0 + ets.mean() / (365.25 * 86400.0) - GAIA_EPOCH_YEAR
+    years = 2000.0 + ets.mean() / (365.25 * 86400.0) - corridor.GAIA_EPOCH_YEAR
     dm_drop = SC.drop_cut(opt["min_drop"]) if opt["min_drop"] > 0 else 99.0
     box = opt.get("region")
     sin_alt, sin_sun = math.sin(math.radians(opt["min_alt"])), math.sin(math.radians(opt["max_sun_alt"]))

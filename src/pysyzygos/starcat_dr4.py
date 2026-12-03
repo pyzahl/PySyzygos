@@ -1,0 +1,394 @@
+"""starcat_dr4.py - EXPERIMENTAL: a format-2 star catalog (starcat.py) from Gaia DR4 (released 2026-12-02).
+
+    pysyzygos catalog build --release dr4 --dir gaia_dr4_g16 --gmax 16          # whole sky
+    pysyzygos catalog build --release dr4 --dir gaia_dr4_test --gmax 14 --max-files 24   # a partial sky (tests)
+
+How DR4 differs from DR3 for us (checked 2026-12-02, ESA's DR4 pages and files):
+  - ESA's bulk files are Parquet: GaiaSource/data/region=.../sector_.../GaiaSource_*.parquet, 2,813 files, 581 GB,
+    one row group per file, rows not sorted by G. The server answers HTTP range requests, so per file only its footer
+    and the column chunks we keep are fetched (COLUMNS: ~37 % of the bytes) and read from memory (RangeFile): no
+    temporary copy of the whole file.
+  - Reference epoch J2017.5 (DR3: J2016.0); the catalog.json carries it (ref_epoch) and every propagation reads it
+    (corridor.set_catalog). Source ids are new: a DR4 id is not the DR3 id of the same star.
+  - gaia_source is the high-quality subset (2.0 of 2.8 billion sources); 2-parameter stars are in it (no pm/parallax:
+    kind 2, as in DR3). New columns astrometry_origin (non-single-star solutions -> FLAG_NSS) and
+    unreliable_astrometry (-> kind RUWE: kept, flagged, left out without the supplement switch, as high-RUWE stars).
+    No RUWE for the non-single-star and source-environment solutions (~17 % of the G <= 14 stars): kind main there
+    (dr4_kind), not RUWE.
+    No duplicated_source (DR4 removed duplicates; 118,920 close pairs remain, a known issue), no non_single_star.
+  - Known issue: ~3.5 M non-single-star sources have no parallax/pm in gaia_source (in nss_acceleration_astro /
+    nss_two_body_orbit); here they are 2-parameter stars (pm 0, flagged NSS) until those tables are joined.
+Left out for now (Gaia DR3 only): UCAC proper motions of the 2-parameter stars, star names (UCAC4/Tycho-2/HIP: DR4
+has only a DR3 neighbourhood table), the radial-velocity table (starrv), the Gaia archive online check.
+
+Needs pyarrow (pip install pyarrow, or the project's extra: pip install -e .[dr4] / uv sync --extra dr4).
+"""
+from pysyzygos.version import __version__
+from pysyzygos import urls as U
+import io, os, sys, time
+import numpy as np
+
+# DR4 column -> the name the DR3 build (starcat.part_rows, CSV_COLS) reads
+RENAME = {"teff": "teff_gspphot"}
+COLUMNS = ["source_id", "ra", "dec", "parallax", "pmra", "pmdec", "phot_g_mean_mag", "ruwe",
+           "ra_error", "dec_error", "parallax_error", "pmra_error", "pmdec_error",
+           "ra_dec_corr", "ra_pmra_corr", "ra_pmdec_corr", "dec_pmra_corr", "dec_pmdec_corr", "pmra_pmdec_corr",
+           "ipd_frac_multi_peak", "phot_bp_mean_mag", "phot_rp_mean_mag", "radial_velocity", "radial_velocity_error",
+           "teff", "astrometry_origin", "unreliable_astrometry", "ref_epoch"]
+REF_EPOCH = 2017.5
+MERGE_GAP = 256 * 1024                 # column chunks closer than this are fetched in one request
+RETRIES = 6
+TIMEOUT_S = 120
+STATS = {"requests": 0, "bytes": 0}    # this process: range requests and bytes fetched
+
+
+WORKER_BYTES = 0.5e9                   # peak per worker (measured 0.39 GB on the largest file, 1 M rows)
+MEM_FRAC = 0.4                         # of the available memory for the workers
+
+
+def workers_for(wanted, mem=None):
+    """At most `wanted` workers, as many as fit in MEM_FRAC of the available memory (prescreen.mem_status; mem:
+    bytes available, tests), at least 1; prints when it takes fewer."""
+    if mem is None:
+        try:
+            from pysyzygos.prescreen import mem_status
+            mem = mem_status()[0]
+        except Exception:
+            mem = None
+    if not mem:
+        return max(1, int(wanted))
+    n = max(1, min(int(wanted), int(mem * MEM_FRAC // WORKER_BYTES)))
+    if n < int(wanted):
+        print(f"   {n} workers instead of {int(wanted)}: {mem / 1e9:.1f} GB available, ~{WORKER_BYTES / 1e9:.1f} GB "
+              f"each", flush=True)
+    return n
+
+
+def require():
+    """Exit with an install hint when pyarrow is missing."""
+    try:
+        import pyarrow.parquet  # noqa: F401
+    except ImportError:
+        sys.exit("The Gaia DR4 build needs pyarrow (ESA's DR4 files are Parquet): pip install pyarrow "
+                 "(or pip install -e .[dr4] / uv sync --extra dr4 in a clone)")
+
+
+def list_files(fetch=None):
+    """[(name, size)] of ESA's DR4 gaia_source files, from GaiaSource/_data_file_sizes.txt ('./data/... <tab> size';
+    the S3 listing is rate-limited). fetch(url) -> text stands in for the web (tests)."""
+    url = U.URL_GAIA_DR4_FILES + "_data_file_sizes.txt"
+    out = list_files_at(U.URL_GAIA_DR4_FILES, fetch(url) if fetch else None)
+    if not out:
+        raise RuntimeError(f"no Parquet files listed in {url}")
+    return out
+
+
+def _range(url, a, b, get=None):
+    """Bytes a..b (inclusive) of url, retried (the server may answer 503/429 'SlowDown' under load)."""
+    if get is not None:
+        return get(url, a, b)
+    import requests
+    last = None
+    for k in range(RETRIES):
+        try:
+            r = requests.get(url, headers={"Range": f"bytes={a}-{b}"}, timeout=TIMEOUT_S)
+            if r.status_code == 206 and len(r.content) == b - a + 1:
+                STATS["requests"] += 1
+                STATS["bytes"] += len(r.content)
+                return r.content
+            last = f"HTTP {r.status_code}, {len(r.content)} of {b - a + 1} bytes"
+        except Exception as e:                       # network: retried
+            last = str(e)[:160]
+        time.sleep(min(60, 2 * 2 ** k))
+    raise RuntimeError(f"{url} bytes {a}-{b}: {last}")
+
+
+class RangeFile(io.RawIOBase):
+    """A read-only file of `size` bytes holding only the fetched byte ranges (zeros elsewhere: never read by pyarrow
+    when it reads only the columns whose chunks were fetched)."""
+
+    def __init__(self, size):
+        self.size, self.pos, self.chunks = int(size), 0, []      # chunks: (start, bytes), sorted, not overlapping
+
+    def add(self, start, data):
+        self.chunks.append((int(start), data))
+        self.chunks.sort(key=lambda c: c[0])
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, off, whence=0):
+        self.pos = (off if whence == 0 else self.pos + off if whence == 1 else self.size + off)
+        return self.pos
+
+    def readinto(self, buf):
+        n = max(0, min(len(buf), self.size - self.pos))
+        mv = memoryview(buf)
+        mv[:n] = b"\0" * n
+        a, b = self.pos, self.pos + n
+        for s, d in self.chunks:
+            e = s + len(d)
+            if e <= a or s >= b:
+                continue
+            lo, hi = max(a, s), min(b, e)
+            mv[lo - a:hi - a] = d[lo - s:hi - s]
+        self.pos = b
+        return n
+
+
+def column_ranges(md, columns):
+    """[(start, end)) byte ranges of these columns' chunks in every row group of Parquet metadata md, merged when
+    closer than MERGE_GAP."""
+    want, rr = set(columns), []
+    for g in range(md.num_row_groups):
+        rg = md.row_group(g)
+        for i in range(rg.num_columns):
+            c = rg.column(i)
+            if c.path_in_schema not in want:
+                continue
+            offs = [c.data_page_offset] + ([c.dictionary_page_offset] if c.has_dictionary_page
+                                           and c.dictionary_page_offset else [])
+            start = min(o for o in offs if o is not None and o > 0)
+            rr.append((start, start + c.total_compressed_size))
+    rr.sort()
+    out = []
+    for a, b in rr:
+        if out and a - out[-1][1] <= MERGE_GAP:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+BATCH_ROWS = 131072                    # rows decoded at a time (gmax given): low memory per worker
+
+
+def read_columns(url, size, columns=COLUMNS, get=None, gmax=None):
+    """The columns of one remote Parquet file as a pyarrow Table: footer, then the column chunks by range requests.
+    Columns the file does not have are left out (the caller fills them). gmax: only rows with phot_g_mean_mag <=
+    gmax, decoded and filtered BATCH_ROWS at a time (the full file's columns are never decoded at once)."""
+    import pyarrow as pa, pyarrow.parquet as pq
+    tail = _range(url, size - 8, size - 1, get)
+    if tail[4:] != b"PAR1":
+        raise RuntimeError(f"{url}: not a Parquet file (no PAR1 at the end)")
+    flen = int.from_bytes(tail[:4], "little")
+    f = RangeFile(size)
+    f.add(0, b"PAR1")
+    f.add(size - 8 - flen, _range(url, size - 8 - flen, size - 1, get))
+    md = pq.read_metadata(f)
+    have = [c for c in columns if c in set(md.schema.names)]
+    for a, b in column_ranges(md, have):
+        f.add(a, _range(url, a, b - 1, get))
+    f.seek(0)
+    if gmax is None:
+        return pq.read_table(f, columns=have, use_threads=False, pre_buffer=False)
+    pf = pq.ParquetFile(f, pre_buffer=False)
+    kept, n = [], 0
+    for b in pf.iter_batches(batch_size=BATCH_ROWS, columns=have, use_threads=False):
+        n += b.num_rows
+        kept.append(bright(pa.Table.from_batches([b]), gmax))
+    out = pa.concat_tables(kept) if kept else pa.table({c: [] for c in have})
+    STATS["rows_read"] = STATS.get("rows_read", 0) + n
+    out = out.replace_schema_metadata({**(out.schema.metadata or {}), b"rows_in_file": str(n).encode()})
+    return out
+
+
+def bright(table, gmax):
+    """The rows of a pyarrow table with phot_g_mean_mag <= gmax (in pyarrow: the faint majority never reaches pandas)."""
+    import pyarrow.compute as pc
+    return table.filter(pc.fill_null(pc.less_equal(table["phot_g_mean_mag"], gmax), False))
+
+
+def frame(table):
+    """A DR4 table -> the DataFrame starcat.part_rows reads (DR3 column names), plus 'unreliable' (bool)."""
+    df = table.to_pandas()
+    if "ref_epoch" in df and len(df) and not np.allclose(df["ref_epoch"].dropna().to_numpy(float), REF_EPOCH):
+        raise RuntimeError(f"unexpected reference epoch {sorted(set(df['ref_epoch'].dropna()))[:3]} (expected "
+                           f"{REF_EPOCH})")
+    df = df.rename(columns=RENAME)
+    origin = df["astrometry_origin"].astype(str) if "astrometry_origin" in df else None
+    df["non_single_star"] = (origin.str.startswith("nss").astype(np.int64) if origin is not None else 0)
+    df["duplicated_source"] = False
+    un = df["unreliable_astrometry"] if "unreliable_astrometry" in df else None
+    df["unreliable"] = un.fillna(False).astype(bool).to_numpy() if un is not None else False
+    from pysyzygos import starcat
+    for c in starcat.CSV_COLS:
+        if c not in df:
+            df[c] = np.nan
+    return df
+
+
+def dr4_kind(pm_missing, ruwe, unreliable):
+    """The catalog kind of DR4 stars: 2-parameter (no pm/parallax) 2; ESA's unreliable_astrometry or RUWE >= 1.4: 1
+    (flagged, left out without the supplement switch); else 0, ALSO without a RUWE: DR4 gives none for its
+    non-single-star solutions (orbit, acceleration: the better model, flagged NSS) and the source-environment ones."""
+    from pysyzygos import starcat
+    ruwe = np.asarray(ruwe, float)
+    bad = np.asarray(unreliable, bool) | (np.nan_to_num(ruwe, nan=0.0) >= starcat.RUWE_MAX)
+    return np.where(np.asarray(pm_missing, bool), starcat.KIND_2P,
+                    np.where(bad, starcat.KIND_RUWE, starcat.KIND_MAIN)).astype(np.uint8)
+
+
+def part_rows(df, gmax):
+    """starcat.part_rows with the DR4 kinds (dr4_kind)."""
+    from pysyzygos import starcat
+    keep = ((df.phot_g_mean_mag <= gmax) & df.ra.notna() & df.dec.notna()).to_numpy()
+    out = starcat.part_rows(df, gmax)
+    sub = df[keep]
+    un = sub["unreliable"].to_numpy(bool) if "unreliable" in sub else np.zeros(len(out), bool)
+    miss = (sub.pmra.isna() | sub.parallax.isna()).to_numpy()
+    kind = dr4_kind(miss, sub.ruwe.to_numpy(float), un)
+    out["flags"] = (out["flags"] & np.uint8(0xFF ^ starcat.FLAG_KIND)) | kind
+    return out
+
+
+def process_file(name, parts_dir, gmax, size=None, get=None):
+    """One DR4 source file -> parts_dir/<stem>.npy (PART rows; written last: done). Returns (name, stars in, stars kept,
+    seconds), as starcat.process_file. size: the file's size (else from a HEAD request)."""
+    from pysyzygos import starcat, gaia_local as GL
+    final = os.path.join(parts_dir, starcat.stem(name) + ".npy")
+    if os.path.isfile(final):
+        return name, None, None, 0.0
+    t0 = time.time()
+    url = U.URL_GAIA_DR4_FILES + name
+    if size is None:
+        size = _size(url, get)
+    tab = read_columns(url, size, get=get, gmax=gmax)          # filtered by G batch by batch: low memory
+    n_in = int((tab.schema.metadata or {}).get(b"rows_in_file", tab.num_rows))
+    df = frame(tab)
+    tab = None
+    arr = part_rows(df, gmax)
+    GL._save_atomic(final, arr)
+    return name, n_in, len(arr), time.time() - t0
+
+
+def process_file_sized(name, parts_dir, gmax, sizes=None):
+    """process_file with the size from the file list (no HEAD request): starcat.build's worker for DR4."""
+    return process_file(name, parts_dir, gmax, size=(sizes or {}).get(name))
+
+
+def _size(url, get=None):
+    if get is not None:
+        return get(url, None, None)
+    import requests
+    for k in range(RETRIES):
+        try:
+            r = requests.head(url, timeout=TIMEOUT_S)
+            if r.ok and r.headers.get("content-length"):
+                return int(r.headers["content-length"])
+        except Exception:
+            pass
+        time.sleep(min(60, 2 * 2 ** k))
+    raise RuntimeError(f"{url}: size unknown")
+
+
+# ----------------------------------------------------------------------------------------------- known issue: NSS
+# ~3.5 M sources whose astrometry comes from the non-single-star pipeline have no parallax/pm in gaia_source (ESA's
+# known issue "Missing proper motion and parallax for nearly 3 million binary sources"); the values are in these two
+# tables (same file layout as GaiaSource: data/region=.../sector_.../*.parquet). fix_nss fills them into the catalog.
+NSS_TABLES = ("NssAccelerationAstro", "NssTwoBodyOrbit")
+NSS_COLUMNS = ["source_id", "solution_type", "parallax", "parallax_error", "pmra", "pmra_error", "pmdec",
+               "pmdec_error"]
+NSS_THREADS = 6                        # network only (no SPICE): threads
+
+
+def _region(name):
+    """'data/region=0012/sector_001/X.parquet' -> '0012'."""
+    for part in name.split("/"):
+        if part.startswith("region="):
+            return part[len("region="):]
+    return ""
+
+
+def fix_nss(d, regions=None, log=print, fetch_list=None, get=None):
+    """Fill parallax and proper motion of the catalog's 2-parameter NSS stars (kind 2 with FLAG_NSS) from ESA's
+    nss_acceleration_astro and nss_two_body_orbit files (only the columns needed), in place: core.npy (parallax, pmra,
+    pmdec, kind main or RUWE by the quality part's RUWE) and quality.npy (their errors). regions: only the files of
+    these regions (a partial-sky build), None = all. Writes catalog.json 'nss_fix'. Returns (wanted, filled)."""
+    from concurrent.futures import ThreadPoolExecutor
+    from pysyzygos import starcat
+    import pyarrow.parquet  # noqa: F401
+    man = starcat._manifest(d)
+    core = np.load(os.path.join(d, "core.npy"), mmap_mode="r+")
+    q = np.load(os.path.join(d, "quality.npy"), mmap_mode="r+") if starcat.group_ok(d, "quality", man) else None
+    rows = np.nonzero((starcat.kind_of(core["flags"]) == starcat.KIND_2P) & ((core["flags"] & starcat.FLAG_NSS) > 0))[0]
+    ids = np.asarray(core["source_id"][rows])
+    order = np.argsort(ids)
+    ids, rows = ids[order], rows[order]
+    print(f"   non-single stars without proper motion in gaia_source (ESA's known issue): {len(rows):,}; "
+          f"filling from {' and '.join(NSS_TABLES)}", flush=True)
+    filled = 0
+    if len(rows):
+        jobs = []
+        for t in NSS_TABLES:
+            base = U.URL_GAIA_DR4_NSS + t + "/"
+            text = fetch_list(base + "_data_file_sizes.txt") if fetch_list else None
+            files = list_files_at(base, text)
+            jobs += [(base + n, z) for n, z in files if regions is None or _region(n) in regions]
+
+        def one(job):
+            url, size = job
+            tab = read_columns(url, size, NSS_COLUMNS, get=get)
+            return tab.to_pandas()
+        got = {}
+        done = 0
+        with ThreadPoolExecutor(NSS_THREADS) as ex:
+            for df in ex.map(one, jobs):
+                done += 1
+                df = df[df.pmra.notna() & np.isin(df.source_id.to_numpy(np.int64), ids)]
+                for r in df.itertuples(index=False):
+                    got.setdefault(int(r.source_id), r)
+                if done % 100 == 0 or done == len(jobs):
+                    print(f"\r   NSS files {done}/{len(jobs)}, {len(got):,} of {len(rows):,} found", end="", flush=True)
+        print(flush=True)
+        if got:
+            hit = np.array(sorted(got), np.int64)
+            pos = rows[np.searchsorted(ids, hit)]
+            vals = [got[int(s)] for s in hit]
+            col = lambda k: np.array([getattr(v, k) for v in vals], float)
+            c = np.array(core[pos])
+            c["parallax"], c["pmra"], c["pmdec"] = np.nan_to_num(col("parallax")), col("pmra"), col("pmdec")
+            ruwe = np.asarray(q["ruwe"][pos], float) if q is not None else np.full(len(pos), np.nan)
+            kind = dr4_kind(np.zeros(len(pos), bool), ruwe, np.zeros(len(pos), bool))
+            c["flags"] = (c["flags"] & np.uint8(0xFF ^ starcat.FLAG_KIND)) | kind
+            core[pos] = c
+            if q is not None:
+                qq = np.array(q[pos])
+                for k in ("parallax_error", "pmra_error", "pmdec_error"):
+                    qq[k] = col(k)
+                q[pos] = qq
+            filled = len(hit)
+            fast = pos[np.hypot(c["pmra"].astype(float), c["pmdec"].astype(float)) > starcat.HIGH_PM_MAS]
+            if len(fast):                                     # they can leave a search strip's pad: hpm.npy
+                hp = os.path.join(d, "hpm.npy")
+                starcat._save(hp, np.union1d(np.load(hp), fast).astype(np.int64))
+    core.flush()
+    if q is not None:
+        q.flush()
+    core = q = None
+    man["nss_fix"] = dict(wanted=int(len(rows)), filled=int(filled), tables=list(NSS_TABLES),
+                          regions=sorted(regions) if regions else "all", when=time.strftime("%Y-%m-%d %H:%M:%S"))
+    starcat._write_json(os.path.join(d, "catalog.json"), man)
+    print(f"   non-single stars: {filled:,} of {len(rows):,} filled", flush=True)
+    return len(rows), filled
+
+
+def list_files_at(base, text=None):
+    """[(name, size)] from base + '_data_file_sizes.txt' (text: its content, for tests)."""
+    if text is None:
+        import requests
+        r = requests.get(base + "_data_file_sizes.txt", timeout=TIMEOUT_S)
+        r.raise_for_status()
+        text = r.text
+    out = []
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0].endswith(".parquet") and parts[-1].isdigit():
+            out.append((parts[0][2:] if parts[0].startswith("./") else parts[0], int(parts[-1])))
+    return out

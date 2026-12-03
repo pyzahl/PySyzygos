@@ -360,10 +360,17 @@ def size_source_text(src):
     return f"{base.strip()} ({name})"
 
 
+def star_release(r):
+    """The Gaia release of the record's star id: 'Gaia DR3' (records before 2026-12-02 and DR3 catalogs) or 'Gaia DR4'
+    (an experimental DR4 catalog: its source ids are not DR3's)."""
+    return str(r.get("star_release") or "").strip() or "Gaia DR3"
+
+
 def star_label(r):
     """(name, other names) of an event's star: 'UCAC4 573-029535' when the record has a UCAC4 number (catalog part
-    xref), else 'Gaia DR3 <id>'; the other names (Gaia DR3, TYC, HIP) for a hover text."""
-    gaia = f"Gaia DR3 {str(r.get('star') or '').strip()}" if str(r.get("star") or "").strip() else ""
+    xref), else 'Gaia DR3 <id>' (or 'Gaia DR4 <id>', star_release); the other names (Gaia, TYC, HIP) for a hover
+    text."""
+    gaia = f"{star_release(r)} {str(r.get('star') or '').strip()}" if str(r.get("star") or "").strip() else ""
     u, t, h = (str(r.get(k) or "").strip() for k in ("star_ucac4", "star_tyc", "star_hip"))
     if h.endswith(".0"):
         h = h[:-2]
@@ -378,7 +385,8 @@ def sky_names(r):
     h = str(r.get("star_hip") or "").strip()
     h = h[:-2] if h.endswith(".0") else h
     g = str(r.get("star") or "").strip().split(".")[0]
-    return "|".join(x for x in (f"HIP {h}" if h else "", f"Gaia DR3 {g}" if g.isdigit() else "") if x)
+    dr3 = star_release(r) == "Gaia DR3"                      # planetariums know DR3 ids (not DR4 ones, so far)
+    return "|".join(x for x in (f"HIP {h}" if h else "", f"Gaia DR3 {g}" if g.isdigit() and dr3 else "") if x)
 
 
 def build_event(r, lat, lon, kml_dir, out_dir):
@@ -429,7 +437,7 @@ def build_event(r, lat, lon, kml_dir, out_dir):
                 cls=class_text(r), ccode=class_code(r), site_name=str(r.get("site_name") or "").strip(), orbit=str(r.get("orbit_source") or "").replace("nan", "").strip(), kind=(r.get("kind") or ("asteroid" if not body else "")).strip(),
                 d_utc=(r.get("d_utc") or "").strip(), r_utc=(r.get("r_utc") or "").strip(),
                 contact_dur=num(r.get("duration_s")) if (r.get("d_utc") or "").strip() else None,
-                star=r.get("star", "").strip(), star_name=star_label(r)[0], star_tip=star_label(r)[1], sky_names=sky_names(r),
+                star=r.get("star", "").strip(), star_release=star_release(r), star_name=star_label(r)[0], star_tip=star_label(r)[1], sky_names=sky_names(r),
                 hz=(str(r.get("horizon_flag") or "").strip(), num(r.get("horizon_alt")), num(r.get("horizon_sep_deg"))),
                 mag=mag, drop=drop, dur=dur, alt=alt,
                 compass=compass(az) if az is not None else "", az=az, moon=moon,
@@ -1444,7 +1452,10 @@ def html_row(e):
         + (f'<a href="{esc(VIZIER_GAIA)}{urllib.parse.quote(str(e["star"]))}" target="_blank" rel="noopener" '
            f'title="{esc(e.get("star_name") or "Gaia DR3 " + str(e["star"]))}'
            f'{esc(" (" + e["star_tip"] + ")") if e.get("star_tip") else ""}: Gaia DR3 in VizieR. {mag_tip}">'
-           f'{fmt(e["mag"])}</a>' if e.get("star") else fmt(e["mag"]))
+           f'{fmt(e["mag"])}</a>' if e.get("star") and e.get("star_release", "Gaia DR3") == "Gaia DR3" else
+           f'<span title="{esc(e.get("star_name") or "")}'
+           f'{esc(" (" + e["star_tip"] + ")") if e.get("star_tip") else ""}. {mag_tip}">{fmt(e["mag"])}</span>'
+           if e.get("star") else fmt(e["mag"]))
         + star_mark(e) + twilight_mark(e) + '</td>'
         f'<td class="num" data-s="{s(e["drop"])}" title="{drop_tip}">{fmt(e["drop"])}{double_mark(e)}</td>'
         f'<td class="num" data-s="{s(e["dur"])}"{frames_tip(e)}>{fmt(e["dur"])}</td>'

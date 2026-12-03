@@ -23,7 +23,8 @@ import pandas as pd
 import numpy as np
 from pysyzygos import orbits as O
 from pysyzygos import reach            # the reach from the n-sigma limit
-from pysyzygos.corridor import find_candidates, propagate_linear, pad_for_pm, _unit, EARTH_R_KM, GAIA_EPOCH_YEAR
+from pysyzygos.corridor import find_candidates, propagate_linear, pad_for_pm, _unit, EARTH_R_KM
+from pysyzygos import corridor
 from pysyzygos import fastkernels as FK
 
 AU_KM = O.AU_KM
@@ -159,7 +160,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
     sun_bary = np.asarray(spice.spkpos("SUN", ets, "J2000", "NONE", "0")[0]) / AU_KM
     sin_min = math.sin(math.radians(opt["min_alt"] - 3.0))                          # 3 deg looser than the final test
     pad = pad_for_pm(1500.0, ets)
-    years = 2000.0 + ets.mean() / (365.25 * 86400.0) - GAIA_EPOCH_YEAR
+    years = 2000.0 + ets.mean() / (365.25 * 86400.0) - corridor.GAIA_EPOCH_YEAR
     dm_drop = drop_cut(opt["min_drop"])
     hz = opt.get("horizon") or []                 # the site's horizon [(az, alt)]: replaces min_alt (config horizon_limit)
     if hz:

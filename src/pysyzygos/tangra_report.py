@@ -164,6 +164,8 @@ def star_of(record):
     u, t, h = (str(r.get(k) or "").strip() for k in ("star_ucac4", "star_tyc", "star_hip"))
     h = h[:-2] if h.endswith(".0") else h
     g = str(r.get("star") or "").strip().split(".")[0]
+    if (str(r.get("star_release") or "").strip() or "Gaia DR3") != "Gaia DR3":
+        g = ""                                     # a DR4 id: not in the spec's catalogue list (check asks for it)
     for cat, num in (("UCAC4", u), ("TYC", t), ("HIP", h), ("Gaia DR3", g)):
         if num:
             return cat, num

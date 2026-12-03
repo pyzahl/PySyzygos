@@ -85,8 +85,17 @@ def catalog_options(found=None):
     ones marked)."""
     from pysyzygos import gaia_local
     found = gaia_local.find_catalogs(ROOT) if found is None else found
-    return {d: f"{d} (G \u2264 {g:g}, " + (f"v{starcat.data_version(os.path.join(ROOT, d))}"
-                                          if starcat.is_format2(os.path.join(ROOT, d)) else "old format") + ")"
+
+    def kind(d):
+        p = os.path.join(ROOT, d)
+        if not starcat.is_format2(p):
+            return "old format"
+        m = starcat._manifest(p)
+        if starcat.release_of(m) != starcat.RELEASE:              # Gaia DR4: experimental
+            return (f"{starcat.release_of(m).replace('Gaia ', '')} experimental"
+                    + (", part of the sky" if m.get("partial_sky") else ""))
+        return f"v{starcat.data_version(p)}"
+    return {d: f"{d} (G \u2264 {g:g}, " + kind(d) + ")"
             + ("" if ok else f", incomplete {gaia_local.status(os.path.join(ROOT, d))['done']}"
                              f"/{gaia_local.status(os.path.join(ROOT, d))['total']}")
             for d, g, ok, _ in found}

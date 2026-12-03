@@ -696,7 +696,12 @@ def steps(out, folder_key=None):
         defl_ast[A.BODY_NAMES[b]] = A.deflect(p4, -body, A.unit(ast_c - body), A.GM[b])
     p5 = A.unit(p4 + sum(defl_star.values()))
     p6 = A.unit(p4 + sum(defl_star.values()) - sum(defl_ast.values()))
-    rv = float(starrv.rv_for([sid])[0])
+    if corridor.is_dr3():
+        rv = float(starrv.rv_for([sid])[0])
+        rv_src = "from data/gaia_dr3_rv_fast.npy"
+    else:                                                        # DR4: the catalog's own (extras part)
+        rv = float(np.nan_to_num(row["radial_velocity"].iloc[0])) if "radial_velocity" in row else 0.0
+        rv_src = f"{corridor.GAIA_RELEASE} catalog"
     # of date (true equator and equinox): precession-nutation (IAU 2006/2000A, ERFA) and the Earth's rotation (UT1)
     from astropy.time import Time
     from astropy.utils import iers
@@ -720,14 +725,14 @@ def steps(out, folder_key=None):
         import astropy.units as u
         sc = SkyCoord(ra=r0.ra * u.deg, dec=r0.dec * u.deg, distance=Distance(parallax=max(plx, 0.01) * u.mas),
                       pm_ra_cosdec=float(r0.pmra) * u.mas / u.yr, pm_dec=float(r0.pmdec) * u.mas / u.yr,
-                      radial_velocity=rv * u.km / u.s, obstime=Time("2016-01-01T12:00:00", scale="tcb"), frame="icrs")
+                      radial_velocity=rv * u.km / u.s, obstime=corridor.epoch_time(), frame="icrs")
         tt = sc.apply_space_motion(new_obstime=Time(t_c, scale="utc")).transform_to(TETE(obstime=Time(t_c, scale="utc")))
         ap = (tt.ra.deg, tt.dec.deg)
     except Exception:
         pass
 
     # ---- markdown
-    L = [f"# Step by step: {meta['target_name']} occults Gaia DR3 {z['star']}", "",
+    L = [f"# Step by step: {meta['target_name']} occults {corridor.GAIA_RELEASE} {z['star']}", "",
          f"PySyzygos {__version__}; our path run {meta.get('run_utc')} UTC (PySyzygos {meta.get('version')}), orbit "
          f"{meta.get('orbit') or '?'}; orbit files: {', '.join(os.path.basename(f) for f in sorted(glob.glob(os.path.join(out, '*.bsp'))))}. "
          f"Frames: ICRF (SPICE 'J2000'); times UTC and TDB; Earth orientation ITRF93 (NAIF, IERS EOP); WGS84.", "",
@@ -737,13 +742,13 @@ def steps(out, folder_key=None):
     L += ["", "Touch-down and leaving: the centre line (shadow axis) meets / leaves the WGS84 surface (height 0), with "
           "each point's own light time (bisection to 0.01 s). Centre: the axis's closest approach to the Earth's centre.",
           "", "## 2. The star (at the centre instant)", "",
-          "| Gaia DR3 catalog (epoch 2016.0 TCB) | |", "|---|---|",
+          f"| {corridor.GAIA_RELEASE} catalog (epoch {corridor.GAIA_EPOCH_YEAR:.1f} TCB) | |", "|---|---|",
           f"| local catalog | {os.path.basename(os.path.normpath(config.gaia_local_dir))} "
           f"({'format 2, parts: ' + ', '.join(starcat.groups_present(config.gaia_local_dir)) if starcat.is_format2(config.gaia_local_dir) else 'old format'}) |",
           f"| source_id | {sid} |", f"| G | {float(r0.phot_g_mean_mag):.3f} |",
           f"| RA, Dec | {float(r0.ra):.9f}°, {float(r0.dec):.9f}° ({_hms(float(r0.ra))} {_dms_s(float(r0.dec))}) |",
           f"| parallax | {plx:.4f} mas |", f"| pmRA·cosDec, pmDec | {float(r0.pmra):.4f}, {float(r0.pmdec):.4f} mas/yr |",
-          f"| radial velocity | {rv:.3f} km/s" + (" (from data/gaia_dr3_rv_fast.npy)" if rv else " (not used: below the threshold or none)") + " |",
+          f"| radial velocity | {rv:.3f} km/s" + (f" ({rv_src})" if rv else " (not used: below the threshold or none)") + " |",
           f"| kind, RUWE | {int(getattr(r0, 'star_kind', 0) or 0)} (0 = 5/6-parameter astrometry, RUWE < 1.4), "
           f"{ruwe_text} |",
           f"| proper motion from | {gaia_local.pm_source(getattr(r0, 'star_kind', 0) or 0)}"
@@ -751,10 +756,10 @@ def steps(out, folder_key=None):
              and float(r0.pm_err) == float(r0.pm_err) else "") + " |", "",
           "| Step | RA | Dec | Shift of the position by this step (RA·cosDec, Dec; mas, not mas/yr) |", "|---|---|---|---|"]
     prev = cat
-    years = (et_c - spice.str2et("2016-01-01 12:00:00 TDB")) / (365.25 * 86400.0)
+    years = (et_c - spice.str2et("2000-01-01 12:00:00 TDB")) / (365.25 * 86400.0) - (corridor.GAIA_EPOCH_YEAR - 2000.0)
     pm_label = (f"+ proper motion to the event: {float(r0.pmra):.3f}, {float(r0.pmdec):.3f} mas/yr x {years:.3f} yr "
                 f"(barycentric, ICRF)")
-    for label, v in (("catalog position (2016.0)", cat), (pm_label, p1),
+    for label, v in ((f"catalog position ({corridor.GAIA_EPOCH_YEAR:.1f})", cat), (pm_label, p1),
                      ("+ Gaia bright-star proper-motion bias", p2), ("+ radial velocity (perspective acceleration)", p3),
                      ("+ stellar parallax (geocentric)", p4), ("+ the star's own light deflection (Sun, Jupiter, Saturn)", p5)):
         ra_, de_ = _radec(v)

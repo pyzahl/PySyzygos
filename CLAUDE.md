@@ -299,6 +299,32 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   core + changed parts + xref into .new, copy UNCHANGED parts (extras: same build id), swap_in); setup
   `--update-catalog` (asked in a tty), GUI System tab `cat_update` button, header labels "(G <= 16, v2.1)". setup `catalog_step` (--groups, --upgrade-catalog), GUI System tab "Star catalog"
   (`cat_refresh`, `cat_part`, `cat_upgrade_ask` dialog -> `cat_upgrade` = setup --upgrade-catalog --groups P [--delete-old], then `catalog_options()` refreshes the header select; `cat_delete_old`; parts: untick -> dialog: `disable_group` (rename to `<part>.npy.off`, OFF) / `remove_group`; `enable_group`, `disabled_groups`, CLI `catalog off|on`). Planets offline: `bodies.kernels_status`, `remove_naif`, CLI `pysyzygos planets add|remove|status` (bodies.main), GUI `planets_refresh` / `planet_kernel`. tests/test_starcat.py.
+- `pysyzygos/starcat_dr4.py` (2026-12-02, EXPERIMENTAL, DR4 released that day): `catalog build --release dr4
+  [--max-files N]` (partial sky for tests; catalog.json partial_sky) and the System tab build (Release select,
+  orange note; folders gaia_dr4_*). ESA's DR4 bulk = Parquet (URL_GAIA_DR4_FILES GaiaSource/data/region=.../
+  sector_.../*.parquet, list from _data_file_sizes.txt, 2,813 files, 581 GB, one row group each, not sorted by G):
+  `read_columns` = footer + the COLUMNS' chunks by range requests into a `RangeFile` (memory, zeros elsewhere),
+  iter_batches of BATCH_ROWS filtered by G (`bright`) -> `frame` (DR3 names for starcat.part_rows) -> `part_rows`
+  with `dr4_kind` (no pm 2; unreliable_astrometry or RUWE >= 1.4: 1; NO RUWE (NSS and source-environment solutions,
+  ~17 % at G <= 14) = 0; astrometry_origin nss* -> FLAG_NSS). `fix_nss` after the merge (also resumed by a rerun):
+  ESA's known issue (~3.5 M NSS sources without pm/parallax in gaia_source) filled from NssAccelerationAstro +
+  NssTwoBodyOrbit (URL_GAIA_DR4_NSS; catalog.json nss_fix; build_steps shows it instead of the UCAC step). Memory
+  (user, 2026-12-02, after systemd-oomd killed Firefox during the first test build): `workers_for` (MEM_FRAC 0.4,
+  WORKER_BYTES 0.5 GB; measured 0.39 GB peak on the largest file), starcat `throttled` (<= workers + 1 in flight,
+  none added while `low_memory`: < 2 GB or 8 %). Per-catalog epoch: catalog.json release/ref_epoch
+  (`starcat.release_of`/`epoch_of`/`is_dr3`); StarCatalog() calls `corridor.set_catalog`; read it as
+  corridor.GAIA_EPOCH_YEAR at call time (screen/prescreen/fastkernels/search), `corridor.epoch_time()`,
+  `corridor.is_dr3()` gates the EDR3 pm bias, starrv, the Gaia archive check (search online_double_check),
+  update_available, xmatch/xref/pm-epoch (CLI refuses), obscheck.find_star, favorites.backfill_errors, owc id match;
+  pmcheck/epoch_pm/pathcheck take the epoch. Records star_release, star_epoch (end); report `star_release`
+  (star_label "Gaia DR4 <id>", no Gaia name for planetariums, no DR3 VizieR link); run summary star_catalog;
+  WARNINGS gaia_dr4; header label "DR4 experimental, part of the sky". Optional extra `dr4` (pyarrow; selfupdate
+  keeps it). Test build 2026-12-02: G <= 14, 280 of 2,813 files (9 % of the cells), 1.57 M stars, ~3.5 min, 2.1 GB
+  peak RSS (4 workers); vs gaia_dr3_g18_7 at 2026-12-01: 99.93 % matched within 1", median 0.49 mas, G DR4-DR3
+  +0.018 mag, pm median 0.06 mas/yr; >20 mas: DR3 RUWE >= 1.4 or 2-parameter stars; same search (Seewis, 5 d,
+  G <= 14): all 19 DR4 events paired with DR3's, median 0.08 s / 0.7 km (258365: DR3 UCAC4-epoch pm 33 mas off ->
+  88 km). RV: StarCatalog.frame adds radial_velocity (extras) for DR4, propagate_exact uses it (DR3: starrv ids); pathcheck too. Reports: obsreport `_release`/`_dr3_id` (gaia_id empty for DR4), tangra star_of skips DR4 ids (spec has no 'Gaia DR4': check asks). README/manual section 'Gaia DR4 catalogs (experimental)' (ch_more sec:dr4: what needs DR3 ids). Open: star names via dr3_neighbourhood, gaiadr4 archive check, a
+  near-duplicate (< 120 mas) flag, acceleration terms of NSS solutions (linear pm only). tests/test_starcat_dr4.py.
 - `pysyzygos/gaia_local.py`: (old format, before 1.3.0) builds/reads a local G-limited Gaia DR3 copy from ESA's CDN bulk files (`build`, `status`);
   one `.npy` per source file plus `.cells.npy` (1x1 deg cell index) and `.hpm.npy` (pm > 1500 mas/yr). No healpy.
   Ready-made copies (G <= 16, 18; no bright index) on Zenodo, concept DOI 10.5281/zenodo.23113337 (first version

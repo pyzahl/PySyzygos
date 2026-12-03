@@ -253,6 +253,12 @@ def find_star(local, rec, cache):
     sid = str(rec.get("star") or "")
     if not sid or rec.get("star_gaia_version") not in (3, "3"):
         return None
+    if getattr(local, "release", "Gaia DR3") != "Gaia DR3":       # the archive's ids are DR3's: use a DR3 catalog
+        if not cache.get("_dr4_said"):
+            print(f"   the catalog in use is {local.release} (experimental): the archive's Gaia DR3 ids are not in "
+                  f"it; choose a Gaia DR3 catalog for these checks", flush=True)
+            cache["_dr4_said"] = True
+        return None
     if sid in cache:
         return cache[sid]
     row = None

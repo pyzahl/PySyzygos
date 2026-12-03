@@ -85,6 +85,8 @@ def lookup(record):
             cands.append((abs((t - when).total_seconds()), e))
     cands.sort(key=lambda x: x[0])
     star = str(record.get("star", "")).split(".")[0]
+    if (record.get("star_release") or "Gaia DR3") != "Gaia DR3":
+        star = ""                                     # OWC's events carry Gaia DR3 ids: match by time only
     first = None
     for dt_s, e in cands[:3]:
         d = event(e["id"])

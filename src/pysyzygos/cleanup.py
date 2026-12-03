@@ -97,7 +97,7 @@ def plan(keep_results=False, everything=False):
     if os.path.isdir(cp) and os.path.realpath(cp) != os.path.realpath(home):
         for pat in CACHE_PATTERNS:
             add("caches", pat, cp)
-    for d in sorted(glob.glob(os.path.join(home, "gaia_dr3_*"))):
+    for d in sorted(glob.glob(os.path.join(home, "gaia_dr3_*")) + glob.glob(os.path.join(home, "gaia_dr4_*"))):
         if os.path.isdir(d) and d.endswith(".unpack"):               # an interrupted Zenodo unpack
             out.append(("catalog extras", d))
             continue

@@ -25,11 +25,12 @@ def build_state():
         return None
 
 
-def build_folder(g):
+def build_folder(g, release="dr3"):
     """A free folder name for a catalog of limit g: gaia_dr3_g18, else gaia_dr3_g18_v2, _v3, ... (an old-format or
     other catalog keeps its folder; an unfinished build of the same name is offered again: it resumes, also one with
-    all stars but without the CDS steps (proper motions of the 2-parameter stars, star names))."""
-    base = f"gaia_dr3_g{float(g):g}".replace(".", "_")
+    all stars but without the CDS steps (proper motions of the 2-parameter stars, star names)). release dr4:
+    gaia_dr4_g18, ..."""
+    base = f"gaia_{release}_g{float(g):g}".replace(".", "_")
     for name in [base] + [f"{base}_v{k}" for k in range(2, 10)]:
         d = os.path.join(ROOT, name)
         if not os.path.exists(d) or (os.path.isfile(os.path.join(d, "build.json")) and not starcat.is_format2(d)) \
@@ -42,6 +43,8 @@ def cds_missing(d, g):
     """A finished catalog of limit g whose CDS steps did not run (CDS down at the end of a build)."""
     try:
         m = starcat._manifest(d)
+        if starcat.release_of(m) != starcat.RELEASE:
+            return False                            # DR4: no CDS steps
         return (starcat.is_format2(d) and abs(float(m["gmax"]) - float(g)) < 1e-9
                 and (not m.get("pm_xmatch") or "xref" not in starcat.groups_present(d)))
     except (OSError, ValueError, KeyError):
@@ -61,21 +64,23 @@ def pid_alive(pid):
         return True
 
 
-def start_build(folder, gmax, workers=6, xref=True, fetch=None, groups=None):
+def start_build(folder, gmax, workers=6, xref=True, fetch=None, groups=None, release="dr3"):
     """Start `pysyzygos catalog build --dir folder --gmax G [--xref]` detached; returns its state. A limit that is
     ready-made (fetch True; None: starcat.ZENODO_STEM, 16 and 18.7) is downloaded instead (`catalog fetch`, the parts
     groups, default all) into a new folder."""
     os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
     log = os.path.join("logs", f"catalog_build_{folder}.log")
     if fetch is None:                               # explicit True: also into a folder a stopped download left
-        fetch = float(gmax) in starcat.ZENODO_STEM and not os.path.exists(os.path.join(ROOT, folder))
+        fetch = (release == "dr3" and float(gmax) in starcat.ZENODO_STEM
+                 and not os.path.exists(os.path.join(ROOT, folder)))
     if fetch:
         groups = groups or ("quality,extras" + (",xref" if xref else ""))
         args = [sys.executable, "-u", "-m", "pysyzygos", "catalog", "fetch", "--dir", folder, "--gmax", f"{gmax:g}",
                 "--groups", groups]
     else:
         args = [sys.executable, "-u", "-m", "pysyzygos", "catalog", "build", "--dir", folder, "--gmax", f"{gmax:g}",
-                "--workers", str(int(workers))] + (["--xref"] if xref else [])
+                "--workers", str(int(workers))] + (["--release", "dr4"] if release == "dr4" else
+                                                   ["--xref"] if xref else [])
     env = {k: v for k, v in os.environ.items() if not k.startswith("NICEGUI_")}
     env.update(PYSYZYGOS_HOME=ROOT, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     kw = (dict(creationflags=0x00000008 | 0x00000200) if os.name == "nt"          # DETACHED_PROCESS, NEW_PROCESS_GROUP
@@ -84,7 +89,8 @@ def start_build(folder, gmax, workers=6, xref=True, fetch=None, groups=None):
         fh.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')}: {' '.join(args[3:])}\n")
         fh.flush()
         p = subprocess.Popen(args, cwd=ROOT, env=env, stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kw)
-    st = dict(pid=p.pid, dir=folder, gmax=gmax, workers=int(workers), xref=bool(xref), log=log,
+    st = dict(pid=p.pid, dir=folder, gmax=gmax, workers=int(workers), xref=bool(xref) and release == "dr3", log=log,
+              release=release,
               fetch=bool(fetch), groups=args[-1] if fetch else None,
               started=time.strftime("%Y-%m-%d %H:%M:%S"), t0=time.time())
     tmp = os.path.join(ROOT, BUILD_STATE + ".tmp")
@@ -471,13 +477,32 @@ def handlers(pg):
                      "can run meanwhile, and it goes on when the GUI restarts; a stopped build resumes where it stopped. "
                      "Then choose it in the header's catalog selector.").classes("text-xs text-slate-500")
             with ui.row().classes("items-end gap-3"):
+                b_rel = ui.select({"dr3": "Gaia DR3", "dr4": "Gaia DR4 (experimental)"}, value="dr3",
+                                  label="Release").classes("w-48")
                 b_g = ui.number("G limit", value=18.0, min=12.0, max=21.0, step=0.1, format="%.1f").classes("w-24")
                 b_dir = ui.input("Folder", value=build_folder(18.0)).classes("w-48")
                 b_w = ui.number("Downloads at once", value=6, min=1, max=16, step=1, format="%d").classes("w-36")
                 b_x = ui.checkbox("star names (UCAC4 / Tycho / HIP)", value=True).props("dense")
-                b_g.on_value_change(lambda e: b_dir.set_value(build_folder(e.value or 18.0)))
+                refolder = lambda *_: b_dir.set_value(build_folder(b_g.value or 18.0, b_rel.value))
+                b_g.on_value_change(refolder)
                 ui.button("Build in the background", on_click=lambda: pg.cat_build_start(
-                    b_dir.value, b_g.value, b_w.value, b_x.value)).props("outline dense")
+                    b_dir.value, b_g.value, b_w.value, b_x.value, b_rel.value)).props("outline dense")
+            dr4_note = ui.label(
+                "EXPERIMENTAL — to be tested: Gaia DR4 (released 2026-12-02; epoch J2017.5, new source ids). "
+                "Reads only the needed columns of ESA's Parquet files (~31 % of 581 GB for the whole sky: ~180 GB; "
+                "G ≤ 16 is the same download as G ≤ 14), then fills the proper motions ESA's DR4 misses for "
+                "~3.5 M binary-star sources from its NSS tables. Left out for now (Gaia DR3 only): the UCAC proper "
+                "motions of the 2-parameter stars, star names (UCAC4 / Tycho-2 / HIP), the radial-velocity table, the "
+                "Gaia archive online check; Occult/OWC match stars by DR3 ids. Compare its events with a DR3 "
+                "catalog's before relying on it.").classes("text-xs text-orange-800")
+
+            def rel_changed(*_):
+                dr4 = b_rel.value == "dr4"
+                dr4_note.set_visibility(dr4)
+                b_x.set_visibility(not dr4)
+                refolder()
+            b_rel.on_value_change(rel_changed)
+            rel_changed()
             with ui.row().classes("items-center gap-2 w-full") as pg.cat_build_row:
                 pg.cat_build_lbl = ui.label("").classes("text-sm text-slate-700 grow")
                 ui.button("Log", on_click=lambda: pg.cat_build_log()).props("flat dense")
@@ -602,15 +627,23 @@ def handlers(pg):
         BUILD["running"] = running
     pg.cat_build_tick = cat_build_tick
 
-    def cat_build_start(folder, g, workers, xref):
+    def cat_build_start(folder, g, workers, xref, release="dr3"):
         folder = str(folder or "").strip()
         st = build_state()
         if st and pid_alive(st["pid"]):
             ui.notify(f"A build is running ({st['dir']}): one at a time", type="warning")
             return
-        if not folder.startswith("gaia_dr3_") or os.sep in folder or "/" in folder:
-            ui.notify("The folder's name starts with gaia_dr3_ (e.g. gaia_dr3_g18), in the data folder", type="warning")
+        prefix = f"gaia_{release}_"
+        if not folder.startswith(prefix) or os.sep in folder or "/" in folder:
+            ui.notify(f"The folder's name starts with {prefix} (e.g. {prefix}g18), in the data folder", type="warning")
             return
+        if release == "dr4":
+            try:
+                import pyarrow  # noqa: F401
+            except ImportError:
+                ui.notify("The Gaia DR4 build needs pyarrow: pip install pyarrow (or uv sync --extra dr4 in a clone), "
+                          "then restart PySyzygos", type="warning", multi_line=True, timeout=0, close_button=True)
+                return
         d = os.path.join(ROOT, folder)
         if starcat.is_format2(d) and not any(state == "pending" for _, state, _ in starcat.build_steps(d, xref=bool(xref))):
             ui.notify(f"{folder} is a complete catalog already", type="warning")
@@ -618,7 +651,7 @@ def handlers(pg):
         if not starcat.is_format2(d) and os.path.isfile(os.path.join(d, "catalog.json")):
             ui.notify(f"{folder} holds a catalog of the old format: choose another folder", type="warning")
             return
-        st = start_build(folder, float(g or 18.0), int(workers or 6), bool(xref))
+        st = start_build(folder, float(g or 18.0), int(workers or 6), bool(xref), release=release)
         ui.notify(f"Building {folder} (G \u2264 {st['gmax']:g}) in the background; progress below, output in {st['log']}",
                   type="positive", multi_line=True)
         BUILD["running"] = True
@@ -633,7 +666,8 @@ def handlers(pg):
             BUILD["running"] = True
             pg.cat_build_tick()
         elif st:
-            pg.cat_build_start(st["dir"], st["gmax"], st.get("workers", 6), st.get("xref", True))
+            pg.cat_build_start(st["dir"], st["gmax"], st.get("workers", 6), st.get("xref", True),
+                               st.get("release", "dr3"))
     pg.cat_build_retry_go = cat_build_retry_go
 
     def cat_build_stop_ask():

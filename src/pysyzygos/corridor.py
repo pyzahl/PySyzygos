@@ -20,7 +20,30 @@ import pandas as pd
 
 EARTH_R_KM = 6378.137
 AU_KM = 149597870.7
-GAIA_EPOCH_YEAR = 2016.0
+GAIA_EPOCH_YEAR = 2016.0      # reference epoch (Julian year, TCB) of the star catalog in use: set_catalog()
+GAIA_RELEASE = "Gaia DR3"     # its Gaia release; DR4 (J2017.5, new source ids) since 2026-12-02, experimental
+DR3 = "Gaia DR3"
+
+
+def set_catalog(release=DR3, epoch=2016.0):
+    """The catalog in use (starcat.StarCatalog sets it when it opens one; a process uses one catalog): its release
+    and reference epoch, for every propagation from the catalog's positions (propagate_linear callers, pad_for_pm,
+    propagate_exact). Read as corridor.GAIA_EPOCH_YEAR at call time, never imported by value."""
+    global GAIA_EPOCH_YEAR, GAIA_RELEASE
+    GAIA_RELEASE, GAIA_EPOCH_YEAR = str(release or DR3), float(epoch or 2016.0)
+
+
+def is_dr3():
+    """Is the catalog in use Gaia DR3? Gaia DR3 source ids, the DR3 archive tables, the EDR3 bright-star proper-motion
+    bias and the DR3 radial-velocity table apply only then."""
+    return GAIA_RELEASE == DR3
+
+
+def epoch_time():
+    """The catalog's reference epoch as an astropy Time (TCB): J2016.0 = 2016-01-01T12:00 TCB, J2017.5 = 1.5 Julian
+    years later."""
+    from astropy.time import Time
+    return Time(2451545.0 + (GAIA_EPOCH_YEAR - 2000.0) * 365.25, format="jd", scale="tcb")
 
 
 # ----------------------------------------------------------------------------------------------- small geometry
@@ -222,7 +245,7 @@ def gaia_pm(df, pm_bias=True):
     (astrometry.gaia_pm_bias; G < 13). Proper motions not from Gaia (supplement kinds 3, 4: UCAC5, UCAC4) and rows
     without phot_g_mean_mag stay as they are."""
     pmra, pmdec = df["pmra"].to_numpy(float), df["pmdec"].to_numpy(float)
-    if not pm_bias or "phot_g_mean_mag" not in df:
+    if not pm_bias or "phot_g_mean_mag" not in df or not is_dr3():   # the EDR3/DR3 calibration only
         return pmra, pmdec
     from pysyzygos.astrometry import gaia_pm_bias
     g = df["phot_g_mean_mag"].to_numpy(float).copy()
@@ -231,12 +254,13 @@ def gaia_pm(df, pm_bias=True):
     return gaia_pm_bias(pmra, pmdec, df["ra"].to_numpy(float), df["dec"].to_numpy(float), g)
 
 
-# Math: ST1.2 (slide ST1): space motion from J2016.0 (TCB) to the event with astropy/ERFA pmsafe.
+# Math: ST1.2 (slide ST1): space motion from the catalog epoch (J2016.0 for DR3, TCB) to the event with astropy/ERFA pmsafe.
 def propagate_exact(df, utc_time, pm_bias=True, rv=True):
     """Astropy space motion for the surviving stars only (same recipe as fetch_and_propagate_stars). Adds
     ra_YYYYMMDD / dec_YYYYMMDD. df must have ra, dec, parallax, pmra, pmdec (and phot_g_mean_mag for the
     proper-motion bias correction, gaia_pm; source_id for the radial velocity of fast nearby stars, starrv, which
-    adds the perspective acceleration: up to 75 mas by 2026 for Barnard's star; 0 for the others)."""
+    adds the perspective acceleration: up to 75 mas by 2026 for Barnard's star; 0 for the others. A DR4 catalog:
+    its own radial_velocity column (extras part) for every star that has one)."""
     import astropy.units as u
     from astropy.coordinates import SkyCoord
     from astropy.time import Time
@@ -244,12 +268,14 @@ def propagate_exact(df, utc_time, pm_bias=True, rv=True):
     plx = np.clip(df["parallax"].fillna(0.0).to_numpy(), 0.01, None)
     pmra, pmdec = gaia_pm(df, pm_bias)
     v_r = np.zeros(len(df))
-    if rv and "source_id" in df:
+    if rv and "source_id" in df and is_dr3():                     # starrv's table holds Gaia DR3 ids
         from pysyzygos.starrv import rv_for
         v_r = rv_for(df["source_id"].to_numpy())
+    elif rv and "radial_velocity" in df:                          # DR4: the catalog's own (extras part)
+        v_r = np.nan_to_num(df["radial_velocity"].to_numpy(float))
     sc = SkyCoord(ra=df["ra"].values * u.deg, dec=df["dec"].values * u.deg, distance=(1000.0 / plx) * u.pc,
                   pm_ra_cosdec=pmra * u.mas / u.yr, pm_dec=pmdec * u.mas / u.yr, radial_velocity=v_r * u.km / u.s,
-                  obstime=Time("2016-01-01T12:00:00", scale="tcb"), frame="icrs")
+                  obstime=epoch_time(), frame="icrs")
     new = sc.apply_space_motion(new_obstime=t)
     out = df.copy()
     tag = t.datetime.strftime("%Y%m%d")
@@ -260,7 +286,7 @@ def propagate_exact(df, utc_time, pm_bias=True, rv=True):
 # ----------------------------------------------------------------------------------------------- one-call helpers
 def corridor_candidates(plan, local, include_high_pm=True, verbose=True):
     """plan -> (stars, candidates). local: a gaia_local.LocalGaia (or anything with corridor_stars(plan,
-    include_high_pm) returning Gaia rows at epoch 2016.0). Candidates index into `stars`."""
+    include_high_pm) returning Gaia rows at the catalog epoch, GAIA_EPOCH_YEAR). Candidates index into `stars`."""
     stars = local.corridor_stars(plan, include_high_pm)
     cands = find_candidates(stars, plan["path"], plan["margin_km"])
     if verbose:

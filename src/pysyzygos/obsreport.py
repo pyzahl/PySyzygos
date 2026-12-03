@@ -220,7 +220,18 @@ def _star_name(r):
         return f"TYC {str(r['star_tyc']).strip()}"
     if str(r.get("star_catalog") or "").strip():
         return str(r["star_catalog"]).strip()
-    return f"Gaia DR3 {r['star']}" if str(r.get("star") or "").strip() else ""
+    return f"{_release(r)} {r['star']}" if str(r.get("star") or "").strip() else ""
+
+
+def _release(r):
+    """The Gaia release of a record's star id ('Gaia DR3' for records before 2026-12-02)."""
+    return str((r or {}).get("star_release") or "").strip() or "Gaia DR3"
+
+
+def _dr3_id(r):
+    """The record's Gaia DR3 source id for the report's DR3 field, '' for a DR4 star (its id is not a DR3 id: the
+    report's check then asks for the star)."""
+    return str((r or {}).get("star") or "").strip() if _release(r) == "Gaia DR3" else ""
 
 
 def _outcome_from(status, note):
@@ -244,7 +255,7 @@ def from_favorite(entry, sites=None):
     chord = ""
     if when and rad and dur and d != "" and d < rad:
         chord = dur * math.sqrt(1 - (d / rad) ** 2)                # the site's chord (straight shadow edge model)
-    f.update(asteroid_number=num, asteroid_name=name, star=_star_name(r), gaia_id=str(r.get("star") or "").strip(),
+    f.update(asteroid_number=num, asteroid_name=name, star=_star_name(r), gaia_id=_dr3_id(r),
              date=f"{when:%Y-%m-%d}" if when else "", predict_time=_hms(r.get("best_utc")),
              outcome=_outcome_from(entry.get("status"), entry.get("note")))
     if chord:
@@ -281,7 +292,7 @@ def from_archive(rec, contacts=(), observer=None):
     rec['obs_sites']) that observer's station and D/R times."""
     f = blank()
     num, name = _name_parts(rec.get("target_id"), rec.get("target_name"))
-    f.update(asteroid_number=num, asteroid_name=name, star=_star_name(rec), gaia_id=str(rec.get("star") or ""),
+    f.update(asteroid_number=num, asteroid_name=name, star=_star_name(rec), gaia_id=_dr3_id(rec),
              date=str(rec.get("best_utc") or "")[:10], predict_time=_hms(rec.get("best_utc")),
              feed=str(rec.get("prediction") or ""), star_mag=_num(rec.get("mag"), 2),
              asteroid_mag=_num(rec.get("m_ast"), 2),

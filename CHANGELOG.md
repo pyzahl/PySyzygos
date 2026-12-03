@@ -6,6 +6,32 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Gaia DR4 star catalogs, EXPERIMENTAL (DR4 released 2026-12-02): `pysyzygos catalog build --release dr4` and the
+  System tab's catalog build (Release "Gaia DR4 (experimental)", with a note). ESA's DR4 files are Parquet: only the
+  needed columns are fetched by range requests (~31 % of 581 GB for the whole sky; the new optional extra `dr4` =
+  pyarrow), filtered by G batch by batch. ESA's known issue (~3.5 M binary-star sources without proper motion in
+  gaia_source) is filled from its NSS tables. DR4 kinds: no RUWE (binary and source-environment solutions) counts
+  as normal, `unreliable_astrometry` as high RUWE. `--max-files N` builds a partial sky for tests. Left out for DR4
+  for now: UCAC proper motions of 2-parameter stars, star names (UCAC4/Tycho-2/HIP), the radial-velocity table,
+  the Gaia archive check, Occult/OWC star-id matches.
+- Each catalog carries its Gaia release and reference epoch (catalog.json `release`, `ref_epoch`); opening one sets
+  them for every propagation (`corridor.set_catalog`: pick, pre-screens, search, previews, proper-motion check,
+  path check). The EDR3 bright-star proper-motion bias and the DR3 radial-velocity table apply to DR3 catalogs only.
+  Records get `star_release` and `star_epoch` (end); the report names DR4 stars "Gaia DR4 <id>" (no DR3 VizieR
+  link); the run summary names the catalog; a DR4 catalog adds an orange run warning; the header's catalog list
+  marks it "DR4 experimental" (and "part of the sky").
+- DR4 catalogs use their own radial velocities (extras part) for the perspective acceleration of fast nearby stars
+  (DR3: the table of DR3 ids, `data/gaia_dr3_rv_fast.npy`). Observation reports of a DR4 event leave the Gaia DR3
+  field empty (Tangra JSON has no "Gaia DR4"), so the report's check asks for the star. README and manual: section
+  "Gaia DR4 catalogs (experimental)" with what needs Gaia DR3 ids.
+- Catalog builds keep at most workers + 1 files in flight and start no new file while little memory is available
+  (`starcat.throttled`, `low_memory`); DR4 builds size their workers from the free memory (a first test build let
+  systemd-oomd kill Firefox).
+- User manual, chapter 10: a worked example for Step 1, a PyStarLight session on (709) Fringilla 2025-01-16
+  (open, star field from the recording, Auto ap, Run, light curve, diffraction fit of the double star, Send) with
+  five screenshots (`docs/manual/figures/psl_*.jpg`), and "The example, continued" through Steps 2-4.
+
 ## [1.8.0] "Beyond Horizons" - 2026-12-01
 
 Highlights: the Automation tab (pick and search for several sites in one job), the Observation Manager's

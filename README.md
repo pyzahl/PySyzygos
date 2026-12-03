@@ -41,6 +41,7 @@ NiceGUI: a local web interface to plan and run all tasks for easy event explorat
 - [Where your data and settings live](#where-your-data-and-settings-live)
 - [Site Configuration and Run Setup](#site-configuration-and-run-setup)
 - [Star catalog (required)](#star-catalog-required)
+  - [Gaia DR4 catalogs (experimental)](#gaia-dr4-catalogs-experimental)
 - [Pick tool: choose targets](#pick-tool-choose-targets)
   - [Which asteroids: groups, orbit class and a range](#which-asteroids-groups-orbit-class-and-a-range)
   - [Three ways to choose the asteroids](#three-ways-to-choose-the-asteroids)
@@ -1138,7 +1139,54 @@ download; another limit is rebuilt from ESA's files.
 
 **Other catalog sources.** The search does not care where a catalog comes from: any folder with the files described at
 the top of `pysyzygos/starcat.py` (catalog.json, offsets, core, fast movers, optional parts) is found and can be
-selected. A converter for another source (e.g. Gaia DR4 when it comes) only has to write that layout.
+selected. A converter for another source only has to write that layout (the Gaia DR4 build below is one).
+
+### Gaia DR4 catalogs (experimental)
+
+> **EXPERIMENTAL, to be tested.** Gaia DR4 was released on 2026-12-02. PySyzygos can build and use a DR4 catalog
+> next to the DR3 ones; compare its events with a DR3 catalog's before relying on them.
+
+Build one in the System tab (**Build a catalog with another limit**, Release **Gaia DR4 (experimental)**, folder
+`gaia_dr4_g16`, ...) or with `pysyzygos catalog build --release dr4 --dir gaia_dr4_g16 --gmax 16`; it needs pyarrow
+(`pip install pyarrow`, or the extra: `uv sync --extra dr4` / `pip install -e .[dr4]`). Then choose it in the
+header's catalog selector ("DR4 experimental"). What is different:
+
+- **ESA's files are Parquet.** Only the columns we keep are fetched (range requests): about 31 % of 581 GB for the
+  whole sky, about half an hour at 100 files per minute. G 16 costs the same download as G 14 (every file holds
+  every magnitude). `--max-files N` builds a part of the sky for tests.
+- **Reference epoch J2017.5** (DR3: J2016.0). Every catalog records its release and epoch, and every propagation
+  (pick, pre-screens, search, previews, checks) starts from the epoch of the catalog in use.
+- **New source ids.** A DR4 id is not the DR3 id of the same star (they are often equal, but not always). Event
+  records keep the release (`star_release`); reports name such stars "Gaia DR4 <id>".
+- **ESA's known issue** (about 3.5 million binary-star sources without proper motion and parallax in DR4's main
+  table) is fixed during the build from DR4's non-single-star tables.
+- **Binary-star solutions count as normal stars** (flagged): DR4 gives no RUWE for them; stars ESA marks
+  `unreliable_astrometry` count as high-RUWE stars.
+- **Memory.** The build sizes its workers from the free memory (about 0.4 GB each) and starts no new file while less
+  than 2 GB is free.
+
+**What needs Gaia DR3 ids, and what a DR4 catalog does instead.** These parts of PySyzygos look stars up by their
+Gaia DR3 source id, or use tables made for DR3:
+
+| Feature | Why it is DR3 | With a DR4 catalog |
+|---|---|---|
+| Radial velocities (perspective acceleration of fast nearby stars) | the table `data/gaia_dr3_rv_fast.npy` is keyed by DR3 ids | the catalog's own DR4 radial velocities (extras part) are used |
+| Bright-star proper-motion correction (G < 13) | calibrated for the (E)DR3 frame (Cantat-Gaudin & Brandt 2021) | off (not assessed for DR4 yet) |
+| Gaia archive check after a search (close and double stars) | queries the archive's DR3 tables by DR3 id | skipped; the catalog's quality part has DR4's errors and flags |
+| The star's error ellipse added to older favorites | archive query by DR3 id | skipped for DR4 events |
+| Star names UCAC4 / Tycho-2 / HIP (part xref) | made from Gaia's DR3 cross-match tables | not built yet (later via ESA's DR3-to-DR4 table) |
+| Proper motions of 2-parameter stars from UCAC5/UCAC4 | built for DR3's 2-parameter stars | not built (DR4 has far fewer: 847 of 1.57 million at G 14 in a test); the per-event VizieR check still runs |
+| "Check our predictions" against the Occult archive | the archive's events name DR3 stars | choose a DR3 catalog for it |
+| OWC feeds match | OWC's events carry DR3 ids | matched by time only |
+| VizieR link on the star magnitude | VizieR's Gaia table is DR3 | no link for DR4 stars |
+| KStars/Stellarium star mark | planetariums know "Gaia DR3 <id>" names | HIP name only |
+| Observation reports (IOTA-ES form, Tangra JSON) | their Gaia field is a DR3 id; Tangra JSON has no "Gaia DR4" | the Gaia DR3 field stays empty and the report's check asks for the star: enter its DR3 id or another catalog's number |
+
+Not affected: the pick, pre-screens, the search itself, maps, previews, WDS/VSX lookups (by position) and path checks.
+
+A note on the radial velocity: it is measured from the Doppler shift in Gaia's spectra, not derived from the
+distance. What depends on the distance is its effect on the position (perspective acceleration, growing with radial
+velocity x parallax x proper motion): up to 75 mas by 2026 for Barnard's star, below 0.02 mas for ordinary stars.
 
 ## Pick tool: choose targets
 

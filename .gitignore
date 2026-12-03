@@ -5,6 +5,7 @@
 /.lsk_checked
 *.tpc
 gaia_dr3_*/
+gaia_dr4_*/
 jpl_asteroids_spice.csv
 sbdb_cache.json
 # private and local files

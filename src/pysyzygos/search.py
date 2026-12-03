@@ -1904,6 +1904,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         record.update(reach_fields)                                       # reach from the n-sigma limit (end)
         record.update(path_sigma_rss_km=round(sigma1_rss, 3))             # the whole ellipse's 1 sigma (end)
         record.update(star_pm_check=pm_check)                             # '' or why the VizieR check failed (end)
+        record.update(star_release=corridor.GAIA_RELEASE,                 # 'Gaia DR3' / 'Gaia DR4' (end; 2026-12-02)
+                      star_epoch=corridor.GAIA_EPOCH_YEAR)
         record.update(frames_max=round(screen.frames_max(record["max_duration_s"], row.phot_g_mean_mag,
                                                          record["extinction_mag"], opt), 2))   # detection frames (end)
         print(f"* hit: {record['target_name']} at {record['best_utc'][:19]} UT"
@@ -2014,8 +2016,10 @@ def run_summary(mode, t_main, t_pass1, t_pass2, n_targets):
              earth_pck=EARTH_PCK, targets_from=globals().get("TARGETS_FROM", ""), scope="earth" if EARTH else "site",
              corrections=dict(star_parallax=bool(getattr(config, "star_parallax", True)),
                               light_deflection=bool(getattr(config, "light_deflection", True)),
-                              gaia_pm_bias=bool(getattr(config, "gaia_pm_bias", True)),
-                              star_rv=bool(getattr(config, "star_rv", True))))
+                              gaia_pm_bias=bool(getattr(config, "gaia_pm_bias", True)) and corridor.is_dr3(),
+                              star_rv=bool(getattr(config, "star_rv", True)) and corridor.is_dr3()),
+             star_catalog=dict(folder=str(getattr(config, "gaia_local_dir", "") or ""), release=corridor.GAIA_RELEASE,
+                               epoch=corridor.GAIA_EPOCH_YEAR))
     print(f"\nRun summary ({mode}): {n_targets} asteroids, {s['candidates']} candidates, {s['solves']} exact solves, "
           f"{s['hits']} hits")
     print(f"  total {s['total_s']:.1f} s = start-up {s['startup_s']:.1f} s + asteroid data {t_pass1:.1f} s + search "
@@ -2058,6 +2062,10 @@ def online_double_check(records):
         return
     if LOCAL_ONLY:
         print(f"* Gaia online check: local data only, not asked ({len(records)} event star(s))")
+        return
+    if not corridor.is_dr3():                    # the archive check matches Gaia DR3 source ids
+        print(f"* Gaia online check: {corridor.GAIA_RELEASE} catalog (experimental): not asked (the check uses DR3 "
+              f"ids); its own flags are in the catalog's quality part ({len(records)} event star(s))")
         return
     # a format-2 catalog with its quality part has the star's flags, and every neighbour that matters (up to DMAG
     # fainter) when it reaches that deep with all stars (supplement on): the archive adds nothing for such events
@@ -2216,6 +2224,13 @@ if __name__ == "__main__":
     local = gaia_local.LocalGaia(config.gaia_local_dir)         # raises if the catalog is incomplete
     LOCAL = local
     print(f"Using local Gaia catalog {config.gaia_local_dir} (G <= {local.gmax})")
+    if not corridor.is_dr3():                    # EXPERIMENTAL (2026-12-02): a Gaia DR4 catalog
+        WARNINGS["gaia_dr4"] = (f"star catalog {config.gaia_local_dir}: {corridor.GAIA_RELEASE} (experimental, epoch "
+                                f"J{corridor.GAIA_EPOCH_YEAR:g}); DR3-only checks left out (Gaia archive check, "
+                                f"radial-velocity table, UCAC proper motions)"
+                                + ("; covers only part of the sky" if getattr(local, "man", {}).get("partial_sky")
+                                   else ""))
+        print("  " + WARNINGS["gaia_dr4"])
     if mag_min > local.gmax:                                      # (a GUI or config limit beyond the catalog)
         print(f"Star limit G {mag_min:g} is fainter than the catalog: using G {local.gmax:g}")
         mag_min = local.gmax

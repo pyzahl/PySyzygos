@@ -64,6 +64,65 @@ these parts: core (the stars), quality (RUWE, errors, flags), extras (colors, ra
 from ESA's Gaia files, which takes hours. A build continues after the GUI is closed, and \gui{Retry the missing steps}
 finishes steps a busy server held up.
 
+\subsection{Gaia DR4 catalogs (experimental)}
+\label{sec:dr4}
+\begin{caution}[Experimental --- to be tested]
+  Gaia DR4 was released on 2 December 2026. PySyzygos can build and use a DR4 catalog next to the DR3 ones. Compare
+  its events with a DR3 catalog's before relying on them.
+\end{caution}
+
+\tab{System} \then \gui{Build a catalog with another limit}: set \gui{Release} to \gui{Gaia DR4 (experimental)},
+choose the G limit and click \gui{Build in the background}. The folder is named \file{gaia\_dr4\_g16} and so on. The
+build needs the Python package pyarrow (\cmd{pip install pyarrow}); the GUI says so when it is missing. Then choose
+the catalog in the header's \gui{Catalog} list, where it is marked ``DR4 experimental''. What is different:
+\begin{itemize}
+  \item \textbf{ESA's files are Parquet.} Only the columns PySyzygos keeps are downloaded: about 31\,\% of 581 GB for
+    the whole sky, roughly half an hour. G 16 costs the same download as G 14, since every file holds every magnitude.
+  \item \textbf{Reference epoch J2017.5} (DR3: J2016.0). Each catalog records its release and epoch, and every
+    calculation starts from the epoch of the catalog in use.
+  \item \textbf{New source ids.} A DR4 id is not the DR3 id of the same star. Events remember which release their
+    star came from, and the report names such stars ``Gaia DR4 \emph{id}''.
+  \item \textbf{ESA's known issue}, about 3.5 million binary-star sources without proper motion and parallax in
+    DR4's main table, is fixed during the build from DR4's non-single-star tables.
+  \item \textbf{Memory}: the build uses as many downloads at once as the free memory allows (about 0.4 GB each) and
+    starts no new file while less than 2 GB is free.
+\end{itemize}
+
+\paragraph{What needs Gaia DR3 ids.} These parts look stars up by their Gaia DR3 source id or use tables made for
+DR3. With a DR4 catalog they behave as follows:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{0.27\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
+  \toprule
+  \textbf{Feature} & \textbf{Why it is DR3} & \textbf{With a DR4 catalog} \\
+  \midrule
+  Radial velocities of fast nearby stars & a table of DR3 ids & the catalog's own DR4 radial velocities \\
+  Bright-star proper-motion correction (G < 13) & calibrated for the DR3 frame & off \\
+  Gaia archive check after a search & DR3 tables, DR3 ids & skipped; the catalog's quality part has DR4's flags \\
+  Error ellipse added to older favorites & archive query by DR3 id & skipped \\
+  Star names (UCAC4, Tycho-2, HIP) & Gaia's DR3 cross-match tables & not yet \\
+  UCAC proper motions of 2-parameter stars & made for DR3's 2-parameter stars & not built (DR4 has very few);
+    the per-event check still runs \\
+  Check our predictions (Occult archive) & the archive names DR3 stars & choose a DR3 catalog \\
+  \gui{Check OWC Feeds} & OWC events carry DR3 ids & matched by time only \\
+  VizieR link on the magnitude & VizieR's Gaia table is DR3 & no link \\
+  KStars / Stellarium star mark & they know ``Gaia DR3'' names & HIP name only \\
+  Observation reports (IOTA-ES, Tangra JSON) & a DR3 id field; Tangra JSON has no ``Gaia DR4'' & the field stays
+    empty and the check asks for the star: enter its DR3 id or another catalog's number \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+Not affected: the pick, pre-screens, the search itself, maps, previews, the WDS/VSX lookups (by position) and the
+path check.
+
+\begin{note}[Radial velocity and distance]
+  A radial velocity is measured from the Doppler shift in Gaia's spectra; it is not derived from the distance. What
+  depends on the distance is its effect on the star's position, the perspective acceleration, which grows with radial
+  velocity $\times$ parallax $\times$ proper motion: up to 75 mas by 2026 for Barnard's star, below 0.02 mas for
+  ordinary stars.
+\end{note}
+
 \section{Sharing pre-screens: the mirror and the pre-screen manager}
 \label{sec:sharing}
 A whole-Earth pre-screen takes hours to build: about a day for 70 days on an 8-core machine. One build serves every

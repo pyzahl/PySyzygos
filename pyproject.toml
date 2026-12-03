@@ -42,6 +42,8 @@ dependencies = [
 # faster pick site test (src/pysyzygos/fastkernels.py; NumPy is used without it). Intel Macs: no current Numba wheels
 # (the last, 0.62, needs NumPy < 2.4): left out there, they use NumPy; drop the marker once Numba supports them again
 fast = ["numba>=0.62; sys_platform != 'darwin' or platform_machine != 'x86_64'"]
+# EXPERIMENTAL Gaia DR4 catalog build (src/pysyzygos/starcat_dr4.py): ESA's DR4 files are Parquet
+dr4 = ["pyarrow>=15"]
 
 [project.urls]
 Homepage = "https://github.com/pyzahl/PySyzygos"

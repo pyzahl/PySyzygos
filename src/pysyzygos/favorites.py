@@ -830,8 +830,9 @@ def backfill_errors(ast_lookup=horizons_event, star_lookup=None, folder=DIR):
     todo = [e for e in items if not e.get("err_checked")]
     if not todo:
         return 0
-    stars = (star_lookup or doubles.fetch_star_errors)([e["record"].get("star") for e in todo
-                                                         if str(e["record"].get("star") or "").strip()])
+    stars = (star_lookup or doubles.fetch_star_errors)([e["record"].get("star") for e in todo   # DR3 ids only
+                                                         if str(e["record"].get("star") or "").strip()
+                                                         and (e["record"].get("star_release") or "Gaia DR3") == "Gaia DR3"])
     n = 0
     for e in todo:
         r, done = e["record"], True
