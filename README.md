@@ -1907,6 +1907,14 @@ pysyzygos report bodies_log.csv -o bodies_report.html --layout bodies   # planet
 
 
 
+**Re-using the events (Results tab).** **Copy targets** puts the asteroid numbers of the rows shown (after the
+filter bar), each once, on the clipboard: for OccultWatcher, Occult, a spreadsheet or a note. **Search these
+targets** puts them into the Search tab's target list (saved-pick switch off) and opens the Search tab. Uses: the
+same events for a **nearby site** (switch the site in the header and run: distances, chance, maps and previews are
+computed for it, no new pick), or with **another star catalog** (Gaia DR3 vs DR4; with "Start a fresh results list"
+off both predictions stand side by side, DR4 rows marked). The list holds only what the first search found at its
+site: give the first site a reach that covers the other one too (Site tab, "Reach (km)": the distance between the sites plus the usual reach) before its pick and search, or make the other site's own pick; keep the same search window.
+
 ### MAPS
 
 To import a KML file into Google Maps, you must use the Google My Maps platform on a web browser. Standard Google Maps allows you to view these custom maps, but the actual file upload has to take place through the My Maps editor.

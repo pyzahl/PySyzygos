@@ -139,6 +139,35 @@ chooses other columns: a list of (heading, source) pairs per table, where the so
 field (\cmd{"raw:star\_ra"}), \cmd{"*"} for all remaining fields, or a Python function. The files are UTF-8, so
 spreadsheets show ° and the Moon symbols correctly.
 
+\section{Re-using the events: \gui{Copy targets} and \gui{Search these targets}}
+\label{sec:retarget}
+Both buttons take the asteroids of the rows the table shows (after the filter bar), each once, in table order. A
+binary's body (\cmd{617+P}) counts as its system (\cmd{617}). \gui{Search these targets} fills \tab{Search}'s
+target list, switches \gui{Targets from the saved pick of this site} off and opens \tab{Search}; nothing runs until
+you click \gui{Run search}. \gui{Copy targets} puts the same list on the clipboard.
+
+\begin{itemize}
+  \item \textbf{A nearby site.} Switch the site in the header, then \gui{Search these targets} and \gui{Run
+    search}. The distances from the center line, the chance, the times, altitudes, maps and previews are all computed
+    again for that site, without a new pick. Leave \gui{Start a fresh results list} off to keep both sites in one
+    list (each row names its site; the filter bar's site menu shows one).
+  \item \textbf{Another star catalog.} Choose the other catalog in the header (for example Gaia DR3 and DR4) and run
+    the same list again. With \gui{Start a fresh results list} off, the two predictions of each event stand side by
+    side; DR4 rows carry a small \textbf{DR4} mark after the magnitude. Sort by the asteroid to see the pairs.
+  \item \textbf{Other uses.} \gui{Copy targets} gives a plain, comma-separated list of asteroid numbers for any
+    other program or note: an OccultWatcher or Occult target list, a spreadsheet, an e-mail to a colleague, or the
+    Planets \& Moons tab's own list.
+\end{itemize}
+
+\begin{caution}[Only what the first search found]
+  The list holds the asteroids whose events the first search found at its site. An event that passes too far
+  from that site (outside its reach) is not in the list, even if it would reach the second site. The simple remedy:
+  give the first site a reach that covers the other site too (\tab{Site}: \gui{Reach (km)}, at least the distance
+  between the sites plus the usual reach) before its pick and search; the second run then computes its own
+  distances, and the filter bar narrows each list. Or make the other site's own pick. Keep the search window (\tab{Search}: start and days) the same as the
+  first run, or the events of the list may fall outside it.
+\end{caution}
+
 \section{Keeping events: \favstar}
 \favstar\ in a row adds the event to your favorites (Chapter~\ref{ch:review}). \gui{\favstar\ Star all shown}, below
 the filter bar, adds every event the table shows.
