@@ -10,6 +10,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ### Added
 - GUI About box: a link to the user manual (PDF of the latest release).
+- Ready-made Gaia DR4 G 16 catalog on the project's mirror (3.9 GB in four parts): System tab, "Check online"
+  under Ready-made catalogs lists it, Download installs it in the background; `pysyzygos catalog fetch --release dr4
+  --dir gaia_dr4_g16 --groups quality,xref`. The mirror's `catalogs.json` (written by `catalog publish`) is read;
+  each archive's size and `.sha256` on the mirror must match the list (it can arrive before the archives), then
+  SHA-256 check and unpack as for the DR3 downloads.
 - Star names (UCAC4 / Tycho-2 / HIP) for DR4 catalogs, without coordinate matching: ESA's `dr3_neighbourhood` table
   (its probable matches; 3 columns, ~16 GB fetched) gives each DR4 star its DR3 id, and the xref part of a DR3
   catalog with names (G limit at least the DR4 one's) gives the names. A step of the DR4 build ("star names" ticked)

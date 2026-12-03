@@ -329,7 +329,13 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   parent of prescreen_manager.json share_dir, here ~/BNLBox/ZENODO-MIRROR-GAIA): pack in release/catalog_publish,
   copy to ROOT/catalog_<dr3|dr4>_<created date>/ as hidden '.x.copying' then os.replace, MIRROR_ENTRY
   catalog_release.json + ROOT/MIRROR_INDEX catalogs.json (merged by folder). stem_of(gmax, release). No client
-  fetch for DR4 archives yet (starcat.fetch knows the DR3 stems/ARCHIVE_SHA256 only).
+  fetch: `starcat.published()` (each `mirror_roots()` root's catalogs.json -> entries + 'base'),
+  `choose_published(entries, release, gmax)` (newest), `fetch_published(d, entry, groups)` (remote .sha256 and size
+  must equal the list's, then `_install` = the per-archive download/SHA/unpack shared with fetch; core build_id
+  check); CLI `catalog fetch --release dr4`; GUI System "Check online" also reads it -> `pg.cat_pub_draw` /
+  `cat_pub_get` (start_build fetch + release; Retry passes release). First published 2026-12-02:
+  catalog_dr4_2026-12-02/ (gaia_dr4_g16_v1_core 2.03, quality 1.08, extras 0.64, xref 0.12 GB); a real fetch of
+  core + xref took 1 min 50 s, files byte-identical to the build.
 - `pysyzygos/gaia_local.py`: (old format, before 1.3.0) builds/reads a local G-limited Gaia DR3 copy from ESA's CDN bulk files (`build`, `status`);
   one `.npy` per source file plus `.cells.npy` (1x1 deg cell index) and `.hpm.npy` (pm > 1500 mas/yr). No healpy.
   Ready-made copies (G <= 16, 18; no bright index) on Zenodo, concept DOI 10.5281/zenodo.23113337 (first version

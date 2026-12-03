@@ -1146,7 +1146,12 @@ selected. A converter for another source only has to write that layout (the Gaia
 > **EXPERIMENTAL, to be tested.** Gaia DR4 was released on 2026-12-02. PySyzygos can build and use a DR4 catalog
 > next to the DR3 ones; compare its events with a DR3 catalog's before relying on them.
 
-Build one in the System tab (**Build a catalog with another limit**, Release **Gaia DR4 (experimental)**, folder
+**Download it ready-made** (G 16, from the project's mirror, about 3.9 GB with all parts): System tab, Star catalog,
+**Check online** under "Ready-made catalogs": the Gaia DR4 line shows the parts and sizes; choose the parts and
+**Download** (it runs in the background like a build). Or `pysyzygos catalog fetch --release dr4 --dir gaia_dr4_g16
+--groups quality,xref`. Each archive is checked against the mirror's list and its SHA-256 before it is unpacked.
+
+Or build one yourself in the System tab (**Build a catalog with another limit**, Release **Gaia DR4 (experimental)**, folder
 `gaia_dr4_g16`, ...) or with `pysyzygos catalog build --release dr4 --dir gaia_dr4_g16 --gmax 16`; it needs pyarrow
 (`pip install pyarrow`, or the extra: `uv sync --extra dr4` / `pip install -e .[dr4]`). Then choose it in the
 header's catalog selector ("DR4 experimental"). What is different:

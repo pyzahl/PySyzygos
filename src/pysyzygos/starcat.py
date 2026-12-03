@@ -1834,39 +1834,115 @@ def fetch(d, gmax=16.0, groups=("quality",), keep_archive=False, files=None, mir
         if not found or not expect:
             sys.exit(f"{name}: not found on Zenodo nor on a mirror (offline?); rerun later, or build from ESA's files "
                      f"(--source esa)")
-        size = found[0][2]
-        archive = os.path.join(os.path.dirname(os.path.abspath(d)), name)
-        free = shutil.disk_usage(os.path.dirname(archive)).free
-        if free < 2.4 * size:
-            sys.exit(f"not enough disk space next to {d}: {2.4 * size / 1e9:.1f} GB needed, {free / 1e9:.1f} GB free")
-        print(f"   {name}, {size / 1e9:.2f} GB ({GROUP_TEXT[g]})", flush=True)
-        if not os.path.isfile(archive):
-            for k, (label, url, _) in enumerate(found):
-                have = os.path.getsize(archive + ".part") if os.path.isfile(archive + ".part") else 0
-                print(f"   downloading from {label}" + (f", resuming at {have / 1e9:.2f} GB" if have else "")
-                      + " (progress every 10 s)", flush=True)
-                try:
-                    GL._fetch_resume(url, size, archive + ".part")
-                    break
-                except Exception as e:                           # this source failed: the next one resumes the .part
-                    if k == len(found) - 1:
-                        raise
-                    print(f"   {label} failed ({str(e)[:100]}); trying the next source", flush=True)
-            print("   checking the SHA-256 ...", flush=True)
-            if GL._sha256(archive + ".part") != expect:
-                os.remove(archive + ".part")
-                sys.exit(f"{name}: SHA-256 mismatch (corrupt download, deleted); rerun to download again")
-            GL.replace_file(archive + ".part", archive)
-        elif GL._sha256(archive) != expect:
-            sys.exit(f"{archive} exists but its SHA-256 does not match; delete it and rerun")
-        print(f"   unpacking {name} ...", flush=True)
-        GL.unpack_archive(archive, d, need="catalog.json" if g == "core" else f"{g}.json")
-        if g != "core" and not group_ok(d, g):
-            remove_group(d, g)
-            sys.exit(f"{name} does not belong to the catalog in {d} (another build): download the core again")
-        if not keep_archive:
-            os.remove(archive)
-        print(f"   {g}: done ({GROUP_TEXT[g]})", flush=True)
+        _install(d, name, g, found, found[0][2], expect, keep_archive)
+    return status(d)
+
+
+def _install(d, name, g, found, size, expect, keep_archive=False):
+    """Download archive `name` (part g) from the first working of found [(label, url, size)] (resumable, the next
+    source continues a partial file), check its SHA-256 (expect), unpack it into d, check a part belongs to d's
+    core. Shared by fetch (DR3 ready-made) and fetch_published (a catalog listed on the mirror)."""
+    from pysyzygos import gaia_local as GL
+    archive = os.path.join(os.path.dirname(os.path.abspath(d)), name)
+    free = shutil.disk_usage(os.path.dirname(archive)).free
+    if free < 2.4 * size:
+        sys.exit(f"not enough disk space next to {d}: {2.4 * size / 1e9:.1f} GB needed, {free / 1e9:.1f} GB free")
+    print(f"   {name}, {size / 1e9:.2f} GB ({GROUP_TEXT[g]})", flush=True)
+    if not os.path.isfile(archive):
+        for k, (label, url, _) in enumerate(found):
+            have = os.path.getsize(archive + ".part") if os.path.isfile(archive + ".part") else 0
+            print(f"   downloading from {label}" + (f", resuming at {have / 1e9:.2f} GB" if have else "")
+                  + " (progress every 10 s)", flush=True)
+            try:
+                GL._fetch_resume(url, size, archive + ".part")
+                break
+            except Exception as e:                           # this source failed: the next one resumes the .part
+                if k == len(found) - 1:
+                    raise
+                print(f"   {label} failed ({str(e)[:100]}); trying the next source", flush=True)
+        print("   checking the SHA-256 ...", flush=True)
+        if GL._sha256(archive + ".part") != expect:
+            os.remove(archive + ".part")
+            sys.exit(f"{name}: SHA-256 mismatch (corrupt download, deleted); rerun to download again")
+        GL.replace_file(archive + ".part", archive)
+    elif GL._sha256(archive) != expect:
+        sys.exit(f"{archive} exists but its SHA-256 does not match; delete it and rerun")
+    print(f"   unpacking {name} ...", flush=True)
+    GL.unpack_archive(archive, d, need="catalog.json" if g == "core" else f"{g}.json")
+    if g != "core" and not group_ok(d, g):
+        remove_group(d, g)
+        sys.exit(f"{name} does not belong to the catalog in {d} (another build): download the core again")
+    if not keep_archive:
+        os.remove(archive)
+    print(f"   {g}: done ({GROUP_TEXT[g]})", flush=True)
+
+
+def mirror_roots():
+    """The mirrors' root folders (each catalog mirror folder's parent: .../catalog_v2.1/ -> .../), where catalog
+    publish puts catalogs.json and the catalog_<release>_<date>/ folders."""
+    out = []
+    for m in mirrors():
+        r = m.rstrip("/").rsplit("/", 1)[0] + "/"
+        if r not in out:
+            out.append(r)
+    return out
+
+
+def published(roots=None, get=None):
+    """The catalogs listed on the mirrors (each root's catalogs.json, written by publish): entries as publish wrote
+    them plus 'base' (the folder's address). A mirror that does not answer is skipped. get(url) -> text (tests)."""
+    get = get or _get_text
+    out, seen = [], set()
+    for root in (mirror_roots() if roots is None else roots):
+        try:
+            idx = json.loads(get(root + MIRROR_INDEX))
+        except Exception:
+            continue
+        for e in idx.get("catalogs", []):
+            key = (e.get("folder"), e.get("build_id"))
+            if key in seen or not e.get("folder") or not e.get("parts"):
+                continue
+            seen.add(key)
+            out.append(dict(e, base=root + e["folder"] + "/"))
+    return sorted(out, key=lambda e: (e.get("release", ""), float(e.get("gmax", 0)), e.get("published", "")))
+
+
+def choose_published(entries, release, gmax=None):
+    """The newest published catalog of this release ('dr4' or 'Gaia DR4') and limit (None: the brightest limit)."""
+    rel = release if release.startswith("Gaia ") else "Gaia " + release.upper()
+    c = [e for e in entries if e.get("release") == rel and (gmax is None or abs(float(e["gmax"]) - float(gmax)) < 1e-9)]
+    if gmax is None and c:
+        g0 = min(float(e["gmax"]) for e in c)
+        c = [e for e in c if abs(float(e["gmax"]) - g0) < 1e-9]
+    return max(c, key=lambda e: e.get("published", "")) if c else None
+
+
+def fetch_published(d, entry, groups=("quality", "xref"), keep_archive=False, get=None, size_of=None):
+    """Install a catalog listed on the mirror (published entry) into d: the core, then the parts in groups that the
+    entry has. Each archive is checked first against the list: its .sha256 on the mirror and its size there must match
+    (the list can arrive before the archives while the mirror is still uploading), then downloaded, SHA-256 checked
+    and unpacked (_install). Returns status(d)."""
+    get = get or _get_text
+    size_of = size_of or _remote_size
+    parts = {p["part"]: p for p in entry["parts"]}
+    want = (["core"] if not is_format2(d) else []) + [g for g in groups if g in parts and g != "core"
+                                                      and not (is_format2(d) and group_ok(d, g))]
+    if entry.get("experimental"):
+        print(f"   {entry.get('release')} catalog (EXPERIMENTAL), G <= {float(entry['gmax']):g}, "
+              f"{entry.get('n_stars', 0) / 1e6:.1f} M stars, published {entry.get('published', '?')}", flush=True)
+    for g in want:
+        p = parts[g]
+        url = entry["base"] + p["archive"]
+        try:
+            sha = get(url + ".sha256").split()[0]
+        except Exception as e:
+            sys.exit(f"{p['archive']}: its checksum file is not on the mirror yet ({str(e)[:80]}); try again later")
+        size = size_of(url)
+        if sha != p["sha256"] or (size is not None and size != p["bytes"]):
+            sys.exit(f"{p['archive']}: the mirror does not hold the listed file yet (still uploading?); try again later")
+        _install(d, p["archive"], g, [("mirror", url, p["bytes"])], p["bytes"], p["sha256"], keep_archive)
+        if g == "core" and _manifest(d).get("build_id") != entry.get("build_id"):
+            sys.exit(f"{d}: the core is another build than the list says; delete {d} and download again")
     return status(d)
 
 
@@ -1999,6 +2075,12 @@ def main(argv=None):
                      f"still pending.")
         print(f"catalog build finished: {a.dir}" if is_format2(a.dir) else f"catalog build stopped: {a.dir} (run again "
               f"to resume)", flush=True)
+    elif a.cmd == "fetch" and a.release != "dr3":                 # a catalog listed on the mirror (catalog publish)
+        e = choose_published(published(), a.release, a.gmax)
+        if not e:
+            sys.exit(f"no {a.release.upper()} catalog" + (f" with G <= {a.gmax:g}" if a.gmax else "")
+                     + f" listed on the mirror ({', '.join(mirror_roots())})")
+        fetch_published(a.dir, e, groups, a.keep_archive)
     elif a.cmd == "fetch":
         fetch(a.dir, 16.0 if a.gmax is None else a.gmax, groups, a.keep_archive)
     elif a.cmd == "add":

@@ -206,6 +206,24 @@ mt = {f: os.path.getmtime(os.path.join(dest, f)) for f in os.listdir(dest) if f.
 SC.publish(out, root, work=work, log=lambda *a: None)                         # again: the archives stay
 assert mt == {f: os.path.getmtime(os.path.join(dest, f)) for f in os.listdir(dest) if f.endswith(".xz")}
 assert len(json.load(open(os.path.join(root, SC.MIRROR_INDEX)))["catalogs"]) == 1
+# ... and from the mirror again: its list, the newest DR4 entry, download + checks + unpack into a new folder
+from pysyzygos import gaia_local as GL
+GL._fetch_resume = lambda url, size, dst, tries=6: shutil.copyfile(url[len("file://"):], dst)
+ents = SC.published(roots=["file://" + root + "/"])
+e = SC.choose_published(ents, "dr4", 16)
+assert e and e["base"].endswith(os.path.basename(dest) + "/") and SC.choose_published(ents, "dr4", 18) is None
+d5 = os.path.join(tempfile.mkdtemp(), "gaia_dr4_g16")
+SC.fetch_published(d5, e, ("quality", "xref"))
+assert SC._manifest(d5)["build_id"] == SC._manifest(out)["build_id"] and not SC.is_dr3(d5)
+assert set(SC.groups_present(d5)) == {"core", "quality", "xref"}
+assert np.array_equal(np.load(os.path.join(d5, "core.npy")), np.load(os.path.join(out, "core.npy")))
+assert np.array_equal(np.load(os.path.join(d5, "xref.npy")), np.load(os.path.join(out, "xref.npy")))
+bad = dict(e, parts=[dict(p, sha256="0" * 64) if p["part"] == "extras" else p for p in e["parts"]])
+try:                                                                        # list and mirror disagree: refused
+    SC.fetch_published(d5, bad, ("extras",))
+    raise AssertionError("a mismatching archive was installed")
+except SystemExit:
+    pass
 man["partial_sky"] = True
 json.dump(man, open(os.path.join(out, "catalog.json"), "w"))
 try:

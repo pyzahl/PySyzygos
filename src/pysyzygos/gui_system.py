@@ -105,7 +105,7 @@ def start_build(folder, gmax, workers=6, xref=True, fetch=None, groups=None, rel
     if fetch:
         groups = groups or ("quality,extras" + (",xref" if xref else ""))
         args = [sys.executable, "-u", "-m", "pysyzygos", "catalog", "fetch", "--dir", folder, "--gmax", f"{gmax:g}",
-                "--groups", groups]
+                "--groups", groups] + (["--release", release] if release != "dr3" else [])
     else:
         args = [sys.executable, "-u", "-m", "pysyzygos", "catalog", "build", "--dir", folder, "--gmax", f"{gmax:g}",
                 "--workers", str(int(workers))] + (["--release", "dr4"] if release == "dr4" else []) \
@@ -497,6 +497,8 @@ def handlers(pg):
                 ui.button("Check online", on_click=lambda: pg.cat_ready_check()).props("flat dense")
             pg.cat_ready = ui.column().classes("w-full gap-1")
             pg.cat_ready_draw(READY["info"] or starcat.ready_made(online=False), READY["online"])
+            pg.cat_pub = ui.column().classes("w-full gap-1")              # catalogs listed on the mirror (DR4)
+            pg.cat_pub_draw(READY.get("published"))
             # another limit (G 18, ...): built from ESA's files in the background (build_state / start_build)
             ui.label("Build a catalog with another limit (from ESA's files, in the background; G \u2264 16 and "
                      "18.7 are ready-made: downloaded from Zenodo instead, all parts)").classes(
@@ -594,9 +596,68 @@ def handlers(pg):
                                   ).props("outline dense color=primary")
     pg.cat_ready_draw = cat_ready_draw
 
+    PUB_PARTS = {"quality,xref": "core + quality + star names (recommended)", "quality": "core + quality",
+                 "none": "core only", "quality,extras,xref": "all parts"}
+
+    def cat_pub_draw(entries):
+        """The non-DR3 catalogs listed on the mirror (catalogs.json, `catalog publish`): one line each, installed
+        folder or Download; nothing before Check online."""
+        pg.cat_pub.clear()
+        if entries is None:
+            return
+        with pg.cat_pub:
+            other = [e for e in entries if e.get("release") != starcat.RELEASE]
+            if not other:
+                ui.label("No Gaia DR4 catalog on the mirror yet").classes("text-sm text-slate-400")
+            for e in other:
+                g = float(e["gmax"])
+                sizes = " \u00b7 ".join(f"{p['part']} {p['bytes'] / 1e9:.1f} GB" for p in e["parts"])
+                have = [f for f in sorted(os.listdir(ROOT)) if starcat.is_format2(os.path.join(ROOT, f))
+                        and starcat._manifest(os.path.join(ROOT, f)).get("build_id") == e.get("build_id")]
+                with ui.row().classes("items-center gap-3"):
+                    ui.label(f"{e['release'].replace('Gaia ', '')} G \u2264 {g:g}").classes("text-sm font-medium w-24")
+                    ui.label(f"{e.get('n_stars', 0) / 1e6:.1f} M stars \u00b7 {sizes} \u2014 mirror, published "
+                             f"{str(e.get('published', ''))[:10]}" + (" \u00b7 experimental" if e.get("experimental")
+                                                                         else "")).classes("text-sm text-slate-700")
+                    if have:
+                        ui.label(f"installed: {', '.join(have)}").classes("text-sm text-green-800")
+                    else:
+                        sel = ui.select(PUB_PARTS, value="quality,xref").props("dense outlined").classes("w-72")
+                        ui.button("Download", on_click=lambda e=e, sel=sel: pg.cat_pub_get(e, sel.value)
+                                  ).props("outline dense color=primary")
+    pg.cat_pub_draw = cat_pub_draw
+
+    def cat_pub_get(e, parts):
+        """Download a catalog listed on the mirror into a new folder in the background (catalog fetch --release)."""
+        want = ["core"] + [p for p in parts.split(",") if p != "none"]
+        gb = sum(p["bytes"] for p in e["parts"] if p["part"] in want) / 1e9
+        free = shutil.disk_usage(ROOT).free / 1e9
+        if free < 2.4 * gb:
+            ui.notify(f"Not enough disk space: about {2.4 * gb:.0f} GB needed while unpacking, {free:.0f} GB free",
+                      type="warning")
+            return
+        st = build_state()
+        if st and pid_alive(st["pid"]):
+            ui.notify(f"A build or download is running ({st['dir']}): one at a time", type="warning")
+            return
+        rel = e["release"].replace("Gaia ", "").lower()
+        g = float(e["gmax"])
+        folder = build_folder(g, rel)
+        start_build(folder, g, xref="xref" in parts, fetch=True, groups=parts, release=rel)
+        ui.notify(f"Downloading {e['release']} G \u2264 {g:g} ({gb:.1f} GB) into {folder} in the background; "
+                  f"progress below", type="positive", multi_line=True)
+        BUILD["running"] = True
+        pg.cat_build_tick()
+    pg.cat_pub_get = cat_pub_get
+
     async def cat_ready_check():
         """Ask Zenodo (newest version) and the mirrors what is ready-made."""
         n = ui.notification("Asking Zenodo and the mirror \u2026", spinner=True, timeout=None)
+        try:
+            READY["published"] = await run.io_bound(starcat.published)
+        except Exception:                                # the mirror's list: optional
+            READY["published"] = []
+        pg.cat_pub_draw(READY["published"])
         try:
             READY["info"] = await run.io_bound(starcat.ready_made, True)
             READY["online"] = True
@@ -703,7 +764,8 @@ def handlers(pg):
         """The same build again: the finished steps are skipped, the pending ones tried once more."""
         st = build_state()
         if st and st.get("fetch"):                    # a stopped download: resumed (the .part file is kept)
-            start_build(st["dir"], st["gmax"], xref=st.get("xref", True), fetch=True, groups=st.get("groups"))
+            start_build(st["dir"], st["gmax"], xref=st.get("xref", True), fetch=True, groups=st.get("groups"),
+                        release=st.get("release", "dr3"))
             BUILD["running"] = True
             pg.cat_build_tick()
         elif st:
