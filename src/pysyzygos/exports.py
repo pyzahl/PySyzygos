@@ -89,6 +89,8 @@ def event_shown(e):
         star_name=e.get("star_name") or "", star_other_names=e.get("star_tip") or "", kind=e["kind"],
         star_mag=R.fmt(e["mag"]) + (f" \u26a0 star \u00b1{R.star_uncertain(e):.0f} km" if R.star_uncertain(e)
                                     else f" \u2691 {e['sflag']}" if e.get("sflag") else "")
+        + (f" {str(e['star_release']).replace('Gaia ', '')}" if (e.get("star_release") or "Gaia DR3") != "Gaia DR3"
+           else "")                                                  # report.release_mark
         + (" pm ?" if e.get("pm_check") else "")                    # proper-motion check not done (report.pm_check_mark)
         + (" WDS" if e.get("wds") else "") + (" var" if e.get("var") else "")   # report.star_info_mark
         + (f" {R.twilight_text(e.get('sun'))}" if R.twilight_text(e.get("sun")) else ""),

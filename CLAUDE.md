@@ -776,6 +776,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   gui_common.BUSY_CSS and ui.timer(1 s) -> `busy_tick` (body classes pyo-busy-proc/-fav via run_javascript only on a
   change). Stripes on a ::after overlay: Quasar's button background rule is !important inside a cascade layer and
   beats any page rule on the button itself.
+- report.dedupe (reruns: same tid, star, site_name, within 300 s; the later wins) also compares star_release
+  (2026-12-03: a DR4 run added to a DR3 list hid the DR3 rows); `release_mark` (span.srel "DR4" after the magnitude,
+  part of star_mark; exports.event_shown star_mag " DR4").
 - Results tab target buttons (2026-12-03, user: re-run found events with DR3 vs DR4): `pg.res_targets(to_search)`
   from pg.shown_keys(pg.frame) (event keys 'target|utc', filter + order; binary bodies 617+P -> 617) -> clipboard
   (navigator.clipboard in secure contexts, else textarea + execCommand: server mode over http) or pg.s_targets +

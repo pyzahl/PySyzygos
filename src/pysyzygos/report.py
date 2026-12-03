@@ -495,12 +495,14 @@ def group_mark(e):
 
 def dedupe(events, tol=300.0):
     """Reruns append the same event again; the later log line replaces the earlier one. The same event at another
-    site (a list of several sites: Automation, searches at several sites) is an event of its own."""
+    site (a list of several sites: Automation, searches at several sites) is an event of its own, and so is the same
+    event computed with another Gaia release's catalog (DR3 vs DR4: often the same source id, another prediction)."""
     kept = []
     for ev in events:
         for i, k in enumerate(kept):
             if k["tid"] == ev["tid"] and k["star"] == ev["star"] and (k.get("site_name") or "") == (
-                    ev.get("site_name") or "") and abs((k["when"] - ev["when"]).total_seconds()) < tol:
+                    ev.get("site_name") or "") and (k.get("star_release") or "Gaia DR3") == (
+                    ev.get("star_release") or "Gaia DR3") and abs((k["when"] - ev["when"]).total_seconds()) < tol:
                 kept[i] = ev
                 break
         else:
@@ -614,8 +616,9 @@ span.wx-cloudy{background:color-mix(in srgb,#64748b 18%,transparent);color:var(-
 .badge.kind{background:color-mix(in srgb,#7c3aed 14%,transparent);color:#6d28d9;font-size:.72rem}
 sup.bin{color:#0891b2;font-weight:600;margin-left:3px;cursor:help;white-space:nowrap}
 span.dbl{color:#b26a00;font-weight:600;cursor:help;white-space:nowrap}
-span.swds,span.svar{font-size:.78em;border-radius:3px;padding:0 .25em;margin-left:.2em;cursor:help;white-space:nowrap}
+span.swds,span.svar,span.srel{font-size:.78em;border-radius:3px;padding:0 .25em;margin-left:.2em;cursor:help;white-space:nowrap}
 span.swds{color:#6a4c93;border:1px solid #b9a6d6}
+span.srel{color:#1d4ed8;border:1px solid #93c5fd}
 span.svar{color:#00796b;border:1px solid #80cbc4}
 span.sflag{color:#b26a00;font-size:85%;cursor:help;white-space:nowrap}
 span.twi{color:#8a6d00;font-size:85%;cursor:help;white-space:nowrap}
@@ -1233,7 +1236,17 @@ def star_mark(e):
     """After the star magnitude: a red '⚠ star ±150 km' when the star's position is too uncertain for this path
     (2-parameter star without a proper motion, ...), else the small '⚑ RUWE 1.65' for a supplement star; empty for a
     main-catalog star. Plus pm_check_mark when the proper-motion check was not done."""
-    return _star_mark(e) + pm_check_mark(e) + star_info_mark(e)
+    return _star_mark(e) + release_mark(e) + pm_check_mark(e) + star_info_mark(e)
+
+
+def release_mark(e):
+    """' DR4' after the magnitude when the star comes from a Gaia DR4 catalog (DR3, the default, is not marked): the
+    same event computed with both catalogs shows as two rows."""
+    rel = str(e.get("star_release") or "Gaia DR3")
+    if rel == "Gaia DR3":
+        return ""
+    return (f' <span class="srel" title="star from a {esc(rel)} catalog (experimental): its own id, position and '
+            f'proper motion">{esc(rel.replace("Gaia ", ""))}</span>')
 
 
 def star_info_mark(e):

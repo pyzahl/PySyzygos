@@ -63,6 +63,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 - Search tab: "Start a fresh results list" is remembered (gui_state). A page rebuilt after a long disconnect (a long
   search with a stalled or swapped-out browser) came back with it ticked, so the next search replaced the list.
   Likewise the Automation tab's checkbox.
+- Results added to a list with another catalog (DR3 then DR4, "Start a fresh results list" off) were in the
+  database but the report showed one row per event: its rerun merge (same asteroid, star id, site and time) took
+  the DR4 row for a rerun of the DR3 one (most DR4 stars keep their DR3 id). The Gaia release is now part of that
+  rule: both rows show, DR4 ones with a blue "DR4" mark after the magnitude (also in the CSV export).
 - The GUI stays responsive while a pick or search runs (tabs could not be switched until it ended): the log boxes
   are a light `FastLog` (one text block, lines appended in batches 4 times a second, trimmed in the browser) instead
   of NiceGUI's ui.log, which made a page element per line and re-sent its 3,000 children on every new line.
