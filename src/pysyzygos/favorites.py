@@ -940,7 +940,8 @@ def event_info(entry):
     hm = lambda u: (("≈ " if str(u).startswith("~") else "") + str(u).lstrip("~")[11:19] + " UT") if u else "—"
     pred = [("Last updated", t(run.get("run_utc"))),
             ("Computed by", f"PySyzygos {entry.get('version', '?')}"),
-            ("Data sources", "JPL Horizons / Gaia DR3 (local catalog)" + (", NAIF" if body else "")),
+            ("Data sources", f"JPL Horizons / {r.get('star_release') or 'Gaia DR3'} (local catalog)"
+             + (", NAIF" if body else "")),
             ("Orbit", (ph.get("orbit") or ["—"])[0] if not body else "planetary ephemeris (Horizons)"),
             ("Error (path widths)", f"{s1 / (2 * rad):.2f}" if s1 and rad else "—"),
             ("Error in time", f"≈ {s1 / speed:.1f} s" if s1 and speed else "—"),

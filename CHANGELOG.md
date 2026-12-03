@@ -10,6 +10,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ### Added
 - GUI About box: a link to the user manual (PDF of the latest release).
+- The event preview's header and the favorites' "Data sources" line name the catalog's Gaia release (DR4 stars
+  were shown as "Gaia DR3 <id>" there).
 - Gaia DR4 star catalogs, EXPERIMENTAL (DR4 released 2026-12-02): `pysyzygos catalog build --release dr4` and the
   System tab's catalog build (Release "Gaia DR4 (experimental)", with a note). ESA's DR4 files are Parquet: only the
   needed columns are fetched by range requests (~31 % of 581 GB for the whole sky; the new optional extra `dr4` =

@@ -1435,7 +1435,7 @@ def write_preview(record, target_id, stem):
         zoom_field = float(max(2.4 * max(seps or [0.0]), 16 * main_r, 2.0))
         field = zoom_field
         dur = record.get("duration_s") or 0.0
-        sub = (f"Gaia DR3 {record['star']} \u00b7 G {record['mag']:.2f} \u00b7 "
+        sub = (f"{corridor.GAIA_RELEASE} {record['star']} \u00b7 G {record['mag']:.2f} \u00b7 "
                + (f"D {record['d_utc'][11:21]} \u00b7 R {record['r_utc'][11:21]} UT \u00b7 {dur / 60:.1f} min"
                   if record.get("d_utc") else f"passes {record['min_distance'] - record['r_km']:.0f} km outside the limb"))
     stars = LOCAL.cone(record["star_ra"], record["star_dec"], field / 60 * 0.75, config.preview_mag_limit)
@@ -1487,7 +1487,7 @@ def write_preview(record, target_id, stem):
                              dict(ra=record["star_ra"], dec=record["star_dec"], g=record["mag"]), track, fov,
                              config.preview_field_factor,
                              title=f"{record['target_name']}  {record['best_utc'][:19].replace('T', ' ')} UT",
-                             subtitle=sub or (f"Gaia DR3 {record['star']} \u00b7 G {record['mag']:.2f} \u00b7 drop "
+                             subtitle=sub or (f"{corridor.GAIA_RELEASE} {record['star']} \u00b7 G {record['mag']:.2f} \u00b7 drop "
                                       f"{record['mag_drop']:.2f} mag \u00b7 max {record['max_duration_s']:.2f} s \u00b7 "
                                       f"miss {record['min_distance']:.1f} km"), disks=disks, body_name=name,
                              field_arcmin=zoom_field, corridor_arcsec=np.degrees(corr_km / delta) * 3600, corridor_km=corr_km,
