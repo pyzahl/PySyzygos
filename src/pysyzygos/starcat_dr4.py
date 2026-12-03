@@ -341,8 +341,10 @@ def fix_nss(d, regions=None, log=print, fetch_list=None, get=None):
         with ThreadPoolExecutor(NSS_THREADS) as ex:
             for df in ex.map(one, jobs):
                 done += 1
-                df = df[df.pmra.notna() & np.isin(df.source_id.to_numpy(np.int64), ids)]
-                for r in df.itertuples(index=False):
+                sid = df.source_id.to_numpy(np.int64)             # ids is sorted: a binary search, not np.isin
+                at = np.clip(np.searchsorted(ids, sid), 0, max(len(ids) - 1, 0))   # (isin re-sorted 2.75 M per file)
+                df = df[df.pmra.notna().to_numpy() & (ids[at] == sid)]
+                for r in df.itertuples(index=False):              # only the matches (a few hundred per file)
                     got.setdefault(int(r.source_id), r)
                 if done % 100 == 0 or done == len(jobs):
                     print(f"\r   NSS files {done}/{len(jobs)}, {len(got):,} of {len(rows):,} found", end="", flush=True)
@@ -361,7 +363,7 @@ def fix_nss(d, regions=None, log=print, fetch_list=None, get=None):
             if q is not None:
                 qq = np.array(q[pos])
                 for k in ("parallax_error", "pmra_error", "pmdec_error"):
-                    qq[k] = col(k)
+                    qq[k] = np.minimum(col(k), starcat.F2_MAX)      # float16: huge stays huge, not inf
                 q[pos] = qq
             filled = len(hit)
             fast = pos[np.hypot(c["pmra"].astype(float), c["pmdec"].astype(float)) > starcat.HIGH_PM_MAS]
@@ -392,3 +394,138 @@ def list_files_at(base, text=None):
         if len(parts) >= 2 and parts[0].endswith(".parquet") and parts[-1].isdigit():
             out.append((parts[0][2:] if parts[0].startswith("./") else parts[0], int(parts[-1])))
     return out
+
+
+# ----------------------------------------------------------------------------------------------- star names (xref)
+# DR4 has no Tycho-2 / Hipparcos cross-match tables; it has dr3_neighbourhood: each DR4 source's DR3 counterpart
+# (ESA's match, proper motion propagated, probable_match). Our DR3 catalogs carry UCAC4 / TYC / HIP per DR3 source id
+# (their xref part), so the names come by two id lookups: DR4 id -> DR3 id -> DR3 xref. No coordinate matching here.
+NB_TABLE = "Dr3Neighbourhood"
+NB_COLUMNS = ["source_id", "dr3_source_id", "probable_match"]
+NB_CHECKPOINT = "xref_dr4.partial.npz"     # dr3 id per row + the files done (resume)
+NB_CHECK_EVERY = 200                      # files between checkpoints
+
+
+def dr3_catalog_for(d, root="."):
+    """The DR3 catalog (folder) whose xref part names the stars of DR4 catalog d: complete, with xref, a G limit at
+    least d's (the smallest such), or None."""
+    from pysyzygos import starcat
+    g = float(starcat._manifest(d)["gmax"])
+    best = None
+    for f in sorted(os.listdir(root)):
+        p = os.path.join(root, f)
+        try:
+            if not (starcat.is_format2(p) and starcat.is_dr3(p) and "xref" in starcat.groups_present(p)):
+                continue
+            gm = float(starcat._manifest(p)["gmax"])
+        except (OSError, ValueError, KeyError):
+            continue
+        if gm >= g - 1e-9 and (best is None or gm < best[0]):
+            best = (gm, p)
+    return best[1] if best else None
+
+
+def build_xref_dr4(d, dr3=None, log=print, fetch_list=None, get=None):
+    """The xref part (UCAC4 / TYC / HIP) of DR4 catalog d through ESA's dr3_neighbourhood (its probable matches) and
+    DR3 catalog dr3's xref part (default: dr3_catalog_for). Writes xref.npy + xref.json, adds 'xref' to catalog.json
+    with 'xref_dr4' (counts, the DR3 catalog). Resumes from NB_CHECKPOINT. Returns the counts."""
+    from concurrent.futures import ThreadPoolExecutor
+    from pysyzygos import starcat, gaia_local as GL
+    man = starcat._manifest(d)
+    dr3 = dr3 or dr3_catalog_for(d, os.path.dirname(os.path.abspath(d)) or ".")
+    if not dr3:
+        raise RuntimeError(f"no Gaia DR3 catalog with star names (xref part) and G >= {man['gmax']:g} next to {d}: "
+                           f"install one (System tab: ready-made catalogs, with star names) first")
+    n = int(man["n_stars"])
+    print(f"   star names for {n / 1e6:.1f} M stars: ESA's dr3_neighbourhood (DR4 id -> DR3 id), then the names of "
+          f"{os.path.basename(os.path.normpath(dr3))}", flush=True)
+    core = np.load(os.path.join(d, "core.npy"), mmap_mode="r")
+    ids = np.array(core["source_id"])
+    core = None
+    order = np.argsort(ids, kind="stable")
+    sids = ids[order]
+    ids = None
+    ck = os.path.join(d, NB_CHECKPOINT)
+    dr3_of = np.zeros(n, np.int64)                                 # 0 = no probable DR3 counterpart (yet)
+    done = set()
+    if os.path.isfile(ck):
+        z = np.load(ck, allow_pickle=False)
+        if str(z["build_id"]) == str(man.get("build_id")) and len(z["dr3_of"]) == n:
+            dr3_of, done = np.array(z["dr3_of"]), set(str(x) for x in z["done"])
+            print(f"   resumed: {len(done)} files done before", flush=True)
+        z = None
+    base = U.URL_GAIA_DR4_XMATCH + NB_TABLE + "/"
+    files = list_files_at(base, fetch_list(base + "_data_file_sizes.txt") if fetch_list else None)
+    todo = [(nm, z) for nm, z in files if nm not in done]
+
+    def one(job):
+        nm, size = job
+        t = read_columns(base + nm, size, NB_COLUMNS, get=get).to_pandas()
+        t = t[t["probable_match"].fillna(False).astype(bool).to_numpy()]
+        s4 = t["source_id"].to_numpy(np.int64)
+        at = np.clip(np.searchsorted(sids, s4), 0, max(len(sids) - 1, 0))
+        hit = sids[at] == s4 if len(sids) else np.zeros(len(s4), bool)
+        return nm, order[at[hit]], t["dr3_source_id"].to_numpy(np.int64)[hit]
+
+    def save():
+        tmp = ck + ".tmp.npz"
+        np.savez(tmp, dr3_of=dr3_of, done=np.array(sorted(done)), build_id=np.array(str(man.get("build_id"))))
+        os.replace(tmp, ck)
+    k = 0
+    with ThreadPoolExecutor(NSS_THREADS) as ex:
+        for nm, rows, d3 in ex.map(one, todo):
+            dr3_of[rows] = d3
+            done.add(nm)
+            k += 1
+            if k % 50 == 0 or k == len(todo):
+                print(f"\r   neighbourhood files {len(done)}/{len(files)}, {int((dr3_of > 0).sum()):,} of {n:,} with a "
+                      f"DR3 id", end="", flush=True)
+            if k % NB_CHECK_EVERY == 0:
+                save()
+    print(flush=True)
+    save()
+    sids = order = None
+    # DR3 id -> the DR3 catalog's row -> its names
+    m3 = np.load(os.path.join(dr3, "core.npy"), mmap_mode="r")
+    d3ids = np.array(m3["source_id"])
+    m3 = None
+    o3 = np.argsort(d3ids, kind="stable")
+    s3 = d3ids[o3]
+    d3ids = None
+    x3 = np.load(os.path.join(dr3, "xref.npy"), mmap_mode="r")
+    tmp = os.path.join(d, "xref.npy.tmp")
+    out = np.lib.format.open_memmap(tmp, mode="w+", dtype=starcat.XREF, shape=(n,))
+    named = dict(ucac4=0, tyc=0, hip=0)
+    with_dr3 = int((dr3_of > 0).sum())
+    for i in range(0, n, starcat.XREF_BLOCK):
+        q = dr3_of[i:i + starcat.XREF_BLOCK]
+        blk = np.zeros(len(q), starcat.XREF)
+        at = np.clip(np.searchsorted(s3, q), 0, max(len(s3) - 1, 0))
+        ok = (q > 0) & (s3[at] == q)
+        if ok.any():
+            rows3 = np.sort(o3[at[ok]])                           # memmap reads in row order
+            back = np.argsort(np.argsort(o3[at[ok]]))
+            vals = np.array(x3[rows3])[back]
+            blk[ok] = vals
+        out[i:i + len(q)] = blk
+        for kk in named:
+            named[kk] += int((blk[kk] > 0).sum())
+    out.flush()
+    out = x3 = None
+    GL.replace_file(tmp, os.path.join(d, "xref.npy"))
+    starcat._write_json(os.path.join(d, "xref.json"), dict(group="xref", build_id=man["build_id"], n_stars=n,
+                                                           source="dr3_neighbourhood + " + os.path.basename(
+                                                               os.path.normpath(dr3))))
+    man = starcat._manifest(d)
+    man["groups"] = [g for g in ["core"] + list(starcat.GROUPS) if g == "core" or g in man.get("groups", [])
+                     or g == "xref"]
+    man["xref_dr4"] = dict(dr3_catalog=os.path.basename(os.path.normpath(dr3)), with_dr3_id=with_dr3, **named,
+                           table="dr3_neighbourhood (probable_match)", when=time.strftime("%Y-%m-%d %H:%M:%S"))
+    starcat._write_json(os.path.join(d, "catalog.json"), man)
+    try:
+        os.remove(ck)
+    except OSError:
+        pass
+    print(f"   star names: {with_dr3:,} of {n:,} stars with a DR3 counterpart; UCAC4 {named['ucac4']:,}, TYC "
+          f"{named['tyc']:,}, HIP {named['hip']:,}", flush=True)
+    return dict(with_dr3_id=with_dr3, **named)

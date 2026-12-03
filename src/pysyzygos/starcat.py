@@ -21,6 +21,7 @@ core 2.4 GB, + quality 1.6 GB, + extras 0.8 GB.
     pysyzygos catalog off extras | on extras                # switch a part off (files kept) / on again
     pysyzygos catalog xref                                  # build the cross-reference part (UCAC4, TYC, HIP)
     pysyzygos catalog status | xmatch | pack
+    pysyzygos catalog publish --dir gaia_dr4_g16 --synced ~/BNLBox/ZENODO-MIRROR-GAIA   # to the mirror (synced folder)
 
 Layout of a catalog folder:
     catalog.json     format 2, release, gmax, cell size, stars, build id, groups present, cuts (written last: done)
@@ -39,9 +40,9 @@ import numpy as np
 FORMAT = 2
 RELEASE = "Gaia DR3"
 RELEASES = {"dr3": ("Gaia DR3", 2016.0), "dr4": ("Gaia DR4", 2017.5)}     # build --release: (name, reference epoch)
-DR4_NOTE = ("EXPERIMENTAL: Gaia DR4 catalog (J2017.5, new source ids). Searches work with it; DR3-only steps are left "
-            "out: the 2-parameter proper motions from UCAC, star names (UCAC4/Tycho-2/HIP), the radial-velocity table, "
-            "the Gaia archive and OWC/Occult star-id matches")
+DR4_NOTE = ("EXPERIMENTAL: Gaia DR4 catalog (J2017.5, new source ids). Searches work with it; star names come via "
+            "ESA's dr3_neighbourhood and a DR3 catalog's names (--xref); left out (DR3 only): the 2-parameter proper "
+            "motions from UCAC, the Gaia archive check and OWC/Occult star-id matches")
 
 
 def release_of(man):
@@ -1251,8 +1252,8 @@ def build_steps(d, xmatch=True, xref=True):
     the proper motions of the 2-parameter stars (CDS XMatch: UCAC5/UCAC4), the star names (xref: UCAC4 zone files
     from CDS or its CfA mirror, Tycho-2/Hipparcos from ESA's Gaia archive). For the GUI and the build's last lines."""
     dr4 = not is_dr3(d) if is_format2(d) else _build_release(d) == "dr4"
-    if dr4:                                                       # EXPERIMENTAL: the DR3-only steps are left out
-        xmatch = xref = False
+    if dr4:                                                       # EXPERIMENTAL: no UCAC pm step (DR3 only)
+        xmatch = False
     if not is_format2(d):
         s = status(d)
         detail = f"{s['done']} of {s['total']} ESA files" if s.get("total") else ""
@@ -1271,14 +1272,22 @@ def build_steps(d, xmatch=True, xref=True):
         steps.append(("proper motions of the 2-parameter stars", "pending" if xmatch else "skipped",
                       "CDS XMatch, else the UCAC5/UCAC4 zone files (CDS or its CfA mirror)"))
     steps.append(("star names (UCAC4 / Tycho-2 / HIP)", "done" if have_x else "pending" if xref else "skipped",
-                  "" if have_x else "Gaia DR3 only (for now)" if dr4 else
+                  (_xref_dr4_text(man) if have_x and dr4 else "") if have_x else
+                  "via ESA's dr3_neighbourhood and a DR3 catalog's names (catalog xref)" if dr4 else
                   "needs the UCAC4 zone files (CDS or its CfA mirror) and ESA's Gaia archive"))
     if dr4:                                                       # instead of UCAC: ESA's own NSS tables
         nf = man.get("nss_fix") or {}
         steps[1] = ("proper motions of the non-single stars (ESA's NSS tables, DR4 known issue)",
                     "done" if nf else "pending",
-                    f"{nf.get('filled', 0):,} of {nf.get('wanted', 0):,}" if nf else "build again to resume")
+                    f"{nf.get('filled', 0):,} of {nf.get('wanted', 0):,}" if nf else
+                    "running, or stopped: then build again (Retry) to finish it")
     return steps
+
+
+def _xref_dr4_text(man):
+    x = man.get("xref_dr4") or {}
+    return (f"via {x.get('dr3_catalog', 'DR3')}: UCAC4 {x.get('ucac4', 0):,}, TYC {x.get('tyc', 0):,}, "
+            f"HIP {x.get('hip', 0):,}") if x else ""
 
 
 def _build_release(d):
@@ -1539,8 +1548,11 @@ class StarCatalog:
 
 
 # ----------------------------------------------------------------------------------------------- Zenodo
-def stem_of(gmax):
-    """The archives' file stem of a limit: the known one, else gaia_dr3_g<G>_v2 with '_' for '.' (as pack writes it)."""
+def stem_of(gmax, release=RELEASE):
+    """The archives' file stem of a limit: the known one, else gaia_dr3_g<G>_v2 with '_' for '.' (as pack writes it);
+    a Gaia DR4 catalog: gaia_dr4_g<G>_v1."""
+    if release != RELEASE:
+        return f"gaia_{release.replace('Gaia ', '').lower()}_g{float(gmax):g}_v1".replace(".", "_")
     return ZENODO_STEM.get(float(gmax)) or f"gaia_dr3_g{float(gmax):g}_v2".replace(".", "_")
 
 
@@ -1603,7 +1615,7 @@ def pack(d, out_folder, groups=None, xz_threads=0):
     threads where installed (-T0), else Python's lzma. Returns the archive paths."""
     import tarfile, hashlib
     man = _manifest(d)
-    stem = stem_of(man["gmax"])
+    stem = stem_of(man["gmax"], release_of(man))
     os.makedirs(out_folder, exist_ok=True)
     out = []
     for g in groups or groups_present(d):
@@ -1628,6 +1640,89 @@ def pack(d, out_folder, groups=None, xz_threads=0):
         print(f"   {os.path.basename(xz)}: {os.path.getsize(xz) / 1e9:.2f} GB", flush=True)
         out.append(xz)
     return out
+
+
+MIRROR_INDEX = "catalogs.json"          # in the mirror's root: one entry per published catalog folder
+MIRROR_ENTRY = "catalog_release.json"   # in each published folder: that catalog's entry
+
+
+def publish(d, root, groups=None, work=os.path.join("release", "catalog_publish"), log=print):
+    """Put catalog d on the mirror through its locally synced copy `root` (the folder the Nextcloud client syncs,
+    e.g. ~/BNLBox/ZENODO-MIRROR-GAIA, holding catalog_v2.1/ and world-prescreens/): pack the parts (pack: <stem>_<part>
+    .tar.xz + .sha256) in `work` (local, not synced), then move them into root/<folder>/ under hidden names first (the
+    sync client skips hidden files) and rename (os.replace), then write <folder>/catalog_release.json and merge the
+    entry into root/catalogs.json (each folder once; the newest wins). Folder: catalog_<release>_<created date>, e.g.
+    catalog_dr4_2026-12-02: a new folder per build, files never replaced in place (a client checks the checksums it
+    read). Refused: an incomplete catalog, a partial sky (--max-files test builds), a DR4 build without its NSS step,
+    a folder of that name holding another build. Returns the folder path."""
+    import hashlib
+    if not is_format2(d):
+        raise SystemExit(f"{d}: not a complete format-2 catalog")
+    man = _manifest(d)
+    rel = release_of(man)
+    if man.get("partial_sky"):
+        raise SystemExit(f"{d} covers only part of the sky (a test build): not for the mirror")
+    if rel != RELEASE and not man.get("nss_fix"):
+        raise SystemExit(f"{d}: the DR4 build's last step (NSS proper motions) is missing: build again to finish it")
+    if not os.path.isdir(root):
+        raise SystemExit(f"{root}: no such folder (the mirror's synced copy)")
+    groups = list(groups or groups_present(d))
+    folder = f"catalog_{rel.replace('Gaia ', '').lower()}_{str(man.get('created', ''))[:10] or time.strftime('%Y-%m-%d')}"
+    dest = os.path.join(root, folder)
+    entry_path = os.path.join(dest, MIRROR_ENTRY)
+    if os.path.isfile(entry_path):
+        old = json.load(open(entry_path))
+        if old.get("build_id") != man.get("build_id"):
+            raise SystemExit(f"{dest} holds another build ({old.get('build_id')}); files are never replaced in "
+                             f"place: withdraw it first or publish under another date")
+    os.makedirs(dest, exist_ok=True)
+    stem = stem_of(man["gmax"], rel)
+    log(f"   packing {d} ({rel}, G <= {man['gmax']:g}, {man['n_stars'] / 1e6:.1f} M stars): {', '.join(groups)}")
+    files = []
+    for g in groups:
+        name = f"{stem}_{g}.tar.xz"
+        final = os.path.join(dest, name)
+        if os.path.isfile(final) and os.path.isfile(final + ".sha256"):
+            sha = open(final + ".sha256").read().split()[0]
+            log(f"   {name}: already on the mirror")
+        else:
+            xz = pack(d, work, [g])[0]
+            sha = open(xz + ".sha256").read().split()[0]
+            for src, dst in ((xz, final), (xz + ".sha256", final + ".sha256")):
+                tmp = os.path.join(dest, "." + os.path.basename(dst) + ".copying")
+                shutil.copyfile(src, tmp)
+                os.replace(tmp, dst)
+                os.remove(src)
+        files.append(dict(part=g, archive=name, bytes=os.path.getsize(final), sha256=sha))
+    entry = dict(folder=folder, release=rel, ref_epoch=epoch_of(man), gmax=float(man["gmax"]), n_stars=man["n_stars"],
+                 build_id=man.get("build_id"), created=man.get("created"), stem=stem, parts=files,
+                 experimental=rel != RELEASE, nss_fix=man.get("nss_fix", {}).get("filled") if man.get("nss_fix") else None,
+                 published=time.strftime("%Y-%m-%d %H:%M:%S"), version=__version__)
+    _write_json(entry_path, entry)
+    idx_path = os.path.join(root, MIRROR_INDEX)
+    try:
+        idx = json.load(open(idx_path))
+    except (OSError, ValueError):
+        idx = {"catalogs": []}
+    idx["catalogs"] = [e for e in idx.get("catalogs", []) if e.get("folder") != folder] + [entry]
+    idx["updated"] = entry["published"]
+    _write_json(idx_path, idx)
+    gb = sum(f["bytes"] for f in files) / 1e9
+    log(f"   published {folder}/ ({gb:.2f} GB in {len(files)} archives) and {MIRROR_INDEX}; the sync client uploads "
+        f"them (check that it has finished before announcing)")
+    return dest
+
+
+def synced_root():
+    """The mirror's synced folder from the pre-screen manager's settings (prescreen_manager.json share_dir =
+    <root>/world-prescreens: its parent), or None."""
+    try:
+        with open("prescreen_manager.json", encoding="utf-8") as fh:
+            st = json.load(fh)
+        share = (st.get("settings") or st).get("share_dir")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return os.path.dirname(os.path.normpath(os.path.expanduser(share))) if share else None
 
 
 def mirrors():
@@ -1837,7 +1932,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
     ap.add_argument("cmd", choices=["build", "fetch", "add", "remove", "off", "on", "status", "xmatch", "xref",
-                                    "pm-epoch", "pack"])
+                                    "pm-epoch", "pack", "publish"])
     ap.add_argument("group", nargs="?", help="add/remove/off/on: quality or extras (off keeps the files, on uses them "
                                             "again)")
     ap.add_argument("--dir", default=d0 or "gaia_dr3_g16", help="catalog folder (default: config gaia_local_dir)")
@@ -1846,6 +1941,8 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=6, help="build: parallel downloads")
     ap.add_argument("--release", choices=sorted(RELEASES), default="dr3",
                     help="build: dr3 (default) or dr4 (EXPERIMENTAL: Gaia DR4, epoch J2017.5, needs pyarrow)")
+    ap.add_argument("--dr3", default=None, help="xref of a DR4 catalog: the DR3 catalog whose star names are taken "
+                                                "(default: the smallest complete one with names and a G limit >= it)")
     ap.add_argument("--max-files", type=int, default=None,
                     help="build: only N of ESA's source files, spread over the list (a partial sky, for tests)")
     ap.add_argument("--groups", default="quality", help="fetch: optional parts, comma-separated (quality,extras; "
@@ -1857,6 +1954,9 @@ def main(argv=None):
     ap.add_argument("--mirror", help="fetch/add: another folder address with the archives (as env "
                                      "PYSYZYGOS_CATALOG_MIRROR)")
     ap.add_argument("--out", default="release", help="pack: folder for the archives")
+    ap.add_argument("--synced", help="publish: the mirror's locally synced folder (its root, e.g. "
+                                     "~/BNLBox/ZENODO-MIRROR-GAIA; default: the parent of the pre-screen "
+                                     "manager's share folder)")
     ap.add_argument("--dry-run", action="store_true", help="pm-epoch: count only, write nothing")
     ap.add_argument("--no-pm-epoch", action="store_true", help="xref: leave the proper motions as they are")
     a = ap.parse_args(argv)
@@ -1865,9 +1965,19 @@ def main(argv=None):
         os.environ["PYSYZYGOS_CATALOG_MIRROR"] = a.mirror
     if a.cmd == "build":
         st = build(a.dir, g0 if a.gmax is None else a.gmax, a.workers, release=a.release, max_files=a.max_files)
-        if st["complete"] and not is_dr3(a.dir):                  # DR4: the DR3-only steps are left out
-            a.no_xmatch, a.xref = True, False
         failed = []                                                # each later step on its own: another may work
+        if st["complete"] and not is_dr3(a.dir):                  # DR4: no UCAC pm step; names via DR3 ids
+            a.no_xmatch = True
+            if a.xref and "xref" not in groups_present(a.dir):
+                print("star names (xref) via ESA's dr3_neighbourhood ...", flush=True)
+                try:
+                    from pysyzygos.starcat_dr4 import build_xref_dr4
+                    build_xref_dr4(a.dir)
+                except (RuntimeError, OSError) as e:
+                    failed.append(f"star names: {str(e)[:300]}")
+            dr4_xref, a.xref = a.xref, False                      # not the DR3 name step below
+        else:
+            dr4_xref = None
         if st["complete"] and not a.no_xmatch and not (_manifest(a.dir).get("pm_xmatch") or {}):
             try:
                 xmatch(a.dir)
@@ -1880,7 +1990,8 @@ def main(argv=None):
             except (RuntimeError, OSError) as e:
                 failed.append(f"star names: {str(e)[:300]}")
         if st["complete"]:
-            for step, state, detail in build_steps(a.dir, xmatch=not a.no_xmatch, xref=a.xref):
+            for step, state, detail in build_steps(a.dir, xmatch=not a.no_xmatch,
+                                                   xref=a.xref if dr4_xref is None else dr4_xref):
                 print(f"   {step}: {state}{' (' + detail + ')' if detail else ''}", flush=True)
         if failed:
             sys.exit("\n".join(failed) + f"\ncatalog build stopped: the stars of {a.dir} are complete and usable; "
@@ -1899,7 +2010,10 @@ def main(argv=None):
     elif a.cmd == "on":
         if not enable_group(a.dir, a.group):
             sys.exit(f"{a.dir}: no switched-off {a.group} to switch on (pysyzygos catalog add {a.group} downloads it)")
-    elif a.cmd in ("xmatch", "xref", "pm-epoch") and not is_dr3(a.dir):
+    elif a.cmd == "xref" and not is_dr3(a.dir):                  # DR4: names via ESA's dr3_neighbourhood
+        from pysyzygos.starcat_dr4 import build_xref_dr4
+        build_xref_dr4(a.dir, dr3=a.dr3)
+    elif a.cmd in ("xmatch", "pm-epoch") and not is_dr3(a.dir):
         sys.exit(f"{a.dir} is a {release_of(_manifest(a.dir))} catalog: '{a.cmd}' is for Gaia DR3 catalogs only (for now)")
     elif a.cmd == "xmatch":
         xmatch(a.dir)
@@ -1909,6 +2023,12 @@ def main(argv=None):
         pm_epoch(a.dir, dry_run=a.dry_run, log=functools.partial(print, flush=True))
     elif a.cmd == "pack":
         pack(a.dir, a.out)
+    elif a.cmd == "publish":
+        synced = a.synced or synced_root()
+        if not synced:
+            sys.exit("publish needs --synced <the mirror's synced folder> (or a pre-screen manager share folder set)")
+        publish(a.dir, os.path.expanduser(synced), groups=groups if a.groups != "quality" else None,
+                log=functools.partial(print, flush=True))
     print(json.dumps(status(a.dir)))
 
 

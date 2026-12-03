@@ -10,6 +10,15 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ### Added
 - GUI About box: a link to the user manual (PDF of the latest release).
+- Star names (UCAC4 / Tycho-2 / HIP) for DR4 catalogs, without coordinate matching: ESA's `dr3_neighbourhood` table
+  (its probable matches; 3 columns, ~16 GB fetched) gives each DR4 star its DR3 id, and the xref part of a DR3
+  catalog with names (G limit at least the DR4 one's) gives the names. A step of the DR4 build ("star names" ticked)
+  and `pysyzygos catalog xref --dir <dr4 catalog> [--dr3 <dr3 catalog>]`; resumable (checkpoint).
+- `pysyzygos catalog publish --dir <catalog> [--synced <mirror folder>]`: a finished catalog to the mirror through
+  its Nextcloud-synced folder (default: the parent of the pre-screen manager's share folder). Packs each part
+  (`<stem>_<part>.tar.xz` + `.sha256`, DR4 stems `gaia_dr4_g16_v1`) locally, moves them in under hidden names (the sync
+  client skips those), writes `catalog_<release>_<date>/catalog_release.json` and the mirror's `catalogs.json`.
+  Refuses partial-sky test builds and a DR4 build without its NSS step; never replaces a published build in place.
 - The event preview's header and the favorites' "Data sources" line name the catalog's Gaia release (DR4 stars
   were shown as "Gaia DR3 <id>" there).
 - Gaia DR4 star catalogs, EXPERIMENTAL (DR4 released 2026-12-02): `pysyzygos catalog build --release dr4` and the

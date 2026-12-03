@@ -323,8 +323,13 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   peak RSS (4 workers); vs gaia_dr3_g18_7 at 2026-12-01: 99.93 % matched within 1", median 0.49 mas, G DR4-DR3
   +0.018 mag, pm median 0.06 mas/yr; >20 mas: DR3 RUWE >= 1.4 or 2-parameter stars; same search (Seewis, 5 d,
   G <= 14): all 19 DR4 events paired with DR3's, median 0.08 s / 0.7 km (258365: DR3 UCAC4-epoch pm 33 mas off ->
-  88 km). RV: StarCatalog.frame adds radial_velocity (extras) for DR4, propagate_exact uses it (DR3: starrv ids); pathcheck too. Reports: obsreport `_release`/`_dr3_id` (gaia_id empty for DR4), tangra star_of skips DR4 ids (spec has no 'Gaia DR4': check asks). README/manual section 'Gaia DR4 catalogs (experimental)' (ch_more sec:dr4: what needs DR3 ids). Open: star names via dr3_neighbourhood, gaiadr4 archive check, a
+  88 km). RV: StarCatalog.frame adds radial_velocity (extras) for DR4, propagate_exact uses it (DR3: starrv ids); pathcheck too. Reports: obsreport `_release`/`_dr3_id` (gaia_id empty for DR4), tangra star_of skips DR4 ids (spec has no 'Gaia DR4': check asks). README/manual section 'Gaia DR4 catalogs (experimental)' (ch_more sec:dr4: what needs DR3 ids). Names (2026-12-02): `build_xref_dr4` = ESA Cross_match/Dr3Neighbourhood (URL_GAIA_DR4_XMATCH; NB_COLUMNS source_id, dr3_source_id, probable_match; 1,788 files 27.8 GB, ~59 % fetched) -> dr3 id per row (searchsorted on the sorted DR4 ids; checkpoint NB_CHECKPOINT every 200 files) -> DR3 catalog (`dr3_catalog_for`: complete, xref, gmax >= ours, smallest) xref rows by sorted DR3 ids -> xref.npy (+ xref.json, catalog.json xref_dr4 counts); build --xref and `catalog xref` on DR4 call it; GUI names checkbox shown for DR4. Open: gaiadr4 archive check, a
   near-duplicate (< 120 mas) flag, acceleration terms of NSS solutions (linear pm only). tests/test_starcat_dr4.py.
+  Publish (2026-12-02): `catalog publish --dir D [--synced ROOT]` (starcat.publish; ROOT default `synced_root()` =
+  parent of prescreen_manager.json share_dir, here ~/BNLBox/ZENODO-MIRROR-GAIA): pack in release/catalog_publish,
+  copy to ROOT/catalog_<dr3|dr4>_<created date>/ as hidden '.x.copying' then os.replace, MIRROR_ENTRY
+  catalog_release.json + ROOT/MIRROR_INDEX catalogs.json (merged by folder). stem_of(gmax, release). No client
+  fetch for DR4 archives yet (starcat.fetch knows the DR3 stems/ARCHIVE_SHA256 only).
 - `pysyzygos/gaia_local.py`: (old format, before 1.3.0) builds/reads a local G-limited Gaia DR3 copy from ESA's CDN bulk files (`build`, `status`);
   one `.npy` per source file plus `.cells.npy` (1x1 deg cell index) and `.hpm.npy` (pm > 1500 mas/yr). No healpy.
   Ready-made copies (G <= 16, 18; no bright index) on Zenodo, concept DOI 10.5281/zenodo.23113337 (first version

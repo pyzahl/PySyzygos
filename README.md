@@ -1174,7 +1174,7 @@ Gaia DR3 source id, or use tables made for DR3:
 | Bright-star proper-motion correction (G < 13) | calibrated for the (E)DR3 frame (Cantat-Gaudin & Brandt 2021) | off (not assessed for DR4 yet) |
 | Gaia archive check after a search (close and double stars) | queries the archive's DR3 tables by DR3 id | skipped; the catalog's quality part has DR4's errors and flags |
 | The star's error ellipse added to older favorites | archive query by DR3 id | skipped for DR4 events |
-| Star names UCAC4 / Tycho-2 / HIP (part xref) | made from Gaia's DR3 cross-match tables | not built yet (later via ESA's DR3-to-DR4 table) |
+| Star names UCAC4 / Tycho-2 / HIP (part xref) | made from Gaia's DR3 cross-match tables | taken over by id: ESA's DR3-to-DR4 table (`dr3_neighbourhood`, its probable matches, ~16 GB fetched) gives each DR4 star its DR3 id, a DR3 catalog you have gives the names (System tab: tick "star names"; `pysyzygos catalog xref` on a DR4 catalog) |
 | Proper motions of 2-parameter stars from UCAC5/UCAC4 | built for DR3's 2-parameter stars | not built (DR4 has far fewer: 847 of 1.57 million at G 14 in a test); the per-event VizieR check still runs |
 | "Check our predictions" against the Occult archive | the archive's events name DR3 stars | choose a DR3 catalog for it |
 | OWC feeds match | OWC's events carry DR3 ids | matched by time only |
@@ -1438,6 +1438,12 @@ With the defaults (70-day windows, 21 days lead time) a new build starts about e
 the one it supersedes is withdrawn from the mirror and deleted locally. Change the rhythm with `days` and `lead_days`.
 Only one machine should build with `--auto` (`auto_build` False on the others): machines do not see each other's
 running builds, only the published results. `--auto --dry-run` and `--status` only print.
+
+**Star catalogs on the mirror.** A finished catalog goes to the same mirror with
+`pysyzygos catalog publish --dir gaia_dr4_g16` (`--synced <folder>` = the mirror's synced root; default: the parent
+of the pre-screen manager's share folder). It packs each part locally, moves the archives into
+`catalog_<release>_<date>/` of the synced folder (the sync client uploads them), and lists them in the mirror's
+`catalogs.json`. Test builds of part of the sky are refused.
 
 **Regions.** Named: usa, north-america, central-america, south-america, europe, africa, middle-east, east-asia, japan,
 australia, new-zealand; or `lat_min,lat_max,lon_min,lon_max`. A region is a latitude/longitude box (a rectangle on the

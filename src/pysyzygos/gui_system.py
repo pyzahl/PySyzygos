@@ -34,9 +34,21 @@ def build_folder(g, release="dr3"):
     for name in [base] + [f"{base}_v{k}" for k in range(2, 10)]:
         d = os.path.join(ROOT, name)
         if not os.path.exists(d) or (os.path.isfile(os.path.join(d, "build.json")) and not starcat.is_format2(d)) \
-                or cds_missing(d, g):
+                or cds_missing(d, g) or step_missing(d, g, release):
             return name
     return base + "_new"
+
+
+def step_missing(d, g, release):
+    """A catalog of this release and limit whose build stopped before its last step (DR4: the NSS proper motions):
+    offered again, so Build finishes it instead of starting a new one in a _v2 folder."""
+    try:
+        if not starcat.is_format2(d) or (release == "dr4") == starcat.is_dr3(d):
+            return False
+        return (abs(float(starcat._manifest(d)["gmax"]) - float(g)) < 1e-9
+                and any(state == "pending" for _, state, _ in starcat.build_steps(d)))
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def cds_missing(d, g):
@@ -52,9 +64,26 @@ def cds_missing(d, g):
 
 
 def pid_alive(pid):
+    """Is the build process still running? A finished child of this GUI stays a zombie until it is collected: it is
+    collected here (waitpid), and a zombie of another parent counts as ended too (os.kill alone said 'running', so a
+    stopped build blocked the next one, 2026-12-02)."""
     if os.name == "nt":
         r = subprocess.run(["tasklist", "/FI", f"PID eq {int(pid)}", "/NH"], capture_output=True, text=True)
         return str(int(pid)) in r.stdout
+    try:
+        done, _ = os.waitpid(int(pid), os.WNOHANG)            # our own child: collect it once it has ended
+        if done:
+            return False
+    except ChildProcessError:                                 # not our child (another GUI process, a restart)
+        pass
+    except OSError:
+        pass
+    try:
+        with open(f"/proc/{int(pid)}/stat") as fh:            # Linux: state Z = ended, not yet collected
+            if fh.read().rsplit(")", 1)[-1].split()[0] == "Z":
+                return False
+    except (OSError, IndexError):
+        pass
     try:
         os.kill(int(pid), 0)
         return True
@@ -79,8 +108,8 @@ def start_build(folder, gmax, workers=6, xref=True, fetch=None, groups=None, rel
                 "--groups", groups]
     else:
         args = [sys.executable, "-u", "-m", "pysyzygos", "catalog", "build", "--dir", folder, "--gmax", f"{gmax:g}",
-                "--workers", str(int(workers))] + (["--release", "dr4"] if release == "dr4" else
-                                                   ["--xref"] if xref else [])
+                "--workers", str(int(workers))] + (["--release", "dr4"] if release == "dr4" else []) \
+            + (["--xref"] if xref else [])
     env = {k: v for k, v in os.environ.items() if not k.startswith("NICEGUI_")}
     env.update(PYSYZYGOS_HOME=ROOT, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     kw = (dict(creationflags=0x00000008 | 0x00000200) if os.name == "nt"          # DETACHED_PROCESS, NEW_PROCESS_GROUP
@@ -89,7 +118,7 @@ def start_build(folder, gmax, workers=6, xref=True, fetch=None, groups=None, rel
         fh.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')}: {' '.join(args[3:])}\n")
         fh.flush()
         p = subprocess.Popen(args, cwd=ROOT, env=env, stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kw)
-    st = dict(pid=p.pid, dir=folder, gmax=gmax, workers=int(workers), xref=bool(xref) and release == "dr3", log=log,
+    st = dict(pid=p.pid, dir=folder, gmax=gmax, workers=int(workers), xref=bool(xref), log=log,
               release=release,
               fetch=bool(fetch), groups=args[-1] if fetch else None,
               started=time.strftime("%Y-%m-%d %H:%M:%S"), t0=time.time())
@@ -476,30 +505,42 @@ def handlers(pg):
                      "took 1 h 49 min, G \u2264 18 holds ~4\u00d7 the stars). It runs on its own: searches and picks "
                      "can run meanwhile, and it goes on when the GUI restarts; a stopped build resumes where it stopped. "
                      "Then choose it in the header's catalog selector.").classes("text-xs text-slate-500")
+            last = load_ui_state().get("catalog_build") or {}          # the form as last used (gui_state.json)
+            if not last:                                               # else the build in the state file, if DR4
+                bs = build_state() or {}
+                last = dict(release=bs.get("release", "dr3"), gmax=bs.get("gmax", 18.0),
+                            workers=bs.get("workers", 6)) if bs.get("release") == "dr4" else {}
             with ui.row().classes("items-end gap-3"):
-                b_rel = ui.select({"dr3": "Gaia DR3", "dr4": "Gaia DR4 (experimental)"}, value="dr3",
-                                  label="Release").classes("w-48")
-                b_g = ui.number("G limit", value=18.0, min=12.0, max=21.0, step=0.1, format="%.1f").classes("w-24")
-                b_dir = ui.input("Folder", value=build_folder(18.0)).classes("w-48")
-                b_w = ui.number("Downloads at once", value=6, min=1, max=16, step=1, format="%d").classes("w-36")
+                b_rel = ui.select({"dr3": "Gaia DR3", "dr4": "Gaia DR4 (experimental)"},
+                                  value=last.get("release", "dr3"), label="Release").classes("w-48")
+                b_g = ui.number("G limit", value=float(last.get("gmax", 18.0)), min=12.0, max=21.0, step=0.1,
+                                format="%.1f").classes("w-24")
+                b_dir = ui.input("Folder", value=build_folder(float(last.get("gmax", 18.0)),
+                                                              last.get("release", "dr3"))).classes("w-48")
+                b_w = ui.number("Downloads at once", value=int(last.get("workers", 6)), min=1, max=16, step=1,
+                                format="%d").classes("w-36")
                 b_x = ui.checkbox("star names (UCAC4 / Tycho / HIP)", value=True).props("dense")
-                refolder = lambda *_: b_dir.set_value(build_folder(b_g.value or 18.0, b_rel.value))
+                def refolder(*_):
+                    b_dir.set_value(build_folder(b_g.value or 18.0, b_rel.value))
+                    save_ui_state(catalog_build=dict(release=b_rel.value, gmax=float(b_g.value or 18.0),
+                                                     workers=int(b_w.value or 6)))
                 b_g.on_value_change(refolder)
+                b_w.on_value_change(refolder)
                 ui.button("Build in the background", on_click=lambda: pg.cat_build_start(
                     b_dir.value, b_g.value, b_w.value, b_x.value, b_rel.value)).props("outline dense")
             dr4_note = ui.label(
                 "EXPERIMENTAL — to be tested: Gaia DR4 (released 2026-12-02; epoch J2017.5, new source ids). "
                 "Reads only the needed columns of ESA's Parquet files (~31 % of 581 GB for the whole sky: ~180 GB; "
                 "G ≤ 16 is the same download as G ≤ 14), then fills the proper motions ESA's DR4 misses for "
-                "~3.5 M binary-star sources from its NSS tables. Left out for now (Gaia DR3 only): the UCAC proper "
-                "motions of the 2-parameter stars, star names (UCAC4 / Tycho-2 / HIP), the radial-velocity table, the "
-                "Gaia archive online check; Occult/OWC match stars by DR3 ids. Compare its events with a DR3 "
-                "catalog's before relying on it.").classes("text-xs text-orange-800")
+                "~3.5 M binary-star sources from its NSS tables. Star names (UCAC4 / Tycho-2 / HIP): through ESA's "
+                "DR3-to-DR4 table (~16 GB) and the names of a DR3 catalog you have (with its star-names part, G limit "
+                "at least this one's). Left out for now (Gaia DR3 only): the UCAC proper motions of the 2-parameter "
+                "stars, the Gaia archive online check; Occult/OWC match stars by DR3 ids. Compare its events with a "
+                "DR3 catalog's before relying on it.").classes("text-xs text-orange-800")
 
             def rel_changed(*_):
                 dr4 = b_rel.value == "dr4"
                 dr4_note.set_visibility(dr4)
-                b_x.set_visibility(not dr4)
                 refolder()
             b_rel.on_value_change(rel_changed)
             rel_changed()

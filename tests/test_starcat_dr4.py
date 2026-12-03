@@ -152,6 +152,66 @@ assert np.allclose(core["pmra"][bug], 7.0) and np.allclose(core["parallax"][bug]
 assert np.all((core["flags"][np.isin(kind_in[i], ["noruwe", "nssbug"])] & SC.FLAG_NSS) > 0)
 assert len(core) == int((g <= 16).sum())
 steps = SC.build_steps(out)
-assert steps[1][1] == "done" and steps[2][1] == "skipped" and SC.update_available(out) is None
+assert steps[1][1] == "done" and steps[2][1] == "pending" and SC.update_available(out) is None
+assert SC.build_steps(out, xref=False)[2][1] == "skipped"
+# star names: DR4 id -> (stand-in dr3_neighbourhood) -> DR3 id -> a stand-in DR3 catalog's xref part
+import shutil
+d3 = os.path.join(tempfile.mkdtemp(), "gaia_dr3_g16")
+shutil.copytree(out, d3)
+m3 = json.load(open(os.path.join(d3, "catalog.json")))
+m3.update(release="Gaia DR3", ref_epoch=2016.0)
+m3.pop("nss_fix", None)
+c3 = np.load(os.path.join(d3, "core.npy"))
+c3["source_id"] = c3["source_id"] * 3 + 5                                     # DR3 ids differ from DR4's
+rng3 = np.random.default_rng(9)
+perm = rng3.permutation(len(c3))                                              # and the DR3 rows are in another order
+c3 = c3[perm]
+np.save(os.path.join(d3, "core.npy"), c3)
+x3 = np.zeros(len(c3), SC.XREF)
+x3["ucac4"] = np.arange(len(c3)) + 1
+x3["hip"] = np.where(np.arange(len(c3)) % 10 == 0, np.arange(len(c3)) + 7, 0)
+np.save(os.path.join(d3, "xref.npy"), x3)
+json.dump(dict(group="xref", build_id=m3["build_id"], n_stars=m3["n_stars"]), open(os.path.join(d3, "xref.json"), "w"))
+m3["groups"] = ["core", "quality", "extras", "xref"]
+json.dump(m3, open(os.path.join(d3, "catalog.json"), "w"))
+assert SC.is_dr3(d3) and "xref" in SC.groups_present(d3)
+ids4 = np.asarray(SC.StarCatalog(out).core["source_id"])
+prob = rng3.uniform(0, 1, len(ids4)) > 0.1                                    # 10 % without a probable match
+nb = pa.table(dict(source_id=ids4, dr3_source_id=ids4 * 3 + 5, angular_distance=np.zeros(len(ids4), np.float32),
+                   magnitude_difference=np.zeros(len(ids4), np.float32), proper_motion_propagation=np.ones(len(ids4), bool),
+                   probable_match=prob))
+nbb = io.BytesIO()
+pq.write_table(nb, nbb)
+FILES[D4.U.URL_GAIA_DR4_XMATCH + D4.NB_TABLE + "/data/region=0012/sector_001/nb.parquet"] = nbb.getvalue()
+got = D4.build_xref_dr4(out, dr3=d3)
+x4 = np.load(os.path.join(out, "xref.npy"))
+assert "xref" in SC.groups_present(out) and got["with_dr3_id"] == int(prob.sum())
+row3 = {int(v): i for i, v in enumerate(c3["source_id"])}
+want_u = np.array([x3["ucac4"][row3[int(v) * 3 + 5]] if p else 0 for v, p in zip(ids4, prob)])
+want_h = np.array([x3["hip"][row3[int(v) * 3 + 5]] if p else 0 for v, p in zip(ids4, prob)])
+assert np.array_equal(x4["ucac4"], want_u) and np.array_equal(x4["hip"], want_h)
+assert SC.build_steps(out, xref=True)[2][1] == "done"
+corridor.set_catalog("Gaia DR4", 2017.5)
+
+# publish to a synced mirror folder (pack, hidden copies, entry + index; again = nothing new; refusals)
+root, work = tempfile.mkdtemp(), tempfile.mkdtemp()
+dest = SC.publish(out, root, work=work, log=lambda *a: None)
+entry = json.load(open(os.path.join(dest, SC.MIRROR_ENTRY)))
+idx = json.load(open(os.path.join(root, SC.MIRROR_INDEX)))
+assert os.path.basename(dest).startswith("catalog_dr4_") and entry["release"] == "Gaia DR4" and entry["experimental"]
+assert {f["part"] for f in entry["parts"]} == set(SC.groups_present(out)) and len(idx["catalogs"]) == 1
+assert all(os.path.isfile(os.path.join(dest, f["archive"] + ".sha256")) for f in entry["parts"])
+assert not [f for f in os.listdir(dest) if f.startswith(".")] and entry["parts"][0]["archive"].startswith("gaia_dr4_g16_v1_")
+mt = {f: os.path.getmtime(os.path.join(dest, f)) for f in os.listdir(dest) if f.endswith(".xz")}
+SC.publish(out, root, work=work, log=lambda *a: None)                         # again: the archives stay
+assert mt == {f: os.path.getmtime(os.path.join(dest, f)) for f in os.listdir(dest) if f.endswith(".xz")}
+assert len(json.load(open(os.path.join(root, SC.MIRROR_INDEX)))["catalogs"]) == 1
+man["partial_sky"] = True
+json.dump(man, open(os.path.join(out, "catalog.json"), "w"))
+try:
+    SC.publish(out, root, work=work, log=lambda *a: None)
+    raise AssertionError("a partial-sky catalog was published")
+except SystemExit:
+    pass
 corridor.set_catalog()
 print("test_starcat_dr4: ok")
