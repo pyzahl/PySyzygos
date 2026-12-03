@@ -84,6 +84,95 @@ PyStarLight then writes its result next to the movie:
     positive or unsure result.
 \end{itemize}
 
+\subsection{Example: (709) Fringilla, 2025-01-16}\label{sec:pslexample}
+A walk through a real analysis: Carsten Ziolek's recording of (709) Fringilla occulting UCAC4 644-038283
+(DVTI camera on a C-14 with a 0.4$\times$ reducer, 75\,ms exposures, 799 frames, ADV file). The star turned out to
+be a double star: the light curve shows two disappearances and two reappearances.
+
+\begin{enumerate}
+  \item \textbf{Open the recording.} In the PyStarLight folder:
+
+    \cmd{uv run pystarlight analyze 20250116\_175434\_816x620\_G24dB\_0075ms.adv}
+
+    On Windows, use \menu{Start menu} \then \menu{PyStarLight} \then \menu{Analyze}, or open the file with it. The
+    window shows the first frame (Figure~\ref{fig:pslopen}):
+    \begin{itemize}
+      \item \textbf{Plate solution.} PyStarLight loads \file{<movie>.wcs.fit}, or solves the field offline (ASTAP
+        or astrometry.net's solve-field). The compass and the names of the brightest stars appear.
+      \item \textbf{Star field.} When it is empty, PyStarLight fills in the target the recording names: here
+        \file{OBJNAME} = ``(709) Fringilla occ. UCAC4 644-038283''. Once the field is solved, the star is marked
+        with a red \textbf{T}. If the recording names no star, type one into the \gui{star} field (UCAC4, TYC,
+        Gaia DR3, RA Dec, or the asteroid, e.g.\ \cmd{(709) Fringilla}) and press Enter.
+    \end{itemize}
+  \item \textbf{Place the apertures: \gui{Auto ap}} (key \key{A}). The target aperture (red) goes onto the marked
+    star. Five reference stars (yellow) are picked across the field: bright enough, not saturated, away from the
+    edge and from close neighbors. The two zoom views on the right show the target and the first reference
+    (Figure~\ref{fig:pslauto}).
+    \begin{itemize}
+      \item Check that every aperture sits on its star.
+      \item By hand: a click adds an aperture, a right click removes one; \key{t}, \key{r}, \key{c} give the
+        aperture under the mouse the role target, reference or check star; \key{u} centers it on the star;
+        \key{s} saves the apertures.
+    \end{itemize}
+  \item \textbf{\gui{Run}} (key \key{a}). PyStarLight tracks all stars together, measures them, divides the target
+    by the references, and fits the steps of the target's light curve. This recording takes about two minutes.
+    \begin{itemize}
+      \item The status line lists the files written and the D and R times.
+      \item All times are mid-exposure: the ADV time stamps mark the start of each exposure, and PyStarLight adds
+        half the exposure (37.5\,ms here). A camera delay known from the recording is applied too.
+      \item Figure~\ref{fig:pslresult} shows frame 400, inside the event: the target has faded, and its aperture
+        still sits on its position.
+    \end{itemize}
+  \item \textbf{The light curve:} \file{<movie>-summary-mag.png} (Figure~\ref{fig:pslsummary}). The target (red)
+    on the Gaia scale of the reference stars, the step fit with each level, and a close-up of every step. Two
+    steps down and two up: both stars of the double star were covered. PyOTE on PyMovie's light curve, as
+    submitted for this event, agrees within 8\,ms, well inside 1$\sigma$:
+
+    \begin{center}\small
+    \begin{tabular}{lll}
+      \toprule
+       & \textbf{PyStarLight step fit (1$\sigma$)} & \textbf{PyOTE (submitted)} \\
+      \midrule
+      D1 & 17:54:59.760 $\pm$ 0.018\,s & 17:54:59.752 \\
+      D2 & 17:55:03.386 $\pm$ 0.021\,s & 17:55:03.386 \\
+      R1 & 17:55:06.157 $\pm$ 0.026\,s & 17:55:06.149 \\
+      R2 & 17:55:09.906 $\pm$ 0.023\,s & 17:55:09.900 \\
+      \bottomrule
+    \end{tabular}
+    \end{center}
+  \item \textbf{The diffraction fit:} \file{<movie>-diffraction.png} (Figure~\ref{fig:psldiffraction}). With
+    \gui{diffr: auto} it runs when diffraction matters or the event is a double star. Distance and shadow speed
+    come from JPL Horizons. Each edge's time moves by at most 7\,ms against the step fit.
+    \begin{itemize}
+      \item The two stars give 48\,\% and 52\,\% of the light. With shares that close, one chord cannot say which
+        reappearance belongs to which disappearance: D1--R1 with D2--R2 (87 and 89\,km) fits as well as the
+        nested D1--R2 with D2--R1 (138.5 and 37.8\,km).
+      \item The figure says so (\emph{pairing AMBIGUOUS}). Other stations' chords decide, in \tab{Chords}.
+    \end{itemize}
+  \item \textbf{Send the result: \gui{Send}} (key \key{e}). The report goes to the Observation Manager (Step~2).
+    \file{<movie>.report.json} lists both events, the outer pair D1--R2 (10.146\,s) first and the inner pair
+    D2--R1 (2.771\,s) second, each with \texttt{secondStar: false}: which events belong to the second star is
+    set in the Report form (Step~3).
+\end{enumerate}
+
+\shot{psl_open}{PyStarLight after opening the Fringilla recording: the plate solution (compass, the brightest stars'
+names) and the target from the recording's \file{OBJNAME}, put into the empty \gui{star} field and marked
+\textbf{T}.}{fig:pslopen}
+
+\shot{psl_auto}{After \gui{Auto ap}: the target aperture (red) on the marked star, five reference stars (yellow),
+and the zoom views of the target and the first reference.}{fig:pslauto}
+
+\shot{psl_result}{After \gui{Run}, at frame 400 inside the event: the target has faded (zoom view 1); the status
+line lists the files written.}{fig:pslresult}
+
+\shot{psl_summary_mag}{\file{<movie>-summary-mag.png}: the field with the apertures, every star's light curve in
+magnitudes, the target with the step fit (two D, two R: a double star), the target's drift, and a close-up of each
+step with its time and 1$\sigma$.}{fig:pslsummary}
+
+\shot{psl_diffraction}{\file{<movie>-diffraction.png}: the step fit (dashed) against the diffraction fit (blue)
+for both stars, with the differences per edge, the two components' light shares and chords, and the ambiguous
+pairing.}{fig:psldiffraction}
+
 \section{Step 2: the result reaches the Observation Manager}
 There are three ways, and the first one needs nothing from you:
 \begin{enumerate}
@@ -181,5 +270,24 @@ prediction in one table. Here an event without observed times: the station was o
     \item Save, then submit. Set the favorite's status to \emph{observed} in the search GUI.
   \end{enumerate}
 \end{weadvise}
+
+\subsection{The example, continued}
+Fringilla's way from Section~\ref{sec:pslexample} to the report:
+\begin{enumerate}
+  \item \textbf{Step 2.} \gui{Send} in PyStarLight. The result appears in the Observation Manager under
+    \tab{Events} \then \gui{Received from PyStarLight}. If the Manager wasn't running, the file waits in its inbox
+    until the next start.
+  \item \textbf{Step 3.} \gui{Open the report form}.
+    \begin{itemize}
+      \item D, R and their accuracy come from the outer pair, the first event: 17:54:59.760 and 17:55:09.906.
+      \item The inner pair is listed under \gui{More events} as two lines, \texttt{D 17:55:03.386 0.021} and
+        \texttt{R 17:55:06.157 0.026}. Change their codes to \texttt{d} and \texttt{r}: the second star.
+      \item Check the fields that are not from the recording or the analysis, then \gui{Check prediction} and
+        \gui{Save}.
+    \end{itemize}
+  \item \textbf{Step 4.} \gui{IOTA Hub draft}, then \gui{Submit to IOTA Hub}; or \gui{IOTA-ES report (.txt)} for
+    the e-mail way. The light curve (\file{<movie>.csv}) and PyStarLight's analysis log
+    (\file{<movie>.analysis-log.txt}) go with it.
+\end{enumerate}
 
 The Observation Manager's own guide, with every tab and option, is \file{OBSERVATION-MANAGER.md}.
