@@ -776,6 +776,14 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   gui_common.BUSY_CSS and ui.timer(1 s) -> `busy_tick` (body classes pyo-busy-proc/-fav via run_javascript only on a
   change). Stripes on a ::after overlay: Quasar's button background rule is !important inside a cascade layer and
   beats any page rule on the button itself.
+- GUI log boxes = `gui_common.FastLog` (2026-12-03): never ui.log for run output (NiceGUI 3.17's ui.log = a Label
+  element per line, and remove(0) past max_lines re-sends all children: a search's output blocked tab switching).
+  FastLog: <pre> + deque buffer, ui.timer FLUSH_S 0.25 -> one run_javascript append (trim to max_lines, follow the end
+  only when scrolled to it); API push/clear/classes; pg.log and pg.fav_log.
+- GUI tab switching and remembered choices (2026-12-03, user: a long search's page rebuild re-ticked "fresh list";
+  "locked" tab): gui_state search_fresh / auto_fresh (saved on change); a search's done() switches to Results only
+  when `tab_name(pg.tabs.value) == "Search"` (gui_common.tab_name), else a notice. Pages rebuilt after the reconnect
+  timeout (300 s) start from defaults: choices meant to survive must be in gui_state.
 - GUI job slots (2026-10-19): `Job.proc` = the main job (search, pick, pre-screen, setup, report, catalog: one at a
   time, blocking each other), `Job.fav` = the Favorites tab's path-verification tasks (run, export, compare, steps,
   keep), independent of the main job; `run_process(..., slot="fav")`, `stop_process(log, slot)`. The Favorites tab

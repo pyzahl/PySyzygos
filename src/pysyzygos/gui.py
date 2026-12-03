@@ -29,7 +29,7 @@ from pysyzygos import starcat
 from pysyzygos.sitesfile import load_sites
 from pysyzygos import (gui_automation, gui_bodies, gui_favorites, gui_pick, gui_results, gui_search, gui_site,  # the tabs
                        gui_system)
-from pysyzygos.gui_common import (BUSY_CSS, HOOKS, Job, KSTARS_OPT, RESIZE_JS, busy_tick, SUPPLEMENT, catalog_options, load_ui_state,
+from pysyzygos.gui_common import (BUSY_CSS, FastLog, HOOKS, Job, KSTARS_OPT, RESIZE_JS, busy_tick, SUPPLEMENT, catalog_options, load_ui_state,
                                   save_ui_state)
 
 
@@ -188,7 +188,7 @@ def index():
         with ui.row().classes("w-full items-center"):
             ui.label("Log").classes("font-semibold")
             ui.button("Clear", on_click=lambda: pg.log.clear()).props("flat dense")
-        pg.log = ui.log(max_lines=3000).classes("w-full h-64 text-xs")
+        pg.log = FastLog(max_lines=3000).classes("w-full h-64 text-xs")   # not ui.log: see FastLog
         pg.steps_box = ui.column().classes("w-full gap-1")
 
     def show_steps(sm):

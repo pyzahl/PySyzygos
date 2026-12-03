@@ -14,7 +14,7 @@ Part of the GUI (gui.py builds the page): panel(pg), handlers(pg), connect(pg) a
 import csv, glob, json, os, time
 
 from nicegui import ui
-from pysyzygos.gui_common import PYSYZYGOS, run_process, stop_process
+from pysyzygos.gui_common import PYSYZYGOS, load_ui_state, run_process, save_ui_state, stop_process
 from pysyzygos.sitesfile import load_sites
 
 AUTO = dict(running=False, abort=False, rows=[], status="", progress=0.0, gen=0)
@@ -42,9 +42,11 @@ def panel(pg):
         with ui.row().classes("items-center gap-3"):
             pg.auto_run_btn = ui.button("Run automation", on_click=lambda: pg.auto_run()).props("color=primary")
             ui.button("Stop", on_click=lambda: pg.auto_stop()).props("outline color=negative").classes("pyo-stop-proc")
-            pg.auto_fresh = ui.checkbox("Start a fresh results list first", value=False).tooltip(
+            pg.auto_fresh = ui.checkbox("Start a fresh results list first",
+                                        value=bool(load_ui_state().get("auto_fresh", False))).tooltip(
                 "Off (default): every site's events are added to the current results list. On: the first search "
                 "starts a new list, the others add to it")
+            pg.auto_fresh.on_value_change(lambda e: save_ui_state(auto_fresh=bool(e.value)))
             ui.button("Reload sites", on_click=lambda: pg.auto_refresh()).props("flat dense")
         pg.auto_progress = ui.linear_progress(value=0, show_value=False).props("rounded size=10px").classes("w-full")
         pg.auto_status = ui.label("").classes("text-sm font-medium")

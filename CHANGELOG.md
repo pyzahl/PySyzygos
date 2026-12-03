@@ -56,6 +56,19 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   (open, star field from the recording, Auto ap, Run, light curve, diffraction fit of the double star, Send) with
   five screenshots (`docs/manual/figures/psl_*.jpg`), and "The example, continued" through Steps 2-4.
 
+### Fixed
+- Search tab: "Start a fresh results list" is remembered (gui_state). A page rebuilt after a long disconnect (a long
+  search with a stalled or swapped-out browser) came back with it ticked, so the next search replaced the list.
+  Likewise the Automation tab's checkbox.
+- The GUI stays responsive while a pick or search runs (tabs could not be switched until it ended): the log boxes
+  are a light `FastLog` (one text block, lines appended in batches 4 times a second, trimmed in the browser) instead
+  of NiceGUI's ui.log, which made a page element per line and re-sent its 3,000 children on every new line.
+- A finished search switches to the Results tab only when you are still on the Search tab; on another tab a notice
+  says it is done (before, it pulled you to Results from wherever you were).
+- GUI build fixes: a stopped build (an ended process not yet collected) no longer blocks the next build; the build
+  form remembers its release, G limit and downloads; an unfinished DR4 build's folder is offered again instead of a
+  new `_v2` one; the DR4 NSS step ~4000x faster (binary search instead of np.isin per file).
+
 ## [1.8.0] "Beyond Horizons" - 2026-12-01
 
 Highlights: the Automation tab (pick and search for several sites in one job), the Observation Manager's

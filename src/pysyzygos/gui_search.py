@@ -6,7 +6,8 @@ wires them up; pg holds the page's elements and functions shared between the tab
 import json
 
 from nicegui import ui
-from pysyzygos.gui_common import PYSYZYGOS, run_process, sigma_button, sigma_needed, stop_process, today_utc
+from pysyzygos.gui_common import (PYSYZYGOS, load_ui_state, run_process, save_ui_state, sigma_button, sigma_needed,
+                                  stop_process, tab_name, today_utc)
 from pysyzygos.sbdb import split_targets
 
 
@@ -37,9 +38,12 @@ def panel(pg):
         pg.s_targets = ui.textarea("Targets, comma separated: asteroid numbers or designations of unnumbered ones (3200, 2026 ED138, ...)",
                                    value=", ".join(pg.config.targets)).classes("w-full")
         with ui.row():
-            pg.s_fresh = ui.checkbox("Start a fresh results list", value=True).tooltip(
+            pg.s_fresh = ui.checkbox("Start a fresh results list",
+                                     value=bool(load_ui_state().get("search_fresh", True))).tooltip(
                 "On: the Results tab shows only this search (a new series in the results database; older "
-                "results stay in pysyzygos.db). Off: add this search's events to the current list")
+                "results stay in pysyzygos.db). Off: add this search's events to the current list. Remembered "
+                "(also when the page is rebuilt after a long disconnect)")
+            pg.s_fresh.on_value_change(lambda e: save_ui_state(search_fresh=bool(e.value)))
             pg.s_maps = ui.checkbox("KML maps", value=bool(pg.config.write_maps))
             pg.s_prev = ui.checkbox("Previews", value=bool(getattr(pg.config, "write_previews", True)))
         with ui.row().classes("items-center"):
@@ -93,7 +97,10 @@ def handlers(pg):
                 if pg.res_src.value != src:
                     pg.res_src.value = src                           # (shows that list's last report)
                 await pg.build_report()
-                pg.tabs.value = pg.t_res
+                if tab_name(pg.tabs.value) == "Search":              # only from where it was started: a user on
+                    pg.tabs.value = pg.t_res                         # another tab stays there
+                else:
+                    ui.notify("Search finished: its events are in the Results tab", type="positive")
         await run_process(PYSYZYGOS + ["run", "search", json.dumps(over)], pg.log,
                           env_site=pg.state["name"], on_done=done, env_catalog=pg.cat_sel.value)
     pg.run_search = run_search

@@ -10,7 +10,7 @@ from pysyzygos import exports, favorites, occultations
 from pysyzygos.home import HOME as ROOT
 from nicegui import run, ui
 from pysyzygos.gui_common import (
-    PYSYZYGOS, load_ui_state, resizable_box, run_process, save_ui_state, stop_process, today_utc)
+    FastLog, PYSYZYGOS, load_ui_state, resizable_box, run_process, save_ui_state, stop_process, today_utc)
 
 
 def panel(pg):
@@ -164,7 +164,7 @@ def panel(pg):
                 ui.button("Clear", on_click=lambda: pg.fav_log.clear()).props("flat dense")
                 ui.button("Stop", on_click=lambda: stop_process(pg.fav_log, "fav")).props("flat dense color=negative").classes(
                     "pyo-stop-fav")
-            pg.fav_log = ui.log(max_lines=2000).classes("w-full h-48 text-xs")
+            pg.fav_log = FastLog(max_lines=2000).classes("w-full h-48 text-xs")
 
 
 def handlers(pg):

@@ -255,6 +255,58 @@ body.pyo-busy-proc .pyo-stop-proc::after, body.pyo-busy-fav .pyo-stop-fav::after
 </style>"""
 
 
+class FastLog:
+    """The GUI's log box: a drop-in for ui.log (push, clear, classes). ui.log makes a label ELEMENT per line and, once
+    full, re-sends its whole list of children on every new line (NiceGUI 3.17): a search's thousands of lines kept
+    the server and the browser so busy that tab clicks waited until the run ended (2026-12-03). Here: one <pre>;
+    pushed lines are collected and appended by one JavaScript call every FLUSH_S, the oldest trimmed in the browser
+    beyond max_lines; it scrolls along only when it was at the bottom (reading further up stays put)."""
+    FLUSH_S = 0.25
+
+    def __init__(self, max_lines=3000):
+        import collections
+        self.max_lines = int(max_lines)
+        self.buf = collections.deque(maxlen=self.max_lines)      # lines not yet sent (bounded: a dead page)
+        self.el = ui.element("pre").style("margin:0; overflow-y:auto; white-space:pre-wrap; word-break:break-word; "
+                                          "font-family:ui-monospace,monospace; padding:4px 6px; "
+                                          "background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px")
+        self.timer = ui.timer(self.FLUSH_S, self._flush)
+
+    def classes(self, *a, **kw):
+        self.el.classes(*a, **kw)
+        return self
+
+    def push(self, line, **_):
+        for t in (str(line).splitlines() or [""]):
+            self.buf.append(t)
+
+    def _js(self, body):
+        try:
+            self.el.client.run_javascript(f"(() => {{ const e = getHtmlElement({self.el.id}); if (!e) return; {body} }})()")
+        except Exception:                                    # the page is gone: nothing to show it on
+            pass
+
+    def _flush(self):
+        if not self.buf:
+            return
+        text = "\n".join(self.buf) + "\n"
+        self.buf.clear()
+        self._js("const end = e.scrollTop + e.clientHeight >= e.scrollHeight - 24; "
+                 f"e.textContent += {json.dumps(text)}; "
+                 f"const L = e.textContent.split('\\n'); if (L.length > {self.max_lines + 1}) "
+                 f"e.textContent = L.slice(-{self.max_lines + 1}).join('\\n'); "
+                 "if (end) e.scrollTop = e.scrollHeight;")
+
+    def clear(self):
+        self.buf.clear()
+        self._js("e.textContent = '';")
+
+
+def tab_name(v):
+    """The name of a tabs value (a ui.tab element or its name)."""
+    return v if isinstance(v, str) else getattr(v, "_props", {}).get("name", str(v))
+
+
 def busy_state():
     """(main job running, Favorites job running)."""
     return tuple(p is not None and p.returncode is None for p in (Job.proc, Job.fav))
