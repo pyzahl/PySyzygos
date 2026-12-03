@@ -1479,11 +1479,11 @@ def write_preview(record, target_id, stem):
                 _, a, d = spice.recrad(v)
                 return np.degrees(a), np.degrees(d)
             ztrack = [(float(t_), *radec_site(et + t_)) for t_ in np.arange(-half, half + step_s, step_s)]
-            zoom = dict(stars=dict(ra=zra, dec=zde, g=zg), field_arcsec=fa, track=ztrack, delta_km=delta,
+            zoom = dict(stars=dict(ra=zra, dec=zde, g=zg, bp_rp=_bp_rp(zs)), field_arcsec=fa, track=ztrack, delta_km=delta,
                         r_km=float(record.get("r_km") or 0.0), seeing_arcsec=getattr(config, "preview_seeing_arcsec", 2.0))
         except Exception as ex:                                         # the preview without it
             print(f" --- no zoom in the preview: {ex}")
-    svg = preview.render_svg(dict(ra=ra, dec=de, g=stars.phot_g_mean_mag.to_numpy()),
+    svg = preview.render_svg(dict(ra=ra, dec=de, g=stars.phot_g_mean_mag.to_numpy(), bp_rp=_bp_rp(stars)),
                              dict(ra=record["star_ra"], dec=record["star_dec"], g=record["mag"]), track, fov,
                              config.preview_field_factor,
                              title=f"{record['target_name']}  {record['best_utc'][:19].replace('T', ' ')} UT",
@@ -1491,10 +1491,17 @@ def write_preview(record, target_id, stem):
                                       f"{record['mag_drop']:.2f} mag \u00b7 max {record['max_duration_s']:.2f} s \u00b7 "
                                       f"miss {record['min_distance']:.1f} km"), disks=disks, body_name=name,
                              field_arcmin=zoom_field, corridor_arcsec=np.degrees(corr_km / delta) * 3600, corridor_km=corr_km,
-                             zoom=zoom)
+                             zoom=zoom, style=getattr(config, "preview_style", "photo"))
     os.makedirs(config.map_dir, exist_ok=True)
     with open(f"{config.map_dir}/{stem}.svg", "w", encoding="utf-8") as f:
         f.write(svg)
+
+
+def _bp_rp(df):
+    """BP-RP of the cone's stars (the catalog's extras part), NaN where unknown or without that part."""
+    if "phot_bp_mean_mag" in df and "phot_rp_mean_mag" in df:
+        return (df["phot_bp_mean_mag"].to_numpy(float) - df["phot_rp_mean_mag"].to_numpy(float))
+    return np.full(len(df), np.nan)
 
 
 def write_globe(record, target_id, stem, star_dir, paths, sigma3, size, corr):

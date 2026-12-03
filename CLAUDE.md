@@ -389,6 +389,12 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   seeing halo (radialGradient), labels dG/sep (<= ZOOM_DMAG 6), tooltip PA, passing time along/rate, shadow offset
   across x delta_km; track from the SITE (spkcpo; geocentric is off by the parallax, arcsec) in whole-second ticks.
   Planets/moons: none. tests/test_preview.py.
+  Photo style (2026-12-02, user: after https://www.cosmos.esa.int/web/gaia/dr4-star-fields): render_svg/_zoom_svg
+  style "photo" (config preview_style; "classic" = before): `star_color` (COLOR_TABLE BP-RP -> RGB, NEUTRAL without),
+  `_color_bin` (COLOR_BINS shared gradients), `_psf_defs` (radialGradient per bin from `_psf_stops`: Moffat
+  MOFFAT_A/BETA + halo HALO_B/LEVEL; + spike gradients), `_spikes` (two rects, not lines: objectBoundingBox
+  gradients fail on zero-width lines), SPIKE_G 9.5 / SPIKE_MAX 12; dense fields keep plain coloured dots for the
+  faint ones. search passes bp_rp (`_bp_rp`: the cone's extras columns).
 - `pysyzygos/bodies.py` (2026-10-08): planets/moons as targets, prefix + name (`P:Jupiter`, `M:Io`; `L:Moon` later),
   REGISTRY (NAIF id, centre = system barycentre, kind, V(1,0), phase coeff, rough sigma3), GROUPS ("jupiter").
   `ensure_kernel`: Horizons VECTORS (CENTER 500@<bary>, 20 min, ICRF) -> SPK type 13 via `spkw13` in cache_path

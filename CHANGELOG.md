@@ -10,6 +10,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ### Added
 - GUI About box: a link to the user manual (PDF of the latest release).
+- Event previews look like a telescope image, after ESA's Gaia DR4 star-field renderings (ESA/Gaia/DPAC, GaiaStars
+  renderer): each star coloured by its Gaia BP-RP (blue-white to orange; reddened stars warm), drawn as a Moffat
+  core with a faint halo, thin diffraction spikes on the field's brightest stars; the magnifier likewise; the
+  colour in the hover text. Works with DR3 and DR4 catalogs that have the extras part (else neutral white). Config
+  `preview_style` "photo" (default) or "classic" (the white dots before).
 - Ready-made Gaia DR4 G 16 catalog on the project's mirror (3.9 GB in four parts): System tab, "Check online"
   under Ready-made catalogs lists it, Download installs it in the background; `pysyzygos catalog fetch --release dr4
   --dir gaia_dr4_g16 --groups quality,xref`. The mirror's `catalogs.json` (written by `catalog publish`) is read;

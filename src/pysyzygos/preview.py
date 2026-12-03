@@ -9,6 +9,12 @@ overlap, the stars blend in a camera), neighbours labelled with G difference and
 with second ticks, and per neighbour (hover) when the asteroid passes it and how far its shadow path lies from the
 target star's.
 
+Star look (style "photo", default since 2026-12-02; "classic" = the plain white dots before): after ESA's Gaia DR4
+star-field renderings (ESA/Gaia/DPAC, the GaiaStars renderer by G. Jevardat: every star from its position and G, BP,
+RP; reddened stars warm; a compact Moffat core with a faint halo; two thin diffraction spikes on the brightest only):
+the colour from BP-RP (`star_color`, unknown: neutral white), the profile as a shared radial gradient per colour
+(`_psf_defs`: Moffat core + halo), spikes on the field's brightest stars (`_spikes`). The magnifier uses the same.
+
 Standard library + numpy; the caller supplies the stars and the asteroid track (search.py does, with SPICE).
 """
 from pysyzygos.version import __version__
@@ -21,6 +27,15 @@ DENSE_START, DENSE_KEEP = 4000, 1500      # very dense field (> DENSE_START star
 ZOOM_PX = 184                              # magnifier box, px (top right corner of the field)
 ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT = 10.0, 50.0, 30.0   # its field, arcsec (auto: 3 x the nearest neighbour's distance)
 ZOOM_DMAG = 6.0                            # neighbours labelled up to this much fainter than the target
+# star colours by Gaia BP-RP (blackbody-like scale from hot to cool; reddened stars come out warm, as in ESA's
+# renderings): (bp_rp, (r, g, b)), interpolated; outside the table: its ends
+COLOR_TABLE = ((-0.4, (155, 176, 255)), (0.0, (172, 192, 255)), (0.4, (228, 233, 255)), (0.7, (255, 246, 236)),
+               (1.0, (255, 228, 196)), (1.5, (255, 204, 150)), (2.2, (255, 172, 104)), (3.2, (255, 140, 80)))
+NEUTRAL = "#f8fafc"                        # no BP-RP
+COLOR_BINS = 16                            # shared gradients (colour steps)
+MOFFAT_A, MOFFAT_BETA = 0.10, 3.0          # core: (1 + (r/a)^2)^-beta, r in units of the drawn radius
+HALO_B, HALO_LEVEL = 0.40, 0.10            # halo: level (1 + (r/b)^2)^-1.5
+SPIKE_G, SPIKE_MAX = 9.5, 12               # spikes: stars brighter than G 9.5, at most the 12 brightest of a field
 
 
 def camera_fov_arcmin(focal_mm, sensor_mm):
@@ -47,7 +62,7 @@ def zoom_field_arcsec(sep_nearest=None, fixed=None):
     return float(np.clip(3.0 * sep_nearest, ZOOM_MIN, ZOOM_MAX))
 
 
-def _zoom_svg(z, target, field_scale, ox, oy):
+def _zoom_svg(z, target, field_scale, ox, oy, style="photo"):
     """The magnifier (module doc) as SVG elements; box at (ox, oy) in the field's pixels.
     z: dict(stars=dict(ra, dec, g), field_arcsec, track=[(s, ra, dec)] (seconds from the event), delta_km, r_km,
     seeing_arcsec)."""
@@ -66,6 +81,10 @@ def _zoom_svg(z, target, field_scale, ox, oy):
     xi, eta = np.asarray(xi, float) * 60, np.asarray(eta, float) * 60   # arcsec
     g = np.asarray(st.get("g", []), float)
     g0 = float(target["g"])
+    photo = style == "photo"
+    zc = np.asarray(st.get("bp_rp", np.full(len(g), np.nan)), float)
+    if photo:
+        out[1] = out[1].replace("</defs>", "") + _psf_defs("z", {b: c for b, c in (_color_bin(v) for v in zc)})[6:]
     # the asteroid's track: direction and speed for the per-star passing times and shadow offsets
     tr = z.get("track") or []
     u = rate = None
@@ -102,8 +121,17 @@ def _zoom_svg(z, target, field_scale, ox, oy):
                             f"from the target star's")
             if dg <= ZOOM_DMAG:
                 labels.append((sep, x, y, core, f"\u0394G {dg:+.1f} \u00b7 {sep:.1f}\u2033"))
-        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{halo:.1f}" fill="url(#zhalo)" fill-opacity="{op:.2f}"/>'
-                   f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{core:.1f}" fill="#f8fafc"><title>{_esc(tip)}</title></circle>')
+        if photo:
+            b, col = _color_bin(zc[i])
+            if math.isfinite(zc[i]):
+                tip += f", BP\u2212RP {zc[i]:.2f}"
+            out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{halo * 1.3:.1f}" fill="url(#z{"n" if b < 0 else b})" '
+                       f'fill-opacity="{min(1.0, op + 0.25):.2f}"/>'
+                       f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{core * 0.8:.1f}" fill="{col}"><title>{_esc(tip)}</title>'
+                       f'</circle>')
+        else:
+            out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{halo:.1f}" fill="url(#zhalo)" fill-opacity="{op:.2f}"/>'
+                       f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{core:.1f}" fill="#f8fafc"><title>{_esc(tip)}</title></circle>')
     if len(tr) > 1:                                                     # the track, ticks in seconds
         pts = " ".join(f"{c - a * k:.1f},{c - b * k:.1f}" for a, b in zip(txi, teta))
         out.append(f'<polyline points="{pts}" fill="none" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="3 3"/>')
@@ -141,14 +169,76 @@ def _zoom_svg(z, target, field_scale, ox, oy):
     return out
 
 
+def star_color(bp_rp):
+    """Hex colour of a star from its BP-RP (COLOR_TABLE, linear between the rows); NEUTRAL when unknown."""
+    try:
+        c = float(bp_rp)
+    except (TypeError, ValueError):
+        return NEUTRAL
+    if not math.isfinite(c):
+        return NEUTRAL
+    xs = [t[0] for t in COLOR_TABLE]
+    rgb = [int(round(float(np.interp(c, xs, [t[1][k] for t in COLOR_TABLE])))) for k in range(3)]
+    return "#%02x%02x%02x" % tuple(rgb)
+
+
+def _color_bin(bp_rp):
+    """(bin index, colour) of BP-RP on COLOR_BINS steps over the table's range; bin -1 = NEUTRAL."""
+    try:
+        c = float(bp_rp)
+    except (TypeError, ValueError):
+        return -1, NEUTRAL
+    if not math.isfinite(c):
+        return -1, NEUTRAL
+    lo, hi = COLOR_TABLE[0][0], COLOR_TABLE[-1][0]
+    k = int(np.clip(round((c - lo) / (hi - lo) * (COLOR_BINS - 1)), 0, COLOR_BINS - 1))
+    return k, star_color(lo + k * (hi - lo) / (COLOR_BINS - 1))
+
+
+def _psf_stops():
+    """(offset, opacity) of the star profile over the drawn radius: Moffat core + faint halo, 0 at the edge."""
+    out = []
+    edge = (1 + (1 / MOFFAT_A) ** 2) ** -MOFFAT_BETA + HALO_LEVEL * (1 + (1 / HALO_B) ** 2) ** -1.5
+    for r in (0, 0.03, 0.06, 0.1, 0.15, 0.22, 0.3, 0.4, 0.55, 0.7, 0.85, 1.0):
+        v = (1 + (r / MOFFAT_A) ** 2) ** -MOFFAT_BETA + HALO_LEVEL * (1 + (r / HALO_B) ** 2) ** -1.5
+        out.append((r, max(0.0, min(1.0, (v - edge) / (1 - edge)))))
+    return out
+
+
+def _psf_defs(prefix, used):
+    """<radialGradient> defs, one per colour bin used (ids <prefix><bin>, bin -1 -> 'n'), and the spike gradients."""
+    stops = _psf_stops()
+    out = []
+    for k, col in sorted(used.items()):
+        gid = f"{prefix}{'n' if k < 0 else k}"
+        out.append(f'<radialGradient id="{gid}">' + "".join(
+            f'<stop offset="{o:.2f}" stop-color="{col}" stop-opacity="{a:.3f}"/>' for o, a in stops)
+            + '</radialGradient>')
+    for d, (x2, y2) in (("h", (1, 0)), ("v", (0, 1))):
+        out.append(f'<linearGradient id="{prefix}s{d}" x1="0" y1="0" x2="{x2}" y2="{y2}">'
+                   '<stop offset="0" stop-color="#ffffff" stop-opacity="0"/>'
+                   '<stop offset="0.5" stop-color="#ffffff" stop-opacity="0.75"/>'
+                   '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>')
+    return "<defs>" + "".join(out) + "</defs>"
+
+
+def _spikes(prefix, x, y, length, width=0.9):
+    """Two thin diffraction spikes (a horizontal and a vertical bar fading to both ends) through (x, y)."""
+    return (f'<rect x="{x - length:.1f}" y="{y - width / 2:.2f}" width="{2 * length:.1f}" height="{width:.2f}" '
+            f'fill="url(#{prefix}sh)"/>'
+            f'<rect x="{x - width / 2:.2f}" y="{y - length:.1f}" width="{width:.2f}" height="{2 * length:.1f}" '
+            f'fill="url(#{prefix}sv)"/>')
+
+
 def _esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
 def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", subtitle="", min_field_arcmin=10.0,
-               disks=None, body_name=None, field_arcmin=None, corridor_arcsec=None, corridor_km=None, zoom=None):
+               disks=None, body_name=None, field_arcmin=None, corridor_arcsec=None, corridor_km=None, zoom=None,
+               style="photo"):
     """SVG text of the preview.
-    stars: dict of arrays ra, dec (deg, at the event date), g (Gaia G)
+    stars: dict of arrays ra, dec (deg, at the event date), g (Gaia G), optional bp_rp (colours; style "photo")
     target: dict ra, dec, g (the occulted star)
     track: list of (minutes from the event, ra, dec) of the asteroid; must include 0
     fov_arcmin: (width, height) of the camera field.
@@ -181,6 +271,12 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
     g_in = np.sort(g[inside])
     g_dim = float(g_in[DENSE_KEEP]) if len(g_in) > DENSE_START else None   # very dense: fainter than this dimmed
     g_max = float(g_in[-1]) if len(g_in) else 0.0
+    photo = style == "photo"
+    bp_rp = np.asarray(stars.get("bp_rp", np.full(len(g), np.nan)), float) if photo else None
+    if photo:                                                          # shared gradients, then the stars
+        bins = {k: _color_bin(bp_rp[k]) for k in order if inside[k]}
+        out.append(_psf_defs("p", {b: c for b, c in bins.values()}))
+        bright = [k for k in np.argsort(g) if inside[k] and g[k] < SPIKE_G][:SPIKE_MAX]
     for k in order:
         if not inside[k]:
             continue
@@ -189,8 +285,22 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
             r, op = 0.85 - 0.4 * t, 0.38 - 0.22 * t
         else:
             r, op = float(np.clip(0.8 + 0.55 * (16.5 - g[k]), 0.7, 7.5)), min(1.0, 0.45 + 0.08 * (16.5 - g[k]))
-        out.append(f'<circle cx="{X[k]:.1f}" cy="{Y[k]:.1f}" r="{r:.2f}" fill="#f8fafc" fill-opacity="'
-                   f'{op:.2f}"><title>G {g[k]:.2f}</title></circle>')
+        if not photo:
+            out.append(f'<circle cx="{X[k]:.1f}" cy="{Y[k]:.1f}" r="{r:.2f}" fill="#f8fafc" fill-opacity="'
+                       f'{op:.2f}"><title>G {g[k]:.2f}</title></circle>')
+            continue
+        b, col = bins[k]
+        tip = f"G {g[k]:.2f}" + (f", BP\u2212RP {bp_rp[k]:.2f}" if math.isfinite(bp_rp[k]) else "")
+        if g_dim is not None and g[k] > g_dim:                         # dense field: the faint ones stay plain dots
+            out.append(f'<circle cx="{X[k]:.1f}" cy="{Y[k]:.1f}" r="{r:.2f}" fill="{col}" fill-opacity="{op:.2f}">'
+                       f'<title>{tip}</title></circle>')
+            continue
+        R = 2.6 * r + 0.8                                              # the profile's radius: core + halo
+        out.append(f'<circle cx="{X[k]:.1f}" cy="{Y[k]:.1f}" r="{R:.2f}" fill="url(#p{"n" if b < 0 else b})" '
+                   f'fill-opacity="{min(1.0, op + 0.15):.2f}"><title>{tip}</title></circle>')
+    if photo:                                                          # spikes on top of the brightest
+        for k in bright:
+            out.append(_spikes("p", X[k], Y[k], float(np.clip(6 + 5.5 * (SPIKE_G - g[k]), 6, 55))))
     # camera frame
     out.append(f'<rect x="{cx - fw * scale / 2:.1f}" y="{cy - fh * scale / 2:.1f}" width="{fw * scale:.1f}" '
                f'height="{fh * scale:.1f}" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 4"/>')
@@ -263,7 +373,7 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
         ox, oy = SIZE - ZOOM_PX - 8, 8
         out.append(f'<path d="M{cx + 8},{cy - 8} L{ox},{oy + ZOOM_PX}" stroke="#f43f5e" stroke-width="0.8" '
                    f'stroke-opacity="0.6" stroke-dasharray="2 3"/>')
-        out += _zoom_svg(zoom, target, scale, ox, oy)
+        out += _zoom_svg(zoom, target, scale, ox, oy, style=style)
     # compass (north up, east left) and scale bar
     out.append(f'<g stroke="#9ca3af" stroke-width="1.5" fill="#9ca3af" font-size="12">'
                f'<path d="M{SIZE - 30},{SIZE - 30} V{SIZE - 70} M{SIZE - 30},{SIZE - 30} H{SIZE - 70}"/>'
