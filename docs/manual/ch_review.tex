@@ -52,8 +52,22 @@ and east left:
 \end{itemize}
 For planets and moons, the bodies of the system are drawn as disks at their size.
 
-\shot{preview}{The preview: the star field with the camera frame, the asteroid's track through the target star, and
-the magnifier at the top right.}{fig:preview}
+The stars look as on a telescope image: each is colored by its Gaia BP$-$RP color (hot stars blue-white, cool or
+dust-reddened stars orange; white where the catalog has no color), drawn as a bright core with a soft halo, and the
+brightest stars of the field (brighter than G 9.5, at most twelve) carry two thin diffraction spikes, longer for
+brighter stars. The spikes only point out the brightest stars; they carry no other meaning. Hover a star for its G
+and BP$-$RP. The plain white dots of earlier versions return with \cmd{preview\_style = "classic"} in
+\file{pysyzygos\_config.py}.
+
+\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=0.72\linewidth]{preview}}
+  \caption{The preview of (65803) Didymos on 2026-04-16 (the primary body; Gaia DR4 catalog): the star field with the
+  camera frame, the asteroid's track through the target star, and the magnifier at the top right with the two nearest
+  neighbors (G difference and separation). The field lies in the Milky Way: many dust-reddened, warm stars. Each star
+  is colored by its Gaia BP$-$RP color (blue-white to orange) and drawn with a
+  core and a soft halo; the brightest stars of the field carry thin diffraction spikes, as on a telescope image (after
+  ESA's Gaia DR4 star-field renderings).}\label{fig:preview}
+\end{figure}
 
 \section{The globe}
 \gui{Globe} shows the whole Earth as seen from the star: the path with minute marks, day and night, and the event's
