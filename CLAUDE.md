@@ -776,6 +776,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   gui_common.BUSY_CSS and ui.timer(1 s) -> `busy_tick` (body classes pyo-busy-proc/-fav via run_javascript only on a
   change). Stripes on a ::after overlay: Quasar's button background rule is !important inside a cascade layer and
   beats any page rule on the button itself.
+- Results tab target buttons (2026-12-03, user: re-run found events with DR3 vs DR4): `pg.res_targets(to_search)`
+  from pg.shown_keys(pg.frame) (event keys 'target|utc', filter + order; binary bodies 617+P -> 617) -> clipboard
+  (navigator.clipboard in secure contexts, else textarea + execCommand: server mode over http) or pg.s_targets +
+  s_use_file False + Search tab.
 - GUI log boxes = `gui_common.FastLog` (2026-12-03): never ui.log for run output (NiceGUI 3.17's ui.log = a Label
   element per line, and remove(0) past max_lines re-sends all children: a search's output blocked tab switching).
   FastLog: <pre> + deque buffer, ui.timer FLUSH_S 0.25 -> one run_javascript append (trim to max_lines, follow the end

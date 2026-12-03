@@ -10,6 +10,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ### Added
 - GUI About box: a link to the user manual (PDF of the latest release).
+- Results tab: "Copy targets" (the asteroid numbers of the events the table shows, its filter, each once, to the
+  clipboard) and "Search these targets" (into the Search tab's target list, saved-pick switch off, tab opened): e.g.
+  to run the same events again with another star catalog (DR3 or DR4).
 - Event previews look like a telescope image, after ESA's Gaia DR4 star-field renderings (ESA/Gaia/DPAC, GaiaStars
   renderer): each star coloured by its Gaia BP-RP (blue-white to orange; reddened stars warm), drawn as a Moffat
   core with a faint halo, thin diffraction spikes on the field's brightest stars; the magnifier likewise; the

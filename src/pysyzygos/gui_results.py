@@ -4,7 +4,7 @@ Part of the GUI (gui.py builds the page): panel(pg) adds the tab's controls, han
 wires them up; pg holds the page's elements and functions shared between the tabs. The SQL filter (a condition on the
 results database's view hits, db.HITS) rebuilds the report with the matching events (report --where).
 """
-import csv, os, re, time
+import csv, json, os, re, time
 
 from pysyzygos import db, exports, favorites
 from pysyzygos.home import HOME as ROOT
@@ -63,6 +63,13 @@ def panel(pg):
             ui.button("CSV", on_click=lambda: pg.hits_csv()).props("outline dense").tooltip(
                 "Download the events the table shows (its filter and sort order) as a CSV table."
                 " Columns: csv_exports.py in the data folder (default: as the table shows them; any log column can be added)")
+            ui.button("Copy targets", on_click=lambda: pg.res_targets(False)).props("outline dense").tooltip(
+                "Copy the asteroid numbers of the events the table shows (its filter) to the clipboard, comma "
+                "separated, each once")
+            ui.button("Search these targets", on_click=lambda: pg.res_targets(True)).props("outline dense").tooltip(
+                "Put the asteroid numbers of the events the table shows into the Search tab's target list (instead "
+                "of the saved pick) and open it: e.g. to run the same events again with another star catalog "
+                "(header: DR3 or DR4)")
             ui.checkbox("KStars/Stellarium: set its location to the event site", value=KSTARS_OPT["set_location"],
                         on_change=lambda e: KSTARS_OPT.update(set_location=bool(e.value))).tooltip(
                 "The report's KStars buttons (Linux, KStars running) and Stellarium buttons (Remote Control "
@@ -340,6 +347,36 @@ def connect(pg):
     pg.sql_in.value = (load_ui_state().get(where_key(pg.res_src.value)) or "")
     pg.sql_show()
     pg.res_show_frame()                                                 # the last report, at once (Rebuild: a new one)
+
+    async def res_targets(to_search):
+        """The targets of the events the report shows (pg.shown_keys: its filter, table order), each once: to the
+        clipboard, or into the Search tab's target list (saved-pick switch off) and that tab opened."""
+        keys = await pg.shown_keys(pg.frame)
+        if not keys:
+            ui.notify("No events shown (or the report is not loaded yet)", type="warning")
+            return
+        targets = []
+        for k in keys:
+            t = str(k).split("|", 1)[0].strip()
+            if re.fullmatch(r"\d+\+\w+", t):                    # a binary's body (617+P): the system's number
+                t = t.split("+", 1)[0]
+            if t and t not in targets:
+                targets.append(t)
+        text = ", ".join(targets)
+        if to_search:
+            pg.s_targets.value = text
+            pg.s_use_file.value = False
+            pg.tabs.value = pg.t_search
+            ui.notify(f"{len(targets)} target(s) of {len(keys)} event(s) in the Search tab's list; choose the catalog "
+                      f"in the header, then Run search", type="positive", multi_line=True)
+            return
+        await ui.run_javascript(                                   # navigator.clipboard needs https or localhost:
+            "const t=" + json.dumps(text) + ";"                    # else the old textarea way (server mode, LAN)
+            "if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t);}"
+            "else{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();"
+            "document.execCommand('copy');a.remove();}", timeout=5.0)
+        ui.notify(f"Copied {len(targets)} target(s) ({len(keys)} event(s)) to the clipboard", type="positive")
+    pg.res_targets = res_targets
 
     async def hits_csv():
         f = pg.res_files()
