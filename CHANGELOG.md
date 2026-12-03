@@ -6,7 +6,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.8.1] "Beyond Horizons" - 2026-12-02
+
 ### Added
+- GUI About box: a link to the user manual (PDF of the latest release).
 - Gaia DR4 star catalogs, EXPERIMENTAL (DR4 released 2026-12-02): `pysyzygos catalog build --release dr4` and the
   System tab's catalog build (Release "Gaia DR4 (experimental)", with a note). ESA's DR4 files are Parquet: only the
   needed columns are fetched by range requests (~31 % of 581 GB for the whole sky; the new optional extra `dr4` =
@@ -1646,6 +1649,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...main
+[1.8.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...main
 [1.8.0]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...v1.8.0
 [1.7.1]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/pyzahl/PySyzygos/compare/v1.6.0...v1.7.0
