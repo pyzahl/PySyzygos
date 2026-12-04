@@ -6,17 +6,23 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [1.8.1] "Beyond Horizons" - 2026-12-02
+## [1.8.2] "Beyond Horizons" - 2026-12-03
+
+A release for Gaia DR4 (published by ESA on 2026-12-02), still EXPERIMENTAL: a ready-made Gaia DR4 G 16 catalog
+on the project's mirror (download it in the System tab), DR4 catalogs with star names, event previews drawn after
+ESA's DR4 star-field renderings, and re-running the found events with another catalog or at a nearby site. In a
+first comparison DR4 agrees with DR3 to 0.6 mas for ordinary stars and moves the predictions of stars DR3 measured
+poorly (binaries, high RUWE, two-parameter solutions) by up to tens of kilometers. 1.8.1 (DR4 catalog builds,
+per-catalog epoch, the DR3-id dependencies) is part of it.
 
 ### Added
-- GUI About box: a link to the user manual (PDF of the latest release).
 - Results tab: "Copy targets" (the asteroid numbers of the events the table shows, its filter, each once, to the
   clipboard) and "Search these targets" (into the Search tab's target list, saved-pick switch off, tab opened): e.g.
   to run the same events again with another star catalog (DR3 or DR4).
 - Event previews look like a telescope image, after ESA's Gaia DR4 star-field renderings (ESA/Gaia/DPAC, GaiaStars
-  renderer): each star coloured by its Gaia BP-RP (blue-white to orange; reddened stars warm), drawn as a Moffat
+  renderer): each star colored by its Gaia BP-RP (blue-white to orange; reddened stars warm), drawn as a Moffat
   core with a faint halo, thin diffraction spikes on the field's brightest stars; the magnifier likewise; the
-  colour in the hover text. Works with DR3 and DR4 catalogs that have the extras part (else neutral white). Config
+  color in the hover text. Works with DR3 and DR4 catalogs that have the extras part (else neutral white). Config
   `preview_style` "photo" (default) or "classic" (the white dots before).
 - Ready-made Gaia DR4 G 16 catalog on the project's mirror (3.9 GB in four parts): System tab, "Check online"
   under Ready-made catalogs lists it, Download installs it in the background; `pysyzygos catalog fetch --release dr4
@@ -32,6 +38,31 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   (`<stem>_<part>.tar.xz` + `.sha256`, DR4 stems `gaia_dr4_g16_v1`) locally, moves them in under hidden names (the sync
   client skips those), writes `catalog_<release>_<date>/catalog_release.json` and the mirror's `catalogs.json`.
   Refuses partial-sky test builds and a DR4 build without its NSS step; never replaces a published build in place.
+- User manual: "Re-using the events" (Results chapter: a nearby site, another catalog, other uses, the reach
+  needed for a second site), the new preview look, and new screenshots of the preview (Didymos with a Gaia DR4
+  catalog), the Results filter bar and the Search tab; README likewise.
+
+### Fixed
+- Search tab: "Start a fresh results list" is remembered (gui_state). A page rebuilt after a long disconnect (a long
+  search with a stalled or swapped-out browser) came back with it ticked, so the next search replaced the list.
+  Likewise the Automation tab's checkbox.
+- Results added to a list with another catalog (DR3 then DR4, "Start a fresh results list" off) were in the
+  database but the report showed one row per event: its rerun merge (same asteroid, star id, site and time) took
+  the DR4 row for a rerun of the DR3 one (most DR4 stars keep their DR3 id). The Gaia release is now part of that
+  rule: both rows show, DR4 ones with a blue "DR4" mark after the magnitude (also in the CSV export).
+- The GUI stays responsive while a pick or search runs (tabs could not be switched until it ended): the log boxes
+  are a light `FastLog` (one text block, lines appended in batches 4 times a second, trimmed in the browser) instead
+  of NiceGUI's ui.log, which made a page element per line and re-sent its 3,000 children on every new line.
+- A finished search switches to the Results tab only when you are still on the Search tab; on another tab a notice
+  says it is done (before, it pulled you to Results from wherever you were).
+- GUI build fixes: a stopped build (an ended process not yet collected) no longer blocks the next build; the build
+  form remembers its release, G limit and downloads; an unfinished DR4 build's folder is offered again instead of a
+  new `_v2` one; the DR4 NSS step ~4000x faster (binary search instead of np.isin per file).
+
+## [1.8.1] "Beyond Horizons" - 2026-12-02
+
+### Added
+- GUI About box: a link to the user manual (PDF of the latest release).
 - The event preview's header and the favorites' "Data sources" line name the catalog's Gaia release (DR4 stars
   were shown as "Gaia DR3 <id>" there).
 - Gaia DR4 star catalogs, EXPERIMENTAL (DR4 released 2026-12-02): `pysyzygos catalog build --release dr4` and the
@@ -58,23 +89,6 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 - User manual, chapter 10: a worked example for Step 1, a PyStarLight session on (709) Fringilla 2025-01-16
   (open, star field from the recording, Auto ap, Run, light curve, diffraction fit of the double star, Send) with
   five screenshots (`docs/manual/figures/psl_*.jpg`), and "The example, continued" through Steps 2-4.
-
-### Fixed
-- Search tab: "Start a fresh results list" is remembered (gui_state). A page rebuilt after a long disconnect (a long
-  search with a stalled or swapped-out browser) came back with it ticked, so the next search replaced the list.
-  Likewise the Automation tab's checkbox.
-- Results added to a list with another catalog (DR3 then DR4, "Start a fresh results list" off) were in the
-  database but the report showed one row per event: its rerun merge (same asteroid, star id, site and time) took
-  the DR4 row for a rerun of the DR3 one (most DR4 stars keep their DR3 id). The Gaia release is now part of that
-  rule: both rows show, DR4 ones with a blue "DR4" mark after the magnitude (also in the CSV export).
-- The GUI stays responsive while a pick or search runs (tabs could not be switched until it ended): the log boxes
-  are a light `FastLog` (one text block, lines appended in batches 4 times a second, trimmed in the browser) instead
-  of NiceGUI's ui.log, which made a page element per line and re-sent its 3,000 children on every new line.
-- A finished search switches to the Results tab only when you are still on the Search tab; on another tab a notice
-  says it is done (before, it pulled you to Results from wherever you were).
-- GUI build fixes: a stopped build (an ended process not yet collected) no longer blocks the next build; the build
-  form remembers its release, G limit and downloads; an unfinished DR4 build's folder is offered again instead of a
-  new `_v2` one; the DR4 NSS step ~4000x faster (binary search instead of np.isin per file).
 
 ## [1.8.0] "Beyond Horizons" - 2026-12-01
 
@@ -1689,8 +1703,9 @@ show it). It collects the work since the first commit:
   orientation coverage in the report header, progress output for long downloads, OWC reference comparisons.
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
-[Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...main
-[1.8.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...main
+[Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.8.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2
+[1.8.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2
 [1.8.0]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...v1.8.0
 [1.7.1]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/pyzahl/PySyzygos/compare/v1.6.0...v1.7.0

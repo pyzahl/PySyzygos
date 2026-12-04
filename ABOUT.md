@@ -5,8 +5,8 @@ Data comes from Gaia DR3 (stars), JPL Horizons and SBDB (asteroid orbits and siz
 (planets, Earth orientation); see Part 4. Usage is in `README.md`; to contribute, see `CONTRIBUTING.md`.
 The math step by step, as slides with numbered formulas (FP.2, CO.1, ...; the code cites them as `# Math: FP.2`):
 [docs/math](docs/math) (LaTeX source), PDF of the latest release:
-[pysyzygos_math.pdf (v1.8.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.8.0/pysyzygos_math.pdf).
-The user manual: [pysyzygos_manual.pdf (v1.8.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.8.0/pysyzygos_manual.pdf).
+[pysyzygos_math.pdf (v1.8.2)](https://github.com/pyzahl/PySyzygos/releases/download/v1.8.2/pysyzygos_math.pdf).
+The user manual: [pysyzygos_manual.pdf (v1.8.2)](https://github.com/pyzahl/PySyzygos/releases/download/v1.8.2/pysyzygos_manual.pdf).
 Updated 2026-10-08.
 
 PySyzygos is a portable occultation predictor in Python. It finds asteroid occultations of Gaia stars for one

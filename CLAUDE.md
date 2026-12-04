@@ -39,11 +39,17 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   v1.0.0 (first as PySyzygos) = 10.5281/zenodo.23381498; Zenodo followed the GitHub rename by itself.
   v1.1.0 = 10.5281/zenodo.23407110 (2026-10-16; the webhook timed out while Zenodo was down, archived later).
   v1.2.0 was released as tag `v1.2.01` (2026-10-16; tag v1.2.0 points one commit too early, at 1.1.1 code).
+  v1.8.2 (2026-12-03): a special intermediate release for Gaia DR4 (user's decision; patch versions are normally
+  not released): tag, Zenodo, PyPI, Windows setup and both PDFs like an x.y.0; CHANGELOG [1.8.1] and [1.8.2] both
+  compare v1.8.0...v1.8.2 (1.8.1 was not released on its own).
   v1.5.0 was never tagged: v1.5.1 (2026-10-30) is the release after v1.4.0 and carries 1.5.0 (CHANGELOG
   [1.5.0] links the compare v1.4.0...v1.5.1).
+  Before each 1.x.0 release (user, 2026-12-03): bring docs/manual and README (+ GETTING_STARTED, OBSERVATION-MANAGER,
+  SERVER_MODE where affected) in step with the release's CHANGELOG and retake the screenshots of changed GUI parts
+  (throwaway GUI + made-up Sardinien site, never real sites or paths; example events: Didymos 2026-04-16).
   Each 1.x.0 GitHub release also carries docs/math/pysyzygos_math.pdf as an asset (`make` in docs/math: formula
   check + build; the PDF is not in git, decided 2026-10-20: a committed PDF goes stale).
-  With each such release update the PDF links at the top of ABOUT.md (tag in the URL and the link text; now v1.8.0: the math
+  With each such release update the PDF links at the top of ABOUT.md (tag in the URL and the link text; now v1.8.2: the math
   slides and, since 1.8.0, the user manual docs/manual/pysyzygos_manual.pdf, also linked in the README's contents; both
   attached to the release).
   GitHub releases (tag -> Zenodo DOI) only for 1.x.0 (user's rule, 2026-10-19: not too often); patch versions
