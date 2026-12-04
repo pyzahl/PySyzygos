@@ -135,7 +135,7 @@ be a double star: the light curve shows two disappearances and two reappearances
       \midrule
       D1 & 17:54:59.760 $\pm$ 0.018\,s & 17:54:59.752 \\
       D2 & 17:55:03.386 $\pm$ 0.021\,s & 17:55:03.386 \\
-      R1 & 17:55:06.157 $\pm$ 0.026\,s & 17:55:06.149 \\
+      R1 & 17:55:06.157 $\pm$ 0.025\,s & 17:55:06.149 \\
       R2 & 17:55:09.906 $\pm$ 0.023\,s & 17:55:09.900 \\
       \bottomrule
     \end{tabular}
@@ -166,8 +166,9 @@ and the zoom views of the target and the first reference.}{fig:pslauto}
 line lists the files written.}{fig:pslresult}
 
 \shot{psl_summary_mag}{\file{<movie>-summary-mag.png}: the field with the apertures, every star's light curve in
-magnitudes, the target with the step fit (two D, two R: a double star), the target's drift, and a close-up of each
-step with its time and 1$\sigma$.}{fig:pslsummary}
+magnitudes, the target with the step fit (two D, two R: a double star), the target's drift, a close-up of each
+step with its time and 1$\sigma$, and under the figure the step fit's D and R in full: UTC, 1$\sigma$,
+drop or rise in \% and mag, the new level, DNR. All time axes are mid-exposure.}{fig:pslsummary}
 
 \shot{psl_diffraction}{\file{<movie>-diffraction.png}: the step fit (dashed) against the diffraction fit (blue)
 for both stars, with the differences per edge, the two components' light shares and chords, and the ambiguous
@@ -281,7 +282,7 @@ Fringilla's way from Section~\ref{sec:pslexample} to the report:
     \begin{itemize}
       \item D, R and their accuracy come from the outer pair, the first event: 17:54:59.760 and 17:55:09.906.
       \item The inner pair is listed under \gui{More events} as two lines, \texttt{D 17:55:03.386 0.021} and
-        \texttt{R 17:55:06.157 0.026}. Change their codes to \texttt{d} and \texttt{r}: the second star.
+        \texttt{R 17:55:06.157 0.025}. Change their codes to \texttt{d} and \texttt{r}: the second star.
       \item Check the fields that are not from the recording or the analysis, then \gui{Check prediction} and
         \gui{Save}.
     \end{itemize}
