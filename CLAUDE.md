@@ -1089,6 +1089,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   paths, more, reference), `Makefile` (version.tex from version.py, latexmk -lualatex); PDF not in git (like
   docs/math). Keep GUI labels and defaults in step with the gui_*.py files. Pick chapter's top-N advice uses the
   real numbers of a 20-day pick log (2026-11-29, 998 events).
+  Appendix (ch_reference, 2026-12-04, user: "add and maintain a full docu about the settings"): every setting of
+  templates/pysyzygos_config.py (grouped as there, site-settable ones marked S), environment variables, every site key;
+  a new config setting or site key needs its \key{} line there (tests/test_manual_settings.py fails otherwise).
 - `CONTRIBUTING.md`: fork/branch workflow, setup, tests, working with Claude Code, private files, pull requests,
   GPL-3.0-or-later for contributions. `LICENSE` (GPL-3.0 text), `CITATION.cff` (validated with cffconvert).
 - `tests/`: stand-in based tests, run each with `python tests/<name>.py` (no SPICE, astropy or network needed).

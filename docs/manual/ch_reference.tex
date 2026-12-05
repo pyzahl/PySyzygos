@@ -36,51 +36,218 @@ Everything the GUI does is also available on the command line, for scripts, auto
   \bottomrule
 \end{longtable}
 
-\section{Settings you may want to change}
-In \file{pysyzygos\_config.py} in your data folder (a Python file; edit the values, keep the names). The GUI's
-settings apply to one run only and never change this file.
+\section{\texorpdfstring{Settings in \file{pysyzygos\_config.py}}{Settings in pysyzygos\_config.py}}
+\label{sec:settings}
+\file{pysyzygos\_config.py} in your data folder holds the run settings. It is a Python file: edit the values, keep
+the names. PySyzygos first runs its own copy (the template in the package's \file{templates} folder, holding the
+defaults) and then yours, so a setting your file leaves out keeps the default, and settings added in newer versions reach
+older files by themselves. A search reads the file at its start: no GUI restart is needed. The GUI's settings
+(\gui{Star G limit}, \gui{Start a fresh results list}, the System tab's switches, \ldots) apply to one run only
+and never change this file; on the command line, \cmd{pysyzygos run search '\{"days": 8\}'} does the same.
 
+Every setting is listed below, grouped as in the file. Keys that a site in \file{sites.py} can set for itself are
+marked \textsuperscript{S}: the site's value wins (Section~\ref{sec:sitekeys}).
+
+\subsection{Search}
 \begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
   \toprule
   \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
   \midrule
   \endhead
-  \key{max\_shadow\_dist} & 20 & reach in km, when a site has no \key{reach\_km} \\
-  \key{reach\_sigma} & 1 & the reach counts from the n-$\sigma$ limit \\
-  \key{min\_mag\_drop} & 0.1 & the smallest drop kept \\
-  \key{horizon\_limit} & True & a site's horizon replaces its minimum altitude \\
-  \key{orbit\_max\_age\_days} & 7 & orbits downloaded again after this \\
-  \key{sbdb\_max\_age\_days} & 30 & asteroid list and size data refreshed after this \\
-  \key{write\_maps}, \key{write\_previews}, \key{write\_globes} & True & the per-event files \\
-  \key{globe\_style}, \key{globe\_page} & color, A4 & or \cmd{"lines"}, \cmd{"square"} \\
-  \key{preview\_mag\_limit} & 16 & faintest star drawn in previews \\
-  \key{star\_parallax}, \key{light\_deflection} & True & the star corrections \\
-  \key{gaia\_online\_check} & True & the Gaia archive check after a search \\
-  \key{orbit\_nima} & off & \cmd{"auto"}, \cmd{"always"}: NIMA orbits for TNOs and Centaurs \\
-  \key{local\_only} & False & searches without any network \\
-  \key{numba} & auto & \cmd{"off"}, \cmd{"verify"} \\
-  \key{debug\_save\_paths} & False & path arrays as \file{.npz} \\
+  \key{ct}, \key{days}, \key{spn} & 2026-10-01, 20, 3600 & search start (UTC), days to search, and the window length in
+    seconds (\cmd{"windows"} mode only). The GUI sets start and days per run \\
+  \key{targets}, \key{target\_names} & from \file{targets.py} & the asteroid list: \file{targets.py} (written by the
+    pick) if it exists, else the example list in the file. A list of number strings, e.g. \cmd{["218001", "4272"]} \\
+  \key{targets\_source} & auto & \cmd{"auto"}: the newest saved pick of the site whose window covers the search
+    window, else \key{targets}; \cmd{"list"}: always \key{targets} \\
+  \key{picks\_dir} & picks & folder of the saved picks \\
+  \key{max\_shadow\_dist}\textsuperscript{S} & 20 & reach in km: how far you travel from the site
+    (site key \key{reach\_km}) \\
+  \key{reach\_sigma}\textsuperscript{S} & 1 & the reach counts from the path's n-$\sigma$ limit (n = 0--3;
+    0 = from the shadow's edge) \\
+  \key{search\_mode} & corridor & \cmd{"corridor"}: stars along each path from the local catalog (fast);
+    \cmd{"windows"}: the old per-window Gaia archive cones \\
+  \key{corridor\_step\_s} & 600 & time step of the corridor's coarse candidate scan, s \\
+  \key{min\_mag\_drop} & 0.1 & smallest brightness drop kept, mag (also caps the faintest star per asteroid) \\
+  \key{star\_parallax}, \key{light\_deflection} & True & the astrometric corrections of the star direction: Gaia
+    parallax, light bending by Sun, Jupiter and Saturn \\
+  \key{star\_rv} & True & radial velocity of fast nearby stars in their propagation (perspective acceleration) \\
+  \key{gaia\_pm\_bias} & True & proper motions of stars brighter than G 13 corrected for Gaia DR3's bright-star
+    frame spin (not applied to DR4 catalogs) \\
+  \key{companion\_radius\_arcsec} & 4.0 & neighbors within this blend into the star image (smaller drop) \\
+  \key{gaia\_online\_check} & True & after a search, check the event stars in the Gaia archive (doubles, neighbors
+    the local catalog leaves out); DR3 catalogs only \\
+  \key{star\_info} & auto & known double stars (WDS) and variables (VSX) at each event star: \cmd{"auto"} (local
+    copies if installed, else online), \cmd{"local"}, \cmd{"online"}, \cmd{"off"}. The System tab overrides it \\
+  \key{pm\_alternatives} & True & for 2-parameter stars, look up other proper-motion estimates (UCAC5, UCAC4);
+    their spread sets the star's uncertainty and the map shows a line for each \\
+  \key{binary\_bodies} & True & binaries with JPL ephemerides of their bodies: each body searched on its own;
+    False: the system point only \\
+  \key{owc\_feeds} & True & the \gui{Check OWC Feeds} buttons (Results, Favorites); False hides them \\
+  \key{local\_only} & False & searches with local data only, no network (GUI Search tab) \\
+  \key{search\_scope} & site & \cmd{"site"}: events the site can observe; \cmd{"earth"}: every event whose shadow
+    touches the Earth (GUI \gui{Anywhere on Earth}) \\
+  \key{orbit\_nima} & off & NIMA orbits (TNOs, Centaurs, some Trojans) instead of JPL's: \cmd{"off"},
+    \cmd{"auto"} (the newer last observation), \cmd{"always"}. The System tab sets it per run \\
   \bottomrule
 \end{longtable}
 
-\section{Site keys in \file{sites.py}}
+\subsection{Star catalog}
+\begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
+  \toprule
+  \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \key{gaia\_local\_dir} & gaia\_dr3\_g16 & folder of the star catalog (the GUI header's catalog select, or
+    \cmd{PYSYZYGOS\_CATALOG}, chooses another for one run) \\
+  \key{gaia\_local\_gmax} & 16.0 & limit of a new catalog build; also caps the faintest star for command-line runs
+    without a limit of their own \\
+  \key{gaia\_supplement} & True & also use the catalog's supplement (high-RUWE and 2-parameter stars, flagged) when
+    it exists (GUI header \gui{+ high-RUWE stars}) \\
+  \bottomrule
+\end{longtable}
+
+\subsection{Site and equipment}
+These are taken from the chosen site (\key{default\_site} in \file{sites.py}, or \cmd{PYSYZYGOS\_SITE}); change
+them in the site, not here. The names are what the code reads.
+\begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
+  \toprule
+  \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \key{site\_name}, \key{site} & default\_site & the chosen site's name and its entry \\
+  \key{LAT}, \key{LON} & site & geodetic latitude, longitude (east positive), degrees \\
+  \key{ELE\_MSL}, \key{GEOID\_M}, \key{ELE} & site & height above sea level, the geoid there, and their sum: the
+    height above the WGS84 ellipsoid the geometry uses, m \\
+  \key{MIN\_STAR\_ALT}\textsuperscript{S} & 10 & lowest star altitude, degrees (\key{min\_alt}); with a horizon,
+    the horizon's lowest point \\
+  \key{horizon\_limit} & True & a site's horizon replaces its minimum altitude; False: the horizon only marks
+    events (site key \key{alt\_limit} \cmd{"fixed"} does this per site) \\
+  \key{MAX\_SUN\_ALT}\textsuperscript{S} & 0 & the Sun must be below this, degrees (\key{max\_sun\_alt}) \\
+  \key{ALT\_MARGIN} & 3.0 & how much looser the early altitude test is than the final one, degrees \\
+  \key{atm\_extinction}\textsuperscript{S} & 0.0 & extinction, mag per airmass (\key{extinction}); recorded with
+    each event only \\
+  \key{pick\_aperture\_cm}\textsuperscript{S} & 25 & telescope aperture, cm (\key{aperture\_cm}) \\
+  \key{pick\_frames}\textsuperscript{S} & 4 & detection frames of the observability rule (\key{frames}) \\
+  \key{pick\_mag\_adjust}\textsuperscript{S} & 0.0 & OWC's MagAdjust, mag (\key{mag\_adjust}) \\
+  \key{pick\_extinction}\textsuperscript{S} & 0.0 & the site's extinction (\key{extinction}) \\
+  \key{pick\_min\_dur\_s}\textsuperscript{S} & 0.4 & shortest event the search keeps, s (\key{min\_dur\_s}) \\
+  \key{pick\_max\_exp\_s}\textsuperscript{S} & 0.64 & longest usable exposure, s (\key{max\_exp\_s}); sets the
+    faintest star \\
+  \key{MAG\_MIN}, \key{pick\_cam\_limit}\textsuperscript{S} & derived & faintest star searched, Gaia G: from the
+    observability rule at \key{max\_exp\_s} (25\,cm: G 15.0), or \key{mag\_limit}; never fainter than
+    \key{gaia\_local\_gmax}. GUI runs pass their \gui{Star G limit} \\
+  \key{camera\_focal\_mm}\textsuperscript{S} & f/10 & focal length, mm (\key{focal\_mm}; default
+    $100\times$ aperture in cm), for the preview's camera frame \\
+  \key{camera\_sensor\_mm}\textsuperscript{S} & (5.6, 3.2) & sensor width and height, mm (\key{sensor\_mm}) \\
+  \bottomrule
+\end{longtable}
+
+\subsection{Pick}
+\begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
+  \toprule
+  \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \key{pick\_hmax} & 17.0 & asteroids brighter than this absolute magnitude H (\cmd{-{}-all}: every numbered one) \\
+  \key{numba} & auto & the pick's site test: \cmd{"auto"} (Numba if installed), \cmd{"off"} (NumPy),
+    \cmd{"verify"} (both, differences reported); \cmd{PYSYZYGOS\_NUMBA} \\
+  \bottomrule
+\end{longtable}
+
+\subsection{Results, maps and previews}
+\begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
+  \toprule
+  \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \key{results\_db} & pysyzygos.db & the results database in the data folder (runs, events, favorites) \\
+  \key{hits\_output\_cvs\_file} & hits\_log.csv & export of the current results list \\
+  \key{results\_new\_series} & False & True: each run starts a fresh results list (GUI \gui{Start a fresh results
+    list}) \\
+  \key{write\_maps} & True & a map (KML) per event \\
+  \key{map\_dir} & maps & folder of the maps, previews and globes \\
+  \key{write\_globes} & True & a whole-Earth view per event (needs \key{write\_maps}) \\
+  \key{globe\_style} & color & \cmd{"color"} (sea, land, night side) or \cmd{"lines"} (black on white) \\
+  \key{globe\_page} & A4 & \cmd{"A4"}: the globe with the geometry panels; \cmd{"square"}: the globe only \\
+  \key{write\_previews} & True & the star-field preview per event \\
+  \key{preview\_field\_factor} & 3.0 & preview field = this $\times$ the camera field's longer side (at least
+    10$'$). A 28$'$ camera field gives 84$'$; 2.0 gives 56$'$, less margin \\
+  \key{preview\_mag\_limit} & 16.0 & faintest star drawn, Gaia G; lower it for wide fields \\
+  \key{preview\_style} & photo & \cmd{"photo"} (colored stars with halo and spikes) or \cmd{"classic"} (white
+    dots) \\
+  \key{preview\_zoom} & True & the magnifier on the event star (top right) \\
+  \key{preview\_zoom\_arcsec} & None & the magnifier's field, arcsec; None: $3\times$ the nearest neighbor's
+    distance, 10--50$''$ (30$''$ without one) \\
+  \key{preview\_seeing\_arcsec} & 2.0 & halo size of the stars in the magnifier, arcsec \\
+  \key{debug\_save\_paths} & False & also save each event's path lines as \file{.npz} (Chapter~\ref{ch:paths}) \\
+  \bottomrule
+\end{longtable}
+
+\subsection{Caches and downloads}
+\begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
+  \toprule
+  \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \key{cache\_path} & /dev/shm or temp & folder for orbit files and SBDB downloads; \file{/dev/shm} (memory, emptied
+    on reboot) on Linux, else the system's temp folder. Any folder works, e.g. \cmd{"C:/pysyzygos\_cache"} \\
+  \key{orbit\_max\_age\_days} & 7 & orbit files (Horizons) downloaded again after this many days \\
+  \key{sbdb\_max\_age\_days} & 30 & asteroid list and size data (SBDB) refreshed after this many days \\
+  \key{earth\_pck\_max\_age} & 7 & Earth orientation and leap-second files checked again after this many days \\
+  \key{default\_sigma3\_km} & 10.0 & path uncertainty (3$\sigma$, km) used when none can be found \\
+  \key{force\_cleanup} & False & True: delete and download the base SPICE kernels again at the next search start \\
+  \bottomrule
+\end{longtable}
+
+\subsection{Environment variables}
+\begin{longtable}{@{}p{0.35\linewidth} p{0.61\linewidth}@{}}
+  \toprule
+  \textbf{Variable} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \cmd{PYSYZYGOS\_HOME} & the data folder (else the saved setting, see Chapter~\ref{ch:install}) \\
+  \cmd{PYSYZYGOS\_SITE} & the site for this run \\
+  \cmd{PYSYZYGOS\_CATALOG} & the catalog folder for this run (\key{gaia\_local\_dir}) \\
+  \cmd{PYSYZYGOS\_SUPPLEMENT} & 1/0: the catalog's supplement (\key{gaia\_supplement}) \\
+  \cmd{PYSYZYGOS\_LOCAL\_ONLY} & 1: no network (\key{local\_only}) \\
+  \cmd{PYSYZYGOS\_STAR\_INFO} & \key{star\_info} for this run \\
+  \cmd{PYSYZYGOS\_NIMA} & \key{orbit\_nima} for this run \\
+  \cmd{PYSYZYGOS\_NUMBA} & \key{numba} for this run \\
+  \cmd{PYSYZYGOS\_CATALOG\_MIRROR}, \cmd{PYSYZYGOS\_PRESCREEN\_MIRROR} & an extra download mirror for catalogs,
+    pre-screens \\
+  \bottomrule
+\end{longtable}
+
+\section{\texorpdfstring{Site keys in \file{sites.py}}{Site keys in sites.py}}
+\label{sec:sitekeys}
+One entry per site in \file{sites.py} (layout: \file{sites\_example.py} in the package's \file{templates} folder). The Site tab
+writes it; editing by hand works too. Keys a site leaves out take the defaults of the settings above.
 \begin{longtable}{@{}p{0.25\linewidth} p{0.12\linewidth} p{0.57\linewidth}@{}}
   \toprule
   \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
   \midrule
   \endhead
   \key{lat}, \key{lon}, \key{ele} & required & geodetic degrees (east positive), meters above sea level \\
-  \key{ele\_ref}, \key{geoid\_m} & msl, filled & or \cmd{"ellipsoid"} \\
+  \key{ele\_ref} & msl & or \cmd{"ellipsoid"}: \key{ele} is above WGS84 (e.g.\ from an MPC code) \\
+  \key{geoid\_m} & filled & the geoid above WGS84 there (EGM96), filled in when the site is saved \\
+  \key{name}, \key{desc} & & the shown name and a description (report header) \\
+  \key{mpc\_code} & & the site's Minor Planet Center observatory code, if it has one \\
   \key{min\_alt}, \key{max\_sun\_alt} & 10, 0 & altitude limits, degrees \\
-  \key{alt\_limit} & (horizon) & \cmd{"fixed"}: the horizon only marks \\
-  \key{horizon}, \key{horizon\_margin} & , 15 & horizon points, warning margin \\
+  \key{alt\_limit} & (horizon) & \cmd{"fixed"}: \key{min\_alt} applies and the horizon only marks events \\
+  \key{horizon} & & horizon points \cmd{[[az, alt], ...]}, whole degrees (OccultWatcher's UserHorizon) \\
+  \key{horizon\_name}, \key{horizon\_margin} & , 15 & the horizon's name; stars closer than the margin (degrees)
+    are marked, a negative margin lets stars that far behind the line through \\
+  \key{horizon\_filter} & False & old key: with a fixed limit, also leave out events behind the horizon \\
+  \key{horizon\_image}, \key{horizon\_image\_az} & & the site's 360-degree photo and the azimuth at its left edge \\
   \key{reach\_km}, \key{reach\_sigma} & 20, 1 & travel distance, from the n-$\sigma$ limit \\
   \key{aperture\_cm}, \key{focal\_mm} & 25, f/10 & telescope \\
-  \key{sensor\_mm} & (5.6, 3.2) & camera sensor, mm \\
+  \key{sensor\_mm} & (5.6, 3.2) & camera sensor width and height, mm \\
   \key{frames}, \key{max\_exp\_s}, \key{mag\_adjust} & 4, 0.64, 0 & observability \\
   \key{min\_dur\_s} & 0.4 & the shortest event (search) \\
   \key{mag\_limit} & derived & the faintest star, if you want to set it directly \\
   \key{extinction} & 0 & mag per airmass, recorded only \\
+  \key{automation} & False & the Automation tab runs this site \\
   \bottomrule
 \end{longtable}
 
