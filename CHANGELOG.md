@@ -6,6 +6,15 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.8.3] "Beyond Horizons" - 2026-12-04
+
+### Fixed
+- The GUI failed on every page with `TypeError: get_logger() takes 1 positional argument` in installs made on
+  2026-12-04: opentelemetry-api 1.46.0 (released that day, pulled in by NiceGUI's FastAPI) changed `get_logger`.
+  That version is now excluded (`opentelemetry-api!=1.46.0`); 1.46.1 fixed it upstream a few hours later. Affected
+  installs: run Update (Windows: Start menu → PySyzygos → Update, or the setup again; else `uv tool upgrade
+  pysyzygos` / `pip install -U pysyzygos`).
+
 ## [1.8.2] "Beyond Horizons" - 2026-12-03
 
 A release for Gaia DR4 (published by ESA on 2026-12-02), still EXPERIMENTAL: a ready-made Gaia DR4 G 16 catalog
@@ -1704,6 +1713,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.8.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2
 [1.8.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2
 [1.8.0]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...v1.8.0

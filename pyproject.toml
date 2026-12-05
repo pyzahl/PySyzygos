@@ -36,6 +36,9 @@ dependencies = [
     "pandas",
     "nicegui",
     "pillow",
+    # opentelemetry-api 1.46.0 (2026-12-04, pulled in by NiceGUI's FastAPI) made get_logger's arguments keyword-only:
+    # FastAPI's telemetry then fails on every request (TypeError). Fixed in 1.46.1; drop this once it is history.
+    "opentelemetry-api!=1.46.0",
 ]
 
 [project.optional-dependencies]
