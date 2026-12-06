@@ -24,6 +24,8 @@ import numpy as np
 SIZE = 560                                 # image width and height, px (field area)
 DENSE_START, DENSE_KEEP = 4000, 1500      # very dense field (> DENSE_START stars): only the brightest DENSE_KEEP are
                                            # drawn normally, the fainter ones as small dim dots
+MAX_STARS = 50000                          # at most this many stars drawn (the brightest): a very wide field (e.g. a
+                                           # large preview_field_factor) once gave 3 M stars, 90 s and an SVG no browser opened
 ZOOM_PX = 184                              # magnifier box, px (top right corner of the field)
 ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT = 10.0, 50.0, 30.0   # its field, arcsec (auto: 3 x the nearest neighbour's distance)
 ZOOM_DMAG = 6.0                            # neighbours labelled up to this much fainter than the target
@@ -262,6 +264,10 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
            f'<text x="12" y="42" fill="#9ca3af" font-size="12">{_esc(subtitle)}</text>',
            f'<g transform="translate(0,{head})">',
            f'<rect width="{SIZE}" height="{SIZE}" fill="#05070f"/>']
+    n_all = len(np.asarray(stars["g"]))
+    if n_all > MAX_STARS:                                              # only the brightest (header line says so)
+        keep = np.sort(np.argsort(np.asarray(stars["g"], float), kind="stable")[:MAX_STARS])
+        stars = {k: np.asarray(v)[keep] for k, v in stars.items()}
     # stars, faint first so bright ones are drawn on top
     xi, eta = _gnomonic(stars["ra"], stars["dec"], target["ra"], target["dec"])
     g = np.asarray(stars["g"], float)
@@ -386,6 +392,7 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
     out.append("</g>")
     out.append(f'<text x="12" y="60" fill="#6b7280" font-size="11">'
                f'field {field:.0f}′ · stars to G {float(np.max(g)) if len(g) else 0:.1f}'
+               + (f' (brightest {MAX_STARS:,} of {n_all:,})' if n_all > MAX_STARS else '')
                + (f' · dense: fainter than G {g_dim:.1f} dimmed' if g_dim is not None else '') + ' · N up, E left</text>')
     out.append("</svg>")
     return "\n".join(out)

@@ -452,6 +452,7 @@ def build_event(r, lat, lon, kml_dir, out_dir):
                 drop_blend=num(r.get("mag_drop_blended")), dhint=(r.get("double_hint") or "").strip(),
                 sflag=(r.get("star_flag") or "").strip(), star_sigma=num(r.get("star_sigma_km")),
                 pm_alts=(r.get("star_pm_alts") or "").strip(), pm_check=(r.get("star_pm_check") or "").strip(),
+                twin=(r.get("star_twin") or "").strip(),
                 wds=(r.get("wds") or "").strip(), wds_sep=num(r.get("wds_sep_arcsec")),
                 var=(r.get("var") or "").strip(), var_type=(r.get("var_type") or "").strip(),
                 var_amp=num(r.get("var_amp_mag")), sinfo=(r.get("star_info") or "").strip(),
@@ -1236,7 +1237,20 @@ def star_mark(e):
     """After the star magnitude: a red '⚠ star ±150 km' when the star's position is too uncertain for this path
     (2-parameter star without a proper motion, ...), else the small '⚑ RUWE 1.65' for a supplement star; empty for a
     main-catalog star. Plus pm_check_mark when the proper-motion check was not done."""
-    return _star_mark(e) + release_mark(e) + pm_check_mark(e) + star_info_mark(e)
+    return _star_mark(e) + release_mark(e) + pm_check_mark(e) + twin_mark(e) + star_info_mark(e)
+
+
+def twin_mark(e):
+    """After the star magnitude: an amber 'twin?' when the DR4 star is probably a duplicate detection of a companion
+    (starcat_dr4.twin_of: RUWE >= 100 and a plausible entry of nearly the same brightness within 1"); '' otherwise."""
+    t = e.get("twin") or ""
+    if not t:
+        return ""
+    tip = (f"Gaia DR4: {t}. DR4 lists some companions of bright stars twice; this entry's astrometry (RUWE, proper "
+           f"motion) is not to be trusted, its partner's is. The companion itself is real: the event may still be "
+           f"worth observing, but expect the path where the partner's position puts it (search with a DR3 catalog "
+           f"or check the partner).")
+    return f' <span class="swarn2" title="{esc(tip)}">twin?</span>'
 
 
 def release_mark(e):
@@ -1567,7 +1581,7 @@ def info_html(info):
 # GUI (/api/filters, gui_state.json) when it serves the page, else in the browser (localStorage). The current filter
 # of each page is remembered in the browser and applied again when the page loads.
 FILTER_FLAGS = (("sup", "⚑ supplement star"), ("unc", "uncertain star"), ("dbl", "⚠ close/double star"),
-                ("wds", "WDS pair"), ("var", "variable star"),
+                ("wds", "WDS pair"), ("var", "variable star"), ("twin", "DR4 twin?"),
                 ("twi", "☼ twilight"), ("hz", "⛰ horizon"), ("est", "size est."))
 
 
@@ -1593,7 +1607,7 @@ def filter_attrs(e):
     from pysyzygos import binaries
     flags = [k for k, ok in (
         ("sup", bool(e.get("sflag"))), ("unc", bool(star_uncertain(e) or star_noted(e))), ("dbl", bool(e.get("dhint"))),
-        ("wds", bool(e.get("wds"))), ("var", bool(e.get("var"))),
+        ("wds", bool(e.get("wds"))), ("var", bool(e.get("var"))), ("twin", bool(e.get("twin"))),
         ("twi", bool(twilight_text(e.get("sun")))), ("hz", (e.get("hz") or ("",))[0] in ("behind", "near")),
         ("est", not e.get("body") and size_estimated(e)),
         ("moon", not e.get("body") and bool(binaries.short(e["tid"])))) if ok]

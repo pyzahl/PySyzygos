@@ -6,6 +6,21 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Gaia DR4: events on probable duplicate detections are marked "twin?" (`starcat_dr4.twin_of`): DR4 lists some
+  companions of bright stars twice, a plausible entry and, 0.3-0.5" away, one with a RUWE of 300-400 and impossible
+  astrometry. Kept (the companion is real) and marked; the hover names the partner. Record field `star_twin`, results
+  column `twin`, filter-bar flag "DR4 twin?", CSV star magnitude " twin?".
+
+### Changed
+- Position uncertainty of high-RUWE stars: with DR4's own proper-motion errors, position and motion over the years
+  scaled by sqrt(RUWE) (was: position error per year x RUWE); every high-RUWE star at most 1" (`RUWE_SIGMA_CAP_MAS`).
+  A search found DR4 stars with RUWE 334-420 at +-43,000-58,000 km 1 sigma; now at most ~1,600 km, and a real
+  RUWE-77 star 208 km instead of 2,360 km.
+- Event previews draw at most the 50,000 brightest stars (`preview.MAX_STARS`; the header line names the cut). A
+  test with `preview_field_factor = 30` (a 26-degree field) put 3 million stars into each preview: 55-95 s per hit
+  and SVG files that crashed the browser; now 1.5 s and 3.4 MB.
+
 ## [1.8.3] "Beyond Horizons" - 2026-12-04
 
 ### Fixed

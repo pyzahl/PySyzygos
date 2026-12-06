@@ -90,6 +90,12 @@ the catalog in the header's \gui{Catalog} list, where it is marked ``DR4 experim
     DR4's main table, is fixed during the build from DR4's non-single-star tables.
   \item \textbf{Memory}: the build uses as many downloads at once as the free memory allows (about 0.4 GB each) and
     starts no new file while less than 2 GB is free.
+  \item \textbf{High-RUWE stars}: their position uncertainty comes from DR4's own position and proper-motion errors,
+    scaled by the square root of the RUWE, and is at most 1 arcsecond.
+  \item \textbf{Duplicate twins}, marked \gui{twin?} after the magnitude: DR4 lists some companions of bright stars
+    twice, a plausible entry and, 0.3--0.5$''$ away, a second one with a RUWE of several hundred and impossible
+    astrometry. An event on such a twin is kept (the companion is real and may be worth observing) and marked; the
+    hover names the partner, whose position is the one to trust. The filter bar's \gui{DR4 twin?} hides or shows them.
 \end{itemize}
 
 \paragraph{What needs Gaia DR3 ids.} These parts look stars up by their Gaia DR3 source id or use tables made for

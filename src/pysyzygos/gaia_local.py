@@ -44,6 +44,9 @@ KIND_2P_UCAC5, KIND_2P_UCAC4 = 3, 4                   # 2-parameter stars with a
 KIND_2P_EPOCH = 5                                     # ... from UCAC4's central-epoch position to Gaia's (starcat.pm_epoch)
 PM_SOURCE = {KIND_2P_UCAC5: "UCAC5", KIND_2P_UCAC4: "UCAC4", KIND_2P_EPOCH: "UCAC4 epoch to Gaia"}
 PM_UNKNOWN_MAS_YR = 10.0                               # 1 sigma per axis of an unknown proper motion (stars G 10-16)
+RUWE_SIGMA_CAP_MAS = 1000.0     # a high-RUWE star's position uncertainty at the event: at most 1 arcsec (2026-12-05:
+                                # DR4 stars with RUWE 300-400, mostly duplicate detections, gave 30-37 arcsec and paths
+                                # +-58,000 km 1 sigma; a Gaia detection is never that far off)
 SUPP_DTYPE = np.dtype(DTYPE.descr + [("ruwe", "<f4"), ("ra_error", "<f4"), ("dec_error", "<f4"), ("kind", "u1"),
                                       ("pm_error", "<f4")])  # pm_error: of a cross-matched pm (supplement_pm), mas/yr
 
@@ -692,7 +695,8 @@ def star_sigma_mas(kind, ruwe, pos_err, pm_err, years):
     """1-sigma position uncertainty (mas, per axis) of a supplement star `years` after Gaia's 2016.0, or None for a
     main-catalog star (its Gaia errors are tiny; the online check adds them). 2-parameter star: position error and the
     proper motion's error (cross-matched) or, without one, an unknown motion of PM_UNKNOWN_MAS_YR per axis, times the
-    years. High-RUWE star: Gaia's errors scaled by RUWE (they are underestimated for such stars), position + motion."""
+    years. High-RUWE star: with Gaia's pm error (pm_err; DR4) position + motion scaled by sqrt(RUWE), else (DR3) Gaia's
+    errors scaled by RUWE, position + motion; at most RUWE_SIGMA_CAP_MAS."""
     try:
         k = int(kind)
     except (TypeError, ValueError):
@@ -703,8 +707,15 @@ def star_sigma_mas(kind, ruwe, pos_err, pm_err, years):
         pm = PM_UNKNOWN_MAS_YR if k == KIND_2P else f(pm_err, PM_UNKNOWN_MAS_YR)
         return float(np.hypot(f(pos_err, 1.0), pm * t))
     if k == KIND_RUWE:
-        e = f(pos_err, 0.1) * max(f(ruwe, 1.4), 1.0)
-        return float(np.hypot(e, e * t))                     # Gaia's pm error ~ its position error per year
+        if pm_err is not None and np.isfinite(float(pm_err)) and float(pm_err) > 0:
+            # Gaia's own proper-motion error (DR4 catalogs give it): position + motion over the years, scaled by
+            # sqrt(RUWE) (the errors are underestimated for such stars; RUWE itself overstated them by far: a DR4 star
+            # with RUWE 77 came out at 2.1", its pm differs from UCAC4's by 24 mas/yr = 0.23" now, sqrt gives 0.18")
+            e = float(np.hypot(f(pos_err, 0.1), float(pm_err) * t)) * math.sqrt(max(f(ruwe, 1.4), 1.0))
+        else:                                                # DR3: Gaia's pm error ~ its position error per year
+            e = f(pos_err, 0.1) * max(f(ruwe, 1.4), 1.0)
+            e = float(np.hypot(e, e * t))
+        return min(e, RUWE_SIGMA_CAP_MAS)
     return None
 
 

@@ -1792,6 +1792,16 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                                           getattr(row, "pm_err", None),
                                           2000.0 + res['best_et'] / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
         s_km, pm_alts, pm_check = None, [], ""
+        twin = ""                                         # DR4: a probable duplicate detection of a companion (marked)
+        if not corridor.is_dr3() and LOCAL is not None:
+            try:
+                from pysyzygos import starcat_dr4 as D4
+                if float(getattr(row, "ruwe", float("nan")) or float("nan")) >= D4.TWIN_RUWE:
+                    twin_near = LOCAL.cone(float(row.ra), float(row.dec), D4.TWIN_SEP_ARCSEC * 1.5 / 3600.0)
+                    twin = D4.twin_text(D4.twin_of(dict(source_id=row.source_id, ra=row.ra, dec=row.dec,
+                                                        g=row.phot_g_mean_mag, ruwe=row.ruwe), twin_near))
+            except Exception as ex:                       # a side note: never stops the search
+                print(f" --- no duplicate check: {ex}")
         if star_kind >= gaia_local.KIND_2P and getattr(config, "pm_alternatives", True):
             # 2-parameter star: the other proper-motion estimates (VizieR); their spread is the realistic uncertainty
             try:
@@ -1911,13 +1921,15 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         record.update(reach_fields)                                       # reach from the n-sigma limit (end)
         record.update(path_sigma_rss_km=round(sigma1_rss, 3))             # the whole ellipse's 1 sigma (end)
         record.update(star_pm_check=pm_check)                             # '' or why the VizieR check failed (end)
+        record.update(star_twin=twin)                                     # DR4 duplicate detection? (end; 2026-12-05)
         record.update(star_release=corridor.GAIA_RELEASE,                 # 'Gaia DR3' / 'Gaia DR4' (end; 2026-12-02)
                       star_epoch=corridor.GAIA_EPOCH_YEAR)
         record.update(frames_max=round(screen.frames_max(record["max_duration_s"], row.phot_g_mean_mag,
                                                          record["extinction_mag"], opt), 2))   # detection frames (end)
         print(f"* hit: {record['target_name']} at {record['best_utc'][:19]} UT"
               + (f"  (star: {record['star_flag']}" + (f"; path +-{s_km:.0f} km 1-sigma from the star" if s_km else "")
-                 + ")" if record["star_flag"] else ""))
+                 + ")" if record["star_flag"] else "")
+              + (f"  [{twin}]" if twin else ""))
         db.add_event(DB, RUN_ID, record, kind=record["kind"], contacts=contacts)   # hits_log.csv: exported after the run
         RUN["hits"] += 1
         RUN["calc_s"] += record["calc_s"]

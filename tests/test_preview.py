@@ -59,4 +59,17 @@ assert "2.24\u2033 at PA 63\u00b0" in tip, tip                               # e
 assert "passes it +2.0 s" in tip, tip                                             # 2" ahead along the motion at 1"/s
 assert f"{math.radians(1 / 3600) * 1.5e8:,.0f} km" in tip, tip                 # 1" across the track at 1.5e8 km
 assert "\u0394G +1.0 \u00b7 2.2\u2033" in svg and "zoom 10\u2033" in svg and "asteroid \u2300 28 mas" in svg
+# a very wide field: at most MAX_STARS drawn, the brightest, and the header says so
+old_max = P.MAX_STARS
+P.MAX_STARS = 50
+rng = np.random.default_rng(1)
+many = dict(ra=ra0 + rng.uniform(-0.03, 0.03, 400), dec=dec0 + rng.uniform(-0.03, 0.03, 400),
+            g=rng.uniform(8.0, 16.0, 400), bp_rp=rng.uniform(0.0, 2.0, 400))
+svg = P.render_svg(many, dict(ra=ra0, dec=dec0, g=11.0), track, (w, h))
+ET.fromstring(svg)
+assert "(brightest 50 of 400)" in svg, svg[-400:]
+cut = float(np.sort(many["g"])[49])
+assert f"stars to G {cut:.1f}" in svg                                            # the faintest kept star
+assert svg.count("<title>G ") <= 50 + 5, svg.count("<title>G ")
+P.MAX_STARS = old_max
 print("PREVIEW TESTS PASSED")

@@ -1451,6 +1451,8 @@ class StarCatalog:
         q = np.asarray(self.quality[idx]) if self.quality is not None else None
         df["pos_err"] = np.maximum(q["ra_error"], q["dec_error"]).astype(np.float64) if q is not None else np.nan
         two_p_pm = np.isin(r["kind"], KINDS_2P_PM)
+        if self.release != RELEASE:                      # DR4: Gaia's own pm error for high-RUWE stars too (their
+            two_p_pm |= r["kind"] == KIND_RUWE           # sigma: gaia_local.star_sigma_mas)
         df["pm_err"] = (np.where(two_p_pm, np.maximum(q["pmra_error"], q["pmdec_error"]), np.nan).astype(np.float64)
                         if q is not None else np.nan)
         if self.release != RELEASE and self.extras is not None and not full:

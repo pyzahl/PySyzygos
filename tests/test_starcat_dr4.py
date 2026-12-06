@@ -4,7 +4,7 @@ filtered by G batch by batch, DR4 kinds (no RUWE = main, unreliable = RUWE, no p
 filled from a made-up NSS file, catalog.json release/epoch, the catalog's epoch reaching corridor (propagation, no
 DR3-only corrections), the memory throttle, report star names. Skipped (with a note) without pyarrow."""
 import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
-import io, json, os, sys, tempfile, threading, time
+import io, json, math, os, sys, tempfile, threading, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import numpy as np
 import pandas as pd
@@ -232,4 +232,34 @@ try:
 except SystemExit:
     pass
 corridor.set_catalog()
+
+# --- high-RUWE stars: sigma with Gaia's pm error (DR4) scaled by sqrt(RUWE), capped; DR3 rule unchanged below the cap
+import pandas as pd
+from pysyzygos import gaia_local as GL, starcat_dr4 as D4
+s = GL.star_sigma_mas(GL.KIND_RUWE, 77.06, 2.83, 2.17, 9.5)                  # 13281 Aliciahall's DR4 star
+assert abs(s - math.hypot(2.83, 2.17 * 9.5) * math.sqrt(77.06)) < 1e-6 and 150 < s < 200, s
+assert GL.star_sigma_mas(GL.KIND_RUWE, 371.5, 10.4, 5.79, 9.5) == GL.RUWE_SIGMA_CAP_MAS   # the duplicate: capped
+e = 0.3 * 2.0                                                                 # DR3 (no pm error): as before
+assert abs(GL.star_sigma_mas(GL.KIND_RUWE, 2.0, 0.3, None, 10.0) - math.hypot(e, e * 10.0)) < 1e-9
+assert GL.star_sigma_mas(GL.KIND_RUWE, 191.0, 5.0, None, 10.0) == GL.RUWE_SIGMA_CAP_MAS
+assert GL.star_sigma_mas(GL.KIND_MAIN, 1.0, 0.01, 0.01, 10.0) is None
+
+# --- DR4 duplicate twins (the 429835 case of 2026-12-24: bright star, plausible companion, its RUWE-371 twin)
+star = dict(source_id=2802338552866909824, ra=12.82064420704723, dec=22.854051166935232, g=13.17, ruwe=371.5)
+cos = math.cos(math.radians(star["dec"]))
+near = pd.DataFrame(dict(
+    source_id=[2802338552866909952, 2802338552867468032, star["source_id"]],
+    ra=[star["ra"] + 0.45 / 3600 / cos, star["ra"] + 0.20 / 3600 / cos, star["ra"]],
+    dec=[star["dec"] + 0.4 / 3600, star["dec"] - 0.29 / 3600, star["dec"]],
+    phot_g_mean_mag=[8.46, 12.97, 13.17], ruwe=[1.03, 41.56, 371.5]))
+t = D4.twin_of(star, near)
+assert t and t["source_id"] == 2802338552867468032 and abs(t["sep_arcsec"] - math.hypot(0.2, 0.29)) < 0.01, t
+assert "duplicate of Gaia DR4 2802338552867468032" in D4.twin_text(t) and "RUWE 41.6" in D4.twin_text(t)
+assert D4.twin_of(dict(star, ruwe=77.0), near) is None                        # RUWE below TWIN_RUWE: no twin
+assert D4.twin_of(star, near.iloc[[0, 2]]) is None                           # only the bright star (5 mag apart)
+far = near.copy(); far.loc[1, "dec"] = star["dec"] + 1.5 / 3600
+assert D4.twin_of(star, far) is None                                         # partner farther than 1"
+bad = near.copy(); bad.loc[1, "ruwe"] = 200.0
+assert D4.twin_of(star, bad) is None                                         # partner not much better
+assert D4.twin_text(None) == ""
 print("test_starcat_dr4: ok")

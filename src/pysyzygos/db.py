@@ -85,6 +85,7 @@ HITS = [
     ("sigma", "path_sigma1_km", "num", "km", "path uncertainty, 1 sigma"),
     ("star_sigma", "star_sigma_km", "num", "km", "the star's own position uncertainty, 1 sigma"),
     ("ruwe", "star_ruwe|gaia_ruwe", "num", "", "Gaia RUWE (above 1.4: often a double star)"),
+    ("twin", "star_twin", "text", "", "Gaia DR4: probable duplicate detection of a companion ('' none)"),
     ("star_flag", "star_flag", "text", "", "supplement star: 'RUWE 1.65' or '2p ...'; '' main catalog"),
     ("star_kind", "star_kind", "num", "", "0 main catalog, 1 high RUWE, 2+ 2-parameter star"),
     ("double_hint", "double_hint", "text", "", "close or double star note ('' none)"),
@@ -207,7 +208,7 @@ FILTER_SQL = {"mag": "mag <= {v}", "dur": "duration >= {v}", "drop": "(mag_drop 
               "frames": "(frames_max IS NULL OR frames_max >= {v})"}
 FILTER_HIDE_SQL = {"sup": "star_flag = ''", "unc": "(star_sigma IS NULL OR star_sigma <= 0.5 * radius)",
                    "dbl": "double_hint = ''", "wds": "(wds IS NULL OR wds = '')",
-                   "var": "(var IS NULL OR var = '')", "twi": "sun_alt <= -12", "hz": "horizon NOT IN ('behind', 'near')",
+                   "var": "(var IS NULL OR var = '')", "twin": "(twin IS NULL OR twin = '')", "twi": "sun_alt <= -12", "hz": "horizon NOT IN ('behind', 'near')",
                    "est": "size_source NOT LIKE 'H only%'"}
 
 

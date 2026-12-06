@@ -173,7 +173,8 @@ them in the site, not here. The names are what the code reads.
   \key{write\_previews} & True & the star-field preview per event \\
   \key{preview\_field\_factor} & 3.0 & preview field = this $\times$ the camera field's longer side (at least
     10$'$). A 28$'$ camera field gives 84$'$; 2.0 gives 56$'$, less margin \\
-  \key{preview\_mag\_limit} & 16.0 & faintest star drawn, Gaia G; lower it for wide fields \\
+  \key{preview\_mag\_limit} & 16.0 & faintest star drawn, Gaia G. At most the 50,000 brightest stars are drawn
+    (the preview's header says so): a wide field shows fewer faint stars \\
   \key{preview\_style} & photo & \cmd{"photo"} (colored stars with halo and spikes) or \cmd{"classic"} (white
     dots) \\
   \key{preview\_zoom} & True & the magnifier on the event star (top right) \\

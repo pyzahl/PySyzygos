@@ -529,3 +529,47 @@ def build_xref_dr4(d, dr3=None, log=print, fetch_list=None, get=None):
     print(f"   star names: {with_dr3:,} of {n:,} stars with a DR3 counterpart; UCAC4 {named['ucac4']:,}, TYC "
           f"{named['tyc']:,}, HIP {named['hip']:,}", flush=True)
     return dict(with_dr3_id=with_dr3, **named)
+
+
+# ----------------------------------------------------------------------------------------------- duplicate twins
+# DR4 lists some companions of bright stars twice: a plausible entry (RUWE ~20-40, the bright star's motion) and,
+# 0.3-0.5" away, a second one with RUWE 300-400 and impossible astrometry (found 2026-12-05: 3 of 79 events of a
+# search, each next to a G 7-9 star; DR3 had one companion as a 2-parameter star or none). Such an event is kept
+# (the companion is real and may be worth observing) but marked, with the partner named.
+TWIN_RUWE = 100.0          # the event star's RUWE at least this (28,562 of the 77.4 M stars of a G 16 catalog)
+TWIN_SEP_ARCSEC = 1.0      # partner within this
+TWIN_DMAG = 0.6            # partner's G within this
+TWIN_RUWE_RATIO = 5.0      # partner's RUWE at least this many times smaller (or none: a main-catalog star)
+
+
+def twin_of(star, neighbors):
+    """The plausible partner of a probable duplicate detection, or None. star: dict source_id, ra, dec (deg), g, ruwe;
+    neighbors: DataFrame of the catalog's stars around it (source_id, ra, dec, phot_g_mean_mag, ruwe), the star
+    itself included or not. Returns dict(source_id, sep_arcsec, g, ruwe) of the closest partner."""
+    import math
+    ruwe = star.get("ruwe")
+    if ruwe is None or not np.isfinite(float(ruwe)) or float(ruwe) < TWIN_RUWE or neighbors is None or not len(neighbors):
+        return None
+    ra, de = float(star["ra"]), float(star["dec"])
+    best = None
+    for n in neighbors.itertuples():
+        if int(n.source_id) == int(star["source_id"]):
+            continue
+        sep = math.hypot(((float(n.ra) - ra + 180.0) % 360.0 - 180.0) * math.cos(math.radians(de)),
+                         float(n.dec) - de) * 3600.0
+        nr = getattr(n, "ruwe", float("nan"))
+        nr = float(nr) if nr is not None else float("nan")
+        if (sep <= TWIN_SEP_ARCSEC and abs(float(n.phot_g_mean_mag) - float(star["g"])) <= TWIN_DMAG
+                and (not np.isfinite(nr) or nr * TWIN_RUWE_RATIO <= float(ruwe))
+                and (best is None or sep < best["sep_arcsec"])):
+            best = dict(source_id=int(n.source_id), sep_arcsec=round(sep, 3), g=round(float(n.phot_g_mean_mag), 2),
+                        ruwe=None if not np.isfinite(nr) else round(nr, 1))
+    return best
+
+
+def twin_text(t):
+    """The record's star_twin text of twin_of's answer ('' for None)."""
+    if not t:
+        return ""
+    return (f"probable DR4 duplicate of Gaia DR4 {t['source_id']} ({t['sep_arcsec']:.2f}″ away, G {t['g']:.2f}"
+            + (f", RUWE {t['ruwe']:.1f}" if t.get("ruwe") is not None else "") + ")")

@@ -1167,6 +1167,12 @@ header's catalog selector ("DR4 experimental"). What is different:
   table) is fixed during the build from DR4's non-single-star tables.
 - **Binary-star solutions count as normal stars** (flagged): DR4 gives no RUWE for them; stars ESA marks
   `unreliable_astrometry` count as high-RUWE stars.
+- **High-RUWE stars' uncertainty** comes from DR4's own position and proper-motion errors, scaled by the square root
+  of the RUWE, at most 1 arcsecond (DR3 stars: the old rule, also at most 1 arcsecond).
+- **Duplicate twins, marked "twin?"**: DR4 lists some companions of bright stars twice, a plausible entry and, 0.3-0.5
+  arcseconds away, a second one with a RUWE of several hundred and impossible astrometry. An event on such a twin
+  (RUWE >= 100, a partner within 1 arcsecond, at most 0.6 mag apart, with a RUWE at least 5 times smaller) is kept,
+  since the companion is real, and marked; the hover names the partner. The filter bar can hide or show them.
 - **Memory.** The build sizes its workers from the free memory (about 0.4 GB each) and starts no new file while less
   than 2 GB is free.
 
