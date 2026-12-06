@@ -33,6 +33,9 @@ bodies_report.html
 earth_log.csv
 earth_log.runs.jsonl
 earth_report.html
+bodies_earth_log.csv
+bodies_earth_log.runs.jsonl
+bodies_earth_report.html
 observed_report.html
 obs_checks/
 maps/

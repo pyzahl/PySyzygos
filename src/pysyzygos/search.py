@@ -1424,19 +1424,23 @@ def write_preview(record, target_id, stem):
         u0 = np.array([math.cos(math.radians(record["star_dec"])) * math.cos(math.radians(record["star_ra"])),
                        math.cos(math.radians(record["star_dec"])) * math.sin(math.radians(record["star_ra"])),
                        math.sin(math.radians(record["star_dec"]))])
-        seps = []
+        seps, near_other = [], False
         for dk in disks:
             u = np.array([math.cos(math.radians(dk["dec"])) * math.cos(math.radians(dk["ra"])),
                           math.cos(math.radians(dk["dec"])) * math.sin(math.radians(dk["ra"])), math.sin(math.radians(dk["dec"]))])
             sep = math.degrees(math.acos(float(np.clip(u @ u0, -1, 1)))) * 60 + dk["r_arcsec"] / 60
             if sep <= 15.0:
                 seps.append(sep)
+                near_other |= not dk["main"]
         main_r = max([dk["r_arcsec"] for dk in disks if dk["main"]] or [1.0]) / 60
-        zoom_field = float(max(2.4 * max(seps or [0.0]), 16 * main_r, 2.0))
-        field = zoom_field
+        # a point-like body alone (a small moon: disk < 1", no other body of its system within 15'): the camera-based
+        # field and the magnifier as for asteroids (the 2' minimum zoom showed no star but the occulted one)
+        if near_other or main_r * 60 >= 1.0:
+            zoom_field = float(max(2.4 * max(seps or [0.0]), 16 * main_r, 2.0))
+            field = zoom_field
         dur = record.get("duration_s") or 0.0
         sub = (f"{corridor.GAIA_RELEASE} {record['star']} \u00b7 G {record['mag']:.2f} \u00b7 "
-               + (f"D {record['d_utc'][11:21]} \u00b7 R {record['r_utc'][11:21]} UT \u00b7 {dur / 60:.1f} min"
+               + (f"D {record['d_utc'][11:21]} \u00b7 R {record['r_utc'][11:21]} UT \u00b7 " + (f"{dur / 60:.1f} min" if dur >= 120 else f"{dur:.2f} s")
                   if record.get("d_utc") else f"passes {record['min_distance'] - record['r_km']:.0f} km outside the limb"))
     stars = LOCAL.cone(record["star_ra"], record["star_dec"], field / 60 * 0.75, config.preview_mag_limit)
     ra, de = corridor.propagate_linear(stars, 2000.0 + et / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
@@ -1457,7 +1461,8 @@ def write_preview(record, target_id, stem):
     corr_km = corridor.EARTH_R_KM + float(record.get("r_max_km") or record.get("r_km") or 0.0) + float(config.max_shadow_dist)
     delta = float(np.linalg.norm(spice.spkpos(target_id, et, 'J2000', 'CN', 'EARTH')[0]))
     zoom = None
-    if getattr(config, "preview_zoom", True) and disks is None:   # magnifier on the target star (asteroids)
+    if getattr(config, "preview_zoom", True) and zoom_field is None:   # magnifier on the target star (asteroids,
+                                                                       # point-like moons)
         try:
             zs = LOCAL.cone(record["star_ra"], record["star_dec"], 40.0 / 3600.0)   # every star of the catalog
             zra, zde = corridor.propagate_linear(zs, 2000.0 + et / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)

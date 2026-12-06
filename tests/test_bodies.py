@@ -19,7 +19,7 @@ assert major[0] == "P:Jupiter" and "M:Ganymede" in major and all((B.parse(t)["ra
 assert B.parse("P:Pluto")["kind"] == "dwarf" and B.parse("M:Titan")["center"] == 6 and B.deflectors("M:Titan") == ("SUN", "JUPITER BARYCENTER")
 # the satellite table: Horizons values, estimates flagged, unusable ones left out of the groups
 if B.parse("M:Himalia"):
-    assert B.parse("M:Himalia")["naif"] == 506 and 70 < B.parse("M:Himalia")["radius_km"] < 100
+    assert B.parse("M:Himalia")["naif"] == 506 and abs(B.parse("M:Himalia")["radius_km"] - 139.6 / 2) < 1e-9   # NEOWISE (pck00010: 85)
     assert all(B.usable(B.parse(t)) for t in B.GROUPS["jupiter"])
 sats = B.fill_estimates([dict(naif=518, name="X", radius_km=None, h=14.0), dict(naif=618, name="Y", radius_km=10.0, h=None),
                          dict(naif=55501, name="Z", radius_km=None, h=None)])
@@ -36,6 +36,12 @@ j, io = B.size(spice, "P:Jupiter"), B.size(spice, "M:Io")
 assert j["r_km"] == 71492.0 and j["r_min_km"] == 66854.0 and j["H"] is None, "planet: equatorial radius, no H (no drop filter)"
 assert abs(io["r_km"] - np.mean([1829.4, 1819.4, 1815.7])) < 1e-9 and io["H"] == B.parse("M:Io")["h"] and io["G"] == B.MOON_G
 assert abs(io["H"] - (-1.68)) < 0.3, "Io's H within 0.3 mag of the literature V(1,0)"
+# measured sizes (data/moon_sizes.json) before the planet constants: Leda 21.5 +- 1.7 km (NEOWISE), not pck00010's 5 km
+le = B.size(spice, "M:Leda")
+assert le["r_km"] == 10.75 and abs(le["r_min_km"] - (21.5 - 3 * 1.7) / 2) < 1e-9 and abs(le["r_max_km"] - (21.5 + 3 * 1.7) / 2) < 1e-9
+assert "Grav" in le["source"] and not le["D_est"] and le["H"] == B.parse("M:Leda")["h"]
+assert B.parse("M:Albiorix")["h"] is not None and B.usable(B.parse("M:Albiorix")), "no Horizons H: the paper's"
+assert B.parse("M:Phoebe").get("measured") is None, "Cassini's shape in pck00010 stays"
 
 # the kernel: Horizons vectors -> type 13 segment, alias set, cached
 calls, written = [], []

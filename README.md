@@ -6,7 +6,7 @@
 > An occultation is one: for a few seconds the observer, the asteroid and the star stand in one line. Up to version
 > 0.18 the project was called PyOccult.
 
-Python Occultation Searcher by PyZahl (C) 2026, version 1.8.3 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
+Python Occultation Searcher by PyZahl (C) 2026, version 1.8.4 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
 The version and its code name (it changes at major milestones) are kept in `pysyzygos/version.py`; the GUI header and
 its **About** box show both, the report and `--version` of every tool show the version. What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). How the predictions were verified: [VERIFICATION.md](VERIFICATION.md).
@@ -1706,10 +1706,15 @@ box for its smaller moons; choose the window and run. No pick is needed (only a 
 list (`bodies_log.csv`, `bodies_report.html`), apart from the asteroid search, and the report lists for each event
 the **disappearance (D)**, the closest approach and the **reappearance (R)** at your site, the duration, the star,
 its altitude, the Moon, the shadow distance and the chance, with map, preview (the planet as a disk with its
-moons), globe and KML. On the command line, give the bodies in the target list with a prefix that keeps them apart
+moons), globe and KML. **At the site / Anywhere on Earth** works as in the Search tab (below): every event of the
+ticked bodies whose shadow touches the Earth, with D and R at the event's center-line point, in a list of its own
+(`bodies_earth_log.csv`, `bodies_earth_report.html`; the switch shows that list's report). On the command line, give the bodies in the target list with a prefix that keeps them apart
 from asteroid numbers: `P:Jupiter`, `M:Io`, `M:Titan`, `M:Himalia`, `P:Pluto`, `M:S2003_J2`, ... (`python -m
 pysyzygos.bodies` lists them).
 
+* Sizes: a measured diameter first (`src/pysyzygos/data/moon_sizes.json`: the irregular moons of Jupiter and Saturn
+  from NEOWISE, Grav et al. 2015; NAIF's and Horizons' values for them are older estimates, Leda half its size), then
+  NAIF's planet constants (spacecraft shapes for the large and inner moons), then the satellite table.
 * The satellite table (`src/pysyzygos/data/satellites.json`, 458 moons) comes from JPL Horizons: radius from the
   angular diameter, brightness (H, phase removed with an H-G law, G 0.5; within ~0.2 mag of published values for
   the major moons, Phobos ~1 mag). Where Horizons gives only one of them, the other is estimated like for

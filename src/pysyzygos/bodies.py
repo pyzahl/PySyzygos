@@ -32,6 +32,21 @@ PLANETS = {
     "pluto":   dict(naif=999, center=9, kind="dwarf", v10=-0.75, beta=0.04),       # point-like: asteroid rules
 }
 SAT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "satellites.json")
+SIZE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "moon_sizes.json")   # measured diameters
+
+
+def _measured():
+    """naif -> measured size entry (data/moon_sizes.json: d_km, d_sigma_km, h, ref -> 'src' the reference text)."""
+    try:
+        with open(SIZE_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    refs = d.get("meta", {}).get("refs", {})
+    return {int(m["naif"]): dict(m, src=refs.get(m.get("ref"), m.get("ref", "?"))) for m in d.get("moons", [])}
+
+
+MEASURED = _measured()
 
 
 def _sigma3(kind, radius_km):
@@ -64,9 +79,13 @@ def _registry():
         key = m["name"].lower()
         if key in reg:                                   # (no clash today; keep the planet / first one)
             continue
+        ms = MEASURED.get(int(m["naif"]))                # a measured size first (NEOWISE, ...); its H only where
+        if ms:                                           # Horizons has none (Horizons' H: G 0.5, ours throughout)
+            m = dict(m, radius_km=ms["d_km"] / 2.0, radius_est=False,
+                     **({} if m.get("h") is not None else dict(h=ms.get("h"), h_est=False)))
         reg[key] = dict(naif=m["naif"], center=system, kind="moon", prefix="M", group=SYSTEMS[system], name=m["name"],
                         radius_km=m.get("radius_km"), h=m.get("h"), v10=m.get("h"), beta=0.03,
-                        estimated=bool(m.get("radius_est") or m.get("h_est")),
+                        estimated=bool(m.get("radius_est") or m.get("h_est")), measured=ms,
                         sigma3=_sigma3("moon", m.get("radius_km")))
     return reg
 
@@ -236,19 +255,27 @@ def ensure_kernel(spice, target, et0, et1, cache_dir, folder="."):
 
 
 def size(spice, target):
-    """The size dict of the search (as get_asteroid_size gives for asteroids): radius from the planet constants
-    kernel (else the satellite table), H and G for moons and Pluto (Horizons' brightness as H, H-G law with G = MOON_G),
+    """The size dict of the search (as get_asteroid_size gives for asteroids): a measured diameter
+    (data/moon_sizes.json, +-3 sigma for r_min/r_max), else the radius from the planet constants kernel (else the
+    satellite table), H and G for moons and Pluto (Horizons' brightness as H, H-G law with G = MOON_G),
     none for the planets (no drop filter: a planet's light swamps it; the run's star limit only)."""
     b = parse(target)
-    try:
-        radii = np.asarray(spice.bodvcd(int(b["naif"]), "RADII", 3)[1], float)
-        r_eq, r_pol, r_mean, src = float(radii[0]), float(radii[2]), float(radii.mean()), "NAIF planet constants"
-    except Exception:                                    # small moons: the radius from JPL Horizons (satellite table)
-        r_eq = r_pol = r_mean = float(b.get("radius_km") or 0.0)
-        src = "JPL Horizons (satellite table)" + (", estimated" if b.get("estimated") else "")
-    out = dict(r_km=r_eq if b["kind"] == "planet" else r_mean, r_min_km=r_pol, r_max_km=r_eq,
-               source=("H only, albedo assumed: " if b.get("estimated") else "") + f"{src} (radius {r_eq:g} km)",
-               H=None, G=None, D_est=bool(b.get("estimated")), kind=b["kind"], name=b["name"])
+    ms = b.get("measured")
+    if ms:                                               # measured diameter (data/moon_sizes.json): +-3 sigma as the
+        d, sg = float(ms["d_km"]), float(ms.get("d_sigma_km") or 0.15 * float(ms["d_km"]))   # asteroids' SBDB sizes
+        out = dict(r_km=d / 2, r_min_km=max((d - 3 * sg) / 2, 0.0), r_max_km=(d + 3 * sg) / 2,
+                   source=f"measured D {d:g} \u00b1 {sg:g} km ({ms['src'].split(',')[0]})",
+                   H=None, G=None, D_est=False, kind=b["kind"], name=b["name"])
+    else:
+        try:
+            radii = np.asarray(spice.bodvcd(int(b["naif"]), "RADII", 3)[1], float)
+            r_eq, r_pol, r_mean, src = float(radii[0]), float(radii[2]), float(radii.mean()), "NAIF planet constants"
+        except Exception:                                # small moons: the radius from JPL Horizons (satellite table)
+            r_eq = r_pol = r_mean = float(b.get("radius_km") or 0.0)
+            src = "JPL Horizons (satellite table)" + (", estimated" if b.get("estimated") else "")
+        out = dict(r_km=r_eq if b["kind"] == "planet" else r_mean, r_min_km=r_pol, r_max_km=r_eq,
+                   source=("H only, albedo assumed: " if b.get("estimated") else "") + f"{src} (radius {r_eq:g} km)",
+                   H=None, G=None, D_est=bool(b.get("estimated")), kind=b["kind"], name=b["name"])
     if b["kind"] == "moon" and b.get("h") is not None:
         out.update(H=b["h"], G=MOON_G)
     elif b["kind"] == "dwarf":

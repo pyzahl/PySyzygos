@@ -12,8 +12,15 @@ moons. No pick is needed. Choose \gui{Start (UTC date)}, \gui{Days}, \gui{Star G
   \item map, preview (the planet as a disk with its moons), globe and KML, as for asteroids.
 \end{itemize}
 A star covered by a planet disappears completely, so planets have no drop limit, only the star limit. Moons need a
-measurable drop. Saturn's rings and the planets' atmospheres are not modeled. Positions come from JPL Horizons,
+measurable drop. Moon sizes: measured diameters first (the irregular moons of Jupiter and Saturn from NEOWISE,
+Grav et al.\ 2015), then NAIF's planet constants and JPL Horizons. Saturn's rings and the planets' atmospheres are not modeled. Positions come from JPL Horizons,
 or from NAIF's kernels when installed (\tab{System}, \gui{Planets and moons offline}).
+
+\gui{At the site} / \gui{Anywhere on Earth} (beside the run buttons) works as in \tab{Search}
+(section~\ref{sec:earth}): \gui{Anywhere on Earth} finds every event of the ticked bodies whose shadow touches the
+Earth, with D and R at the event's center-line point. Use it to check an event announced for another region (a
+moon of Jupiter occulting a star over the Americas). Its results are a list of their own; the switch shows that
+list's report.
 
 \section{Anywhere on Earth}
 \label{sec:earth}

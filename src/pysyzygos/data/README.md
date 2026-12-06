@@ -26,3 +26,10 @@ parallax > 24445 mas/yr x km/s x mas): the perspective acceleration of nearby fa
 (no radial velocities) would otherwise miss. From the Gaia archive (ESA/Gaia/DPAC; query in `starrv.QUERY`, run in
 16 source_id ranges below the 50000-row cap for anonymous jobs, 2026-10-16). Rebuilt with
 `python -m pysyzygos.starrv build <csv>`.
+
+`moon_sizes.json`: measured diameters of moons, used before NAIF's planet constants (pck00010) and the Horizons
+satellite table (`bodies.MEASURED`, `bodies.size`: D +- 3 sigma as for asteroids). Now: the irregular moons of Jupiter
+and Saturn measured by NEOWISE (T. Grav et al. 2015, ApJ 809, 3, doi:10.1088/0004-637X/809/1/3, Table 3; H from its
+Table 1 only where Horizons gives none). pck00010 and Horizons carry older values for them (Leda: radius 5 km, NEOWISE
+21.5 +- 1.7 km diameter). Moons whose pck00010 entry is a spacecraft shape (Galilean and inner moons, Phoebe) are not
+listed. Edited by hand; add a reference to meta.refs with each new source.

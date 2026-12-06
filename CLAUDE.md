@@ -418,9 +418,12 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   exactly the radius by independent topocentric geometry (0.1 km). Report: name + kind badge (no SBDB link).
   Stage 3: results lists in db (`results_list` "main"/"bodies", series per list via meta 'series:<list>', numbers
   unique); GUI tab "Planets & Moons" runs search with results_list=bodies, hits_output_cvs_file=bodies_log.csv,
-  report `--layout bodies` (`html_row_body`: D/closest/R); favorites ★ finds events in the db (any list,
+  report `--layout bodies` (`html_row_body`: D/closest/R); anywhere on Earth (2026-12-05): gui_bodies `pg.b_scope` (gui_state
+  bodies_scope; LISTS site 'bodies' / earth 'bodies_earth' -> bodies_earth_log.csv/_report.html, route in gui.py,
+  cleanup OUTPUTS; `connect` shows the scope's report) = search_scope earth + max_shadow_dist 0 (engine unchanged); favorites ★ finds events in the db (any list,
   `db.find_event_run`). File/folder names: `report.file_id` (P:Jupiter -> P-Jupiter). Preview: `disks=` (system
-  bodies at angular size) and `field_arcmin` zoom. Optional NAIF kernel (`NAIF_KERNELS`, `naif_kernel`,
+  bodies at angular size) and `field_arcmin` zoom (only with a disk >= 1" or another system body within 15';
+  point-like moons: camera field + magnifier, 2026-12-05). Optional NAIF kernel (`NAIF_KERNELS`, `naif_kernel`,
   `download_naif`; setup `--planet-kernels`): used if it covers the window (spkcov), else Horizons.
   All systems (2026-10-08): REGISTRY = PLANETS (Mars..Neptune kind planet, Pluto kind dwarf = H rule) + moons from
   `data/satellites.json` (`python -m pysyzygos.bodies build`: Horizons 'MB' list + one OBSERVER query per moon,
@@ -428,6 +431,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   radius<->H with albedo, flagged -> D_est/'*'). 458 moons, 91 usable. GROUPS per system (planet + usable moons by
   size), `featured()` = planet + radius >= 150 km vs smaller. `LOADED` = targets with kernels (previews).
   Brightness vs literature: ~0.2 mag (Phobos ~1 mag). Saturn rings not modelled.
+  Measured sizes (2026-12-05, user: "use the best source", after Leda 10 vs OWC 21.5 km): data/moon_sizes.json
+  (`bodies.MEASURED`, NEOWISE Grav et al. 2015 Table 3: 11 Jupiter + Albiorix, Siarnaq; spacecraft shapes of
+  pck00010 kept: not listed) -> registry radius_km, `measured`; size() first (D +- 3 sigma, source 'measured D ...');
+  H from the paper only where Horizons has none. Preview disks still use bodvcd (sub-arcsec, no visible effect).
 - `pysyzygos/db.py` (2026-10-08): results database `<data folder>/pysyzygos.db` (config `results_db`; sqlite3, WAL,
   30 s busy timeout: GUI and run processes share it). Tables runs (summary JSON), events (kind, target, best_utc,
   record JSON; `series`), contacts (D/R, C1-C4 later), favorites (entry JSON), meta (schema, current series). A

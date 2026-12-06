@@ -6,7 +6,13 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.8.4] "Beyond Horizons" - 2026-12-05
+
 ### Added
+- Planets & Moons tab: **At the site / Anywhere on Earth**, as in the Search tab: every event of the ticked bodies
+  whose shadow touches the Earth, D and R at the event's center-line point; own results list `bodies_earth`
+  (`bodies_earth_log.csv`, `bodies_earth_report.html`), the switch shows that list's report (remembered). Checked on
+  an announced event: Leda occults a G 13.1 star on 2027-02-02 at 04:13:47 UT (announced 04:00-04:19 UT).
 - Gaia DR4: events on probable duplicate detections are marked "twin?" (`starcat_dr4.twin_of`): DR4 lists some
   companions of bright stars twice, a plausible entry and, 0.3-0.5" away, one with a RUWE of 300-400 and impossible
   astrometry. Kept (the companion is real) and marked; the hover names the partner. Record field `star_twin`, results
@@ -20,6 +26,15 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 - Event previews draw at most the 50,000 brightest stars (`preview.MAX_STARS`; the header line names the cut). A
   test with `preview_field_factor = 30` (a 26-degree field) put 3 million stars into each preview: 55-95 s per hit
   and SVG files that crashed the browser; now 1.5 s and 3.4 MB.
+
+### Fixed
+- Previews of point-like moons (disk < 1", no other body of the system within 15', e.g. Leda): the camera-based field
+  and the magnifier, as for asteroids. The planet zoom left a 2' field with no star but the occulted one. Body
+  previews give durations under 2 min in seconds (was "0.0 min").
+- Sizes of Jupiter's and Saturn's irregular moons: the measured NEOWISE diameters (Grav et al. 2015,
+  `data/moon_sizes.json`) before NAIF's planet constants, whose values are older estimates (Leda: 10 km diameter
+  instead of 21.5 +- 1.7 km; durations were half of OWC's). 13 moons; Albiorix and Siarnaq can now be searched. Found
+  comparing the Leda event of 2027-02-02 with OWC: 1.135 s vs OWC's 1.16 s now.
 
 ## [1.8.3] "Beyond Horizons" - 2026-12-04
 
@@ -1728,6 +1743,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.8.4]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2
 [1.8.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2

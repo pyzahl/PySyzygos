@@ -1,0 +1,24 @@
+{
+ "meta": {
+  "about": "Measured diameters of moons, used before NAIF's planet constants (pck00010) and the Horizons satellite table. Only moons whose best published size is not already a spacecraft shape in pck00010 (Galilean, inner moons, Phoebe from Cassini stay with pck00010).",
+  "refs": {
+   "grav2015": "T. Grav et al. 2015, NEOWISE: Observations of the Irregular Satellites of Jupiter and Saturn, ApJ 809, 3, doi:10.1088/0004-637X/809/1/3 (arXiv:1505.07820), Table 3 (thermal fits: D, pV) and Table 1 (H, G = 0.10)"
+  },
+  "date": "2026-12-05"
+ },
+ "moons": [
+  {"naif": 506, "name": "Himalia",    "d_km": 139.6, "d_sigma_km": 1.7, "pv": 0.057, "h": 8.00,  "ref": "grav2015"},
+  {"naif": 507, "name": "Elara",      "d_km": 79.9,  "d_sigma_km": 1.7, "pv": 0.046, "h": 9.45,  "ref": "grav2015"},
+  {"naif": 508, "name": "Pasiphae",   "d_km": 57.8,  "d_sigma_km": 0.8, "pv": 0.044, "h": 10.21, "ref": "grav2015"},
+  {"naif": 509, "name": "Sinope",     "d_km": 35.0,  "d_sigma_km": 0.6, "pv": 0.042, "h": 11.29, "ref": "grav2015"},
+  {"naif": 510, "name": "Lysithea",   "d_km": 42.2,  "d_sigma_km": 0.7, "pv": 0.036, "h": 11.09, "ref": "grav2015"},
+  {"naif": 511, "name": "Carme",      "d_km": 46.7,  "d_sigma_km": 0.9, "pv": 0.035, "h": 10.91, "ref": "grav2015"},
+  {"naif": 512, "name": "Ananke",     "d_km": 29.1,  "d_sigma_km": 0.6, "pv": 0.038, "h": 11.84, "ref": "grav2015"},
+  {"naif": 513, "name": "Leda",       "d_km": 21.5,  "d_sigma_km": 1.7, "pv": 0.034, "h": 12.63, "ref": "grav2015"},
+  {"naif": 517, "name": "Callirrhoe", "d_km": 9.6,   "d_sigma_km": 1.3, "pv": 0.052, "h": 13.92, "ref": "grav2015"},
+  {"naif": 523, "name": "Kalyke",     "d_km": 6.9,   "d_sigma_km": 1.3, "pv": 0.029, "h": 15.28, "ref": "grav2015"},
+  {"naif": 527, "name": "Praxidike",  "d_km": 7.0,   "d_sigma_km": 0.7, "pv": 0.029, "h": 15.24, "ref": "grav2015"},
+  {"naif": 626, "name": "Albiorix",   "d_km": 28.6,  "d_sigma_km": 5.4, "pv": 0.062, "h": 11.35, "ref": "grav2015"},
+  {"naif": 629, "name": "Siarnaq",    "d_km": 39.3,  "d_sigma_km": 5.9, "pv": 0.050, "h": 10.90, "ref": "grav2015"}
+ ]
+}
