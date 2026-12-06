@@ -348,13 +348,22 @@ def update_events(con, records, updates, lst="main"):
     return n
 
 
-def events(con, series=None, kind=None, lst="main"):
-    """The records (dicts, logging order) of a series (default: the list's current one), optionally of one kind."""
+def events(con, series=None, kind=None, lst="main", site=False):
+    """The records (dicts, logging order) of a series (default: the list's current one), optionally of one kind.
+    site: fill each record's site_name from its run's summary where missing (as export: a list can mix sites)."""
     series = current_series(con, lst) if series is None else series
-    q, args = "SELECT record FROM events WHERE series=?", [series]
+    q, args = "SELECT e.record, r.summary FROM events e LEFT JOIN runs r ON r.id = e.run_id WHERE e.series=?", [series]
     if kind:
-        q, args = q + " AND kind=?", args + [kind]
-    return [json.loads(r["record"]) for r in con.execute(q + " ORDER BY id", args)]
+        q, args = q + " AND e.kind=?", args + [kind]
+    out = []
+    for r in con.execute(q + " ORDER BY e.id", args):
+        rec = json.loads(r["record"])
+        if site and not rec.get("site_name"):
+            name = _summary_site(r["summary"])
+            if name:
+                rec["site_name"] = name
+        out.append(rec)
+    return out
 
 
 def runs(con, series=None, lst="main"):
@@ -376,15 +385,53 @@ def find_event(con, target_id, best_utc_prefix):
     return json.loads(r["record"]) if r else None
 
 
-def find_event_run(con, target_id, best_utc_prefix):
+def _summary_site(summary):
+    """The site name of a run summary (JSON text or None); '' if none."""
+    try:
+        return ((json.loads(summary) if summary else {}).get("site") or {}).get("name") or ""
+    except (ValueError, AttributeError):
+        return ""
+
+
+def find_event_run(con, target_id, best_utc_prefix, site=None):
     """(record, run summary) of the newest event of a target (any list) whose time starts with best_utc_prefix, or
-    (None, None)."""
-    r = con.execute("SELECT e.record, r.summary FROM events e JOIN runs r ON r.id = e.run_id WHERE e.target_id=? "
-                    "AND e.best_utc LIKE ? ORDER BY e.id DESC LIMIT 1",
-                    (str(target_id).strip(), str(best_utc_prefix).strip() + "%")).fetchone()
-    if not r:
-        return None, None
-    return json.loads(r["record"]), (json.loads(r["summary"]) if r["summary"] else None)
+    (None, None). site: only that site's event (the run summary's site name; a list can hold the same event at several
+    sites: Automation); None or '': any site."""
+    rows = con.execute("SELECT e.record, r.summary FROM events e JOIN runs r ON r.id = e.run_id WHERE e.target_id=? "
+                       "AND e.best_utc LIKE ? ORDER BY e.id DESC",
+                       (str(target_id).strip(), str(best_utc_prefix).strip() + "%"))
+    for r in rows:
+        if not site or _summary_site(r["summary"]) == site:
+            return json.loads(r["record"]), (json.loads(r["summary"]) if r["summary"] else None)
+    return None, None
+
+
+def other_sites(con, target_id, best_et, star, site, tol_s=300.0):
+    """The same event at other sites of the same results list (series) as the event of `site`: [(site name, record)],
+    newest per site, sorted by the chance at the site (p_site, highest first). Same event = same target and star,
+    times within tol_s (as report.dedupe)."""
+    try:
+        et = float(best_et)
+    except (TypeError, ValueError):
+        return []
+    rows = con.execute("SELECT e.series, e.record, r.summary FROM events e JOIN runs r ON r.id = e.run_id "
+                       "WHERE e.target_id=? AND e.star=? AND e.best_et BETWEEN ? AND ? ORDER BY e.id DESC",
+                       (str(target_id).strip(), str(star).strip(), et - tol_s, et + tol_s)).fetchall()
+    series = next((r["series"] for r in rows if _summary_site(r["summary"]) == site), None)
+    if series is None:
+        return []
+    found = {}
+    for r in rows:
+        name = _summary_site(r["summary"])
+        if r["series"] == series and name and name != site and name not in found:
+            found[name] = json.loads(r["record"])
+    def chance(rec):
+        try:
+            p = float(rec.get("p_site"))
+            return p if p == p else -1.0
+        except (TypeError, ValueError):
+            return -1.0
+    return sorted(found.items(), key=lambda kv: -chance(kv[1]))
 
 
 def _cell(v):

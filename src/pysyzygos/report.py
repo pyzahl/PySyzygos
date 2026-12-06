@@ -270,8 +270,27 @@ def file_id(target_id):
     return str(target_id).strip().replace(":", "-")
 
 
-def find_kml(kml_dir, target_id, when, ext="kml"):
-    """<kml_dir>/<target>_<YYYYMMDDTHHMM>*.<ext>: the KML ground track, or with ext="svg" the event preview."""
+SITE_TAG = "_at-"                                             # map files: <target>_<YYYYMMDDTHHMM>_at-<site slug>.*
+
+
+def site_slug(name):
+    """A site name as part of a file name: letters and digits, the rest '-' (never '_': '_globe.svg' must stay the
+    globe plot's ending); '' for no name."""
+    return re.sub(r"[^A-Za-z0-9]+", "-", str(name or "")).strip("-")
+
+
+def map_stem(target_id, best_utc, site_name=""):
+    """The stem of an event's map files (KML, preview, globe): <target>_<YYYYMMDDTHHMM>, + _at-<site> when the site is
+    known (since 1.8.5: the same event at several sites of one list, e.g. Automation, each keeps its own files)."""
+    base = f"{file_id(target_id)}_{str(best_utc).strip()[:16].replace(':', '').replace('-', '').replace(' ', 'T')}"
+    slug = site_slug(site_name)
+    return base + (SITE_TAG + slug if slug else "")
+
+
+def find_kml(kml_dir, target_id, when, ext="kml", site=None):
+    """<kml_dir>/<target>_<YYYYMMDDTHHMM>*.<ext>: the KML ground track, or with ext="svg" the event preview.
+    site: the row's site name: its own files (_at-<site>) first, else files without a site (before 1.8.5), never
+    another site's. None: the first file found (any site)."""
     if not kml_dir or not os.path.isdir(kml_dir):
         return None
     stamp, target_id = when.strftime("%Y%m%dT%H%M"), file_id(target_id)
@@ -280,6 +299,11 @@ def find_kml(kml_dir, target_id, when, ext="kml"):
         found = sorted(glob.glob(os.path.join(glob.escape(kml_dir), f"{glob.escape(str(target_id))}_{stamp}*_globe.svg")))
     elif ext == "svg":                                           # the preview, not the globe plot
         found = [f for f in found if not f.endswith("_globe.svg")]
+    if site is not None and found:
+        tag = SITE_TAG + site_slug(site) if site_slug(site) else None
+        own = [f for f in found if tag and os.path.basename(f).split(".")[0].removesuffix("_globe").endswith(tag)]
+        plain = [f for f in found if SITE_TAG not in os.path.basename(f)]
+        found = own or plain
     return found[0] if found else None
 
 
@@ -409,8 +433,9 @@ def build_event(r, lat, lon, kml_dir, out_dir):
         icon = MOON_ICONS[int(round(age / 45.0)) % 8] if age is not None else "🌙"
         illum = num(r.get("moon_illum_pct"))
         moon = dict(icon=icon, sep=num(r["moon_sep_deg"]), alt=num(r["moon_alt_deg"]), illum=illum)
-    kml_abs = None if archive else find_kml(kml_dir, tid, when)
-    prev_abs = None if archive else find_kml(kml_dir, tid, when, "svg")
+    row_site = str(r.get("site_name") or "").strip() or None     # its own site's map files (several sites in a list)
+    kml_abs = None if archive else find_kml(kml_dir, tid, when, site=row_site)
+    prev_abs = None if archive else find_kml(kml_dir, tid, when, "svg", site=row_site)
     fov = 2.0                                                    # deg; the preview's field when there is one
     if prev_abs:
         try:
@@ -420,7 +445,7 @@ def build_event(r, lat, lon, kml_dir, out_dir):
         except OSError:
             pass
     preview = urllib.parse.quote(os.path.relpath(prev_abs, out_dir).replace(os.sep, "/")) if prev_abs else None
-    globe_abs = None if archive else find_kml(kml_dir, tid, when, "globe")
+    globe_abs = None if archive else find_kml(kml_dir, tid, when, "globe", site=row_site)
     globe = urllib.parse.quote(os.path.relpath(globe_abs, out_dir).replace(os.sep, "/")) if globe_abs else None
     kml = urllib.parse.quote(os.path.relpath(kml_abs, out_dir).replace(os.sep, "/")) if kml_abs else None
     miss, margin = num(r.get("min_distance")), num(r.get("margin_km"))
@@ -744,18 +769,20 @@ var ON='In the favorites: click to remove it again',OFF='Add to the favorites (w
 function tell(){try{if(parent&&parent!==window&&parent.emitEvent)parent.emitEvent('fav_changed','');}catch(e){}}
 function mark(b,on){b.textContent=on?'★':'☆';b.title=on?ON:OFF;}
 fetch('/api/favorites/keys').then(function(r){return r.json();}).then(function(j){
- var have=new Set(j.keys||[]),edited=new Set(j.edited||[]);        // edited: a note or a status set
- bs.forEach(function(b){b.hidden=false;mark(b,have.has(b.dataset.key));
+ var edited=new Set(j.edited||[]),SK=j.sites||{};    // edited: a note or a status set; SK: 'event|site' -> favorite key
+ function fk(b){var s=b.dataset.site||'';return SK[b.dataset.key+'|'+s]||(s?'':SK[b.dataset.key+'|*'])||'';}
+ bs.forEach(function(b){b.hidden=false;mark(b,!!fk(b));
   b.addEventListener('click',function(){
    if(b.textContent==='★'){                    // a favorite: remove it again (asked first only if you edited it)
-    var rm=function(){fetch('/api/favorites/remove?'+new URLSearchParams({keys:b.dataset.key}))
-     .then(function(r){return r.json();}).then(function(j){if(j.ok){mark(b,false);tell();}pyoToast(j.msg,!j.ok);})
+    var k=fk(b),rm=function(){fetch('/api/favorites/remove?'+new URLSearchParams({keys:k}))
+     .then(function(r){return r.json();}).then(function(j){if(j.ok){delete SK[b.dataset.key+'|'+(b.dataset.site||'')];
+      mark(b,false);tell();}pyoToast(j.msg,!j.ok);})
      .catch(function(){pyoToast('Favorites: no answer from the GUI',true);});};
-    if(edited.has(b.dataset.key))pyoAsk('Remove this event from the favorites?\\nIts status and note are deleted '+
+    if(edited.has(k))pyoAsk('Remove this event from the favorites?\\nIts status and note are deleted '+
       'with it.','Remove',rm);else rm();return;}
-   var q=new URLSearchParams({tid:b.dataset.tid,utc:b.dataset.utc});
+   var q=new URLSearchParams({tid:b.dataset.tid,utc:b.dataset.utc,site:b.dataset.site||''});
    fetch('/api/favorites/add?'+q).then(function(r){return r.json();}).then(function(j){
-    if(j.ok){mark(b,true);tell();}pyoToast(j.msg,!j.ok);})
+    if(j.ok){SK[b.dataset.key+'|'+(b.dataset.site||'')]=j.key;mark(b,true);tell();}pyoToast(j.msg,!j.ok);})
    .catch(function(){pyoToast('Favorites: no answer from the GUI',true);});});});
  // star every event the table shows (its filter), not yet a favorite: one after another, asked once
  var all=document.createElement('button');all.className='mapbtn';all.type='button';all.id='favall';
@@ -773,8 +800,9 @@ fetch('/api/favorites/keys').then(function(r){return r.json();}).then(function(j
     if(i>=todo.length){all.disabled=false;all.textContent='\u2606 Star all shown';tell();
      pyoToast(n+' event(s) added to the favorites'+(bad?', '+bad+' not (see the log)':''),bad>0);return;}
     var b=todo[i++];all.textContent='\u2606 adding '+i+' of '+todo.length+' \u2026';
-    fetch('/api/favorites/add?'+new URLSearchParams({tid:b.dataset.tid,utc:b.dataset.utc}))
-     .then(function(r){return r.json();}).then(function(j){if(j.ok){mark(b,true);n++;}else{bad++;console.log(j.msg);}})
+    fetch('/api/favorites/add?'+new URLSearchParams({tid:b.dataset.tid,utc:b.dataset.utc,site:b.dataset.site||''}))
+     .then(function(r){return r.json();}).then(function(j){if(j.ok){SK[b.dataset.key+'|'+(b.dataset.site||'')]=j.key;
+      mark(b,true);n++;}else{bad++;console.log(j.msg);}})
      .catch(function(){bad++;}).then(next);})();});});
 }).catch(function(){});})();
 </script>"""
@@ -1065,7 +1093,8 @@ def height_text(km):
 def map_cell(e):
     fav = ("" if e.get("fav") else
            f'<button class="mapbtn favbtn" type="button" hidden data-tid="{esc(e["tid"])}" data-utc="{esc(e["utc"])}" '
-           f'data-key="{esc(file_id(e["tid"]))}_{e["when"]:%Y%m%dT%H%M}" aria-label="Favorite">☆</button> ')
+           f'data-key="{esc(file_id(e["tid"]))}_{e["when"]:%Y%m%dT%H%M}" data-site="{esc(e.get("site_name") or "")}" '
+           f'aria-label="Favorite">☆</button> ')
     site = e.get("site") or {}                                   # favorites: each row has its own site
     ks_site = (f'data-lat="{site["lat"]}" data-lon="{site["lon"]}" data-ele="{site.get("ele") or 0}" '
                if site.get("lat") is not None and site.get("lon") is not None else "")
@@ -1459,6 +1488,8 @@ def html_row(e):
         tail = (f'<td data-s="{esc(f["status"])}" class="fstat"{memo}>{esc(f["status"])}{note_flag(f["note"])}</td>')
     else:
         lead, mid, tail = f"<tr{filter_attrs(e)}>", "", ""
+        if e.get("site_col"):                                    # a list of several sites (Automation): its site
+            mid = f'<td data-s="{esc(e.get("site_name") or "")}">{esc(e.get("site_name") or "")}</td>'
         calc = ""                                                # calculation time: in hits_log.csv only
     return (
         lead +
@@ -1838,9 +1869,14 @@ def to_html(events, meta):
     frames_fill(events, meta)
     on = lambda key: ' sorted-asc' if meta.get("sort", "date") == key else ""
     fav, pick = meta.get("favorites"), meta.get("pick")
-    head = (('' if pick else '<th><input type="checkbox" id="favall" aria-label="Select all"></th>')
+    # results of several sites in one list (Automation, searches at several sites): a Site column as the favorites'
+    site_col = (not fav and meta.get("layout") not in ("observed", "bodies")
+                and len({e.get("site_name") or "" for e in events}) > 1)
+    for e in events:
+        e["site_col"] = site_col
+    head = (('' if pick or not fav else '<th><input type="checkbox" id="favall" aria-label="Select all"></th>')
             + '<th data-k>Asteroid</th><th data-k title="Site the event was predicted for">Site</th>'
-            if fav else '<th data-k>Asteroid</th>') + (
+            if fav or site_col else '<th data-k>Asteroid</th>') + (
             f'<th class="{on("date").strip()}" data-k id="evtimehead">Event time (UT)</th>'
             f'<th class="num{on("mag")}" data-k title="Gaia G magnitude of the star">Star mag</th>'
             '<th class="num" data-k title="Magnitude drop with the star fully covered">Mag drop</th>'

@@ -14,9 +14,10 @@
 
 EXPORTS = {
     # Results tab (asteroid search). Names: asteroid, event_time, star_mag, mag_drop, max_dur, altitude, moon_dist,
-    # shadow_dist, chance; also event_utc (ISO), gaia_id, kind, diameter_km, size_source, chance_pct, shadow_km
+    # shadow_dist, chance, site; also event_utc (ISO), gaia_id, kind, diameter_km, size_source, chance_pct, shadow_km
     "results": [
         ("Asteroid", "asteroid"),
+        ("Site", "site"),
         ("Event time (UT)", "event_time"),
         ("Star mag", "star_mag"),
         ("Mag drop", "mag_drop"),

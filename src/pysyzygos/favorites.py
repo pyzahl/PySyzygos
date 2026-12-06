@@ -105,6 +105,43 @@ def keys(folder=DIR):
     return [e["key"] for e in load(folder)]
 
 
+def result_site(e):
+    """The site of the results row a favorite was starred from (the search's site; for anywhere-on-Earth results the
+    run's site, not the event point the favorite shows): entry 'result_site' (1.8.5), else the record's site_name,
+    else the favorite's site."""
+    return (e.get("result_site") or str((e.get("record") or {}).get("site_name") or "").strip()
+            or (e.get("site") or {}).get("name") or "")
+
+
+def site_keys(folder=DIR):
+    """{'<target>_<YYYYMMDDTHHMM>|<site>': favorite key} for the results pages' star buttons (one favorite per event
+    and site); '<event>|*' names one favorite of the event at any site (rows without a site: older logs)."""
+    out = {}
+    for e in load(folder):
+        r = e.get("record") or {}
+        try:
+            base = key_of(r["target_id"], r["best_utc"])
+        except KeyError:
+            continue
+        out.setdefault(f"{base}|{result_site(e)}", e["key"])
+        out.setdefault(f"{base}|*", e["key"])
+    return out
+
+
+def also_text(others):
+    """The first memo of a favorite whose event other sites of its list have too: 'also at: Site 1 90 %, Site 3 <1 %'
+    (others: [(site name, record)] as db.other_sites, highest chance first); '' for none."""
+    from pysyzygos.report import chance_text
+    def p(rec):
+        try:
+            v = float(rec.get("p_site"))
+            return v if v == v else None
+        except (TypeError, ValueError):
+            return None
+    parts = [f"{name} {chance_text(dict(p_site=p(rec)))}".replace(" \u2014", "") for name, rec in others]
+    return "also at: " + ", ".join(parts) if parts else ""
+
+
 def pm_text(r):
     """'-4.00, -13.00 ± 1.70 mas/yr (UCAC5)' (pmRA·cosDec, pmDec) from the record; older records: the source alone
     (from star_kind), or "Gaia DR3"."""
@@ -139,8 +176,8 @@ def alts_text(r):
 def edited(folder=DIR):
     """Keys of the favorites changed from their defaults (a note, or a status other than "planned"): removing those
     from the results page asks first."""
-    return [e["key"] for e in load(folder) if str(e.get("note") or "").strip() or
-            (e.get("status") or STATUSES[0]) != STATUSES[0]]
+    return [e["key"] for e in load(folder) if str(e.get("note") or "").strip() not in ("", e.get("note_auto") or "")
+            or (e.get("status") or STATUSES[0]) != STATUSES[0]]
 
 
 def earth_site_of(record):
@@ -167,33 +204,58 @@ def backfill_earth_sites(folder=DIR):
     return n
 
 
-def add(record, run=None, map_dir="maps", folder=DIR, sbdb=None, key_suffix="", status="planned", note=""):
+def _event_when(best_utc):
+    """The event minute of a record's best_utc as a datetime (map file names), or None."""
+    try:
+        return datetime.strptime(str(best_utc).strip()[:16].replace(" ", "T"), "%Y-%m-%dT%H:%M")
+    except ValueError:
+        return None
+
+
+def add(record, run=None, map_dir="maps", folder=DIR, sbdb=None, key_suffix="", status="planned", note="", others=None):
     """Add an event (record: a hits_log row as a dict; run: the run summary of its search, or None; sbdb: the
-    asteroid's size-cache entry from sbdb, kept with the favorite). Copies its KML and preview from map_dir.
-    key_suffix: appended to the key (several sites of one event, e.g. the observers of an archive event: '_<name>').
-    Returns (ok, message)."""
+    asteroid's size-cache entry from sbdb, kept with the favorite). Copies its KML and preview from map_dir (the
+    files of its site: report.find_kml).
+    One favorite per event and site (1.8.5): the same event starred from another site's row (Automation, several
+    searches in one list) is a favorite of its own, key <event>_at-<site>.
+    key_suffix: appended to the key instead (several sites of one event, e.g. the observers of an archive event:
+    '_<name>'). others: the same event at other sites of the list (db.other_sites) -> the first memo 'also at: ...'
+    when note is empty. Returns (ok, message)."""
+    from pysyzygos import report as R
     try:
         base = key_of(record["target_id"], record["best_utc"])
     except KeyError as ex:
         return False, f"not an event record (no {ex})"
-    key = base + key_suffix
+    run = run or {}
+    site_name = (str(record.get("site_name") or "").strip() or (run.get("site") or {}).get("name") or "")
+    if site_name and not str(record.get("site_name") or "").strip():
+        record = dict(record, site_name=site_name)          # the favorites' Site filter and exports read it
     items = load(folder)
-    if any(e["key"] == key for e in items):
-        return False, f"{key} is already a favorite"
+    if key_suffix:
+        key = base + key_suffix
+        if any(e["key"] == key for e in items):
+            return False, f"{key} is already a favorite"
+    else:
+        same = [e for e in items if e["key"] == base or e["key"].startswith(base + R.SITE_TAG)]
+        for e in same:
+            if result_site(e) == site_name or not site_name:
+                return False, f"{e['key']} is already a favorite" + (f" (site {site_name})" if site_name else "")
+        key = base if not any(e["key"] == base for e in items) else base + R.SITE_TAG + (R.site_slug(site_name) or "site")
+        if any(e["key"] == key for e in items):
+            return False, f"{key} is already a favorite"
     own = os.path.join(folder, key)
     os.makedirs(own, exist_ok=True)
-    files = {}
-    for ext, pat in (("kml", "*.kml"), ("svg", "*.svg"), ("globe", "*_globe.svg")):
-        found = sorted(glob.glob(os.path.join(glob.escape(map_dir), f"{glob.escape(base)}{pat}")))
-        if ext == "svg":
-            found = [f for f in found if not f.endswith("_globe.svg")]    # the preview, not the globe plot
+    files, when = {}, _event_when(record["best_utc"])
+    for ext in ("kml", "svg", "globe"):
+        found = R.find_kml(map_dir, record["target_id"], when, ext, site=site_name or None) if when else None
         if found:
-            dst = os.path.join(own, os.path.basename(found[0]))
-            shutil.copyfile(found[0], dst)
+            dst = os.path.join(own, os.path.basename(found))
+            shutil.copyfile(found, dst)
             files[ext] = os.path.relpath(dst, folder).replace(os.sep, "/")
-    run = run or {}
+    auto = "" if note else also_text(others or [])
     entry = dict(key=key, added=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"), version=__version__,
-                 status=status if status in STATUSES else STATUSES[0], note=note,
+                 status=status if status in STATUSES else STATUSES[0], note=note or auto, note_auto=auto,
+                 result_site=site_name,
                  record=record, site=earth_site_of(record) or run.get("site"), files=files,
                  phys=phys_of(sbdb), phys_src=(sbdb or {}).get("source", ""),
                  run={k: run.get(k) for k in ("run_utc", "window_start", "window_days", "limits", "earth_pck",
@@ -202,7 +264,7 @@ def add(record, run=None, map_dir="maps", folder=DIR, sbdb=None, key_suffix="", 
     _save(items, folder)
     name = (record.get("target_name") or record["target_id"]).strip()
     return True, f"added to favorites: {name}, {str(record['best_utc'])[:19]} UT" + (
-        "" if files else " (no map or preview found to copy)")
+        f" ({site_name})" if site_name else "") + ("" if files else " (no map or preview found to copy)")
 
 
 def set_field(key, name, value, folder=DIR):
@@ -723,12 +785,15 @@ def backfill_globes(map_dir="maps", folder=DIR):
         files = e.setdefault("files", {})
         if "globe" in files:
             continue
-        found = sorted(glob.glob(os.path.join(glob.escape(map_dir), f"{glob.escape(e['key'])}*_globe.svg")))
+        r = e.get("record") or {}
+        when = _event_when(r.get("best_utc") or "")
+        from pysyzygos import report as R                            # its own site's plot (several sites: Automation)
+        found = R.find_kml(map_dir, r.get("target_id") or "", when, "globe", site=result_site(e) or None) if when else None
         if found:
             own = os.path.join(folder, e["key"])
             os.makedirs(own, exist_ok=True)
-            dst = os.path.join(own, os.path.basename(found[0]))
-            shutil.copyfile(found[0], dst)
+            dst = os.path.join(own, os.path.basename(found))
+            shutil.copyfile(found, dst)
             files["globe"], n = os.path.relpath(dst, folder).replace(os.sep, "/"), n + 1
     if n:
         _save(items, folder)

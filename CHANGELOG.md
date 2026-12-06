@@ -6,6 +6,27 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.8.5] "Beyond Horizons" - 2026-12-06
+
+### Fixed
+- Results lists with the same event at several sites (Automation, searches at several sites): the ☆ button starred
+  the event of the LAST site searched, whatever row it was clicked in (the favorite got that site's chance, distance,
+  duration and map), and the same event could not be starred for a second site. Now the button sends its row's site
+  (`db.find_event_run(..., site=)`), and every site gets its own favorite (key `<event>_at-<site>` for the second
+  and later ones) with its own weather forecast, status and memo.
+- Map files (KML, preview, globe) of the same event at several sites overwrote each other (the last site's files
+  showed in every row). They are now named `<target>_<YYYYMMDDTHHMM>_at-<site>.*` (`report.map_stem`), and
+  `report.find_kml(..., site=)` takes the row's own files (else ones from older runs without a site, never another
+  site's).
+
+### Added
+- A new favorite's memo names the other sites of its list that have the event, highest chance first: "also at:
+  Site 3 85 %, Site 4 1 %" (`db.other_sites`, `favorites.also_text`). Only when the memo is empty. An unchanged
+  automatic memo does not count as an edit, so removing the favorite with ☆ does not ask first.
+- Results: a **Site** column, as in the Favorites, when the list holds several sites. The site filter works on it
+  as before. CSV download of Results: column "Site" (template `csv_exports.py`; a user's own `results` list keeps its
+  columns).
+
 ## [1.8.4] "Beyond Horizons" - 2026-12-05
 
 ### Added
@@ -1743,6 +1764,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.8.5]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.4]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2

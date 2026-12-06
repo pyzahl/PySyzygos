@@ -33,7 +33,7 @@ assert raw["star"] == "2514569868519950720", "raw values as the log CSV writes t
 out = os.path.join(d, "r.csv")
 X.write("results", rows, out, home=home)
 got = list(csv.reader(open(out, encoding="utf-8-sig")))
-assert got[0][:3] == ["Asteroid", "Event time (UT)", "Star mag"] and got[1][2] == "9.67" and got[1][-1] == "52 %"
+assert got[0][:4] == ["Asteroid", "Site", "Event time (UT)", "Star mag"] and got[1][3] == "9.67" and got[1][-1] == "52 %"
 assert open(out, "rb").read(3) == b"\xef\xbb\xbf", "UTF-8 with BOM (spreadsheets)"
 X.write("x", rows, out, columns=[("Gaia", "raw:star"), ("Two", lambda sh, r: sh["star_mag"] + "!"), "*"])
 got = list(csv.reader(open(out, encoding="utf-8-sig")))

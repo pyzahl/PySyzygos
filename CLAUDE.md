@@ -1033,6 +1033,15 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   diameter_sigma, extent, albedo as (value, ref)) copied at add time (/dev/shm cache is volatile); GUI start
   backfills it for older entries. `favorites.csv` is rewritten by every `_save` (flat: key/status/note/added/site,
   all record columns, sbdb_*, file paths).
+  Several sites per event (1.8.5, 2026-12-06, a user's Automation run: ☆ starred the LAST site's event, the maps of
+  the sites overwrote each other): map stems `report.map_stem` = <target>_<YYYYMMDDTHHMM>_at-<site_slug> (search),
+  `find_kml(..., site=)` own site's files, else ones without a site, never another site's (build_event passes the
+  row's site_name; favorites.add, backfill_globes); star button data-site -> /api/favorites/add?site= ->
+  `db.find_event_run(..., site=)` + `db.other_sites` -> favorites.add(others=): one favorite per event and site
+  (second one key <event>_at-<slug>), entry result_site (`favorites.result_site`), record site_name, memo
+  `also_text` "also at: Site 3 85 %, ..." when empty (note_auto: not an edit); /api/favorites/keys 'sites' =
+  `favorites.site_keys` ('<event>|<site>' -> key, '<event>|*'). Results: Site column when the list has several
+  sites (to_html site_col); db.events(site=True); CSV results column Site. tests/test_favorites_sites.py.
   Saved lists (2026-11-02, user's wish): `save_list(name=None, overwrite)` -> favorites/lists/<list_slug>/ (list.json:
   name, saved, version, n, span, entries; files/<key>/ copies without LIST_SKIP run/, *.bsp), `default_list_name`
   ('favorites <last added date>'), `lists()`, `load_list(slug, mode replace|add)` (current ones first saved as PREVIOUS

@@ -490,7 +490,7 @@ def main():
 
     @app.get("/api/favorites/keys")
     def favorites_keys():
-        return {"keys": favorites.keys(), "edited": favorites.edited()}
+        return {"keys": favorites.keys(), "edited": favorites.edited(), "sites": favorites.site_keys()}
 
     @app.get("/api/favorites/update")
     def favorites_update(keys: str, status: str = "", note: str | None = None):
@@ -531,11 +531,16 @@ def main():
         return {"ok": ok, "msg": msg}
 
     @app.get("/api/favorites/add")
-    def favorites_add(tid: str, utc: str):
+    def favorites_add(tid: str, utc: str, site: str = ""):
+        """Star a results row: the event of that row's site (a list can hold the same event at several sites:
+        Automation), one favorite per event and site; its memo names the other sites of the list and their chance."""
         from pysyzygos import config as cfg, report, db
         con = db.connect(os.path.join(ROOT, getattr(cfg, "results_db", db.DEFAULT)))
+        others = []
         try:                                                # any results list (asteroids, planets & moons)
-            rec, run = db.find_event_run(con, tid, utc[:16])
+            rec, run = db.find_event_run(con, tid, utc[:16], site=site.strip() or None)
+            if rec is not None and site.strip():
+                others = db.other_sites(con, tid, rec.get("best_et"), rec.get("star", ""), site.strip())
         finally:
             con.close()
         if rec is None:                                     # an older log without the database
@@ -544,11 +549,13 @@ def main():
             return {"ok": False, "msg": f"event {tid} {utc[:19]} not found in the results"}
         from pysyzygos import sbdb
         rec = {k: db._cell(v) for k, v in rec.items()}       # as a hit-log row ('' for none/NaN, as the export)
-        ok, msg = favorites.add(rec, run, cfg.map_dir, sbdb=sbdb.get_full(tid, cfg.cache_path))
+        ok, msg = favorites.add(rec, run, cfg.map_dir, sbdb=sbdb.get_full(tid, cfg.cache_path), others=others)
         if ok:
             favorites.backfill_timezones(geo.timezone)          # the new favorite's site time zone (once per site)
         favorites.write_page()
-        return {"ok": ok, "msg": msg}
+        base = favorites.key_of(tid, rec.get("best_utc") or utc)
+        sk = favorites.site_keys()                              # the new favorite's key: the star button removes it
+        return {"ok": ok, "msg": msg, "key": sk.get(f"{base}|{site.strip()}") or sk.get(f"{base}|*", "")}
 
     # named filter sets of the report pages (report.filter_bar), shared by Results, Favorites, Planets & Moons
     @app.get("/api/filters")

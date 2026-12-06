@@ -1940,8 +1940,10 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         RUN["calc_s"] += record["calc_s"]
 
         t_map = time.time()
-        from pysyzygos.report import file_id                  # P:Jupiter -> P-Jupiter (no ':' in file names)
-        stem = f"{file_id(target_id)}_{res['best_utc'][:16].replace(':','').replace('-','')}"     # KML and preview
+        from pysyzygos.report import map_stem                 # P:Jupiter -> P-Jupiter (no ':' in file names)
+        # KML, preview, globe: <target>_<YYYYMMDDTHHMM>_at-<site>, so the same event at several sites of one list
+        # (Automation) keeps each site's own files
+        stem = map_stem(target_id, res['best_utc'], getattr(config, "site_name", ""))
         if config.write_maps and res['min_distance'] < r_search + reach_km:   # shadow + reach, as logged
             os.makedirs(config.map_dir, exist_ok=True)
             paths = shadow_path(target_id, star_dir, res['best_et'], size['r_km'], sigma3,

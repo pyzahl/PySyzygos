@@ -106,6 +106,7 @@ def event_shown(e):
         d_time=f"{e['when']:%Y-%b-%d} {R.contact_text(e.get('d_utc'))}", closest=R.contact_text(e["utc"]),
         r_time=R.contact_text(e.get("r_utc")),
         duration="—" if not dur else (f"{dur / 60:.1f} min" if dur >= 120 else f"{dur:.1f} s"))
+    out["site"] = e.get("site_name") or ""                       # the results row's site (lists of several sites)
     f = e.get("fav")
     if f:
         out.update(site=(e.get("site") or {}).get("name", "?"), status=f["status"], note=f["note"],
@@ -119,7 +120,7 @@ def results_rows(db_path, lst="main", lat=None, lon=None, sort="mag"):
     from pysyzygos import report as R, db
     con = db.connect(db_path)
     try:
-        rows = [{k: db._cell(v) for k, v in rec.items()} for rec in db.events(con, lst=lst)]
+        rows = [{k: db._cell(v) for k, v in rec.items()} for rec in db.events(con, lst=lst, site=True)]
         runs = db.runs(con, lst=lst)
     finally:
         con.close()
