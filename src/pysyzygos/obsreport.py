@@ -421,11 +421,13 @@ def from_pystarlight(path):
         lev = (fit.get("levels") or [{}])[0]
         if first.get("flux_before") and first.get("flux_after") is not None and lev.get("flux_scatter"):
             put("snr", round((first["flux_before"] - first["flux_after"]) / lev["flux_scatter"], 1), "analysis")
-        extra = [f"{x} {_hms(e.get(x + '_utc'), 3)} {round(sig(e.get(x)), 3) if sig(e.get(x)) is not None else ''}"
+        # the form's codes: D / R the main star, d / r the second star (PyStarLight's star labelling: "star": 2)
+        extra = [f"{x if e.get('star') != 2 else x.lower()} {_hms(e.get(x + '_utc'), 3)} "
+                 f"{round(sig(e.get(x)), 3) if sig(e.get(x)) is not None else ''}"
                  .strip() for e in events[1:] for x in ("D", "R") if e.get(x + "_utc")]
         if extra:
             put("extra_events", "\n".join(extra), "analysis")
-            note += f"; {len(events) - 1} more event(s) in 'More events': set their codes (d, G, ...)"
+            note += f"; {len(events) - 1} more event(s) in 'More events': check their codes (d, G, ...)"
     else:
         note += "; no D/R event in its step fit"
     return f, note, origin

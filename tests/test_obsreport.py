@@ -63,6 +63,12 @@ assert (g["d_time"], g["d_acc"], g["r_time"], g["r_acc"], g["duration"]) == \
     ("17:54:59.726", 0.025, "17:55:09.823", 0.034, 10.097), g
 assert g["snr"] == 3.5 and g["exp_time"] == 0.075 and g["observer1"] == "An Observer" and g["alt_m"] == 972.8
 assert g["extra_events"] == "D 17:55:03.352 0.03\nR 17:55:06.123 0.027" and "1 more event" in note, g
+# PyStarLight's star labelling: the second star's event as d / r
+psl2 = json.loads(json.dumps(psl))
+psl2["step_fit"]["events"][1]["star"] = 2
+json.dump(psl2, open(pp, "w"))
+assert R.from_pystarlight(pp)[0]["extra_events"] == "d 17:55:03.352 0.03\nr 17:55:06.123 0.027"
+json.dump(psl, open(pp, "w"))
 # where each value came from: the recording (camera, GPS) or the analysis
 assert origin["lat"] == origin["camera"] == origin["start_obs"] == origin["observer1"] == "recording"
 assert origin["d_time"] == origin["star"] == origin["snr"] == "analysis" and set(origin) == set(g)
