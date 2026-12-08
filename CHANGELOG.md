@@ -6,6 +6,69 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.9.0] "Beyond Horizons" - 2026-12-07
+
+Intermediate version (not released yet): Earth's Moon, first part (lunar occultations of stars; details
+in MOON.md).
+
+### Added
+- Earth's Moon, first step (experimental): `pysyzygos moon --start D --days N` lists the lunar occultations of
+  catalog stars at the site (`lunar.py`): disappearance and reappearance times, position angle, cusp angle (Occult's
+  sign: + dark limb, - bright limb), bright or dark limb, Moon and Sun altitude, illumination (+ waxing, - waning),
+  the limb's speed across the star and how far inside the limb the star passes. Totals only: the limb is a sphere of
+  1737.4 km (no limb profile, no grazes yet). Limits `moon_gmax`, `moon_bright_gmax`, `moon_min_alt`,
+  `moon_max_sun_alt` in `pysyzygos_config.py`. The observer is an object (position and local vertical over time), so
+  observers off the Earth can follow later. Checked: the contacts sit on the limb to 0.0 m with SPICE (astrometric
+  Moon and star); compared on apparent places (astropy, or SPICE with stellar aberration) the star is ~90 m outside,
+  which is the aberration's stretch of angles (v/c over the Moon's radius), not an error.
+- Hipparcos stars for the brightest stars (`hipparcos.py`, `pysyzygos hipparcos status|add|remove`): Aldebaran,
+  Spica, Antares, Regulus and Pollux are not in Gaia DR3 at all, and many stars brighter than G ~ 5 are 2-parameter
+  solutions there. One download from VizieR (Hipparcos-2 positions, motions, parallaxes + V, V-I and HD of the
+  original catalog; 117,955 stars, 8 MB, fetched at the first Moon search) into `hipparcos/`. G from V and V-I by a
+  polynomial fitted to 87,868 Hipparcos stars with a Gaia match (RMS 0.05 mag). The Moon search matches each
+  Hipparcos star near the Moon's path to the Gaia stars (the catalog's HIP number, else within 2" and 1 mag): not in
+  Gaia -> added as "HIP n"; matched to a Gaia star with weaker astrometry (2-parameter or high RUWE, by the position
+  error at the date) -> Hipparcos' position and motion; else Gaia's, named "<Gaia id> = HIP n".
+- **Moon** tab (after Planets & Moons; `gui_moon.py`): start date, days, star limits at the dark and the bright limb,
+  "Start a fresh list", Run / Stop / Rebuild report / CSV; the choices are remembered. The Moon search saves its
+  events as their own results list `moon` (`moon_log.csv` + `.runs.jsonl`; D and R as contacts) and the report has a
+  Moon layout (`report --layout moon`, `moon_report.html`): star (Gaia id = HIP n, or HIP n; a badge when Hipparcos'
+  astrometry is used), date, D and R (time, dark/bright limb, PA, CA; greyed when not observable with the limits),
+  duration, star magnitude, Moon altitude, Sun, illumination; header with site, limits, the limb used and the run.
+  `pysyzygos moon` saves by default (`--fresh`: a new list, `--no-save`: print only).
+- System tab: **Hipparcos stars** (tick to download, untick to delete; status line).
+- System tab: **Reference stations**: the 18 North American standard stations of IOTA's lunar occultation tables
+  (RASC Observer's Handbook; Halifax ... Honolulu, positions to 0.1 deg as published, height 0) as optional sites
+  "IOTA <station>" (`refsites.py`, `data/reference_stations.json`): tick to add them to sites.py, untick to remove
+  exactly these again (marked with the site key `reference`; a user's own site of the same name is left alone).
+- Lunar predictions use the mean height of the observed limb: 1.42 km above the 1737.4 km sphere (`MEAN_LIMB_KM`),
+  until the limb profile. Measured with the new check against the Lunar Occultation Archive (Herald & Gault, IOTA;
+  VizieR VI/132C; `docs/verification/lunar_archive_check.py`): 377 video timings 2016-2021 on Gaia EDR3 stars. Our
+  star heights above the limb agree with the archive's reductions (Occult's O-C + LOLA limb height) to 12 m (MAD,
+  ~0.006"; about 25 ms) after a constant 0.771 km (the reference radius of Occult's limb heights), with no trend with
+  position angle or Moon altitude. The observed limb lies 1.45 km (median) above the sphere, spread 1.31 km: with the
+  bare sphere the predicted times were ~2-3 s off; now the spread (~2 s, 1 sigma) remains until the profile.
+- Moon predictions checked against IOTA's published predictions (RASC Observer's Handbook 2026, D. Dunham and D.
+  Herald with Occult4; the tables of all 18 North American standard stations, every star event of the year): all
+  593 found, same stars, phases and limbs, cusp angles within 1 deg; times ours minus Handbook +1.6 s median, MAD
+  2.3 s, 4.3 s spread (the Handbook rounds to 0.1 min, +-3 s), 496 within 6 s; the largest, 26 s, near a cusp
+  (CA 8 deg) and during the total lunar eclipse of Mar 3.
+
+### Fixed
+- Moon search: only one occultation per star and window was found (each star's closest grid point of the whole
+  window); the Moon passes a star again every ~27 days, so a 30-day window could lose one and a year lost most (the
+  Pleiades ~13 times). Now every pass is a candidate (`lunar.approach`, k-d tree on the Moon's track). The Hipparcos
+  stars near the path were picked from ~400 thinned track points (a year: one per ~22 h) and missed bright stars on
+  long windows; now every track point (`hipparcos.near_path`, k-d tree). Found by the check against the RASC
+  Observer's Handbook 2026 (below).
+- The GUI did not open ("Server error", ValueError: could not convert string to float: '') when the saved pick had
+  an event on a high-RUWE star without a RUWE value (DR4 stars without one are of that kind): `gaia_local.star_flag`
+  now takes an empty RUWE as unknown ("RUWE >= 1.4").
+
+### Changed
+- Observation report from PyStarLight: the second star's events go into "More events" as d / r (PyStarLight's star
+  labels), the main star's as D / R.
+
 ## [1.8.5] "Beyond Horizons" - 2026-12-06
 
 ### Fixed
@@ -1764,6 +1827,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.9.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.5]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.4]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main

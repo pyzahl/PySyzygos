@@ -38,9 +38,6 @@ def panel(pg):
                             "dense").tooltip(", ".join(pg.bodies_mod.name(t) for t in small[:40])
                                              + (" ..." if len(small) > 40 else "")
                                              + ": like small asteroids (faint, narrow paths, less certain orbits)")
-            with ui.column().classes("gap-0"):
-                ui.label("Coming").classes("font-semibold text-slate-400")
-                ui.label("Earth's Moon").classes("text-sm text-slate-400")
         with ui.row().classes("items-end gap-4"):
             pg.b_start = ui.input("Start (UTC date)", value=today_utc()).props("type=date").classes("w-36")
             pg.b_days = ui.number("Days", value=30, min=1, step=1).classes("w-28")

@@ -146,6 +146,12 @@ preview_seeing_arcsec = 2.0 # halo size of each star in the magnifier: overlappi
 preview_style = "photo"      # star look: "photo" (Gaia BP-RP colours, Moffat core + halo, spikes on the brightest, after ESA's DR4 renderings) or "classic" (white dots)
 default_sigma3_km = 10.0
 
+## Moon: lunar occultations of stars (pysyzygos moon, the Moon tab; experimental, totals only: no limb profile yet)
+moon_gmax = 10.0            # faintest star (Gaia G) at the Moon's dark limb
+moon_bright_gmax = 6.0      # faintest star at the bright limb (the sunlit limb's glare)
+moon_min_alt = None         # lowest Moon altitude (deg); None: the site's min_alt
+moon_max_sun_alt = None     # highest Sun altitude (deg); None: the site's max_sun_alt
+
 ## cache folder for all tools (asteroid SPKs, SBDB downloads). /dev/shm is RAM on Linux (fast, emptied on reboot);
 ## elsewhere the system temp folder is used. Set any folder here, e.g. cache_path = "C:/pysyzygos_cache"
 cache_path = "/dev/shm" if _os.path.isdir("/dev/shm") else _tempfile.gettempdir()

@@ -95,6 +95,20 @@ def header_info(run, lat, lon):
                           + (f"; predictions checked {run['checked']} ({run.get('checked_n', '?')} events, "
                              f"obs-check)" if run.get("checked") else "; predictions not checked yet (obs-check)"))]
     s, L = run["site"], run["limits"]
+    if run.get("kind") == "moon":                               # lunar occultations (lunar.py)
+        ns, ew = ("N" if s["lat"] >= 0 else "S"), ("E" if s["lon"] >= 0 else "W")
+        return [("Site", f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
+                 + f": {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew}, {s['ele']:g} m"
+                 + (f", MPC code {s['mpc_code']}" if s.get("mpc_code") else "")),
+                ("Limits", f"stars G ≤ {L['moon_gmax']:g} at the dark limb, G ≤ {L['moon_bright_gmax']:g} at "
+                           f"the bright limb, Moon altitude ≥ {L['moon_min_alt']:g}°, Sun ≤ "
+                           f"{L['moon_max_sun_alt']:g}°"),
+                ("Limb", f"a sphere of {L.get('limb_radius_km', 1738.82):.2f} km (mean radius + the mean height of "
+                         f"the observed limb); no limb profile yet: times uncertain by ~2 s (1 sigma), no grazes"),
+                ("Run", f"PySyzygos {run.get('version', '?')}, {run['run_utc']} UT, {run['window_start'][:16]} + "
+                        f"{run['window_days']:g} d, {run.get('stars', '?')} stars near the Moon's path, "
+                        f"{run['events']} occultations, {run.get('total_s', 0):.0f} s, catalog "
+                        f"{run.get('catalog', '?')} + Hipparcos")] + warnings_info(run)
     if run.get("scope") == "earth":                             # a search without a site (search_scope 'earth')
         return [("Site", "anywhere on Earth: every event whose shadow touches the Earth; each is described at the "
                          "center line's point at the closest approach to the Earth's center (altitudes, Sun, Moon "
@@ -600,7 +614,8 @@ def moon_text(e):
 
 # ---------------------------------------------------------------- HTML
 
-CSS = """
+CSS = """td.muted{opacity:.45}
+
 .azsw{display:block;font-size:.75rem;font-weight:normal;text-transform:none;color:var(--muted);white-space:nowrap;
  cursor:pointer;margin-top:2px}
 td.mag{white-space:normal;min-width:4.2em} td.evtime .tz{font-size:.8rem;color:var(--muted)}
@@ -1365,6 +1380,58 @@ def html_row_body(e):
         f"{shadow_cell(e)}" + chance_cell(e) + f"{map_cell(e)}</tr>")
 
 
+def html_row_moon(e):
+    """A row of the Moon layout (lunar.py): star, D and R at the site (time, limb, position and cusp angle; greyed
+    when it cannot be observed), duration, altitude, Sun, illumination."""
+    r = e["rec"]
+    s = lambda v, nd=3: "" if v is None else f"{v:.{nd}f}"
+
+    def contact(p):
+        k = p.lower()
+        utc = (r.get(f"{k}_utc") or "").strip()
+        if not utc:
+            return '<td>—</td>'
+        vis = str(r.get(f"{k}_visible")).lower() == "true"
+        limb = {"D": "dark", "B": "bright"}.get(str(r.get(f"{k}_limb") or "").strip(), "")
+        pa, ca, cusp = num(r.get(f"{k}_pa")), num(r.get(f"{k}_ca")), str(r.get(f"{k}_cusp") or "").strip()
+        alt, sun, vn = num(r.get(f"{k}_alt")), num(r.get(f"{k}_sun_alt")), num(r.get(f"{k}_vn_kms"))
+        tip = (f"{'Disappearance' if p == 'D' else 'Reappearance'} {utc} UTC at the {limb} limb, position angle "
+               f"{fmt(pa, 1)}°, cusp angle {'' if ca is None else f'{ca:+.0f}'}°{cusp}; Moon {fmt(alt, 0)}° "
+               f"up, Sun {fmt(sun, 0)}°; the limb moves {fmt(None if vn is None else abs(vn), 2)} km/s across "
+               f"the star" + ("" if vis else " — not observable with the limits (Moon low, daylight, or the star "
+                                            "too faint for a bright limb)"))
+        ca_t = "" if ca is None else f"{ca:+.0f}{cusp}"
+        return (f'<td data-s="{parse_utc(utc).timestamp():.2f}" title="{esc(tip)}"'
+                + ('' if vis else ' class="muted"') + f'>{contact_text(utc)} '
+                f'<span class="badge kind">{esc(limb or "?")}</span> <span class="sub">PA {fmt(pa, 0)} CA {ca_t}'
+                f'</span></td>')
+
+    name = str(r.get("star_name") or "").strip() or e.get("star_name") or e.get("star") or "?"
+    src = str(r.get("star_source") or "").strip()
+    sig = num(r.get("star_sigma_mas"))
+    tip = (f"{name}; position from {src or 'Gaia'}" + (f", ±{sig:.0f} mas at the event" if sig else "")
+           + (f"; {e['star_tip']}" if e.get("star_tip") else ""))
+    illum, wax = num(r.get("moon_illum_pct")), str(r.get("moon_waxing")).lower() == "true"
+    dur = e.get("contact_dur")
+    d_ts = parse_utc(r["d_utc"]).timestamp() if r.get("d_utc") else e["when"].timestamp()
+    tools = map_cell(dict(e, fav=True))                       # (favorites for Moon events: later)
+    dash, minus = "\u2014", "\u2212"                          # (no backslash inside an f-string's braces: Python < 3.12)
+    dur_t = dash if not dur else f"{dur / 60:.1f} min"
+    wax_t = "+" if wax else minus
+    return (
+        f'<tr{filter_attrs(e)}><td data-s="{esc(name)}" title="{esc(tip)}">{esc(name)}'
+        + (f' <span class="badge kind">{esc(src)}</span>' if src and src != "Gaia" else "") + '</td>'
+        f'<td data-s="{d_ts:.2f}" title="date of the disappearance (UT)">{esc(e["when"].strftime("%Y-%b-%d"))}</td>'
+        f'{contact("D")}{contact("R")}'
+        f'<td class="num" data-s="{s(dur)}">{dur_t}</td>'
+        f'<td class="num mag" data-s="{s(e["mag"])}">{fmt(e["mag"])}{star_mark(e)}{twilight_mark(e)}</td>'
+        f'{alt_cell(e, esc("azimuth " + fmt(e["az"], 0) + "°" if e["az"] is not None else ""))}'
+        f'<td class="num" data-s="{s(e.get("sun"), 1)}">{fmt(e.get("sun"), 0)}°</td>'
+        f'<td class="num" data-s="{s(illum, 1)}" title="{"waxing" if wax else "waning"}">'
+        f'{fmt(illum, 0)}% {wax_t}</td>'
+        f'{tools}</tr>')
+
+
 def sites_text(r):
     """The observers' sites of an archive event (record obs_sites; a JSON string in the CSV), one per line."""
     s = r.get("obs_sites")
@@ -1870,7 +1937,7 @@ def to_html(events, meta):
     on = lambda key: ' sorted-asc' if meta.get("sort", "date") == key else ""
     fav, pick = meta.get("favorites"), meta.get("pick")
     # results of several sites in one list (Automation, searches at several sites): a Site column as the favorites'
-    site_col = (not fav and meta.get("layout") not in ("observed", "bodies")
+    site_col = (not fav and meta.get("layout") not in ("observed", "bodies", "moon")
                 and len({e.get("site_name") or "" for e in events}) > 1)
     for e in events:
         e["site_col"] = site_col
@@ -1902,6 +1969,20 @@ def to_html(events, meta):
                 '<th class="num" data-k title="Observed minus predicted (PySyzygos, obs-check): the chords\' mid-times '
                 'at the observers\' sites (median, s; each on hover), else the archive\'s fitted centre">Obs \u2212 pred</th>')
         body = "".join(html_row_observed(e) for e in events)
+    elif meta.get("layout") == "moon":                             # lunar occultations: D and R at the site
+        head = ('<th data-k>Star</th>'
+                f'<th class="{on("date").strip()}" data-k title="Date of the disappearance, UT">Date</th>'
+                '<th data-k title="Disappearance (D): time UT, limb (dark/bright), position angle PA and cusp angle CA '
+                '(+ dark limb, - bright limb; N/S: the nearer cusp); greyed: not observable with the limits">D (UT)</th>'
+                '<th data-k title="Reappearance (R), as D">R (UT)</th>'
+                '<th class="num" data-k title="From D to R">Duration</th>'
+                f'<th class="num{on("mag")}" data-k title="Gaia G magnitude of the star (Hipparcos-only stars: from V '
+                f'and V-I)">Star mag</th>'
+                '<th data-k title="Moon altitude and direction at the listed contact">Altitude' + AZ_SWITCH + '</th>'
+                '<th class="num" data-k title="Sun altitude at the listed contact">Sun</th>'
+                '<th class="num" data-k title="Illuminated fraction of the Moon; + waxing, − waning">Moon</th>'
+                '<th>Tools</th>')
+        body = "".join(html_row_moon(e) for e in events)
     elif meta.get("layout") == "bodies":                           # planets & moons: contact times
         head = ('<th data-k>Body</th>'
                 f'<th class="{on("date").strip()}" data-k title="Date and disappearance (D) at the site, UT">D (UT)</th>'
@@ -2022,7 +2103,7 @@ def main(argv=None):
     ap.add_argument("--sort", choices=("mag", "date"), default="mag",
                     help="row order: mag = brightest star first (default), date = by event time")
     ap.add_argument("--title", help="page title (default: by layout)")
-    ap.add_argument("--layout", choices=["auto", "asteroids", "bodies", "observed"], default="auto",
+    ap.add_argument("--layout", choices=["auto", "asteroids", "bodies", "observed", "moon"], default="auto",
                     help="table layout: asteroids, or planets & moons with contact times (auto: bodies if all are)")
     ap.add_argument("--no-embed", action="store_true", help="do not embed the KML paths and map viewer in the HTML page")
     ap.add_argument("--where", help="only events matching this SQL condition on the results database's view hits, e.g. "
@@ -2110,11 +2191,14 @@ def main(argv=None):
         observer = f"site {run['site']['name']}"
     layout = a.layout if a.layout != "auto" else ("bodies" if events and all(e.get("body") for e in events)
                                                      else "asteroids")
+    if run and run.get("kind") == "moon" or events and all(e["tid"] == "L:Moon" for e in events):
+        layout = "moon"
     if run and run.get("kind") == "observed":
         layout = "observed"
         observer = "observed events (Occult archive)"
     a.title = a.title or ("Observed asteroid occultations (IOTA / Occult archive)" if layout == "observed" else
-                          "PySyzygos planet and moon occultations" if layout == "bodies"
+                          "PySyzygos planet and moon occultations" if layout == "bodies" else
+                          "PySyzygos lunar occultations" if layout == "moon"
                           else "PySyzygos asteroid occultation events")
     meta = dict(title=a.title, layout=layout, span=span, sort=a.sort, sql=sql_note, info=header_info(run, lat, lon), observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
                 paths=paths, tiles=a.tile_url, obs=[lat, lon] if lat is not None and lon is not None else None,

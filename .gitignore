@@ -36,6 +36,9 @@ earth_report.html
 bodies_earth_log.csv
 bodies_earth_log.runs.jsonl
 bodies_earth_report.html
+moon_log.csv
+moon_log.runs.jsonl
+moon_report.html
 observed_report.html
 obs_checks/
 maps/
@@ -70,6 +73,8 @@ weather_cache.json
 /offline/
 /occult_data/
 /star_info/
+/hipparcos/
+/lunar_archive_check/
 /logs/
 
 # math slides (docs/math): LaTeX build files; the PDF is built with make there

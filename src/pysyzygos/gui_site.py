@@ -503,6 +503,9 @@ def handlers(pg):
             s["mpc_code"] = pg.mpc.value.strip()
         if pg.auto_chk.value:
             s["automation"] = True                            # the Automation tab runs this site
+        ref = (pg.sites.get(pg.state["name"]) or {}).get("reference")
+        if ref:
+            s["reference"] = ref                              # a reference station (refsites): removable as a group
         for key, _, default, _ in SITE_KEYS:
             v = pg.fields[key].value
             if key in ("sensor_w_mm", "sensor_h_mm") or v is None or v == "":

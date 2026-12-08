@@ -52,4 +52,7 @@ assert R.twilight_mark(dict(sun=-15.0)) == ""
 t = X.pick_shown(dict(number="3200", name="3200 Phaethon", star_mag="7.29", sun_alt="-8.2", utc="x"), [])
 assert t["star_mag"] == "7.29 ☼ −8°", t["star_mag"]
 assert X.pick_shown(dict(number="1", star_mag="9.0", sun_alt="-20", utc="x"), [])["star_mag"] == "9.00"
+# a high-RUWE star with an empty RUWE in the pick CSV (DR4 stars without a RUWE are kind 1): the GUI's page load
+# failed on float('') (2026-12-07)
+assert "RUWE >= 1.4" in X.pick_shown(dict(number="1", star_mag="9.0", star_kind="1", star_ruwe="", utc="x"), [])["star_mag"]
 print("EXPORTS TESTS PASSED")

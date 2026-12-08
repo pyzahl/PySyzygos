@@ -28,7 +28,8 @@ NAIF_FILES = ("jup365.bsp", "sat441.bsp", "nep097.bsp", "plu060.bsp", "mar099.bs
 DOWNLOADS = KERNEL_FILES + NAIF_FILES + ("earth_1962_*_combined.bpc", "data/ObsCodes.html", "jpl_asteroids_spice.csv",
                                          "sbdb_cache.json", "owc_cache.json", "weather_cache.json",
                                          "occult_data",                      # occultdata.py add-on
-                                         "star_info")                       # starinfo.py: WDS, VSX copies
+                                         "star_info",                       # starinfo.py: WDS, VSX copies
+                                         "hipparcos")                       # hipparcos.py: Hipparcos-2 stars
 CACHE_PATTERNS = ("PySyzygos_asteroid_*.bsp", "PySyzygos_body_*.bsp", "PySyzygos_sbdb_cache.json",
                   "PySyzygos_component_*.bsp", "PySyzygos_components.json",      # binaries' bodies (components.py)
                   "PySyzygos_nima_*.bsp", "PySyzygos_nima_index.json",            # NIMA orbits (nima.py)
@@ -39,6 +40,7 @@ ORBIT_PATTERNS = ("PySyzygos_asteroid_*.bsp", "PySyzygos_body_*.bsp", "PySyzygos
 OUTPUTS = ("catalog_build.json", "pysyzygos.db", "pysyzygos.db-wal", "pysyzygos.db-shm", "owc_check.db", "owc_check.db-wal", "owc_check.db-shm",
            "hits_log.csv", "hits_report.html", "hits_report.md", "bodies_log.csv", "bodies_report.html",
            "bodies_earth_log.csv", "bodies_earth_report.html",
+           "moon_log.csv", "moon_report.html",
            "earth_log.csv", "earth_log.runs.jsonl", "earth_report.html", "observed_report.html", "obs_checks",
            "owc_check_hits.csv", "pick_events.csv", "pick_candidates.csv", "targets.py", "maps", "picks", "prescreen", "logs", ".numba_cache",
            "build", "*.runs.jsonl", "*.log", "*~", "#*#", ".#*", "*.tmp",

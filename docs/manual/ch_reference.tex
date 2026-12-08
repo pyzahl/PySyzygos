@@ -155,6 +155,21 @@ them in the site, not here. The names are what the code reads.
   \bottomrule
 \end{longtable}
 
+\subsection{Moon}
+Lunar occultations of stars (\cmd{pysyzygos moon}; experimental: totals only, the limb is a sphere of 1737.4 km
+until the limb profile comes).
+\begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
+  \toprule
+  \textbf{Key} & \textbf{Default} & \textbf{Meaning} \\
+  \midrule
+  \endhead
+  \key{moon\_gmax} & 10.0 & faintest star (Gaia G) at the Moon's dark limb \\
+  \key{moon\_bright\_gmax} & 6.0 & faintest star at the bright (sunlit) limb \\
+  \key{moon\_min\_alt} & None & lowest Moon altitude in degrees; None: the site's \key{min\_alt} \\
+  \key{moon\_max\_sun\_alt} & None & highest Sun altitude in degrees; None: the site's \key{max\_sun\_alt} \\
+  \bottomrule
+\end{longtable}
+
 \subsection{Results, maps and previews}
 \begin{longtable}{@{}p{0.3\linewidth} p{0.14\linewidth} p{0.5\linewidth}@{}}
   \toprule

@@ -670,6 +670,47 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (PAD_DAYS - 1) d (the bodies' files end on whole days); finish: perr from NIMA, sigma_source "NIMA", record
   orbit_source/orbit_choice at the END; summary orbits_nima; report hover "orbit ...". GUI System `pg.sys_nima`.
   cleanup patterns. tests/test_nima.py. Only TNOs? No: whatever NIMA lists (TNOs, Centaurs, some Trojans).
+- `pysyzygos/lunar.py` (1.9.0, 2026-12-07, Moon tab phase 1; all Moon docs in `MOON.md` until it is complete, then README/manual/slides): `pysyzygos moon --start
+  --days [--site --gmax --bright-gmax --all --csv]`. Import-safe (spice and catalog passed in). `SiteObserver`
+  (WGS84 site; pos, target(name, et) = spkcpo 'CN' from the site, alt_az): the observer is an object so phase 4
+  (observers in space) is another class. Scan: `track` (Moon from the observer every STEP_S 600 s) ->
+  `candidate_rows` (StarCatalog._path_rows within the disk + PAD_DEG, + hpm rows) -> `approach` -> per candidate
+  propagate_exact + astrometry.corrected_star_dir(..., "MOON") -> `solve` (minimize the ray's distance from the
+  Moon's centre, brentq D/R at MOON_RADIUS_KM 1737.4) -> `contact` (PA, `cusp_angle` CA Occult's sign + dark / -
+  bright, limb B/D by the lit limb point, vn_kms, alt/az, Sun alt, elongation, illum) -> `visible` (moon_* limits,
+  DEFAULTS; None = site's min_alt / max_sun_alt). Checked 2026-12-07: contacts on the limb to 0.0 m (astrometric);
+  on APPARENT places (astropy DE440, SPICE stelab) the star is ~90 m outside: aberration stretches angles by v/c,
+  so an apparent-place check must not use asin(R/d) as the disk radius. tests/test_lunar.py.
+  Limb: LIMB_RADIUS_KM = MOON_RADIUS_KM 1737.4 + MEAN_LIMB_KM 1.42 (until the LOLA profile). Archive check
+  (docs/verification/lunar_archive_check.py, VizieR VI/132C Lunar Occultation Archive: per observation site, time,
+  O-C and LimbH from Occult/LOLA; stars by XZ80Q number, I/291/xz80q): ours - (OC + LimbH) = 0.771 km constant
+  (Occult's limb reference radius), MAD 12 m, no PA/altitude trend; observed limb 1.445 km above 1737.4 (spread 1.31).
+  Archive doc: Herald's limb = LOLA 1/512 grid in a [P,D] frame (P 0.01 deg, D 0.02 deg over +-20 deg, 72 M points),
+  refraction below 30 deg alt by raising the site (ES 1969 2E). VizieR CDS was down (404) 2026-12-07: CfA mirror.
+  Stars: `star_list` = Gaia rows (frame full, + epoch_jyear, star_source, hip, sigma_mas) merged with
+  `pysyzygos/hipparcos.py` (Hipparcos-2 I/311/hip2 + V, V-I, HD of I/239/hip_main; HOME/hipparcos/hip2.npy, cleanup
+  DOWNLOADS; `pysyzygos hipparcos status|add|remove|fit`; G = V + FIT_G_MINUS_V(V-I), fitted on 87,868 xref stars,
+  RMS 0.05): match by the xref's HIP number, else MATCH_ARCSEC 2" + MATCH_DMAG 1; unmatched -> added (source_id
+  -HIP, KIND_HIP 6, "HIP n"); Gaia sigma (gaia_local.star_sigma_mas) > Hipparcos' at the date -> Hipparcos'
+  astrometry. Aldebaran, Spica, Antares, Regulus, Pollux are not in Gaia DR3 (Alcyone: 2-parameter). `place` =
+  exact position (Gaia: propagate_exact; Hipparcos: hipparcos.propagate from J1991.25). tests/test_hipparcos.py.
+  Results: `record` (target_id TARGET 'L:Moon', kind moon, best = D if observable else R, d_/r_ visible, limb, pa,
+  ca, cusp, alt, az, sun_alt, vn_kms; star_name, star_source, star_sigma_mas), `summary` (kind 'moon'), `save` ->
+  db list LIST 'moon' (contacts D/R) + export CSV moon_log.csv; CLI saves unless --no-save, --fresh. report layout
+  'moon' (`html_row_moon`, header_info kind moon, auto by run kind or all tid L:Moon, td.muted), route
+  /out/moon_report.html, cleanup OUTPUTS. GUI `gui_moon.py` (tab "Moon" after Planets & Moons: m_start, m_days,
+  m_gmax, m_bgmax, m_fresh in gui_state moon_*; run_moon -> `pysyzygos moon ...` with env site/catalog, then
+  build_moon_report; moon_csv = the raw CSV). System tab `pg.hip_box` (hip_refresh/hip_toggle). No favorites for
+  Moon rows yet (map_cell with fav=True hides the star).
+  Candidates: `approach` = every pass (cKDTree on the track, runs of grid points; a window can hold several
+  passes of one star); hipparcos.near_path = cKDTree on all track points (thinning missed stars on long windows).
+  Checked 2026-12-07 vs the RASC Observer's Handbook 2026 (IOTA, Occult4), all 18 standard stations, every star
+  event: 593/593, CA within 1 deg, dt +1.6 s median, MAD 2.3 s (owc_refs/lunar_rasc2026/compare18.py: the table's
+  date is its FIRST station's; other stations can be the day before/after).
+- `pysyzygos/refsites.py` (2026-12-07): published reference stations as optional sites; data/reference_stations.json
+  (group iota_nam: the 18 IOTA/RASC standard stations, 0.1 deg, ele 0); add/remove as a group by the site key
+  `reference` (kept by gui_site.collect), never a user's own site of the same name. System tab `pg.ref_box`
+  (ref_refresh, ref_toggle: save_sites + header selector options). tests/test_refsites.py.
 - `pysyzygos/weather.py` (2026-10-29, user's wish: "will it be clear?"): Open-Meteo forecast (URL_OPEN_METEO, no key,
   hourly cloud_cover + low/mid/high, precipitation_probability, visibility; 16 days, model best_match) per site
   (`site_key` = lat/lon to 0.01 deg) -> <data folder>/weather_cache.json (gitignored, cleanup DOWNLOADS); `check(favs)`
@@ -1268,6 +1309,14 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   from `file://`. Map dialog reopen bug fixed 2026-10-02 (the box was cleared on every open, removing Leaflet's panes).
 
 ## Ideas not built yet
+- Hipparcos stars in the ASTEROID pick/pre-screens/search (to-do 2026-12-07, after the Moon's planets): Gaia DR3 lacks
+  the brightest (Betelgeuse: (319) Leona 2023-12 would be missed; Regulus, Spica, Antares, Aldebaran, Pollux).
+  Counts vs the G 16 xref: G<=2 67 Hip stars, 64 unmatched; G<=4 697 / 274 unmatched + 401 weak (kind != 0); G<=6
+  6,796 / 1,291 + 1,133; G<=8 49,690 / 7,936 + 3,714. Plan: missing + weak Hip stars propagated rigorously to the
+  Gaia epoch as extra rows (source_id -HIP, KIND_HIP 6; lunar.star_list's matching) for pick (screen), search
+  (corridor_stars) and a separate small screen at pick time instead of rebuilding pre-screens; Gaia-only steps skip
+  them (online check, twin, OWC by Gaia id); star_sigma from Hipparcos errors at the date (tens of mas) into path
+  sigma/chance; star angular size (Betelgeuse ~42 mas) not modelled yet: mark drop/duration as optimistic.
 - Python version catch-ups (to-do 2026-11-07): `.python-version` pins 3.12 here and in PyStarLight (a fresh clone
   there picked 3.15, which has no scikit-image wheels). Plan: a check script (`uv pip compile --python-version X
   --python-platform <linux x86_64/aarch64, windows, macOS arm64/x86_64> --only-binary :all:`) naming the newest

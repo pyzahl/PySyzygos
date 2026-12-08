@@ -1,0 +1,320 @@
+# The Moon in PySyzygos (work in progress)
+
+This file collects everything about Earth's Moon while it is being built: plan, decisions, what works, how it was
+checked, and the background on the lunar limb profile. The README, the manual and the math slides get their sections
+once the Moon tab is complete, tested and working.
+
+Status (1.9.0, 2026-12-07): **experimental**. Lunar occultations of stars at one site, in the GUI's **Moon** tab and
+on the command line; the limb is still a sphere (no limb profile, no grazes).
+
+## Contents
+
+- [Plan](#plan)
+- [Using it now](#using-it-now)
+- [How it computes](#how-it-computes)
+- [Stars: Gaia and Hipparcos](#stars-gaia-and-hipparcos)
+- [Checks](#checks)
+- [The lunar limb profile: background](#the-lunar-limb-profile-background)
+- [Timing and height: what precision means](#timing-and-height-what-precision-means)
+- [Open items](#open-items)
+- [Sources](#sources)
+
+## Plan
+
+| Phase | What | Status |
+|---|---|---|
+| 1 | Lunar occultations of stars at a site: D/R times, position and cusp angles, bright/dark limb, Moon and Sun data; Hipparcos stars for the brightest; results list, report and the **Moon** tab | done (first version); open items below |
+| 2 | Limb profile from LRO LOLA heights: profile-corrected D/R times, profile plot per event, graze limit lines | next after phase 1 |
+| 3 | Solar eclipses (shadow cone, Besselian elements, C1-C4, limb profile for C2/C3 and Baily's beads); later lunar eclipses, planets occulted by the Moon, other Moon phenomena seen from Earth | later |
+| 4 | Observers anywhere in space | long term |
+
+Decisions (2026-12-07):
+
+- Phase 1 delivers total occultations first; the limb profile and grazes come as phase 2.
+- Limb data: the LOLA global grid first, built so that finer data can be added later as add-ons: layered height
+  sources (a global base, finer tiles taking over where installed), one tiled internal format, so a new product only
+  needs a converter.
+- Hipparcos stars in phase 1 (the brightest lunar stars are not in Gaia).
+- The observer is an object (position and local vertical over time), not a latitude/longitude, so phase 4 is a new
+  kind of observer, not a rewrite.
+
+## Using it now
+
+**GUI, Moon tab** (after Planets & Moons): start date, days, star limits at the dark and at the bright limb, "Start a
+fresh list"; Run, Stop, Rebuild report, Open in a new tab, CSV (the whole `moon_log.csv`). The site and its limits
+(Moon altitude = the site's min. altitude, Sun) come from the Site tab and the header's site selector; the catalog from
+the header. The choices are remembered (gui_state `moon_*`). The report below shows one row per occultation: star,
+date, D and R (time, dark/bright limb, PA, CA; greyed when it cannot be observed with the limits), duration, star
+magnitude, Moon altitude at the listed contact, Sun, illumination. Hover a contact for all its numbers.
+
+**System tab, "Hipparcos stars"**: tick to download (8 MB), untick to delete.
+
+**Command line**:
+
+```
+pysyzygos moon --start 2026-12-20 --days 3            # the config's site
+pysyzygos moon --start 2026-12-21T22:00 --days 0.5 --site NAME --gmax 9 --bright-gmax 5 --csv moon.csv
+pysyzygos moon ... --all                              # also contacts that cannot be observed (Moon low, daylight)
+pysyzygos moon ... --fresh                            # start a fresh Moon results list (else: added to it)
+pysyzygos moon ... --no-save                          # print only
+pysyzygos report moon_log.csv -o moon_report.html --layout moon
+pysyzygos hipparcos status|add|remove                 # the Hipparcos stars (fetched at the first Moon search)
+```
+
+One line per contact (D and R apart, as Occult lists them):
+
+| Column | Meaning |
+|---|---|
+| UTC | time of the disappearance (D) or reappearance (R) |
+| Star | Gaia id, `Gaia id = HIP n`, or `HIP n` for a star Gaia lacks |
+| G | Gaia G (for Hipparcos-only stars from V and V-I, see below) |
+| L | limb at the contact: D dark, B bright (sunlit) |
+| PA | position angle of the contact point, north through east |
+| CA | cusp angle and the nearer cusp: + on the dark limb, - on the bright limb (Occult's sign) |
+| Alt, Az | Moon (= star) altitude and azimuth, no refraction |
+| Sun | Sun altitude |
+| Ill% | illuminated fraction, + waxing, - waning |
+| vn km/s | the limb's speed across the star (- going in, + coming out) |
+| in km | how far inside the limb the star passes (central: ~1,740) |
+
+Settings (`pysyzygos_config.py`): `moon_gmax` (10.0, faintest star at the dark limb), `moon_bright_gmax` (6.0, at the
+bright limb), `moon_min_alt` and `moon_max_sun_alt` (None: the site's `min_alt` / `max_sun_alt`).
+
+A 3-day search at a site takes ~6 s.
+
+## How it computes
+
+Code: `src/pysyzygos/lunar.py` (import-safe; SPICE and the catalog are passed in).
+
+1. **Track.** The Moon from the observer every 10 min (`spkcpo`, light time from the site, 'CN', DE440).
+2. **Stars.** Catalog stars within the Moon's angular radius + 0.05 deg of that track, plus the fast movers, plus the
+   Hipparcos stars (`star_list`).
+3. **Candidates.** Each star's smallest separation from the track against the disk's radius + half a step's motion.
+4. **Exact solution** per candidate: the star's place at the date (proper motion, parallax and radial velocity as in
+   the asteroid search; Hipparcos stars from their own epoch), then stellar parallax and light deflection by Sun,
+   Jupiter, Saturn (star minus Moon, `astrometry.corrected_star_dir`). The star is occulted while its ray passes the
+   Moon's centre closer than the limb radius: the closest approach is minimized, then D and R are found where the
+   distance equals the radius (brentq, 0.1 ms).
+5. **Contact data** at D and R: position angle, cusp angle (bright limb toward the Sun), bright or dark limb (is the
+   limb point under the star lit), altitude, Sun altitude, elongation, illumination, the limb's speed.
+
+Geometry as for asteroids: the star at infinity, its shadow a cylinder. Both the Moon and the star are taken
+**astrometric** (no aberration): the occultation happens when the star's light ray passes the limb as the Moon stood
+one light time earlier, and that is exactly the barycentric picture without aberration.
+
+**Limb radius.** Until the profile: `LIMB_RADIUS_KM = 1737.4 + 1.42 km`, the mean radius (LOLA's reference sphere)
+plus the mean height of the observed limb above it (measured, see Checks).
+
+## Stars: Gaia and Hipparcos
+
+Aldebaran, Spica, Antares, Regulus and Pollux are not in Gaia DR3 at all; Alcyone is there only as a 2-parameter
+star (no Gaia proper motion). Many stars brighter than G ~ 5 have weak Gaia astrometry. These are the most watched
+lunar events.
+
+`src/pysyzygos/hipparcos.py`: one download from VizieR into `hipparcos/` in the data folder (8 MB, a few seconds):
+
+- Hipparcos, the new reduction (van Leeuwen 2007, I/311/hip2): ICRS position at J1991.25, parallax, proper motion,
+  their errors, Hp; 117,955 stars.
+- Joined with V, V-I and the HD number of the original catalog (ESA 1997, I/239/hip_main).
+- G for a star Gaia lacks: G = V + p(V-I), a cubic fitted to 87,868 Hipparcos stars with a good Gaia match (3-sigma
+  clipped, RMS 0.05 mag): coefficients `[0.05101, -0.31583, 0.00353, -0.01828]` (highest power first).
+
+In the Moon search each Hipparcos star near the Moon's path is matched to the Gaia stars there (the catalog's HIP
+number, else within 2" and 1 mag at the date):
+
+| Case | Used |
+|---|---|
+| not in Gaia | added as `HIP n` (Hipparcos' astrometry) |
+| matched, Gaia's position error at the date larger than Hipparcos' (2-parameter or high-RUWE Gaia stars) | the Gaia star with Hipparcos' position and motion |
+| matched otherwise | Gaia's, named `Gaia id = HIP n` |
+
+Hipparcos-only stars carry their age: errors of ~1 mas/yr over 35 years are tens of mas in 2026, 20-100 ms in time.
+
+## Checks
+
+### The contacts sit on the limb (internal)
+
+With SPICE alone, the star's ray at the computed D and R passes the Moon's centre at exactly the limb radius
+(0.0 m).
+
+### Aberration: why an apparent-place check shows ~90 m
+
+A first check with astropy (DE440, apparent places) put every star ~90 m outside the limb at both D and R (0.1-0.2 s).
+SPICE with stellar aberration reproduces it exactly, and the Moon positions of SPICE and astropy agree to 1 mas: the
+difference is the check, not the prediction. Aberration stretches angles on the sky by up to v/c ~ 1e-4; over the
+Moon's 0.27 deg radius that is ~0.1", ~100-170 m at the Moon. A check on apparent places must stretch the Moon's disk
+the same way; comparing apparent separations with asin(R/d) does not.
+
+### Against observed timings (Lunar Occultation Archive)
+
+`docs/verification/lunar_archive_check.py` compares our geometry with observed lunar occultations of the Lunar
+Occultation Archive (D. Herald & D. Gault, IOTA; VizieR VI/132C: 493,085 timings 1623-2021, reduced with JPL DE440,
+Gaia EDR3 / Hipparcos-2 star positions and LOLA limb corrections). Each record has the site, the observed time, and
+Occult's reduction: the O-C (the star's height above the LOLA limb) and the limb height LimbH at the contact.
+
+At each observed time our star's height above the 1737.4 km sphere should equal O-C + LimbH. Sample: video with time
+insertion, GPS time, certain, disappearances, not grazes, single stars, Gaia EDR3 positions, since 2016-01-01;
+stars by their XZ80Q number (VizieR I/291) matched to the local Gaia catalog.
+
+Result (2026-12-07, 377 timings 2016-2021, one bad record left out):
+
+| Quantity | Value |
+|---|---|
+| ours - (O-C + LimbH) | 0.414" median = **0.771 km**, a constant |
+| scatter | **0.0088" MAD = 12 m** (~25 ms), 19 m std |
+| trend with position angle | none (quadrants 0-90 and 90-180: -3 and +3 m; 180-360 only 3 events) |
+| trend with Moon altitude | none (10-90 deg within 4 m) |
+| observed limb above the 1737.4 km sphere | 1.445 km median, 1.421 mean, 1.31 km spread |
+
+What it means:
+
+- Our chain (DE440 Moon, Earth orientation, star positions with all corrections, the solver) agrees with IOTA's
+  reductions to ~12 m.
+- The constant 0.771 km is the reference radius of Occult's limb heights: about 1738.17 km against LOLA's 1737.4 km
+  (the archive documentation does not state it). Computing limb heights from LOLA ourselves (phase 2) and comparing
+  them with the archive's LimbH should show it directly.
+- The real limb is on average 1.42 km above the mean sphere (the edge seen is the highest terrain along each line of
+  sight). With the bare sphere our times were 2-3 s off on average; with 1738.82 km the terrain's spread remains:
+  ~1.3 km, ~2 s at 1 sigma, until the profile.
+
+Run (from the data folder: kernels, catalog, config):
+
+```
+python docs/verification/lunar_archive_check.py [--n 400] [--since 2016-01-01] [--out DIR]
+```
+
+Observer names are not printed or stored. CDS (VizieR Strasbourg) answered 404 on 2026-12-07; the CfA mirror worked.
+
+### Against IOTA's published predictions (RASC Observer's Handbook 2026)
+
+The Handbook's tables of total lunar occultations (D. W. Dunham with D. Herald's Occult4;
+https://occultations.org/publications/rasc/2026/lunar26.pdf, and the plain-text tables of all 18 North American
+standard stations at https://occultations.org/publications/rasc/2026/nam26grz.htm): times to 0.1 min, cusp angles to
+1 deg. Every star event of 2026 (planets and their moons left out for now) against our search for all of 2026 at each
+station (height 0, limits off); stars by ZC -> HIP (VizieR XZ80Q), else by magnitude. Reference set and scripts:
+`owc_refs/lunar_rasc2026/` (private; `compare18.py`, 9 min for 18 stations x 1 year).
+
+| Quantity | Result (2026-12-07) |
+|---|---|
+| events found | **593 of 593** at 18 stations, the same stars, phases (D/R), limbs (dark/bright) |
+| cusp angle | within 1 deg every time, N/S the same |
+| time, ours - Handbook | +1.6 s median, MAD 2.3 s, 4.3 s spread, 496 within 6 s (the tables round to 0.1 min: +-3 s) |
+| largest | +26.4 s: Denver, ZC 3508, R at CA 8S (near the cusp); -22.4 / +17.5 s: Honolulu, ZC 1589 during the total lunar eclipse of Mar 3 |
+
+The remaining spread is what the missing limb profile predicts: ~2 s near the centre of the limb, more towards the
+cusps, where the limb moves slowly across the star. Stars covered: Gaia stars, Hipparcos-only stars (Regulus:
+within 2.5 s) and Gaia stars with Hipparcos' astrometry (Electra HIP 17499, Maia 17573, Alcyone 17702, tau Sco
+81266, HIP 66091). The check found two bugs, fixed before these numbers (the first 3-station run found 27 of 117):
+only one pass per star per window, and the Hipparcos selection on long windows.
+
+The standard stations are available as sites: System tab, "Reference stations" ("IOTA Halifax", ...).
+
+More reference material there, not used yet: the 150 graze limit lines of 2026 (nam26grz.txt: lon/lat/UT per
+event; phase 2, with the limb profile), the Jupiter limit lines of Sep 8 and Oct 6, the planet rows of the station
+tables (Venus Jun 17, Jupiter Sep 8 / Oct 6 with Io and Ganymede, Mercury Feb 18/19): for planets as occulted
+objects.
+
+## The lunar limb profile: background
+
+The limb seen against a star is not the mean sphere: mountains and valleys along the line of sight raise or lower it
+by up to a few km, and libration turns different terrain to the edge from month to month. Accurate times and grazes
+need the profile at each event's position angle, libration and distance.
+
+**Where Occult's profile comes from.** Occult (D. Herald) computes it from NASA's Lunar Reconnaissance Orbiter laser
+altimeter, LOLA, which has measured the Moon's surface heights from orbit since 2009. From the archive's documentation
+(VI/132C doc.txt, section 8.5):
+
+- Source: the LOLA gridded elevation model at **1/512 deg** (~60 m on the surface), the LRO data products archived in
+  NASA's Planetary Data System (PDS Geosciences node).
+- Converted to **72,036,000 points in a limb-oriented frame [P, D]**: P around the limb every 0.01 deg (~0.17" of
+  position angle at the mean distance), D across the limb every 0.02 deg from -20 to +20 deg (the band libration can
+  bring to the limb).
+- Limb height at a contact: at the event's position angle, librations and lunar distance from the observer, the
+  point with the **greatest projected distance from the apparent center** of the Moon, interpolated between data
+  points (the highest terrain along the line of sight).
+- Accuracy: about **0.01"** (~20 m), in the author's estimate.
+- The archive's reductions also correct refraction below 30 deg Moon altitude by raising the site's height
+  (Explanatory Supplement 1969, section 2E).
+
+From memory, not checked: before LRO, Occult used the Japanese Kaguya (SELENE) laser altimeter, before that the Watts
+charts (USNO, 1963), the hand-measured limb profiles all lunar predictions used for decades.
+
+**Our plan (phase 2).** Build our own from the public LOLA data (no Occult files needed), the same way: lunar
+orientation from NAIF's lunar kernels (principal-axis frame), heights about the centre of mass (so the ~2 km offset
+between the Moon's centre of mass and centre of figure comes out right by itself), per position angle the highest
+projected point. Start with a coarser global grid, layered so finer tiles (up to the 1/512 grid of the limb band)
+can be added. Test: our LimbH against the archive's, event by event (this also pins down the 0.771 km).
+
+To check before downloading: LOLA product names and sizes at the PDS, the names of NAIF's lunar orientation and frame
+kernels.
+
+## Timing and height: what precision means
+
+Estimates for planning:
+
+| Quantity | Size | In time |
+|---|---|---|
+| 1 m of limb height (central event) | the limb sweeps 0.5-1.0 km/s over the star | 1-2 ms |
+| oblique contact, contact angle 60 deg | speed across the limb x cos 60 | 1 m ~ 2-3 ms |
+| diffraction (Fresnel scale, sqrt(lambda D / 2)) | ~10 m | ~10-20 ms: the practical floor |
+| 1 mas of star position | ~1.9 m at the Moon | a few ms |
+| Gaia star position (G < 12) in 2026 | 0.02-0.1 mas | < 0.5 ms |
+| Hipparcos-only star in 2026 | tens of mas | 20-100 ms |
+| Moon ephemeris (DE440, lunar laser ranging) | about 1 m or better (to be checked) | ~1 ms |
+| our geometry vs Occult's reductions (measured) | 12 m MAD | ~25 ms |
+| limb profile, Occult's estimate | 0.01" ~ 20 m | ~30 ms |
+| no profile, mean limb (now) | 1.3 km (1 sigma) | ~2 s |
+
+The limb speed: the Moon moves ~1.0 km/s against the stars, the Earth's rotation carries the observer the same way
+(up to 0.46 km/s x cos latitude). In grazes the speed across the limb goes to zero: height errors move the graze line
+on the ground instead of the times. Aim for the profile: ~10 m in heights (the diffraction floor).
+
+## Open items
+
+- Results: the Moon events are their own list `moon` in the results database (`moon_log.csv`, `.runs.jsonl`; one
+  record per occultation, listed by D when observable else R; D and R also as contacts). Not yet: favorites (the ☆
+  button is left out of Moon rows), the Results tab's SQL fields for Moon columns, a CSV with chosen columns, maps
+  (where the event is visible), previews.
+- Preview per Moon event (to-do, user 2026-12-07): a sketch of the Moon at the event, like the asteroid preview:
+  the whole disk with the sunlit part (terminator from the Sun's direction, phase), sky north/east, the star's track
+  across the disk, and two zoomed panels of the limb at D and at R (a few arcmin: the limb arc, dark or bright, the
+  cusp nearby, PA/CA marked, the star's track and the time ticks every second, the stars of the catalog around
+  it); with the limb profile (phase 2) the zoom shows the real profile and the star's path over its mountains and
+  valleys (for grazes: the whole graze zone). Report: a Preview button in Moon rows (preview.py style, SVG in maps/).
+- Phase 1, still open: a Moon-phase dependent magnitude limit
+  (and daylight events of bright stars); lunar data in the events (libration, axis angle, Watts angle with the
+  profile); refraction at low altitude (as the archive's reductions); double stars (WDS) at lunar events.
+- Phase 2: LOLA download and the [P, D] limb table; profile-corrected D/R; profile plot; graze limit lines; check
+  against the archive's LimbH and observed grazes.
+- Grazes (plan, 2026-12-07; phase 2, after the profile): near a limit the star's track relative to the Moon is
+  almost tangent and cuts through the limb profile: each mountain gives a D, each valley an R; an observer's offset
+  across the limit line shifts that track by the same distance, so the 2-3 km graze zone maps offset -> D/R
+  sequence.
+  1. Limit lines (northern/southern, mean limb) and the profile- and height-corrected line (h/tan alt) as path lines
+     (paths.py machinery: KML, report map, distance from the site); check vs IOTA's 150 lines of 2026
+     (owc_refs/lunar_rasc2026/nam26grz.txt).
+  2. Graze profile plot: the profile around the graze against time, the star's tracks for offsets across the zone.
+  3. Station planning: N stations with a spacing across the zone, or placed on the map; per station its offset,
+     predicted D/R sequence with times and the number of events (spread the stations so the profile is sampled
+     without gaps).
+  4. Grazes within reach: the Moon search lists grazes whose line passes within the site's reach_km (as the
+     asteroid search's reach), with the distance to the line.
+  5. Check: observed grazes of the Lunar Occultation Archive (groups GZyear/GZnum, D/R per station) against our
+     predicted sequence per station offset.
+  Marks: Fresnel diffraction (long near-tangent fades, blinks/flashes: archive phases B/F), star diameter and doubles,
+  bright limb / Moon low / sunlight along the line (IOTA's B/A/S ends).
+- The 0.771 km reference radius of Occult's limb heights: confirm with our own LOLA heights.
+- Archive check: also SAO-numbered stars, bright-limb events, reappearances, Hipparcos-2 positions (RefCat Hip2).
+- Docs once complete: README, manual (chapter + the settings appendix already has the `moon_*` keys), math slides,
+  VERIFICATION.md, ABOUT.md.
+
+## Sources
+
+- Lunar Occultation Archive, Herald & Gault (IOTA), VizieR VI/132C, with its documentation doc.txt:
+  https://vizier.cfa.harvard.edu/ftp/cats/6/132C/doc.txt
+- Occultation light curves, Herald et al. 2016 (VizieR B/occ; LRO-LOLA limb slopes):
+  https://ui.adsabs.harvard.edu/abs/2016yCat....102033H
+- Hipparcos, the new reduction (van Leeuwen 2007): VizieR I/311; the Hipparcos catalogue (ESA 1997): VizieR I/239.
+- XZ80Q catalogue (zodiacal stars): VizieR I/291.
+- LRO LOLA gridded data (PDS Geosciences node), as named in the archive's ReadMe:
+  https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/

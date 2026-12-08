@@ -304,6 +304,21 @@ def panel(pg):
                 "Download the installed catalogs again (WDS: GSU's current file; VSX: the VizieR copy, updated "
                 "weekly or so)")
         ui.separator()
+        ui.label("Hipparcos stars (Moon tab)").classes("font-semibold")
+        ui.label("The brightest stars, which Gaia lacks (Aldebaran, Spica, Antares, Regulus, Pollux) or measures "
+                 "poorly (many stars brighter than G ~ 5), from Hipparcos: the new reduction (van Leeuwen 2007) "
+                 "with V, V-I and HD numbers of the original catalog; 117,955 stars, 8 MB from VizieR, a few "
+                 "seconds. Used by the Moon search (fetched at its first run when missing).").classes(
+            "text-xs text-slate-500")
+        pg.hip_box = ui.column().classes("w-full gap-0")
+        ui.separator()
+        ui.label("Reference stations").classes("font-semibold")
+        ui.label("Stations of published predictions as extra sites (header's site selector), to set our results "
+                 "beside them: positions as published, height 0 (sea level); the Moon and the asteroid searches "
+                 "run at them like at any site. Unticking removes exactly these sites again.").classes(
+            "text-xs text-slate-500")
+        pg.ref_box = ui.column().classes("w-full gap-0")
+        ui.separator()
         ui.label("Occult data (optional add-on)").classes("font-semibold")
         ui.label("Asteroid data that D. Herald maintains for the Occult program, published by IOTA: infrared "
                  "diameters, H and G in two colours, asteroid satellites, the occultation results archive "
@@ -905,6 +920,97 @@ def handlers(pg):
         dlg.open()
     pg.si_toggle = si_toggle
 
+    def hip_refresh(*_):
+        from pysyzygos import hipparcos
+        pg.hip_box.clear()
+        with pg.hip_box:
+            cb = ui.checkbox(hipparcos.status(ROOT).replace(f" ({hipparcos.folder(ROOT)})", ""),
+                             value=hipparcos.installed(ROOT)).props("dense")
+            cb.on_value_change(lambda e: pg.hip_toggle(e.value))
+    pg.hip_refresh = hip_refresh
+
+    async def hip_toggle(on):
+        from pysyzygos import hipparcos
+        if on:
+            ui.notify("Downloading the Hipparcos stars (see the log)")
+            await run_process(PYSYZYGOS + ["hipparcos", "add"], pg.log)
+            pg.hip_refresh()
+            return
+
+        async def go(delete):
+            dlg.close()
+            if delete:
+                await run.io_bound(hipparcos.remove, ROOT)
+                ui.notify("Hipparcos stars deleted: the Moon search fetches them again at its next run",
+                          type="positive")
+            pg.hip_refresh()
+
+        with ui.dialog().props("persistent") as dlg, ui.card().classes("max-w-lg"):
+            ui.label("Delete the Hipparcos stars?").classes("font-semibold")
+            ui.label("Without them the Moon search misses the brightest stars; it downloads them again at its next "
+                     "run (8 MB).").classes("text-sm")
+            with ui.row():
+                ui.button("Delete", on_click=lambda: go(True)).props("color=negative")
+                ui.button("Cancel", on_click=lambda: go(False)).props("flat")
+        dlg.open()
+    pg.hip_toggle = hip_toggle
+
+    def ref_refresh(*_):
+        from pysyzygos import refsites
+        pg.ref_box.clear()
+        with pg.ref_box:
+            for gid, g in refsites.groups().items():
+                have = refsites.installed(pg.sites, gid)
+                cb = ui.checkbox(f"{g['title']} ({len(g['stations'])}: "
+                                 f"{', '.join(s['station'] for s in g['stations'][:4])}, ...)"
+                                 + (f": {len(have)} in your sites" if have else ""), value=bool(have)).props("dense")
+                cb.tooltip(g["source"])
+                cb.on_value_change(lambda e, k=gid: pg.ref_toggle(k, e.value))
+    pg.ref_refresh = ref_refresh
+
+    async def ref_toggle(gid, on):
+        from pysyzygos import refsites
+        from pysyzygos.sitesfile import save_sites
+
+        def store(msg):
+            save_sites(pg.sites, pg.state.get("default", pg.default_site))
+            pg.sel.options = list(pg.sites)
+            pg.sel.update()
+            ui.notify(msg, type="positive")
+            pg.ref_refresh()
+
+        if on:
+            if refsites.installed(pg.sites, gid):
+                return
+            added, skipped = refsites.add(pg.sites, gid)
+            store(f"{len(added)} reference stations added to your sites (site selector in the header)"
+                  + (f"; {len(skipped)} names already used by your own sites: left alone" if skipped else ""))
+            return
+        names = refsites.installed(pg.sites, gid)
+        if not names:
+            return
+
+        async def go(yes):
+            dlg.close()
+            if not yes:
+                pg.ref_refresh()
+                return
+            if pg.state["name"] in names:                    # the shown site goes: the default first
+                default = pg.state.get("default", pg.default_site)
+                pg.sel.value = default if default not in names else next(n for n in pg.sites if n not in names)
+            refsites.remove(pg.sites, gid)
+            store(f"{len(names)} reference stations removed from your sites")
+
+        with ui.dialog().props("persistent") as dlg, ui.card().classes("max-w-lg"):
+            ui.label(f"Remove the {len(names)} reference stations from your sites?").classes("font-semibold")
+            ui.label("Only the sites added here (marked as reference stations); your own sites stay. Their results "
+                     "in the results lists stay too.").classes("text-sm")
+            with ui.row():
+                ui.button("Remove", on_click=lambda: go(True)).props("color=negative")
+                ui.button("Cancel", on_click=lambda: go(False)).props("flat")
+        dlg.open()
+    pg.ref_toggle = ref_toggle
+
     async def si_update():
         from pysyzygos import starinfo
         names = [s["name"] for s in starinfo.status(ROOT) if s["installed"]]
@@ -1224,6 +1330,8 @@ def connect(pg):
     pg.planets_refresh()
     pg.occ_refresh()
     pg.si_refresh()
+    pg.hip_refresh()
+    pg.ref_refresh()
     pg.si_chk.on_value_change(lambda e: (save_ui_state(star_info=bool(e.value)), ui.notify(
         "WDS / VSX look-ups " + ("on" if e.value else "off") + " (from the next search)", type="info")))
     pg.cat_sel.on_value_change(pg.cat_refresh)

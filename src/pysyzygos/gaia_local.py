@@ -674,7 +674,11 @@ def star_flag(kind, ruwe=None):
     except (TypeError, ValueError):
         return ""
     if k == KIND_RUWE:
-        return f"RUWE {float(ruwe):.2f}" if ruwe is not None and np.isfinite(float(ruwe)) else "RUWE >= 1.4"
+        try:                                                 # '' from a CSV (DR4 stars without a RUWE: kind 1 too)
+            r = float(ruwe)
+        except (TypeError, ValueError):
+            r = float("nan")
+        return f"RUWE {r:.2f}" if np.isfinite(r) else "RUWE >= 1.4"
     if k == KIND_2P:
         return "2-param, NO proper motion"
     return f"2-param, pm {PM_SOURCE[k]}" if k in PM_SOURCE else ""

@@ -27,7 +27,7 @@ from pysyzygos import favorites
 from pysyzygos import exports
 from pysyzygos import starcat
 from pysyzygos.sitesfile import load_sites
-from pysyzygos import (gui_automation, gui_bodies, gui_favorites, gui_pick, gui_results, gui_search, gui_site,  # the tabs
+from pysyzygos import (gui_automation, gui_bodies, gui_favorites, gui_moon, gui_pick, gui_results, gui_search, gui_site,  # the tabs
                        gui_system)
 from pysyzygos.gui_common import (BUSY_CSS, FastLog, HOOKS, Job, KSTARS_OPT, RESIZE_JS, busy_tick, SUPPLEMENT, catalog_options, load_ui_state,
                                   save_ui_state)
@@ -164,6 +164,7 @@ def index():
     with ui.tabs().classes("w-full") as pg.tabs:
         pg.t_site, pg.t_pick = ui.tab("Site"), ui.tab("Pick")
         pg.t_bod = ui.tab("Planets & Moons")
+        pg.t_moon = ui.tab("Moon")
         pg.t_search, pg.t_res = ui.tab("Search"), ui.tab("Results")
         pg.t_fav = ui.tab("Favorites")
         pg.t_auto = ui.tab("Automation")
@@ -173,12 +174,13 @@ def index():
     # the tab shown last (gui_state last_tab): a page rebuilt after a long disconnect (a swapped-out browser) opens
     # there, not on Site
     tab0 = pg.last.get("last_tab") if pg.last.get("last_tab") in (
-        "Site", "Pick", "Planets & Moons", "Search", "Results", "Favorites", "Automation", "System") else "Site"
+        "Site", "Pick", "Planets & Moons", "Moon", "Search", "Results", "Favorites", "Automation", "System") else "Site"
     with ui.tab_panels(pg.tabs, value=tab0).classes("w-full"):
         gui_site.panel(pg)
         gui_search.panel(pg)
         gui_pick.panel(pg)
         gui_bodies.panel(pg)
+        gui_moon.panel(pg)
         gui_results.panel(pg)
         gui_favorites.panel(pg)
         gui_automation.panel(pg)
@@ -227,6 +229,7 @@ def index():
     gui_search.handlers(pg)
     gui_pick.handlers(pg)
     gui_bodies.handlers(pg)
+    gui_moon.handlers(pg)
     gui_results.handlers(pg)
     gui_favorites.handlers(pg)
     gui_automation.handlers(pg)
@@ -321,6 +324,7 @@ def index():
     gui_search.connect(pg)
     gui_pick.connect(pg)
     gui_bodies.connect(pg)
+    gui_moon.connect(pg)
     gui_system.connect(pg)
     gui_automation.connect(pg)
     gui_results.connect(pg)
@@ -632,7 +636,8 @@ def main():
     app.add_static_file(local_file=os.path.join(ROOT, "bodies_report.html"), url_path="/out/bodies_report.html",
                         strict=False, max_cache_age=0)
     for name in ("earth_report.html", "observed_report.html",          # the Results tab's other sources
-                 "bodies_earth_report.html"):                          # Planets & Moons anywhere on Earth
+                 "bodies_earth_report.html",                           # Planets & Moons anywhere on Earth
+                 "moon_report.html"):                                  # the Moon tab
         app.add_static_file(local_file=os.path.join(ROOT, name), url_path=f"/out/{name}", strict=False, max_cache_age=0)
     # always the decimal point: Firefox formats number fields by the page's language (German: "45,12345"), while the
     # values, logs and reports are Python's "45.12345". The page declares English before it is drawn, and every number

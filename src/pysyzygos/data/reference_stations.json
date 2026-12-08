@@ -1,0 +1,102 @@
+{
+ "groups": {
+  "iota_nam": {
+   "title": "IOTA North American standard stations",
+   "source": "RASC Observer's Handbook 2026, Lunar Occultations (D. W. Dunham, D. Herald; Occult4): the 18 standard stations of the total-occultation tables, https://occultations.org/publications/rasc/2026/nam26grz.htm",
+   "note": "positions to 0.1 deg as published; height 0 (sea level)",
+   "prefix": "IOTA ",
+   "stations": [
+    {
+     "station": "Halifax",
+     "lat": 44.6,
+     "lon": -63.6
+    },
+    {
+     "station": "Montreal",
+     "lat": 45.5,
+     "lon": -73.6
+    },
+    {
+     "station": "Toronto",
+     "lat": 43.7,
+     "lon": -79.4
+    },
+    {
+     "station": "Winnipeg",
+     "lat": 49.9,
+     "lon": -97.2
+    },
+    {
+     "station": "Edmonton",
+     "lat": 53.6,
+     "lon": -113.4
+    },
+    {
+     "station": "Vancouver",
+     "lat": 49.2,
+     "lon": -123.1
+    },
+    {
+     "station": "Massachusetts",
+     "lat": 42.5,
+     "lon": -72.5
+    },
+    {
+     "station": "Washington, D.C.",
+     "lat": 38.9,
+     "lon": -77.0
+    },
+    {
+     "station": "Chicago",
+     "lat": 41.9,
+     "lon": -87.7
+    },
+    {
+     "station": "Miami",
+     "lat": 25.8,
+     "lon": -80.3
+    },
+    {
+     "station": "Atlanta",
+     "lat": 33.8,
+     "lon": -84.3
+    },
+    {
+     "station": "Austin",
+     "lat": 30.2,
+     "lon": -97.8
+    },
+    {
+     "station": "Kansas City",
+     "lat": 39.0,
+     "lon": -94.5
+    },
+    {
+     "station": "Denver",
+     "lat": 39.8,
+     "lon": -105.0
+    },
+    {
+     "station": "New Mex., Ariz",
+     "lat": 34.0,
+     "lon": -109.0
+    },
+    {
+     "station": "Los Angeles",
+     "lat": 34.1,
+     "lon": -118.3
+    },
+    {
+     "station": "N. California",
+     "lat": 38.0,
+     "lon": -122.0
+    },
+    {
+     "station": "Honolulu",
+     "lat": 21.3,
+     "lon": -157.9
+    }
+   ]
+  }
+ }
+}
