@@ -47,6 +47,10 @@ the header. The choices are remembered (gui_state `moon_*`). The report below sh
 date, D and R (time, dark/bright limb, PA, CA; greyed when it cannot be observed with the limits), duration, star
 magnitude, Moon altitude at the listed contact, Sun, illumination. Hover a contact for all its numbers.
 
+Each observable contact gets a preview (report buttons "D", "R"): the sky around the contact point at the asteroid
+preview's size (x `moon_preview_scale`), the Moon with its lit part, the stars, the star's track with time marks, the
+camera frame, and a magnifier of the limb at true scale (40": mountains and valleys at the contact).
+
 **System tab, "Hipparcos stars"**: tick to download (8 MB), untick to delete.
 
 **Command line**:
@@ -248,6 +252,49 @@ can be added. Test: our LimbH against the archive's, event by event (this also p
 To check before downloading: LOLA product names and sizes at the PDS, the names of NAIF's lunar orientation and frame
 kernels.
 
+## Limb profile (2026-12-08)
+
+`src/pysyzygos/limb.py`, `pysyzygos limb status|add|remove`, System tab "Lunar limb profile": NAIF's
+moon_pa_de440_200625.bpc (12.9 MB, DE440 orientation 1550-2650) + moon_de440_250416.tf (MOON_ME = DE440 in the DE421
+mean-Earth frame = LOLA's frame) and LOLA LDEM_64 (531 MB; 64 px/deg, int16 x 0.5 m above 1737.4 km, simple
+cylindrical from 90 N / 0 E, pixel centres at (j + 0.5)/64) in `moon/` (download ~15 s here).
+
+How a contact is computed:
+- `limb.profile(H, R, s, pa)`: the limb radius at position angle P = max over D in +-6.5 deg of (1737.4 + h) cos D,
+  at u = cos D (cos P n + sin P e) + sin D s (n, e: sky north/east perpendicular to the star's ray s; orthographic
+  along s, exact for a star at infinity; D in steps of one grid pixel; the Moon's orientation at the light-time
+  corrected epoch). Heights are about the centre of mass, like DE440's Moon.
+- `lunar.on_profile`: the true contact lies between the contacts of the outer sphere (1737.4 + 10.9 km, the highest
+  terrain) and the inner one (1737.4 - 9.2 km): that bracket (~30 s for a central event) is sampled with exact Moon
+  positions every 1 s, interpolated to 0.25 s, against the profile over the position angles passed; each sign change
+  is refined with brentq. D = the first disappearance, R = the last reappearance. Inner sphere not reached = a
+  **graze**: the whole passage is the bracket, every crossing is kept (record `crossings`, report badge "graze").
+- Candidates use the outer sphere, so stars only a mountain covers are found; stars passing above every mountain
+  are dropped. Without the profile: the smooth sphere 1738.82 km (mean radius + mean observed limb).
+- Speed: ~28 ms per contact (was 550 ms in a first version: the bracket and the profile over just the position
+  angles needed); a year at a site ~2.5 min (~2,150 occultations to G 7.5, all contacts).
+
+Checks:
+
+| Check | Result (2026-12-08) |
+|---|---|
+| our LDEM_64 limb height - the Lunar Occultation Archive's LimbH (377 contacts) | **0.685 km constant**, MAD 14 m, std 29 m |
+| the observed star above our profile limb at the observed time | 27 m median, **19 m MAD** (smooth limb: 829 m MAD) |
+| our O-C - the archive's O-C | 87 m median, 19 m MAD |
+| RASC Handbook 2026, Halifax/Montreal/Toronto, 117 events: ours - Handbook | **+0.3 s median, 1.7 s std, max 3.4 s**, all within 6 s (smooth limb: +1.2 / 4.1 / 17.4 s) |
+
+- 0.685 km = 1738.09 - 1737.4: Occult's limb heights are measured from 0.2725076 x 6378.14 km = 1738.09 km (the
+  classical lunar radius), not from LOLA's sphere. With the remaining ~85 m it is the 0.771 km found first.
+- The ~85 m (our O-C minus Occult's, and the star 27 m above our limb): candidates: our coarser grid (64 px/deg vs
+  Occult's 512 smooths the peaks; finer grids as add-ons will tell), Occult on apparent places (the aberration
+  stretch is ~90 m), refraction (the archive's reductions raise the site below 30 deg altitude).
+- The Handbook's spread of 1.7 s is its rounding (0.1 min = +-3 s uniform: 1.73 s std): our times agree with Occult's
+  within its printed precision.
+
+Available finer grids at the PDS (all global): LDEM_128 2.1 GB (~240 m), LDEM_256 8.5 GB (4 files, ~120 m),
+LDEM_512 34 GB (16 tiles, ~60 m: Occult's), LDEM_1024 136 GB (144 tiles). As add-ons: only the limb band (+-~25
+deg around the limb's mean great circle and the polar caps) needs keeping.
+
 ## Timing and height: what precision means
 
 Estimates for planning:
@@ -275,7 +322,9 @@ on the ground instead of the times. Aim for the profile: ~10 m in heights (the d
   record per occultation, listed by D when observable else R; D and R also as contacts). Not yet: favorites (the ☆
   button is left out of Moon rows), the Results tab's SQL fields for Moon columns, a CSV with chosen columns, maps
   (where the event is visible), previews.
-- Preview per Moon event (to-do, user 2026-12-07): a sketch of the Moon at the event, like the asteroid preview:
+- Preview per contact: BUILT 2026-12-08 (`moonpreview.py`, see the changelog): D and R pictures with the limb
+  magnifier; still open from the plan below: the whole-disk overview and, for grazes, the whole graze zone.
+- Preview per Moon event (plan, user 2026-12-07): a sketch of the Moon at the event, like the asteroid preview:
   the whole disk with the sunlit part (terminator from the Sun's direction, phase), sky north/east, the star's track
   across the disk, and two zoomed panels of the limb at D and at R (a few arcmin: the limb arc, dark or bright, the
   cusp nearby, PA/CA marked, the star's track and the time ticks every second, the stars of the catalog around
@@ -284,8 +333,8 @@ on the ground instead of the times. Aim for the profile: ~10 m in heights (the d
 - Phase 1, still open: a Moon-phase dependent magnitude limit
   (and daylight events of bright stars); lunar data in the events (libration, axis angle, Watts angle with the
   profile); refraction at low altitude (as the archive's reductions); double stars (WDS) at lunar events.
-- Phase 2: LOLA download and the [P, D] limb table; profile-corrected D/R; profile plot; graze limit lines; check
-  against the archive's LimbH and observed grazes.
+- Phase 2: done: LOLA download, profile-corrected D/R, graze flag; open: profile plot, graze limit lines and
+  planning (below), finer grids as add-ons, the ~85 m constant against Occult.
 - Grazes (plan, 2026-12-07; phase 2, after the profile): near a limit the star's track relative to the Moon is
   almost tangent and cuts through the limb profile: each mountain gives a D, each valley an R; an observer's offset
   across the limit line shifts that track by the same distance, so the 2-3 km graze zone maps offset -> D/R

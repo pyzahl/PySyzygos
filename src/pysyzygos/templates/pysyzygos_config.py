@@ -151,6 +151,8 @@ moon_gmax = 10.0            # faintest star (Gaia G) at the Moon's dark limb
 moon_bright_gmax = 6.0      # faintest star at the bright limb (the sunlit limb's glare)
 moon_min_alt = None         # lowest Moon altitude (deg); None: the site's min_alt
 moon_max_sun_alt = None     # highest Sun altitude (deg); None: the site's max_sun_alt
+moon_previews = True        # a preview per observable D and R (the sky and the limb at the contact, with a magnifier)
+moon_preview_scale = 1.0    # its field: this x the asteroid preview's (3 x the camera field, at least 10'); 2: twice
 
 ## cache folder for all tools (asteroid SPKs, SBDB downloads). /dev/shm is RAM on Linux (fast, emptied on reboot);
 ## elsewhere the system temp folder is used. Set any folder here, e.g. cache_path = "C:/pysyzygos_cache"

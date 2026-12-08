@@ -92,6 +92,11 @@ def main(argv=None):
     stars = xz_positions(sorted({r["CatNum"] for r in rows}))
     screen.load_kernels(spice, ".")
     cat = StarCatalog(C.gaia_local_dir)
+    from pysyzygos import limb
+    LH = None
+    if limb.installed("."):                              # our LOLA limb heights at the same contacts
+        limb.load_kernels(spice, ".")
+        LH = limb.heights(".")
     out = []
     for r in rows:
         s = stars.get(r["CatNum"])
@@ -119,11 +124,17 @@ def main(argv=None):
         M = obs.target(lunar.MOON, et)
         dist = float(np.linalg.norm(M))
         ours = (np.linalg.norm(lunar.limb_offset(M, sdir)) - lunar.MOON_RADIUS_KM) / dist * ARC
+        our_limb = None
+        if LH is not None:                               # the limb height at the star's position angle
+            off = -lunar.limb_offset(M, sdir)            # centre -> star, perpendicular to the ray
+            n_, e_ = limb.sky_axes(sdir)
+            pa = math.degrees(math.atan2(float(off @ e_), float(off @ n_)))
+            our_limb = float(limb.limb_height(LH, limb.orientation(spice, obs, et), sdir, pa)[0]) / dist * ARC
         out.append(dict(utc=r["Obs"], xz=r["CatNum"], g=float(row["phot_g_mean_mag"].iloc[0]),
                         kind=int(row["star_kind"].iloc[0]), hdatum=r["HDatum"], vdatum=r["VDatum"],
                         ours=ours, occ=float(r["OC"]) + float(r["LimbH"]), oc=float(r["OC"]),
                         limbh=float(r["LimbH"]), pa=float(r["PA"]), scale=float(r["Scale"]), dist=dist,
-                        alt=obs.alt_az(et, M)[0]))
+                        alt=obs.alt_az(et, M)[0], our_limb=our_limb))
     d = pd.DataFrame(out)
     d["diff"] = d["ours"] - d["occ"]
     d["dkm"] = d["diff"] * d["dist"] / ARC
@@ -142,6 +153,17 @@ def main(argv=None):
     hkm = g["ours"] * g["dist"] / ARC
     print(f"observed limb above the {lunar.MOON_RADIUS_KM} km sphere: {hkm.median():.3f} km median, "
           f"{hkm.mean():.3f} mean, {hkm.std():.3f} spread")
+    if LH is not None:                                   # our LOLA limb heights vs Occult's
+        g["lkm"] = (g["our_limb"] - g["limbh"]) * g["dist"] / ARC
+        g["oc_ours"] = g["ours"] - g["our_limb"]          # the star's height above OUR profile limb, arcsec
+        g["ockm"] = (g["oc_ours"] - g["oc"]) * g["dist"] / ARC
+        print(f"limb height ours ({LH.name}) - archive LimbH: {g['lkm'].median():.4f} km median, "
+              f"{mad(g['lkm']):.4f} km MAD, {g['lkm'].std():.4f} km std")
+        print(f"O-C with our profile - archive O-C: {g['ockm'].median():.4f} km median, {mad(g['ockm']):.4f} km MAD")
+        print(f"O-C with our profile: {(g['oc_ours'] * g['dist'] / ARC).median():.4f} km median, "
+              f"{mad(g['oc_ours'] * g['dist'] / ARC):.4f} km MAD (sphere + mean limb before: "
+              f"{mad(hkm):.4f} km MAD)")
+        g.to_csv(os.path.join(a.out, "check.csv"), index=False)
     return 0
 
 

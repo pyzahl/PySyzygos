@@ -35,7 +35,14 @@ def connect(path=DEFAULT):
     """Open (and create) the database. Several processes may use it (GUI and a run): WAL mode, 30 s busy wait."""
     con = sqlite3.connect(path, timeout=30)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
+    for k in range(50):                          # switching a NEW file to WAL is not covered by the busy timeout:
+        try:                                     # connections opening at once (GUI start) got "database is locked"
+            con.execute("PRAGMA journal_mode=WAL")
+            break
+        except sqlite3.OperationalError as ex:
+            if "locked" not in str(ex) or k == 49:
+                raise
+            time.sleep(0.02 * (1 + k % 5))
     con.executescript("""
         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, series INTEGER, started TEXT, mode TEXT, summary TEXT);

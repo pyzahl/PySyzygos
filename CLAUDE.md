@@ -707,6 +707,26 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   Checked 2026-12-07 vs the RASC Observer's Handbook 2026 (IOTA, Occult4), all 18 standard stations, every star
   event: 593/593, CA within 1 deg, dt +1.6 s median, MAD 2.3 s (owc_refs/lunar_rasc2026/compare18.py: the table's
   date is its FIRST station's; other stations can be the day before/after).
+- `pysyzygos/limb.py` (2026-12-08, Moon phase 2): `pysyzygos limb status|add|remove`, System tab `pg.limb_box`
+  (limb_refresh/limb_toggle). moon/: NAIF moon_pa_de440_200625.bpc + moon_de440_250416.tf (FRAME MOON_ME = DE440 in
+  DE421 ME = LOLA's), LOLA ldem_64.img (GRIDS, Grid = memmap int16 x 0.5 m above R0_KM 1737.4, pixel centres (j +
+  0.5)/ppd from 90 N / 0 E; Heights = layered sources, finest first: now one). `profile(H, R, s, pa)`: max over D
+  +-DMAX_DEG 6.5 (step 1 px) of (R0 + h) cos D at u = cos D (cos P n + sin P e) + sin D s; `orientation` at et - lt.
+  lunar: `closest`, `contacts(radius)`, `profile_crossings(t_lo, t_hi)` (1 s exact Moon positions -> 0.25 s
+  interpolation, profile over the PAs passed at half-pixel steps, brentq, fallback to the interpolated crossing at
+  near-tangent sign flips), `on_profile` (bracket between spheres R0 + LIMB_H_MAX_KM 10.9 / R0 + LIMB_H_MIN_KM -9.2;
+  inner not reached = graze: whole passage); search(heights=) uses the outer sphere for candidates, skips
+  refinement when no sphere contact is visible (unless keep_all). Records limb_profile, graze, crossings,
+  d_/r_limb_h_km; report graze badge + header limb. CLI: profile when installed, --no-profile, WARNING otherwise.
+  Checks: archive LimbH = ours + 0.685 km (Occult from 1738.09 km), MAD 14 m; Handbook (3 stations) +0.3 s / 1.7 s.
+  tests/test_limb.py (synthetic grid, stand-ins).
+- `pysyzygos/moonpreview.py` (2026-12-08): per observable contact an SVG (lunar.write_previews after the search,
+  unless --no-save; config moon_previews, moon_preview_scale; maps/<report.map_stem>_<D|R>_<star>.svg -> record
+  d_/r_preview -> report html_row_moon "D"/"R" prevbtn). `data(spice, obs, cat, ev, phase, heights, fov, ...)`
+  (offsets in arcsec from the star at the contact, x east y north; Moon fixed, star track = rel(t) - rel(tc);
+  outline profile 1 deg / 2 px, magnifier ZOOM_ARCSEC 40 at half-pixel PA steps; stars behind the limb dropped)
+  and pure `render_svg(d)`; `_lit_polygon`: sunward limb half + terminator ellipse w cos t + u cos(alpha) sin t.
+  ~0.25 s each. tests/test_moonpreview.py (lit area = illuminated fraction).
 - `pysyzygos/refsites.py` (2026-12-07): published reference stations as optional sites; data/reference_stations.json
   (group iota_nam: the 18 IOTA/RASC standard stations, 0.1 deg, ele 0); add/remove as a group by the site key
   `reference` (kept by gui_site.collect), never a user's own site of the same name. System tab `pg.ref_box`

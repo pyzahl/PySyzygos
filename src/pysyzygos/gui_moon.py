@@ -14,7 +14,7 @@ from pysyzygos.gui_common import (PYSYZYGOS, load_ui_state, resizable_box, run_p
                                   today_utc)
 from pysyzygos.home import HOME as ROOT
 
-KEYS = ("moon_days", "moon_gmax", "moon_bright_gmax", "moon_fresh")
+KEYS = ("moon_days", "moon_gmax", "moon_bright_gmax", "moon_fresh", "moon_profile")
 
 
 def panel(pg):
@@ -24,9 +24,10 @@ def panel(pg):
         # temporary (1.9.0): remove when the Moon work is complete (limb profile, grazes, planets)
         with ui.row().classes("w-full items-center gap-3 px-3 py-2 rounded bg-orange-100 border border-orange-300"):
             ui.label("Experimental").classes("font-semibold text-orange-800")
-            ui.label("Work in progress: stars only (no planets yet), the limb is a smooth sphere (no limb profile, no "
-                     "grazes), so times are uncertain by about 2 s (more near the cusps). Results and layout may "
-                     "still change.").classes("text-sm text-orange-800")
+            ui.label("Work in progress: stars only (no planets yet). With the lunar limb profile installed (System "
+                     "tab) the times follow the real limb (checked against IOTA's predictions: ~0.3 s); without it "
+                     "the limb is a smooth sphere (~2 s). Grazes are marked but not planned yet. Results and layout "
+                     "may still change.").classes("text-sm text-orange-800")
         ui.label("Lunar occultations of stars at the selected site: when each star disappears behind the Moon's limb "
                  "(D) and reappears (R).").classes("text-sm text-slate-600")
         with ui.row().classes("items-end gap-4"):
@@ -40,6 +41,10 @@ def panel(pg):
                                    min=-2, max=12, step=0.5).classes("w-40").tooltip(
                 "Faintest star at the sunlit limb: its glare hides fainter stars")
             pg.m_fresh = ui.checkbox("Start a fresh list", value=st.get("moon_fresh", True))
+            pg.m_profile = ui.checkbox("Exact limb (LOLA profile)", value=st.get("moon_profile", True)).tooltip(
+                "On: D and R on the real limb (mountains and valleys; System tab installs it; ~0.3 s from IOTA's "
+                "predictions). Off: a smooth limb, faster for long windows (a year: ~30 s instead of ~2.5 min), "
+                "times ~2 s less certain, no graze marks")
         pg.m_limits = ui.label().classes("text-xs text-slate-500")
         with ui.row():
             ui.button("Run", on_click=lambda: pg.run_moon()).props("color=primary")
@@ -60,7 +65,7 @@ def handlers(pg):
     """The Moon tab's functions, as attributes of pg."""
     def moon_remember(*_):
         save_ui_state(moon_days=pg.m_days.value, moon_gmax=pg.m_gmax.value, moon_bright_gmax=pg.m_bgmax.value,
-                      moon_fresh=bool(pg.m_fresh.value))
+                      moon_fresh=bool(pg.m_fresh.value), moon_profile=bool(pg.m_profile.value))
         moon_limits()
     pg.moon_remember = moon_remember
 
@@ -78,6 +83,8 @@ def handlers(pg):
         pg.ensure_saved()
         args = ["moon", "--start", str(pg.m_start.value), "--days", str(int(pg.m_days.value or 30)),
                 "--gmax", str(float(pg.m_gmax.value)), "--bright-gmax", str(float(pg.m_bgmax.value))]
+        if not pg.m_profile.value:
+            args.append("--no-profile")
         if pg.m_fresh.value:
             args.append("--fresh")
 
@@ -108,7 +115,7 @@ def handlers(pg):
 
 def connect(pg):
     """Remember the choices; the last report in the frame."""
-    for el in (pg.m_days, pg.m_gmax, pg.m_bgmax, pg.m_fresh):
+    for el in (pg.m_days, pg.m_gmax, pg.m_bgmax, pg.m_fresh, pg.m_profile):
         el.on_value_change(pg.moon_remember)
     pg.sel.on_value_change(lambda e: pg.moon_limits())
     pg.moon_limits()

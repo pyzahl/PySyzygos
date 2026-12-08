@@ -6,6 +6,35 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- Results database: connections opening a NEW database file at the same moment (the GUI's start: a background task
+  and the page) could fail with "database is locked" while switching it to WAL mode (that step is not covered by
+  SQLite's busy timeout); `db.connect` now retries it briefly. The test for it failed about one run in three.
+
+### Added
+- Moon: the real lunar limb (`limb.py`, `pysyzygos limb status|add|remove`, System tab "Lunar limb profile"): LRO
+  LOLA heights (LDEM_64, 0.47 km grid, NASA PDS) with NAIF's DE440 lunar orientation (545 MB, one download into
+  `moon/`). For each contact the limb at the event's libration (the highest terrain along the star's ray, +-6.5 deg
+  across the limb); D and R are the crossings of that profile (`lunar.on_profile`), bracketed exactly between the
+  contacts of the outer sphere (highest terrain, +10.9 km) and the inner one (lowest, -9.2 km); candidates use the
+  outer sphere, so stars only a mountain covers are found too. Near the limits (inner sphere not reached) the event
+  is marked **graze** in the report (D = first disappearance, R = last reappearance; planning: later). Used
+  whenever installed (Moon tab checkbox "Exact limb (LOLA profile)", remembered; `pysyzygos moon --no-profile`:
+  the smooth limb, faster for long windows); the report's header names the limb; records
+  d_/r_limb_h_km, graze, crossings, limb_profile. Cost: ~28 ms per contact, a year at a site ~2.5 min.
+- Moon contact previews (`moonpreview.py`): for every observable D and R a picture like the asteroid preview (the
+  same 560 px field: 3 x the camera field, at least 10', x `moon_preview_scale`), centred on the contact: the
+  Moon's limb (the LOLA profile or the smooth limb), its sunlit part to the terminator and the dark part in
+  earthshine, the catalog stars (those behind the Moon left out), the star's track relative to the Moon with time
+  marks, the camera frame, and a magnifier of the limb at true scale (40": the mountains and valleys at the contact,
+  the track with ticks every few seconds). Report: "D" and "R" buttons in each Moon row. Written by `pysyzygos moon`
+  into maps/ (`<stem>_<D|R>_<star>.svg`; ~0.25 s each); settings `moon_previews` (True), `moon_preview_scale` (1.0).
+- Checks of the profile: at 377 observed contacts of the Lunar Occultation Archive our limb heights equal Occult's
+  to 14 m (MAD) after a constant 0.685 km (Occult measures them from 1738.09 km = 0.2725076 x 6378.14 km), and the
+  observed stars sit 27 m (median, 19 m MAD) above our profile limb (829 m MAD with the smooth limb). Against the
+  RASC Observer's Handbook 2026 (Halifax, Montreal, Toronto, all 117 events): ours - Handbook +0.3 s median, 1.7 s
+  std (= the table's 0.1 min rounding), largest 3.4 s, all within 6 s (smooth limb: +1.2 s, 4.1 s, 17.4 s).
+
 ## [1.9.0] "Beyond Horizons" - 2026-12-07
 
 Intermediate version (not released yet): Earth's Moon, first part (lunar occultations of stars; details

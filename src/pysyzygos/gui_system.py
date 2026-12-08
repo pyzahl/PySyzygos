@@ -312,6 +312,13 @@ def panel(pg):
             "text-xs text-slate-500")
         pg.hip_box = ui.column().classes("w-full gap-0")
         ui.separator()
+        ui.label("Lunar limb profile (Moon tab)").classes("font-semibold")
+        ui.label("The Moon's limb from LRO's laser altimeter (LOLA, NASA PDS: heights every 0.47 km) and NAIF's "
+                 "lunar orientation: the mountains and valleys at the limb move a contact by seconds (more near the "
+                 "cusps) and make grazes. 545 MB, one download; without it the limb is a smooth sphere (~2 s "
+                 "uncertainty).").classes("text-xs text-slate-500")
+        pg.limb_box = ui.column().classes("w-full gap-0")
+        ui.separator()
         ui.label("Reference stations").classes("font-semibold")
         ui.label("Stations of published predictions as extra sites (header's site selector), to set our results "
                  "beside them: positions as published, height 0 (sea level); the Moon and the asteroid searches "
@@ -955,6 +962,45 @@ def handlers(pg):
         dlg.open()
     pg.hip_toggle = hip_toggle
 
+    def limb_refresh(*_):
+        from pysyzygos import limb
+        pg.limb_box.clear()
+        st = limb.status(ROOT)
+        with pg.limb_box:
+            cb = ui.checkbox("LOLA LDEM_64 limb profile: " + ("installed" if st["ok"] else "not installed"),
+                             value=st["ok"]).props("dense")
+            cb.on_value_change(lambda e: pg.limb_toggle(e.value))
+    pg.limb_refresh = limb_refresh
+
+    async def limb_toggle(on):
+        from pysyzygos import limb
+        if on:
+            if limb.installed(ROOT):
+                return
+            ui.notify("Downloading the lunar limb profile, 545 MB (see the log)")
+            await run_process(PYSYZYGOS + ["limb", "add"], pg.log)
+            pg.limb_refresh()
+            return
+        if not limb.installed(ROOT) and not os.path.isdir(limb.folder(ROOT)):
+            return
+
+        async def go(yes):
+            dlg.close()
+            if yes:
+                await run.io_bound(limb.remove, ROOT)
+                ui.notify("Limb profile deleted: the Moon search uses the smooth limb", type="positive")
+            pg.limb_refresh()
+
+        with ui.dialog().props("persistent") as dlg, ui.card().classes("max-w-lg"):
+            ui.label("Delete the lunar limb profile (545 MB)?").classes("font-semibold")
+            ui.label("The Moon search then uses a smooth limb (times ~2 s less certain, no grazes); ticking it again "
+                     "downloads it anew.").classes("text-sm")
+            with ui.row():
+                ui.button("Delete", on_click=lambda: go(True)).props("color=negative")
+                ui.button("Cancel", on_click=lambda: go(False)).props("flat")
+        dlg.open()
+    pg.limb_toggle = limb_toggle
+
     def ref_refresh(*_):
         from pysyzygos import refsites
         pg.ref_box.clear()
@@ -1332,6 +1378,7 @@ def connect(pg):
     pg.si_refresh()
     pg.hip_refresh()
     pg.ref_refresh()
+    pg.limb_refresh()
     pg.si_chk.on_value_change(lambda e: (save_ui_state(star_info=bool(e.value)), ui.notify(
         "WDS / VSX look-ups " + ("on" if e.value else "off") + " (from the next search)", type="info")))
     pg.cat_sel.on_value_change(pg.cat_refresh)

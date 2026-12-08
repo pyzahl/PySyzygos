@@ -16,6 +16,9 @@ URL_NAIF_PCK = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00010.
 URL_NAIF_SATELLITES = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/"  # + jup365.bsp (optional)
 URL_NAIF_EARTH_PCK = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/earth_latest_high_prec.bpc"  # Earth orientation
 URL_NAIF_PCK_DIR = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/"   # + earth_1962_*_combined.bpc (historic)
+URL_NAIF_MOON_PA = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/moon_pa_de440_200625.bpc"  # Moon orientation
+URL_NAIF_MOON_FK = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/fk/satellites/moon_de440_250416.tf"  # MOON_ME frame
+URL_LOLA_GDR = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/"  # + ldem_64.img
 
 # --- Gaia DR3 bulk files at ESA (gaia_local.py build)
 URL_GAIA_DR3_FILES = "https://cdn.gea.esac.esa.int/Gaia/gdr3/gaia_source/"     # + file name

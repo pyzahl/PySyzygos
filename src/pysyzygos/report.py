@@ -103,8 +103,10 @@ def header_info(run, lat, lon):
                 ("Limits", f"stars G ≤ {L['moon_gmax']:g} at the dark limb, G ≤ {L['moon_bright_gmax']:g} at "
                            f"the bright limb, Moon altitude ≥ {L['moon_min_alt']:g}°, Sun ≤ "
                            f"{L['moon_max_sun_alt']:g}°"),
-                ("Limb", f"a sphere of {L.get('limb_radius_km', 1738.82):.2f} km (mean radius + the mean height of "
-                         f"the observed limb); no limb profile yet: times uncertain by ~2 s (1 sigma), no grazes"),
+                ("Limb", f"the {L['limb_profile']} limb profile (LRO LOLA heights at each event's libration)"
+                 if L.get("limb_profile") else
+                 f"a sphere of {L.get('limb_radius_km', 1738.82):.2f} km (mean radius + the mean height of the observed "
+                 f"limb); no limb profile: times uncertain by ~2 s (1 sigma)"),
                 ("Run", f"PySyzygos {run.get('version', '?')}, {run['run_utc']} UT, {run['window_start'][:16]} + "
                         f"{run['window_days']:g} d, {run.get('stars', '?')} stars near the Moon's path, "
                         f"{run['events']} occultations, {run.get('total_s', 0):.0f} s, catalog "
@@ -1398,7 +1400,8 @@ def html_row_moon(e):
         tip = (f"{'Disappearance' if p == 'D' else 'Reappearance'} {utc} UTC at the {limb} limb, position angle "
                f"{fmt(pa, 1)}°, cusp angle {'' if ca is None else f'{ca:+.0f}'}°{cusp}; Moon {fmt(alt, 0)}° "
                f"up, Sun {fmt(sun, 0)}°; the limb moves {fmt(None if vn is None else abs(vn), 2)} km/s across "
-               f"the star" + ("" if vis else " — not observable with the limits (Moon low, daylight, or the star "
+               f"the star" + ("" if num(r.get(f"{k}_limb_h_km")) is None else
+                             f"; limb {num(r.get(f'{k}_limb_h_km')):+.2f} km (LOLA, above 1737.4 km)") + ("" if vis else " — not observable with the limits (Moon low, daylight, or the star "
                                             "too faint for a bright limb)"))
         ca_t = "" if ca is None else f"{ca:+.0f}{cusp}"
         return (f'<td data-s="{parse_utc(utc).timestamp():.2f}" title="{esc(tip)}"'
@@ -1415,12 +1418,30 @@ def html_row_moon(e):
     dur = e.get("contact_dur")
     d_ts = parse_utc(r["d_utc"]).timestamp() if r.get("d_utc") else e["when"].timestamp()
     tools = map_cell(dict(e, fav=True))                       # (favorites for Moon events: later)
+    pbtn = ""
+    for ph in ("D", "R"):                                     # the contact previews (moonpreview.py)
+        pv = str(r.get(f"{ph.lower()}_preview") or "").strip()
+        if pv:
+            src = urllib.parse.quote(pv.replace(os.sep, "/"))
+            pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{src}" '
+                     f'data-t="{esc(name + " · " + ph + " " + (r.get(ph.lower() + "_utc") or "")[:22])}" '
+                     f'title="{"Disappearance" if ph == "D" else "Reappearance"}: the sky and the limb at the contact, '
+                     f'with a magnifier of the limb at true scale">{ph}</button> ')
+    if pbtn:
+        tools = tools.replace('<td class="tools">', '<td class="tools">' + pbtn, 1)
+    if str(r.get("graze")).lower() == "true":                 # near the limit: several D/R over the mountains
+        n_x = r.get("crossings") or ""
+        name_mark = (f' <span class="badge kind" title="graze: the star passes the limb near tangent ({n_x} '
+                     f'crossings of the profile here); D is the first disappearance, R the last reappearance">'
+                     f'graze</span>')
+    else:
+        name_mark = ""
     dash, minus = "\u2014", "\u2212"                          # (no backslash inside an f-string's braces: Python < 3.12)
     dur_t = dash if not dur else f"{dur / 60:.1f} min"
     wax_t = "+" if wax else minus
     return (
         f'<tr{filter_attrs(e)}><td data-s="{esc(name)}" title="{esc(tip)}">{esc(name)}'
-        + (f' <span class="badge kind">{esc(src)}</span>' if src and src != "Gaia" else "") + '</td>'
+        + (f' <span class="badge kind">{esc(src)}</span>' if src and src != "Gaia" else "") + name_mark + '</td>'
         f'<td data-s="{d_ts:.2f}" title="date of the disappearance (UT)">{esc(e["when"].strftime("%Y-%b-%d"))}</td>'
         f'{contact("D")}{contact("R")}'
         f'<td class="num" data-s="{s(dur)}">{dur_t}</td>'
@@ -2019,7 +2040,8 @@ def to_html(events, meta):
                  f'<option value="site">Site</option></select></label>' +
                  f'</div>' + table)
     n_kml = sum(1 for e in events if e["kml"])
-    n_prev = sum(1 for e in events if e.get("preview"))
+    n_prev = sum(1 for e in events if e.get("preview") or (e.get("rec") or {}).get("d_preview")
+                 or (e.get("rec") or {}).get("r_preview"))
     paths = meta.get("paths") or {}
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

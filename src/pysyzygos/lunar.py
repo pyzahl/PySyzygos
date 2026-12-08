@@ -167,21 +167,25 @@ def approach(U, a_rad, S, step_s, rate_max):
 
 
 # ----------------------------------------------------------------------------------------------- exact solution
-def solve(obs, s, et_guess, half_s, radius_km=LIMB_RADIUS_KM):
-    """Closest approach of the star's ray to the Moon's centre near et_guess (+-half_s), then D and R where it
-    equals the radius. dict(et_ca, miss_km, et_d, et_r) or None when the star is not occulted."""
-    from scipy.optimize import brentq, minimize_scalar
+def closest(obs, s, et_guess, half_s):
+    """(et, km): the closest approach of the star's ray to the Moon's centre near et_guess (+-half_s)."""
+    from scipy.optimize import minimize_scalar
     f = lambda x: miss_km(obs, et_guess + x, s)           # offset from et_guess: minimize_scalar's tolerance is relative
     res = minimize_scalar(f, bounds=(-half_s, half_s), method="bounded", options={"xatol": 1e-3})
-    et_ca, d_min = et_guess + float(res.x), float(res.fun)
-    out = dict(et_ca=et_ca, miss_km=d_min)
+    return et_guess + float(res.x), float(res.fun)
+
+
+def contacts(obs, s, et_ca, d_min, radius_km):
+    """(et_d, et_r) where the ray's distance from the centre equals radius_km, or None (it stays outside)."""
+    from scipy.optimize import brentq
     if not d_min < radius_km:
-        return out
-    v = abs(f(res.x + 1.0) - f(res.x - 1.0)) / 2.0 or 0.5
+        return None
+    v = abs(miss_km(obs, et_ca + 1.0, s) - miss_km(obs, et_ca - 1.0, s)) / 2.0 or 0.5
     v = max(v, 0.3)                                        # speed estimate is ~0 at the minimum: use a floor
     half = math.sqrt(radius_km ** 2 - d_min ** 2) / v
     g = lambda et: miss_km(obs, et, s) - radius_km
-    for key, sign in (("et_d", -1), ("et_r", 1)):
+    out = []
+    for sign in (-1, 1):
         step = max(half, 120.0)
         far = et_ca + sign * step
         for _ in range(12):                                # widen until the star is outside the disk
@@ -189,10 +193,97 @@ def solve(obs, s, et_guess, half_s, radius_km=LIMB_RADIUS_KM):
                 break
             far += sign * step
         else:
-            return out
+            return None
         a, b = (far, et_ca) if sign < 0 else (et_ca, far)
-        out[key] = brentq(g, a, b, xtol=1e-4)
+        out.append(brentq(g, a, b, xtol=1e-4))
+    return tuple(out)
+
+
+def solve(obs, s, et_guess, half_s, radius_km=LIMB_RADIUS_KM):
+    """Closest approach of the star's ray to the Moon's centre near et_guess (+-half_s), then D and R where it
+    equals the radius. dict(et_ca, miss_km[, et_d, et_r])."""
+    et_ca, d_min = closest(obs, s, et_guess, half_s)
+    out = dict(et_ca=et_ca, miss_km=d_min)
+    c = contacts(obs, s, et_ca, d_min, radius_km)
+    if c:
+        out["et_d"], out["et_r"] = c
     return out
+
+
+# ----------------------------------------------------------------------------------------------- limb profile
+# The limb lies between these heights above LOLA's 1737.4 km sphere (the Moon's lowest and highest terrain, -9.1 and
+# +10.8 km): the real contact lies between the contacts of the two spheres (a graze: the inner one is not reached).
+LIMB_H_MIN_KM, LIMB_H_MAX_KM = -9.2, 10.9
+GRID_S = 1.0                  # exact Moon positions every second inside the bracket, interpolated to ...
+FINE_S = 0.25                 # ... this grid for the crossings (a graze's mountains are seconds apart)
+
+
+def profile_crossings(spice, obs, s, t_lo, t_hi, H):
+    """Every crossing of the LOLA limb by the star's ray between t_lo and t_hi: [dict(et, phase 'D' (outside ->
+    behind) or 'R', limb_h_km)], sorted by time. The profile is computed once for the position angles the star
+    passes in the bracket (the Moon's libration changes in days, not seconds)."""
+    from scipy.optimize import brentq
+    from pysyzygos import limb
+    if t_hi <= t_lo:
+        return []
+    R = limb.orientation(spice, obs, 0.5 * (t_lo + t_hi))
+    n, e = limb.sky_axes(s)
+
+    def offset(t):
+        d = -limb_offset(obs.target(MOON, t), s)                     # centre -> star ray, perpendicular to it
+        return float(np.linalg.norm(d)), math.atan2(float(d @ e), float(d @ n))
+
+    tc = np.linspace(t_lo, t_hi, max(3, int(math.ceil((t_hi - t_lo) / GRID_S)) + 1))
+    rp = np.array([offset(t) for t in tc])
+    pa_c = np.unwrap(rp[:, 1])
+    tf = np.linspace(t_lo, t_hi, max(3, int(math.ceil((t_hi - t_lo) / FINE_S)) + 1))
+    r_f, pa_f = np.interp(tf, tc, rp[:, 0]), np.degrees(np.interp(tf, tc, pa_c))
+    step = 0.5 / H.sources[0].ppd                                   # half a grid pixel around the limb
+    grid = np.arange(pa_f.min() - 2 * step, pa_f.max() + 2 * step + 1e-12, step)
+    prof, _ = limb.profile(H, R, s, grid)
+    lim = lambda p_deg: np.interp(p_deg, grid, prof)
+    g = r_f - lim(pa_f)                                              # + outside, - behind the limb
+    idx = np.flatnonzero(np.sign(g[:-1]) * np.sign(g[1:]) < 0)
+
+    def f(t):
+        r, p = offset(t)
+        p = math.degrees(np.unwrap([math.radians(pa_f[0]), p])[1])
+        return r - float(lim(p))
+    out = []
+    for i in idx:
+        a, b = tf[i], tf[i + 1]
+        fa, fb = f(a), f(b)
+        if fa * fb > 0:                                  # interpolated samples vs exact at a near-tangent crossing:
+            a, b = tf[max(i - 1, 0)], tf[min(i + 2, len(tf) - 1)]      # one step wider on each side
+            fa, fb = f(a), f(b)
+        if fa * fb <= 0:
+            et = brentq(f, a, b, xtol=1e-4)
+        else:                                            # still none: the interpolated crossing (< FINE_S off)
+            et = tf[i] + (tf[i + 1] - tf[i]) * g[i] / (g[i] - g[i + 1])
+        r, p = offset(et)
+        out.append(dict(et=et, phase="D" if g[i] > 0 else "R", limb_h_km=r - limb.R0_KM))
+    return out
+
+
+def on_profile(spice, obs, s, et_ca, d_min, H):
+    """D and R on the limb profile: (D crossing, R crossing, all crossings, graze) or None (not occulted: the ray
+    passes above every mountain). Brackets: between the outer and inner spheres' contacts; a graze (the inner sphere
+    not reached): the whole passage of the outer one."""
+    from pysyzygos import limb
+    outer = contacts(obs, s, et_ca, d_min, limb.R0_KM + LIMB_H_MAX_KM)
+    if outer is None:
+        return None
+    inner = contacts(obs, s, et_ca, d_min, limb.R0_KM + LIMB_H_MIN_KM)
+    if inner:
+        xs = profile_crossings(spice, obs, s, outer[0], inner[0], H) + \
+            profile_crossings(spice, obs, s, inner[1], outer[1], H)
+    else:
+        xs = profile_crossings(spice, obs, s, outer[0], outer[1], H)
+    d = [x for x in xs if x["phase"] == "D"]
+    r = [x for x in xs if x["phase"] == "R"]
+    if not d or not r:
+        return None
+    return d[0], r[-1], xs, inner is None
 
 
 def contact(obs, spice, et, s, radius_km=LIMB_RADIUS_KM):
@@ -320,14 +411,16 @@ def star_list(cat, U, w_deg, gmax, jyear, home=".", log=print):
 
 
 # ----------------------------------------------------------------------------------------------- driver
-def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all=False, n_stars=None):
+def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all=False, n_stars=None, heights=None):
     """Occultations of catalog stars by the Moon for obs in [et0, et1]: list of event dicts (sorted by time)."""
     import pandas as pd
     from pysyzygos import astrometry, corridor
+    from pysyzygos import limb as limb_mod
     gmax = max(limits["moon_gmax"], limits["moon_bright_gmax"])
     ets, M = track(obs, et0, et1, step_s)
     U = unit(M)
-    a = np.arcsin(LIMB_RADIUS_KM / np.linalg.norm(M, axis=1))
+    r_cand = limb_mod.R0_KM + LIMB_H_MAX_KM if heights is not None else LIMB_RADIUS_KM   # the largest disk
+    a = np.arcsin(r_cand / np.linalg.norm(M, axis=1))
     rate = np.arccos(np.clip(np.sum(U[:-1] * U[1:], axis=1), -1, 1)).max() / step_s
     jyear = 2000.0 + (0.5 * (et0 + et1)) / (365.25 * 86400.0)
     stars = star_list(cat, U, math.degrees(a.max()) + PAD_DEG, gmax, jyear, log=log)
@@ -349,9 +442,23 @@ def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all
         ra, dec = place(row, utc)
         u_bary = corridor._unit(ra, dec)
         s, corr = astrometry.corrected_star_dir(spice, u_bary, float(row["parallax"].fillna(0).iloc[0]), et_g, MOON)
-        sol = solve(obs, s, et_g, 1.5 * step_s)
-        if "et_d" not in sol or "et_r" not in sol:
+        et_ca, d_min = closest(obs, s, et_g, 1.5 * step_s)
+        sphere = contacts(obs, s, et_ca, d_min, LIMB_RADIUS_KM)          # the mean limb
+        prof = None
+        if heights is not None:                          # on the LOLA limb profile (else the sphere + mean limb)
+            if sphere is None and d_min > limb_mod.R0_KM + LIMB_H_MAX_KM:
+                continue
+            if not keep_all and sphere is not None and not any(   # neither contact observable: no refinement
+                    visible(dict(g=float(row["phot_g_mean_mag"].iloc[0])), contact(obs, spice, t_, s), limits)
+                    for t_ in sphere):
+                continue
+            prof = on_profile(spice, obs, s, et_ca, d_min, heights)
+            if prof is None:
+                continue                                 # passes above every mountain (or no full D/R pair)
+        elif sphere is None:
             continue
+        sol = dict(et_ca=et_ca, miss_km=d_min, et_d=prof[0]["et"] if prof else sphere[0],
+                   et_r=prof[1]["et"] if prof else sphere[1])
         r0 = row.iloc[0]
         ev = dict(star=int(r0["source_id"]), name=star_name(r0), g=float(r0["phot_g_mean_mag"]),
                   kind=int(r0["star_kind"]), star_source=r0["star_source"], hip=int(r0["hip"] or 0),
@@ -360,8 +467,14 @@ def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all
                   corr_parallax_mas=corr["parallax_mas"], corr_deflection_mas=corr["deflection_mas"],
                   et_ca=sol["et_ca"], miss_km=sol["miss_km"], limb_dist_km=LIMB_RADIUS_KM - sol["miss_km"],
                   waxing=waxing(spice, sol["et_ca"]))
-        for key, tag2 in (("et_d", "D"), ("et_r", "R")):
-            ev[tag2] = dict(et=sol[key], utc=spice.et2utc(sol[key], "ISOC", 2), **contact(obs, spice, sol[key], s))
+        ev["profile"] = heights.name if heights is not None else ""
+        ev["graze"] = bool(prof and prof[3])
+        ev["crossings"] = [(x["phase"], x["et"], round(x["limb_h_km"], 3)) for x in prof[2]] if prof else []
+        for key, tag2, k in (("et_d", "D", 0), ("et_r", "R", 1)):
+            et_c = sol[key]
+            extra = dict(limb_h_km=prof[k]["limb_h_km"] if prof else None,
+                         sphere_et=sphere[k] if sphere else None)
+            ev[tag2] = dict(et=et_c, utc=spice.et2utc(et_c, "ISOC", 2), **contact(obs, spice, et_c, s), **extra)
             ev[tag2]["visible"] = visible(ev, ev[tag2], limits)
         if keep_all or ev["D"]["visible"] or ev["R"]["visible"]:
             events.append(ev)
@@ -433,25 +546,64 @@ def record(ev, site_name, release):
                moon_dist_km=round(b["dist_km"], 1), limb_dist_km=round(ev["limb_dist_km"], 2),
                d_utc=ev["D"]["utc"], r_utc=ev["R"]["utc"], duration_s=round(ev["R"]["et"] - ev["D"]["et"], 2),
                corr_parallax_mas=ev["corr_parallax_mas"], corr_deflection_mas=ev["corr_deflection_mas"],
-               site_name=site_name, version=__version__)
+               site_name=site_name, version=__version__,
+               limb_profile=ev.get("profile", ""), graze=bool(ev.get("graze")),
+               crossings=len(ev.get("crossings") or []))
     for p in ("D", "R"):
         c, k = ev[p], p.lower()
         rec.update({f"{k}_visible": bool(c["visible"]), f"{k}_limb": c["limb"], f"{k}_pa": round(c["pa"], 2),
                     f"{k}_ca": round(c["ca"], 2), f"{k}_cusp": c["cusp"], f"{k}_alt": round(c["alt"], 2),
                     f"{k}_az": round(c["az"], 2), f"{k}_sun_alt": round(c["sun_alt"], 2),
-                    f"{k}_vn_kms": round(c["vn_kms"], 4)})
+                    f"{k}_vn_kms": round(c["vn_kms"], 4),
+                    f"{k}_limb_h_km": None if c.get("limb_h_km") is None else round(float(c["limb_h_km"]), 3),
+                    f"{k}_preview": c.get("preview") or ""})
     return rec
 
 
-def summary(C, lim, start, days, events, n_stars, warnings, t0):
+def summary(C, lim, start, days, events, n_stars, warnings, t0, profile=""):
     s = C.site
     return dict(kind="moon", version=__version__, run_utc=time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
                 window_start=start, window_days=days, events=len(events),
-                hits=len(events), limits=dict(lim, limb_radius_km=LIMB_RADIUS_KM),
+                hits=len(events), limits=dict(lim, limb_radius_km=LIMB_RADIUS_KM, limb_profile=profile),
                 site=dict(name=C.site_name, lat=C.LAT, lon=C.LON, ele=C.ELE_MSL, geoid_m=C.GEOID_M,
                           ele_wgs84=C.ELE, ele_ref=s.get("ele_ref", ""), mpc_code=s.get("mpc_code", ""),
                           desc=s.get("desc", "")),
                 catalog=C.gaia_local_dir, stars=n_stars, warnings=warnings, total_s=round(time.time() - t0, 1))
+
+
+def preview_stem(ev, phase, site_name):
+    """<map_stem>_<D|R>_<star> (several stars can be occulted in the same minute)."""
+    from pysyzygos import report
+    star = ev["star"] if ev["star"] > 0 else f"HIP{ev['hip']}"
+    return f"{report.map_stem(TARGET, ev[phase]['utc'], site_name)}_{phase}_{star}"
+
+
+def write_previews(spice, obs, cat, events, heights, C):
+    """The contact previews (moonpreview.py) of every observable D and R into C.map_dir; their paths go into the
+    events (ev[phase]['preview']). Returns the number written."""
+    from pysyzygos import moonpreview, preview
+    os.makedirs(C.map_dir, exist_ok=True)
+    fov = preview.camera_fov_arcmin(C.camera_focal_mm, C.camera_sensor_mm)
+    n = 0
+    for ev in events:
+        for ph in ("D", "R"):
+            if not ev[ph]["visible"]:
+                continue
+            try:
+                d = moonpreview.data(spice, obs, cat, ev, ph, heights, fov_arcmin=fov,
+                                     field_factor=getattr(C, "preview_field_factor", 3.0),
+                                     scale=float(getattr(C, "moon_preview_scale", 1.0) or 1.0),
+                                     mag_limit=min(float(getattr(C, "preview_mag_limit", 16.0)), 14.0),
+                                     site_name=C.site_name)
+                path = os.path.join(C.map_dir, preview_stem(ev, ph, C.site_name) + ".svg")
+                with open(path + ".tmp", "w", encoding="utf-8") as f:
+                    f.write(moonpreview.render_svg(d))
+                os.replace(path + ".tmp", path)
+                ev[ph]["preview"] = path
+                n += 1
+            except Exception as ex:                      # noqa: BLE001 (the event without its preview)
+                print(f" --- no preview for {ev['name']} {ph}: {ex}")
+    return n
 
 
 def save(events, sm, release, db_path, new_series=False, lst=LIST, csv_path=CSV):
@@ -491,6 +643,8 @@ def main(argv=None):
     ap.add_argument("--csv", help="also write the table's rows to this CSV file")
     ap.add_argument("--fresh", action="store_true", help="start a fresh Moon results list")
     ap.add_argument("--no-save", action="store_true", help="only print (not into the results database)")
+    ap.add_argument("--no-profile", action="store_true",
+                    help="the smooth limb (sphere + mean limb height) even when the LOLA profile is installed")
     a = ap.parse_args(argv)
     t0 = time.time()
     import warnings
@@ -526,11 +680,22 @@ def main(argv=None):
                  f"...) are missing (System tab, or pysyzygos hipparcos add)")
             print("WARNING: " + w)
             warnings_.append(w)
+    from pysyzygos import limb
+    heights = None
+    if not a.no_profile and limb.installed("."):         # the LOLA limb profile (System tab, pysyzygos limb add)
+        limb.load_kernels(spice, ".")
+        heights = limb.heights(".")
+    elif not a.no_profile:
+        w = ("no lunar limb profile installed (System tab, or pysyzygos limb add): the limb is a smooth sphere, "
+             "times uncertain by ~2 s")
+        print("WARNING: " + w)
+        warnings_.append(w)
+    print(f"limb: {heights.name + ' profile' if heights else 'smooth sphere of %.2f km' % LIMB_RADIUS_KM}")
     print(f"PySyzygos {__version__} moon: site {C.site_name}, {start} + {a.days:g} d, dark limb G <= "
           f"{lim['moon_gmax']:g}, bright limb G <= {lim['moon_bright_gmax']:g}, Moon alt >= {lim['moon_min_alt']:g}, "
           f"Sun alt <= {lim['moon_max_sun_alt']:g}, catalog {C.gaia_local_dir}")
     n_stars = []
-    events = search(spice, cat, obs, et0, et1, lim, keep_all=a.all, n_stars=n_stars)
+    events = search(spice, cat, obs, et0, et1, lim, keep_all=a.all, n_stars=n_stars, heights=heights)
     rs = rows(events, both=a.all)
     print_table(rs)
     print(f"{len(events)} occultations, {len(rs)} contacts listed")
@@ -541,8 +706,12 @@ def main(argv=None):
             w.writeheader()
             w.writerows(rs)
         print(f"wrote {a.csv}")
+    if not a.no_save and getattr(C, "moon_previews", True):   # D and R previews of the observable contacts
+        t_p, n_p = time.time(), write_previews(spice, obs, cat, events, heights, C)
+        print(f"previews: {n_p} written to {C.map_dir}/ ({time.time() - t_p:.1f} s)")
     if not a.no_save:
-        sm = summary(C, lim, start, a.days, events, n_stars[0] if n_stars else 0, warnings_, t0)
+        sm = summary(C, lim, start, a.days, events, n_stars[0] if n_stars else 0, warnings_, t0,
+                     profile=heights.name if heights else "")
         save(events, sm, cat.release, getattr(C, "results_db", "pysyzygos.db"), new_series=a.fresh)
         print(f"saved to the Moon results list ({CSV}); report: pysyzygos report {CSV} -o {HTML} --layout moon")
     return 0
