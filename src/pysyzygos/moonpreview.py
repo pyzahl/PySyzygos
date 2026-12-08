@@ -195,6 +195,8 @@ def render_svg(d):
     fw, fh = d["fov"]
     o.append(f'<rect x="{X(fw / 2):.1f}" y="{Y(fh / 2):.1f}" width="{fw * sc:.1f}" height="{fh * sc:.1f}" fill="none" '
              f'stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="6 4"/>')
+    o.append(f'<rect x="{X(fw / 2) + 1:.1f}" y="{Y(fh / 2) - 19:.1f}" width="118" height="16" rx="3" fill="#05070f" '
+             f'fill-opacity="0.8"/>')                              # readable over bright stars
     o.append(f'<text x="{X(fw / 2) + 4:.1f}" y="{Y(fh / 2) - 6:.1f}" fill="#38bdf8" font-size="11">camera '
              f'{fw / 60:.1f}′ × {fh / 60:.1f}′</text>')
     o.append('</g>')

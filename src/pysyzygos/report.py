@@ -1422,8 +1422,8 @@ def html_row_moon(e):
     for ph in ("D", "R"):                                     # the contact previews (moonpreview.py)
         pv = str(r.get(f"{ph.lower()}_preview") or "").strip()
         if pv:
-            src = urllib.parse.quote(pv.replace(os.sep, "/"))
-            pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{src}" '
+            pv_url = urllib.parse.quote(pv.replace(os.sep, "/"))     # (not `src`: that is the star's source)
+            pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{pv_url}" '
                      f'data-t="{esc(name + " · " + ph + " " + (r.get(ph.lower() + "_utc") or "")[:22])}" '
                      f'title="{"Disappearance" if ph == "D" else "Reappearance"}: the sky and the limb at the contact, '
                      f'with a magnifier of the limb at true scale">{ph}</button> ')

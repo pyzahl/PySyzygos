@@ -106,4 +106,15 @@ assert report.main([csv_path, "-o", html]) == 0                          # layou
 page = open(html, encoding="utf-8").read()
 assert "PySyzygos lunar occultations" in page and "HIP 17531" in page and "PA 80 CA +40N" in page
 assert "Limb</span>" not in page and "a sphere of 1738.82 km" in page and 'class="muted"' in page
+# a row with a preview: the D button, and the star cell's badge stays the star's source (a file name showed there)
+rows_[0]["d_preview"] = "maps/L-Moon_x_D_1.svg"
+import csv as _csv
+with open(csv_path, "w", newline="", encoding="utf-8") as f:
+    w = _csv.DictWriter(f, fieldnames=list(rows_[0]))
+    w.writeheader()
+    w.writerow(rows_[0])
+assert report.main([csv_path, "-o", html]) == 0
+page = open(html, encoding="utf-8").read()
+assert 'data-src="maps/L-Moon_x_D_1.svg"' in page and '>D</button>' in page
+assert 'badge kind">maps/' not in page
 print("LUNAR TESTS PASSED")
