@@ -29,6 +29,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   marks, the camera frame, and a magnifier of the limb at true scale (40": the mountains and valleys at the contact,
   the track with ticks every few seconds). Report: "D" and "R" buttons in each Moon row. Written by `pysyzygos moon`
   into maps/ (`<stem>_<D|R>_<star>.svg`; ~0.25 s each); settings `moon_previews` (True), `moon_preview_scale` (1.0).
+  Stars in the asteroid preview's photo style (BP-RP colours, core + halo, spikes on the brightest), including the
+  Hipparcos stars Gaia lacks (colour from V-I: BP-RP ~ 1.2 (V-I)) and the occulted star itself.
 - Checks of the profile: at 377 observed contacts of the Lunar Occultation Archive our limb heights equal Occult's
   to 14 m (MAD) after a constant 0.685 km (Occult measures them from 1738.09 km = 0.2725076 x 6378.14 km), and the
   observed stars sit 27 m (median, 19 m MAD) above our profile limb (829 m MAD with the smooth limb). Against the

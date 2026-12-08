@@ -19,6 +19,11 @@ ZOOM_ARCSEC = 40.0            # its field
 ARC = 206264.806
 
 
+def bp_rp_from_vi(vi):
+    """Gaia BP-RP from Hipparcos' V-I, for the star's colour only (roughly linear, BP-RP ~ 1.2 (V-I))."""
+    return 1.2 * np.asarray(vi, float)
+
+
 def _esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
@@ -111,7 +116,31 @@ def data(spice, obs, cat, ev, phase, heights=None, fov_arcmin=(7.7, 4.4), field_
         bp = (st["phot_bp_mean_mag"].to_numpy(float) - st["phot_rp_mean_mag"].to_numpy(float)
               if "phot_bp_mean_mag" in st and "phot_rp_mean_mag" in st else np.full(len(st), np.nan))
         stars = dict(x=xi[keep], y=eta[keep], g=st["phot_g_mean_mag"].to_numpy(float)[keep], bp_rp=bp[keep])
+    # the Hipparcos stars Gaia lacks (Aldebaran, Regulus, ... beside the Moon): colour from V-I
+    from pysyzygos import hipparcos
+    hip = hipparcos.load(".")
+    if hip is not None:
+        jy = jyear or 2000.0 + et / (365.25 * 86400.0)
+        hra, hde = hipparcos.linear(hip[hip["g"] <= mag_limit], jy)
+        hg = hip[hip["g"] <= mag_limit]
+        xi = np.degrees(np.cos(np.radians(hde)) * np.sin(np.radians(hra - ev["ra"]))) * 3600.0
+        eta = np.degrees(np.radians(hde - ev["dec"])) * 3600.0
+        near = np.hypot(xi, eta) < field * 60.0 * 0.75
+        xi, eta, hg = xi[near], eta[near], hg[near]
+        if len(hg):
+            dx, dy = xi - cx, eta - cy
+            r_at = np.interp((np.degrees(np.arctan2(dx, dy)) % 360.0), pa, rad, period=360.0) * k
+            have = lambda x, y, g: len(stars["x"]) and bool(np.any((np.hypot(stars["x"] - x, stars["y"] - y) < 3.0)
+                                                                    & (np.abs(stars["g"] - g) < 1.5)))
+            add = [i for i in range(len(hg)) if np.hypot(dx[i], dy[i]) > r_at[i] and np.hypot(xi[i], eta[i]) > 0.5
+                   and not have(xi[i], eta[i], hg["g"][i])]
+            if add:
+                stars = {k_: np.concatenate((stars[k_], v)) for k_, v in (
+                    ("x", xi[add]), ("y", eta[add]), ("g", hg["g"][add].astype(float)),
+                    ("bp_rp", bp_rp_from_vi(hg["vi"][add])))}
+    star_bp = (ev.get("bp_rp") if ev.get("bp_rp") is not None else float("nan"))
     return dict(phase=phase, utc=c["utc"], name=ev.get("name") or str(ev.get("star")), g=float(ev["g"]),
+                star_bp_rp=star_bp,
                 limb=c["limb"], pa=float(c["pa"]), ca=float(c["ca"]), cusp=c["cusp"], alt=float(c["alt"]),
                 sun_alt=float(c["sun_alt"]), illum=float(c["illum"]), limb_h=c.get("limb_h_km"),
                 profile=ev.get("profile") or "", graze=bool(ev.get("graze")), field=field * 60.0,
@@ -170,11 +199,7 @@ def render_svg(d):
     if len(lit):
         o.append(f'<polygon points="{" ".join(f"{X(x):.1f},{Y(y):.1f}" for x, y in lit)}" fill="#d6d3c4" '
                  f'fill-opacity="0.92"/>')
-    st = d["stars"]
-    for x, y, g in sorted(zip(st["x"], st["y"], st["g"]), key=lambda t: -t[2]):
-        r = float(np.clip(0.8 + 0.55 * (14.5 - g), 0.7, 7.0))
-        o.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="{r:.2f}" fill="#f8fafc" fill-opacity='
-                 f'"{min(1.0, 0.45 + 0.08 * (14.5 - g)):.2f}"><title>G {g:.2f}</title></circle>')
+    o.append(_stars_photo(d, X, Y))
     tr = d["track"]
     o.append(f'<polyline points="{" ".join(f"{X(x):.1f},{Y(y):.1f}" for x, y in tr)}" fill="none" '
              f'stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="3 3"/>')
@@ -212,6 +237,32 @@ def render_svg(d):
     return "".join(o)
 
 
+def _stars_photo(d, X, Y):
+    """The stars as the asteroid preview's photo style (preview.py: BP-RP colours, Moffat core + halo, spikes on the
+    brightest), the occulted star last, at the centre."""
+    from pysyzygos import preview as P
+    st = d["stars"]
+    g = np.concatenate((np.asarray(st["g"], float), [d["g"]]))
+    bp = np.concatenate((np.asarray(st.get("bp_rp", np.full(len(st["g"]), np.nan)), float),
+                         [float(d.get("star_bp_rp") if d.get("star_bp_rp") is not None else np.nan)]))
+    xs = np.concatenate((np.asarray(st["x"], float), [0.0]))
+    ys = np.concatenate((np.asarray(st["y"], float), [0.0]))
+    bins = [P._color_bin(b) for b in bp]
+    out = [P._psf_defs("m", {b: c for b, c in bins})]
+    order = list(np.argsort(-g[:-1])) + [len(g) - 1]               # faint first, the occulted star on top
+    for k in order:
+        r = float(np.clip(0.8 + 0.55 * (16.5 - g[k]), 0.7, 7.5))
+        op = min(1.0, 0.45 + 0.08 * (16.5 - g[k]))
+        b, col = bins[k]
+        tip = f"G {g[k]:.2f}" + (f", BP\u2212RP {bp[k]:.2f}" if math.isfinite(bp[k]) else "")
+        out.append(f'<circle cx="{X(xs[k]):.1f}" cy="{Y(ys[k]):.1f}" r="{2.6 * r + 0.8:.2f}" '
+                   f'fill="url(#m{"n" if b < 0 else b})" fill-opacity="{min(1.0, op + 0.15):.2f}"><title>{tip}</title>'
+                   f'</circle>')
+    for k in [k for k in np.argsort(g) if g[k] < P.SPIKE_G][:P.SPIKE_MAX]:
+        out.append(P._spikes("m", X(xs[k]), Y(ys[k]), float(np.clip(6 + 5.5 * (P.SPIKE_G - g[k]), 6, 55))))
+    return "".join(out)
+
+
 def _zoom_svg(d):
     """The magnifier: the limb at true scale around the contact, the star's track with its ticks."""
     z = d["zoom"]
@@ -247,8 +298,8 @@ def _zoom_svg(d):
     km = d["arcsec_km"]
     bar = next(v for v in (1, 2, 5, 10) if v * sc >= 30)
     o.append(f'<rect x="{x0 + 3}" y="{y0 + 2}" width="{ZOOM_PX - 6}" height="15" fill="#05070f" fill-opacity="0.75"/>'
-             f'<rect x="{x0 + 3}" y="{y0 + ZOOM_PX - 27}" width="{ZOOM_PX * 0.55:.0f}" height="24" fill="#05070f" '
-             f'fill-opacity="0.75"/>')
+             f'<rect x="{x0 + 3}" y="{y0 + ZOOM_PX - 27}" width="{max(bar * sc, 78) + 10:.0f}" height="24" '
+             f'fill="#05070f" fill-opacity="0.75"/>')                # (just the scale bar and its text)
     o.append(f'<line x1="{x0 + 8}" y1="{y0 + ZOOM_PX - 10}" x2="{x0 + 8 + bar * sc:.1f}" y2="{y0 + ZOOM_PX - 10}" '
              f'stroke="#e5e7eb" stroke-width="2"/><text x="{x0 + 8}" y="{y0 + ZOOM_PX - 15}" fill="#e5e7eb" '
              f'font-size="9.5">{bar}″ = {bar * km:.1f} km</text>')

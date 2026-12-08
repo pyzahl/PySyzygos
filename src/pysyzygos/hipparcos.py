@@ -196,7 +196,8 @@ def frame(rows):
                              pos_err=np.fmax(rows["e_ra"], rows["e_dec"]).astype(float),
                              pm_err=np.fmax(rows["e_pmra"], rows["e_pmdec"]).astype(float),
                              epoch_jyear=EPOCH_JYEAR, hip=rows["hip"].astype(np.int64), hd=rows["hd"].astype(np.int64),
-                             vmag=rows["vmag"].astype(float), star_source="Hipparcos-2"))
+                             vmag=rows["vmag"].astype(float), vi=rows["vi"].astype(float),
+                             star_source="Hipparcos-2"))
 
 
 def sigma_mas(pos_err, pm_err, jyear):

@@ -349,6 +349,21 @@ def place(row, utc):
     return hipparcos.propagate(r["ra"], r["dec"], r["parallax"], r["pmra"], r["pmdec"], utc, r["epoch_jyear"])
 
 
+def star_bp_rp(r):
+    """BP-RP of a star of star_list (Gaia's extras columns; Hipparcos: from V-I), None if unknown (preview colour)."""
+    def num(v):
+        try:
+            v = float(v)
+            return v if math.isfinite(v) else None
+        except (TypeError, ValueError):
+            return None
+    b, rr = num(r.get("phot_bp_mean_mag")), num(r.get("phot_rp_mean_mag"))
+    if b is not None and rr is not None:                 # Gaia's own (also when Hipparcos' astrometry is used)
+        return b - rr
+    vi = num(r.get("vi"))
+    return 1.2 * vi if vi is not None else None          # a Hipparcos-only star (moonpreview.bp_rp_from_vi)
+
+
 def star_name(r):
     """'HIP 21421' for a star without a Gaia entry or with Hipparcos' astrometry, else its Gaia id (+ ' = HIP n')."""
     if int(r["source_id"]) < 0:
@@ -462,7 +477,7 @@ def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all
         r0 = row.iloc[0]
         ev = dict(star=int(r0["source_id"]), name=star_name(r0), g=float(r0["phot_g_mean_mag"]),
                   kind=int(r0["star_kind"]), star_source=r0["star_source"], hip=int(r0["hip"] or 0),
-                  star_sigma_mas=r0["sigma_mas"], ra=ra, dec=dec,
+                  star_sigma_mas=r0["sigma_mas"], ra=ra, dec=dec, bp_rp=star_bp_rp(r0),
                   parallax_mas=float(row["parallax"].fillna(0).iloc[0]),
                   corr_parallax_mas=corr["parallax_mas"], corr_deflection_mas=corr["deflection_mas"],
                   et_ca=sol["et_ca"], miss_km=sol["miss_km"], limb_dist_km=LIMB_RADIUS_KM - sol["miss_km"],
