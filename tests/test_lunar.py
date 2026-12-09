@@ -117,4 +117,55 @@ assert report.main([csv_path, "-o", html]) == 0
 page = open(html, encoding="utf-8").read()
 assert 'data-src="maps/L-Moon_x_D_1.svg"' in page and '>D</button>' in page
 assert 'badge kind">maps/' not in page
+# a graze-only row (the line within reach, the star not covered at the site): no D/R at the site, the line's data
+ev4 = dict(ev2, star=65296907494549121, name="65296907494549121", hip=None, graze_only=True, graze=True, crossings=[], s=[1.0, 0.0, 0.0],
+           graze_line=dict(lat=40.9, lon=-73.0, et=851200000.0, dist_km=18.25, bearing_deg=20.0, compass="NNE", side="S"))
+ev4["D"] = dict(ev2["D"], visible=True)
+ev4["R"] = dict(ev4["D"])
+rec4 = lunar.record(ev4, "Test site", "Gaia DR3")
+assert rec4["graze_only"] is True and rec4["d_utc"] == "" and rec4["duration_s"] is None
+assert rec4["graze_line_dist_km"] == 18.25 and rec4["graze_line_dir"] == "NNE" and rec4["graze_line_side"] == "S"
+assert lunar.rows([ev4])[0]["ph"] == "G" and lunar.rows([ev4])[0]["graze"] == "18.2 km NNE S limit"
+lunar.save([ev4], sm, "Gaia DR3", os.path.join(d, "t.db"), new_series=True, csv_path=csv_path)
+assert report.main([csv_path, "-o", html]) == 0
+page = open(html, encoding="utf-8").read()
+assert "graze dark" in page and "18.2 km NNE · S limit" in page and 'data-api="graze"' in page
+# kept (starred) events stay through fresh lists until unstarred; found again, the new row takes the star over
+dbp = os.path.join(d, "t.db")
+kept_rec = lunar.set_kept(dbp, rec4["star_name"], rec4["best_utc"], on=True, csv_path=csv_path)
+assert kept_rec["kept"] is True
+lunar.save([ev2], sm, "Gaia DR3", dbp, new_series=True, csv_path=csv_path)       # fresh: ev2 + the kept graze
+rows_, _ = report.read_log(csv_path)
+assert len(rows_) == 2 and sorted(str(r.get("kept")) for r in rows_) == ["", "True"]
+assert report.main([csv_path, "-o", html]) == 0
+page = open(html, encoding="utf-8").read()
+assert 'class="keepbtn on"' in page and 'data-o="kept"' in page and "kept" in page.split('data-fflags="')[1] + page
+lunar.save([ev4], sm, "Gaia DR3", dbp, new_series=True, csv_path=csv_path)       # found again: one row, still kept
+rows_, _ = report.read_log(csv_path)
+assert len(rows_) == 1 and str(rows_[0]["kept"]) == "True"
+lunar.save([ev4], sm, "Gaia DR3", dbp, new_series=False, csv_path=csv_path)      # added: the newer row has the star
+con = db.connect(dbp)
+assert [r.get("kept") for r in db.events(con, lst=lunar.LIST)] == [False, True]
+con.close()
+lunar.set_kept(dbp, rec4["star_name"], rec4["best_utc"], on=False, csv_path=csv_path)
+lunar.save([ev2], sm, "Gaia DR3", dbp, new_series=True, csv_path=csv_path)       # unstarred: gone in a fresh list
+rows_, _ = report.read_log(csv_path)
+assert len(rows_) == 1 and rows_[0]["star_name"] == ev2["name"]
+# the Site column, always (the same event at two sites looked alike); requests name the row's site
+assert ">Site</th>" in open(html, encoding="utf-8").read()
+sm2 = dict(sm, site=dict(sm["site"], name="Other site"))
+lunar.save([ev2], sm2, "Gaia DR3", dbp, new_series=False, csv_path=csv_path)
+assert report.main([csv_path, "-o", html]) == 0
+page = open(html, encoding="utf-8").read()
+assert ">Site</th>" in page and '<td data-s="Other site">Other site</td>' in page
+assert 'data-site="Other site"' in page and 'data-site="Test site"' in page
+con = db.connect(dbp)
+assert lunar._find_event(con, ev2["name"], ev2["D"]["utc"])[1]["site_name"] == "Other site"     # newest
+assert lunar._find_event(con, ev2["name"], ev2["D"]["utc"], site="Test site")[1]["site_name"] == "Test site"
+try:
+    lunar._find_event(con, ev2["name"], ev2["D"]["utc"], site="Nowhere")
+    raise AssertionError("found at a site it is not listed for")
+except LookupError:
+    pass
+con.close()
 print("LUNAR TESTS PASSED")

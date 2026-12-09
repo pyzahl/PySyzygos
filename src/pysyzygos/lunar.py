@@ -214,6 +214,11 @@ def solve(obs, s, et_guess, half_s, radius_km=LIMB_RADIUS_KM):
 # The limb lies between these heights above LOLA's 1737.4 km sphere (the Moon's lowest and highest terrain, -9.1 and
 # +10.8 km): the real contact lies between the contacts of the two spheres (a graze: the inner one is not reached).
 LIMB_H_MIN_KM, LIMB_H_MAX_KM = -9.2, 10.9
+
+
+def limb_R0():
+    """LOLA's reference sphere (limb.R0_KM = MOON_RADIUS_KM)."""
+    return MOON_RADIUS_KM
 GRID_S = 1.0                  # exact Moon positions every second inside the bracket, interpolated to ...
 FINE_S = 0.25                 # ... this grid for the crossings (a graze's mountains are seconds apart)
 
@@ -426,7 +431,75 @@ def star_list(cat, U, w_deg, gmax, jyear, home=".", log=print):
 
 
 # ----------------------------------------------------------------------------------------------- driver
-def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all=False, n_stars=None, heights=None):
+COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+
+
+def graze_near(spice, obs, s, et_ca, reach_km):
+    """The graze line nearest the site within reach_km (the star not covered at the site): dict(lat, lon, et,
+    dist_km, bearing_deg, compass, side) of the nearest point of the smooth-limb limit line (graze.REF_RADIUS_KM), at
+    the site's height; None when none is within reach (or the line is not found)."""
+    from pysyzygos import graze
+    h = obs.h_m / 1000.0
+    span = reach_km / graze.EARTH_KM_DEG + 0.5
+    p1 = graze.limit_point(spice, s, obs.lon, obs.lat, et_ca, graze.REF_RADIUS_KM, h, span_deg=span)
+    if p1 is None:
+        return None
+    dl = 0.2
+    p2 = graze.limit_point(spice, s, obs.lon + dl, p1[0], p1[1], graze.REF_RADIUS_KM, h, span_deg=0.5)
+    if p2 is None:
+        return None
+    k = graze.EARTH_KM_DEG
+    cl = math.cos(math.radians(obs.lat))
+    a = np.array([(p1[0] - obs.lat) * k, 0.0])                       # (north, east) km from the site
+    b = np.array([(p2[0] - obs.lat) * k, dl * k * cl])
+    u = (b - a) / np.linalg.norm(b - a)
+    foot = a + (-(a @ u)) * u                                         # the perpendicular's foot on the line
+    lon_f = obs.lon + foot[1] / (k * cl)
+    p3 = graze.limit_point(spice, s, lon_f, obs.lat + foot[0] / k, p1[1], graze.REF_RADIUS_KM, h, span_deg=0.5)
+    if p3 is None:
+        return None
+    north, east = (p3[0] - obs.lat) * k, (lon_f - obs.lon) * k * cl
+    dist = math.hypot(north, east)
+    if dist > reach_km:
+        return None
+    # which limit: the site is outside the zone, so a line south of it is the zone's NORTHERN limit (and v.v.)
+    side = "N" if north < 0 else "S"
+    bearing = math.degrees(math.atan2(east, north)) % 360.0
+    return dict(lat=p3[0], lon=lon_f, et=p3[1], dist_km=dist, bearing_deg=bearing,
+                compass=COMPASS[int((bearing + 11.25) // 22.5) % 16], side=side)
+
+
+def _graze_event(spice, obs, s, et_ca, d_min, row, ra, dec, corr, limits, reach_km, heights):
+    """A graze-only event (the star not covered at the site, its limit line within reach): the contact data at the
+    line's nearest point (D = R = there, at the closest approach), or None."""
+    from pysyzygos import graze
+    if d_min - graze.REF_RADIUS_KM > reach_km:
+        return None
+    M = obs.target(MOON, et_ca)                          # a quick look at the site first: Moon and Sun near the limits
+    if obs.alt_az(et_ca, M)[0] < limits["moon_min_alt"] - 3.0 or \
+            obs.alt_az(et_ca, obs.target("SUN", et_ca))[0] > limits["moon_max_sun_alt"] + 3.0:
+        return None
+    gn = graze_near(spice, obs, s, et_ca, reach_km)
+    if gn is None:
+        return None
+    pobs = SiteObserver(spice, gn["lat"], gn["lon"], obs.h_m)
+    c = contact(pobs, spice, gn["et"], s, graze.REF_RADIUS_KM)
+    r0 = row.iloc[0]
+    ev = dict(star=int(r0["source_id"]), name=star_name(r0), g=float(r0["phot_g_mean_mag"]), kind=int(r0["star_kind"]),
+              star_source=r0["star_source"], hip=int(r0["hip"] or 0), star_sigma_mas=r0["sigma_mas"], ra=ra, dec=dec,
+              bp_rp=star_bp_rp(r0), parallax_mas=float(row["parallax"].fillna(0).iloc[0]),
+              corr_parallax_mas=corr["parallax_mas"], corr_deflection_mas=corr["deflection_mas"], et_ca=et_ca,
+              miss_km=d_min, limb_dist_km=LIMB_RADIUS_KM - d_min, waxing=waxing(spice, et_ca),
+              profile=heights.name if heights is not None else "", graze=True, graze_only=True, crossings=[],
+              s=[float(x) for x in s], graze_line=gn)
+    cd = dict(et=gn["et"], utc=spice.et2utc(gn["et"], "ISOC", 2), **c, limb_h_km=None, sphere_et=None)
+    cd["visible"] = visible(ev, cd, limits)
+    ev["D"], ev["R"] = cd, dict(cd)
+    return ev
+
+
+def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all=False, n_stars=None, heights=None,
+           graze_reach_km=None):
     """Occultations of catalog stars by the Moon for obs in [et0, et1]: list of event dicts (sorted by time)."""
     import pandas as pd
     from pysyzygos import astrometry, corridor
@@ -435,6 +508,8 @@ def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all
     ets, M = track(obs, et0, et1, step_s)
     U = unit(M)
     r_cand = limb_mod.R0_KM + LIMB_H_MAX_KM if heights is not None else LIMB_RADIUS_KM   # the largest disk
+    if graze_reach_km:                                   # grazes within reach: the ray within reach of the limb (in the
+        r_cand += float(graze_reach_km)                  # sky plane at most the distance on the ground)
     a = np.arcsin(r_cand / np.linalg.norm(M, axis=1))
     rate = np.arccos(np.clip(np.sum(U[:-1] * U[1:], axis=1), -1, 1)).max() / step_s
     jyear = 2000.0 + (0.5 * (et0 + et1)) / (365.25 * 86400.0)
@@ -460,6 +535,11 @@ def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all
         et_ca, d_min = closest(obs, s, et_g, 1.5 * step_s)
         sphere = contacts(obs, s, et_ca, d_min, LIMB_RADIUS_KM)          # the mean limb
         prof = None
+        if graze_reach_km and sphere is None and d_min > LIMB_RADIUS_KM:  # not covered here: a graze line near?
+            gev = _graze_event(spice, obs, s, et_ca, d_min, row, ra, dec, corr, limits, graze_reach_km, heights)
+            if gev is not None and (keep_all or gev["D"]["visible"]):
+                events.append(gev)
+            continue
         if heights is not None:                          # on the LOLA limb profile (else the sphere + mean limb)
             if sphere is None and d_min > limb_mod.R0_KM + LIMB_H_MAX_KM:
                 continue
@@ -483,6 +563,7 @@ def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all
                   et_ca=sol["et_ca"], miss_km=sol["miss_km"], limb_dist_km=LIMB_RADIUS_KM - sol["miss_km"],
                   waxing=waxing(spice, sol["et_ca"]))
         ev["profile"] = heights.name if heights is not None else ""
+        ev["s"] = [float(x) for x in s]                  # the star's corrected direction (grazes, maps)
         ev["graze"] = bool(prof and prof[3])
         ev["crossings"] = [(x["phase"], x["et"], round(x["limb_h_km"], 3)) for x in prof[2]] if prof else []
         for key, tag2, k in (("et_d", "D", 0), ("et_r", "R", 1)):
@@ -505,34 +586,36 @@ def visible(ev, c, limits):
 
 
 # ----------------------------------------------------------------------------------------------- output
-COLUMNS = ["utc", "ph", "star", "name", "g", "limb", "pa", "ca", "alt", "az", "sun_alt", "illum", "vn_kms", "limb_dist_km"]
+COLUMNS = ["utc", "ph", "star", "name", "g", "graze", "limb", "pa", "ca", "alt", "az", "sun_alt", "illum", "vn_kms", "limb_dist_km"]
 
 
 def rows(events, both=False):
     """One row per visible contact (both: also the ones that cannot be observed), Occult's way: D and R apart."""
     out = []
     for e in events:
-        for ph in ("D", "R"):
+        for ph in (("D",) if e.get("graze_only") else ("D", "R")):
             c = e[ph]
             if not (both or c["visible"]):
                 continue
-            out.append(dict(utc=c["utc"], ph=ph, star=e["star"], name=e.get("name", str(e["star"])), g=round(e["g"], 2), limb=c["limb"],
+            out.append(dict(utc=c["utc"], ph="G" if e.get("graze_only") else ph, star=e["star"], name=e.get("name", str(e["star"])), g=round(e["g"], 2), limb=c["limb"],
                             pa=round(c["pa"], 1), ca=f"{c['ca']:+.0f}{c['cusp']}", alt=round(c["alt"], 1),
                             az=round(c["az"], 1), sun_alt=round(c["sun_alt"], 1),
                             illum=f"{c['illum']:.0f}{'+' if e['waxing'] else '-'}", vn_kms=round(c["vn_kms"], 3),
-                            limb_dist_km=round(e["limb_dist_km"], 1)))
+                            limb_dist_km=round(e["limb_dist_km"], 1),
+                            graze=(f"{e['graze_line']['dist_km']:.1f} km {e['graze_line']['compass']} "
+                                   f"{e['graze_line']['side']} limit" if e.get("graze_only") else "")))
     out.sort(key=lambda r: r["utc"])
     return out
 
 
 def print_table(rs, out=sys.stdout):
     head = (f"{'UTC':23s} {'Ph':2s} {'Star':>32s} {'G':>5s} {'L':1s} {'PA':>6s} {'CA':>5s} {'Alt':>5s} {'Az':>5s} "
-            f"{'Sun':>5s} {'Ill%':>5s} {'vn km/s':>8s} {'in km':>7s}")
+            f"{'Sun':>5s} {'Ill%':>5s} {'vn km/s':>8s} {'in km':>7s}  graze line")
     print(head, file=out)
     for r in rs:
         print(f"{r['utc']:23s} {r['ph']:2s} {r['name']:>32s} {r['g']:5.2f} {r['limb']:1s} {r['pa']:6.1f} {r['ca']:>5s} "
               f"{r['alt']:5.1f} {r['az']:5.1f} {r['sun_alt']:5.1f} {r['illum']:>5s} {r['vn_kms']:8.3f} "
-              f"{r['limb_dist_km']:7.1f}", file=out)
+              f"{r['limb_dist_km']:7.1f}  {r.get('graze', '')}", file=out)
 
 
 # ----------------------------------------------------------------------------------------------- results
@@ -549,6 +632,7 @@ def record(ev, site_name, release):
     """The results-database record of one occultation (flat, like a hit-log line; D and R also as contacts)."""
     ph = best_contact(ev)
     b = ev[ph]
+    gl = ev.get("graze_line") or {}
     rec = dict(target_id=TARGET, target_name="Moon", kind="moon", best_utc=b["utc"], best_et=b["et"], best_phase=ph,
                star=str(ev["star"]) if ev["star"] > 0 else "", star_name=ev["name"],
                star_hip=str(ev["hip"]) if ev["hip"] else "", star_source=ev["star_source"],
@@ -559,11 +643,19 @@ def record(ev, site_name, release):
                star_alt=round(b["alt"], 2), star_az=round(b["az"], 2), sun_alt=round(b["sun_alt"], 2),
                moon_illum_pct=round(b["illum"], 1), moon_waxing=bool(ev["waxing"]), moon_elong_deg=round(b["elong"], 2),
                moon_dist_km=round(b["dist_km"], 1), limb_dist_km=round(ev["limb_dist_km"], 2),
-               d_utc=ev["D"]["utc"], r_utc=ev["R"]["utc"], duration_s=round(ev["R"]["et"] - ev["D"]["et"], 2),
+               d_utc="" if ev.get("graze_only") else ev["D"]["utc"], r_utc="" if ev.get("graze_only") else ev["R"]["utc"],
+               duration_s=None if ev.get("graze_only") else round(ev["R"]["et"] - ev["D"]["et"], 2),
                corr_parallax_mas=ev["corr_parallax_mas"], corr_deflection_mas=ev["corr_deflection_mas"],
                site_name=site_name, version=__version__,
                limb_profile=ev.get("profile", ""), graze=bool(ev.get("graze")),
-               crossings=len(ev.get("crossings") or []))
+               crossings=len(ev.get("crossings") or []), map_kml=ev.get("map_kml", ""),
+               star_dir=[round(x, 12) for x in ev["s"]] if ev.get("s") is not None else None,
+               graze_only=bool(ev.get("graze_only")),
+               graze_line_dist_km=round(gl["dist_km"], 2) if gl else None,
+               graze_line_bearing=round(gl["bearing_deg"], 1) if gl else None, graze_line_dir=gl.get("compass", ""),
+               graze_line_lat=round(gl["lat"], 5) if gl else None, graze_line_lon=round(gl["lon"], 5) if gl else None,
+               graze_line_side=gl.get("side", ""),
+               global_start_utc=(ev.get("global_utc") or ("", ""))[0], global_end_utc=(ev.get("global_utc") or ("", ""))[1])
     for p in ("D", "R"):
         c, k = ev[p], p.lower()
         rec.update({f"{k}_visible": bool(c["visible"]), f"{k}_limb": c["limb"], f"{k}_pa": round(c["pa"], 2),
@@ -602,7 +694,7 @@ def write_previews(spice, obs, cat, events, heights, C):
     n = 0
     for ev in events:
         for ph in ("D", "R"):
-            if not ev[ph]["visible"]:
+            if not ev[ph]["visible"] or ev.get("graze_only"):    # (a graze elsewhere: the Graze diagram instead)
                 continue
             try:
                 d = moonpreview.data(spice, obs, cat, ev, ph, heights, fov_arcmin=fov,
@@ -621,16 +713,250 @@ def write_previews(spice, obs, cat, events, heights, C):
     return n
 
 
-def save(events, sm, release, db_path, new_series=False, lst=LIST, csv_path=CSV):
-    """The events into the results database (list lst) and its export csv_path (+ .runs.jsonl)."""
+def write_maps(spice, events, C):
+    """The visibility map (moonmap.py: KML of where on Earth the event is seen) of every observable event of a star
+    brighter than moon_map_gmax into C.map_dir; the path goes into ev['map_kml']. Returns the number written."""
+    from pysyzygos import corridor, moonmap, report
+    gmax = float(getattr(C, "moon_map_gmax", 6.0))
+    grid = float(getattr(C, "moon_map_grid_deg", moonmap.GRID_DEG))
+    site = dict(name=C.site_name, lat=C.LAT, lon=C.LON)
+    n = 0
+    for ev in events:
+        if ev["g"] > gmax or not (ev["D"]["visible"] or ev["R"]["visible"]):
+            continue
+        try:
+            F = moonmap.fields(spice, corridor._unit(ev["ra"], ev["dec"]), ev["et_ca"], LIMB_RADIUS_KM, grid_deg=grid)
+            if F is None:
+                continue
+            g0, g1 = F["global"]
+            title = (f"Lunar occultation of {ev['name']} (G {ev['g']:.1f})"
+                     + (f", anywhere {spice.et2utc(g0, 'ISOC', 0)[:16]} - {spice.et2utc(g1, 'ISOC', 0)[11:16]} UT"
+                        if g0 and g1 else ""))
+            star = ev["star"] if ev["star"] > 0 else f"HIP{ev['hip']}"
+            path = os.path.join(C.map_dir, f"{report.map_stem(TARGET, ev['D']['utc'], C.site_name)}_map_{star}.kml")
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                f.write(moonmap.kml(F, title, spice=spice, site=site))
+            os.replace(path + ".tmp", path)
+            ev["map_kml"], ev["global_utc"] = path, (spice.et2utc(g0, "ISOC", 0) if g0 else "",
+                                                     spice.et2utc(g1, "ISOC", 0) if g1 else "")
+            n += 1
+        except Exception as ex:                          # noqa: BLE001 (the event without its map)
+            print(f" --- no visibility map for {ev['name']}: {ex}")
+    return n
+
+
+def _find_event(con, star_name, d_utc, lst=LIST, site=None):
+    """(event id, record, run summary) of an event of the current Moon list by its star's name and D time (the
+    newest such row: the one the report shows); site: only the rows of that site (the same event can be in the
+    list for several sites)."""
+    import json as _json
+    from pysyzygos import db
+    series = db.current_series(con, lst)
+    for row in con.execute("SELECT e.id, e.record, r.summary FROM events e LEFT JOIN runs r ON r.id = e.run_id "
+                           "WHERE e.series=? AND e.target_id=? ORDER BY e.id DESC", (series, TARGET)).fetchall():
+        rec = _json.loads(row["record"])
+        if site and str(rec.get("site_name") or "") != site:
+            continue
+        if str(rec.get("star_name")) == star_name and (str(rec.get("d_utc") or rec.get("best_utc", "")))[:19] == d_utc[:19]:
+            return row["id"], rec, _json.loads(row["summary"] or "{}")
+    raise LookupError(f"event {star_name} {d_utc}{' at ' + site if site else ''} not in the current Moon list")
+
+
+def _star_dir(rec):
+    from pysyzygos import corridor
+    sd = rec.get("star_dir")
+    if isinstance(sd, str):
+        import json as _json
+        try:
+            sd = _json.loads(sd)
+        except ValueError:
+            sd = None
+    if sd:
+        return np.asarray(sd, float)
+    return corridor._unit(float(rec["star_ra"]), float(rec["star_dec"]))   # (older records: without the corrections)
+
+
+def graze_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=None):
+    """The graze of one event of the current Moon list near the run's site, on request (the report's 'Graze…'):
+    graze.analyse on the LOLA profile, the diagram (SVG) and the lines (KML) into C.map_dir, the record gets
+    graze_svg, graze_kml, graze_dist_km, graze_side, graze_band. Returns (svg path, kml stem)."""
+    from pysyzygos import db, graze, limb, report
+    if not limb.installed("."):
+        raise LookupError("no lunar limb profile installed (System tab, or pysyzygos limb add)")
+    limb.load_kernels(spice, ".")
+    con = db.connect(db_path)
+    try:
+        eid, rec, sm = _find_event(con, star_name, d_utc, lst, site)
+        site = sm.get("site") or {}
+        if "lat" not in site:
+            raise LookupError("the run's site is unknown")
+        s = _star_dir(rec)
+        et_ref = spice.str2et((rec.get("d_utc") or rec["best_utc"]).replace("T", " ") + " UTC")
+        h_km = float(site.get("ele_wgs84", site.get("ele", 0.0)) or 0.0) / 1000.0
+        A = graze.analyse(spice, s, et_ref, dict(lat=site["lat"], lon=site["lon"], h_km=h_km), limb.heights("."))
+        if A is None:
+            raise LookupError("no limit line within a few degrees of the site")
+        n = A["nearest"]
+        side = {"N": "northern", "S": "southern"}[n["side"]]
+        title = f"Graze of {star_name}, {(rec.get('d_utc') or rec['best_utc'])[:10]}, {side} limit"
+        sub = (f"G {float(rec['mag']):.2f} · {site.get('name', '')} {n['dist_km']:+.2f} km from the line at "
+               f"{abs(n['lat']):.4f}°{'N' if n['lat'] >= 0 else 'S'} {abs(n['lon']):.4f}°{'E' if n['lon'] >= 0 else 'W'}"
+               f", {spice.et2utc(n['et'], 'ISOC', 0)[11:19]} UT · site height {h_km * 1000:.0f} m · "
+               f"limb {'dark' if rec.get('d_limb') == 'D' else 'bright'}")
+        star = rec.get("star") or f"HIP{rec.get('star_hip')}"
+        stem = (f"{report.map_stem(TARGET, rec.get('d_utc') or rec['best_utc'], rec.get('site_name') or site.get('name', ''))}"
+                f"_graze_{star}")
+        os.makedirs(C.map_dir, exist_ok=True)
+        svg_path, kml_path = os.path.join(C.map_dir, stem + ".svg"), os.path.join(C.map_dir, stem + ".kml")
+        text = graze.svg(A, title, sub, lambda t: spice.et2utc(float(t), "ISOC", 1), site.get("name", ""))
+        if text is None:
+            raise LookupError("the star passes above every mountain near the site")
+        for path, body in ((svg_path, text), (kml_path, graze.kml(A, title, dict(name=site.get("name", ""),
+                                                                                  lat=site["lat"], lon=site["lon"])))):
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                f.write(body)
+            os.replace(path + ".tmp", path)
+        rec.update(graze_svg=svg_path, graze_kml=kml_path, graze_dist_km=round(n["dist_km"], 3), graze_side=n["side"],
+                   graze_band=list(A["band"]) if A["band"] else None)
+        con.execute("UPDATE events SET record=? WHERE id=?", (db._json(rec), eid))
+        con.commit()
+        db.export(con, csv_path, lst=lst)
+        return svg_path, stem
+    finally:
+        con.close()
+
+
+def map_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=None):
+    """The visibility map of one event of the current Moon list, on request (the report's 'Map…' button via the
+    GUI): the event by its star's name and D time; the map from its record (star direction, time), the run's site
+    as the pin; the record gets map_kml and the global times, the list is exported again. Returns the map's stem
+    (the report's map key) or raises LookupError."""
+    from pysyzygos import corridor, db, moonmap, report
+    con = db.connect(db_path)
+    try:
+        eid, rec, sm = _find_event(con, star_name, d_utc, lst, site)
+        site = sm.get("site") or {}
+        et_ref = spice.str2et((rec.get("d_utc") or rec["best_utc"]).replace("T", " ") + " UTC")
+        F = moonmap.fields(spice, _star_dir(rec), et_ref,
+                           LIMB_RADIUS_KM, grid_deg=float(getattr(C, "moon_map_grid_deg", moonmap.GRID_DEG)))
+        if F is None:
+            raise LookupError("the Moon's shadow does not reach the Earth near that time")
+        g0, g1 = F["global"]
+        title = (f"Lunar occultation of {star_name} (G {float(rec['mag']):.1f})"
+                 + (f", anywhere {spice.et2utc(g0, 'ISOC', 0)[:16]} - {spice.et2utc(g1, 'ISOC', 0)[11:16]} UT"
+                    if g0 and g1 else ""))
+        star = rec.get("star") or f"HIP{rec.get('star_hip')}"
+        stem = (f"{report.map_stem(TARGET, rec.get('d_utc') or rec['best_utc'], rec.get('site_name') or site.get('name', ''))}"
+                f"_map_{star}")
+        os.makedirs(C.map_dir, exist_ok=True)
+        path = os.path.join(C.map_dir, stem + ".kml")
+        pin = dict(name=site.get("name", ""), lat=site["lat"], lon=site["lon"]) if "lat" in site else None
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            f.write(moonmap.kml(F, title, spice=spice, site=pin))
+        os.replace(path + ".tmp", path)
+        rec.update(map_kml=path, global_start_utc=spice.et2utc(g0, "ISOC", 0) if g0 else "",
+                   global_end_utc=spice.et2utc(g1, "ISOC", 0) if g1 else "")
+        con.execute("UPDATE events SET record=? WHERE id=?", (db._json(rec), eid))
+        con.commit()
+        db.export(con, csv_path, lst=lst)
+        return stem
+    finally:
+        con.close()
+
+
+KEEP_TOL_S = 300.0         # a new event within this of a kept one (same star, same site) is the same event
+KEEP_CARRY = ("map_kml", "global_start_utc", "global_end_utc", "graze_svg", "graze_kml", "graze_dist_km",
+              "graze_side", "graze_band")     # files made on request: a re-found kept event keeps them
+
+
+def _is_kept(rec):
+    return str(rec.get("kept")).lower() == "true"
+
+
+def kept_events(con, lst=LIST):
+    """[(event id, run id, record)] of the kept (starred) events of the list's current series."""
+    import json as _json
+    from pysyzygos import db
+    series = db.current_series(con, lst)
+    out = []
+    for row in con.execute("SELECT id, run_id, record FROM events WHERE series=? AND target_id=? ORDER BY id",
+                           (series, TARGET)).fetchall():
+        rec = _json.loads(row["record"])
+        if _is_kept(rec):
+            out.append((row["id"], row["run_id"], rec))
+    return out
+
+
+def same_event(a, b, tol_s=KEEP_TOL_S):
+    """The same lunar event: same star, same site, best times within tol_s."""
+    try:
+        dt = abs(float(a.get("best_et") or 0) - float(b.get("best_et") or 0))
+    except (TypeError, ValueError):
+        return False
+    return (str(a.get("star")) == str(b.get("star")) and str(a.get("site_name") or "") == str(b.get("site_name") or "")
+            and dt <= tol_s)
+
+
+def set_kept(db_path, star_name, ref_utc, on=True, lst=LIST, csv_path=CSV, site=None):
+    """Star (on) or unstar an event of the current Moon list (the report's ☆): kept events stay in the list when a
+    run starts a fresh one, until they are unstarred. Returns the record."""
     from pysyzygos import db
     con = db.connect(db_path)
-    run_id, _ = db.start_run(con, "moon", new_series=new_series, lst=lst)
+    try:
+        eid, rec, _ = _find_event(con, star_name, ref_utc, lst, site)
+        rec["kept"] = bool(on)
+        con.execute("UPDATE events SET record=? WHERE id=?", (db._json(rec), eid))
+        if not on:                                       # older copies of it in the list too (added runs)
+            for oid, _rid, k in kept_events(con, lst):
+                if same_event(k, rec):
+                    k["kept"] = False
+                    con.execute("UPDATE events SET record=? WHERE id=?", (db._json(k), oid))
+        con.commit()
+        db.export(con, csv_path, lst=lst)
+        return rec
+    finally:
+        con.close()
+
+
+def _copy_event(con, eid, run_id, series):
+    """A copy of event eid (record, contacts) in another series, under its own run (site and summary kept)."""
+    row = con.execute("SELECT kind, target_id, best_utc, best_et, star, record FROM events WHERE id=?", (eid,)).fetchone()
+    cur = con.execute("INSERT INTO events (run_id, series, kind, target_id, best_utc, best_et, star, record) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (run_id, series, *tuple(row)))
+    for c in con.execute("SELECT label, utc, et, data FROM contacts WHERE event_id=?", (eid,)).fetchall():
+        con.execute("INSERT INTO contacts VALUES (?, ?, ?, ?, ?)", (cur.lastrowid, *tuple(c)))
+
+
+def save(events, sm, release, db_path, new_series=False, lst=LIST, csv_path=CSV):
+    """The events into the results database (list lst) and its export csv_path (+ .runs.jsonl). Kept (starred)
+    events stay: a new event that is a kept one again takes over the star and its on-request files (the old row
+    loses the star: the report shows the newer one); in a fresh list the kept ones not found again are copied over."""
+    from pysyzygos import db
+    con = db.connect(db_path)
+    kept = kept_events(con, lst)
+    old_series = db.current_series(con, lst)
+    run_id, series = db.start_run(con, "moon", new_series=new_series, lst=lst)
+    found = set()
     for ev in events:
         rec = record(ev, sm["site"]["name"], release)
+        for i, (eid, _rid, k) in enumerate(kept):
+            if i not in found and same_event(rec, k):
+                found.add(i)
+                rec["kept"] = True
+                for f in KEEP_CARRY:
+                    if k.get(f) not in (None, "") and rec.get(f) in (None, ""):
+                        rec[f] = k[f]
+                break
         db.add_event(con, run_id, rec, kind="moon", commit=False,
                      contacts=[(p, ev[p]["utc"], ev[p]["et"], {k: v for k, v in ev[p].items() if k not in ("et",)})
                                for p in ("D", "R")])
+    for i, (eid, rid, k) in enumerate(kept):
+        if series != old_series:
+            if i not in found:
+                _copy_event(con, eid, rid, series)
+        elif i in found:
+            k["kept"] = False
+            con.execute("UPDATE events SET record=? WHERE id=?", (db._json(k), eid))
     con.commit()
     db.finish_run(con, run_id, sm)
     db.export(con, csv_path, lst=lst)
@@ -658,9 +984,36 @@ def main(argv=None):
     ap.add_argument("--csv", help="also write the table's rows to this CSV file")
     ap.add_argument("--fresh", action="store_true", help="start a fresh Moon results list")
     ap.add_argument("--no-save", action="store_true", help="only print (not into the results database)")
+    ap.add_argument("--map-gmax", type=float,
+                    help="visibility maps for events of stars brighter than this (config moon_map_gmax; ~5 s each)")
+    ap.add_argument("--map-event", nargs=2, metavar=("STAR_NAME", "D_UTC"),
+                    help="only make the visibility map of this event of the current Moon list (the report's Map… "
+                         "button)")
+    ap.add_argument("--graze-event", nargs=2, metavar=("STAR_NAME", "D_UTC"),
+                    help="only make the graze diagram and lines of this event near the run's site (report: Graze…)")
+    ap.add_argument("--grazes", action="store_true",
+                    help="also grazes within the site's reach (reach_km): the limit line passing near, the star not "
+                         "covered at the site (their rows: the line's distance and direction, the nearest point)")
+    ap.add_argument("--graze-reach", type=float, metavar="KM", help="with --grazes: this reach instead of the site's")
     ap.add_argument("--no-profile", action="store_true",
                     help="the smooth limb (sphere + mean limb height) even when the LOLA profile is installed")
+    ap.add_argument("--keep", nargs=2, metavar=("STAR_NAME", "UTC"),
+                    help="star this event of the current Moon list: it stays when a run starts a fresh list")
+    ap.add_argument("--unkeep", nargs=2, metavar=("STAR_NAME", "UTC"), help="unstar it again")
+    ap.add_argument("--event-site", metavar="SITE_NAME",
+                    help="with --map-event, --graze-event, --keep, --unkeep: the row of this site (a list can hold "
+                         "the same event for several sites)")
     a = ap.parse_args(argv)
+    if a.keep or a.unkeep:                               # no SPICE needed
+        from pysyzygos import config as C
+        star, utc = a.keep or a.unkeep
+        try:
+            set_kept(getattr(C, "results_db", "pysyzygos.db"), star, utc, on=bool(a.keep), site=a.event_site)
+        except LookupError as ex:
+            print(f"not found: {ex}")
+            return 1
+        print(("kept: " if a.keep else "no longer kept: ") + f"{star} {utc}")
+        return 0
     t0 = time.time()
     import warnings
     import erfa
@@ -672,6 +1025,25 @@ def main(argv=None):
     from pysyzygos import screen
     from pysyzygos.starcat import StarCatalog
     screen.load_kernels(spice, ".")
+    if a.map_event:                                      # one map on request, then done
+        try:
+            stem = map_event(spice, C, a.map_event[0], a.map_event[1], getattr(C, "results_db", "pysyzygos.db"),
+                             site=a.event_site)
+        except LookupError as ex:
+            print(f"no map: {ex}")
+            return 1
+        print(f"MAPKEY={stem}")
+        return 0
+    if a.graze_event:                                    # one graze analysis on request, then done
+        try:
+            svg_path, stem = graze_event(spice, C, a.graze_event[0], a.graze_event[1],
+                                         getattr(C, "results_db", "pysyzygos.db"), site=a.event_site)
+        except LookupError as ex:
+            print(f"no graze: {ex}")
+            return 1
+        print(f"GRAZESVG={svg_path}")
+        print(f"MAPKEY={stem}")
+        return 0
     lim = limits_from_config(C)
     if a.gmax is not None:
         lim["moon_gmax"] = a.gmax
@@ -710,7 +1082,11 @@ def main(argv=None):
           f"{lim['moon_gmax']:g}, bright limb G <= {lim['moon_bright_gmax']:g}, Moon alt >= {lim['moon_min_alt']:g}, "
           f"Sun alt <= {lim['moon_max_sun_alt']:g}, catalog {C.gaia_local_dir}")
     n_stars = []
-    events = search(spice, cat, obs, et0, et1, lim, keep_all=a.all, n_stars=n_stars, heights=heights)
+    reach = (a.graze_reach if a.graze_reach else float(getattr(C, "max_shadow_dist", 0.0) or 0.0)) if a.grazes else None
+    if a.grazes:
+        print(f"grazes within the site's reach: {reach:g} km")
+    events = search(spice, cat, obs, et0, et1, lim, keep_all=a.all, n_stars=n_stars, heights=heights,
+                    graze_reach_km=reach if reach else None)
     rs = rows(events, both=a.all)
     print_table(rs)
     print(f"{len(events)} occultations, {len(rs)} contacts listed")
@@ -721,6 +1097,12 @@ def main(argv=None):
             w.writeheader()
             w.writerows(rs)
         print(f"wrote {a.csv}")
+    if not a.no_save and getattr(C, "moon_maps", True):        # world visibility maps of the bright stars' events
+        if a.map_gmax is not None:
+            C.moon_map_gmax = a.map_gmax
+        t_m, n_m = time.time(), write_maps(spice, events, C)
+        if n_m:
+            print(f"visibility maps: {n_m} written to {C.map_dir}/ ({time.time() - t_m:.1f} s)")
     if not a.no_save and getattr(C, "moon_previews", True):   # D and R previews of the observable contacts
         t_p, n_p = time.time(), write_previews(spice, obs, cat, events, heights, C)
         print(f"previews: {n_p} written to {C.map_dir}/ ({time.time() - t_p:.1f} s)")

@@ -727,6 +727,44 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   outline profile 1 deg / 2 px, magnifier ZOOM_ARCSEC 40 at half-pixel PA steps; stars behind the limb dropped)
   and pure `render_svg(d)`; `_lit_polygon`: sunward limb half + terminator ellipse w cos t + u cos(alpha) sin t.
   ~0.25 s each. tests/test_moonpreview.py (lit area = illuminated fraction).
+- `pysyzygos/moonmap.py` (2026-12-08): lunar visibility map per event (lunar.write_maps for observable events with
+  G <= moon_map_gmax 6; config moon_maps, moon_map_grid_deg 1.0; maps/<map_stem>_map_<star>.kml -> record map_kml,
+  global_start/end_utc -> report build_event kml_abs -> Map button). `fields(spice, s, et_ref, radius)`: span where
+  the axis is within limb + Earth radius, TIME_STEP_S 60 grid; per point (block 6000) distance from the axis in the
+  plane, Moon/Sun altitude, D/R by the first/last step inside (linear), alt_d/alt_r/alt_ca/sun_d/limb_d/dmin_km;
+  `global` = exact touch of the WGS84 outline (brentq). `contours` (marching squares, NaN cells skipped, zero-length
+  segments dropped, joined), `sample` (bilinear), `kml` (areas = contours of min(alt_d, alt_r, lim) etc. with
+  padding -> closed rings; limits split solid/dotted by alt_ca; LINE/AREA names = report LINE_STYLES/AREA_STYLES).
+  report: kml_to_data reads Polygons (polys, fit 'areas'), MAP_JS draws them (areas group, zoomAreas), legend has
+  them; lgdName 'Disappearance at ' -> one entry. tests/test_moonmap.py. On request: report html_row_moon
+  `.mkmap` (hidden; MOONMAP_JS shows it over http) -> GUI `/api/moon/map?star=&d=` (gui.main, async subprocesses)
+  -> `pysyzygos moon --map-event STAR_NAME D_UTC` (lunar.map_event: record by star_name + d_utc in the current 'moon'
+  series, map_kml into the record, export) -> report rebuilt -> sessionStorage pyo_open_map opens it after the
+  reload. Moon tab `pg.m_mapg` (gui_state moon_map_gmax) -> --map-gmax.
+- `pysyzygos/graze.py` (2026-12-08): `_Site` (WGS84 point as a lunar observer), `closest`, `limit_point` (brentq on
+  the latitude of min_t distance = radius; samples re-evaluated before brentq), `limit_line`; REF_RADIUS_KM 1738.09
+  (IOTA's/Occult's smooth limb: our lines +13 m median, 136 m MAD vs their 2026 lines; 1737.4 is 0.64 km off);
+  `analyse(spice, s, et_ref, site, heights)` (line at h 0 and site height +-150 km, nearest point, perp INTO the
+  zone, offsets -4..+4 km (wider for the site, <= 12), rows of profile_crossings per offset, band), `hidden_intervals`,
+  `svg` (diagram), `kml` (Graze limit / at height / outermost event + Observer). lunar: record star_dir; `_find_event`,
+  `_star_dir`, `graze_event` (CLI --graze-event STAR_NAME D_UTC; GRAZESVG=/MAPKEY= lines) -> GUI `/api/moon/graze`
+  -> report "Graze…" (.mkmap data-api=graze; rows with graze or limb_dist_km < 20) / "Graze" (prevbtn) / "Graze map"
+  (e gkey from rec graze_kml in report main). tests/test_graze.py. IOTA check: owc_refs/lunar_rasc2026/grazecheck.py.
+  Grazes within reach (user's design: one Moon list, a checkbox, the site's reach): search(graze_reach_km=)
+  widens the candidate disk by the reach; a star NOT covered at the site with d_min - REF < reach -> `_graze_event`
+  (quick Moon/Sun look at the site, `graze_near` = limit_point on the site's meridian + one 0.2 deg east -> the
+  perpendicular's foot -> limit_point there; dist <= reach; side N if the line is south of the site) -> ev graze_only
+  (D = R = contact at the nearest point, visible there), record graze_only + graze_line_*; report html_row_moon graze
+  cells; _find_event matches best_utc when d_utc is empty; no previews for them. CLI --grazes, --graze-reach; GUI
+  `pg.m_grazes` (gui_state moon_grazes).
+  Kept events (user, 2026-12-08: not the asteroid favorites): record `kept`; report `.keepbtn` (☆/★ in the star
+  cell, enabled over http by MOONMAP_JS -> GUI `/api/moon/keep` -> `lunar.set_kept` (newest row; unstar clears older
+  copies) + report rebuild; flag 'kept', filter_bar(kept=) "only: ★ kept"); `lunar.save` carries them: `kept_events`
+  before start_run, a new event `same_event` (star, site_name, KEEP_TOL_S 300) takes the star + KEEP_CARRY fields
+  (old row unstarred), fresh series: the others copied (`_copy_event`, own run_id and contacts). `_find_event` =
+  newest match. CLI --keep/--unkeep. Moon report: Site column always (to_html's site_col excludes moon), graze
+  titles "from <site>"; buttons carry data-site -> API site= -> CLI --event-site -> `_find_event(..., site=)`
+  (the same event at two sites: the row's own site; its run summary gives the position).
 - `pysyzygos/refsites.py` (2026-12-07): published reference stations as optional sites; data/reference_stations.json
   (group iota_nam: the 18 IOTA/RASC standard stations, 0.1 deg, ele 0); add/remove as a group by the site key
   `reference` (kept by gui_site.collect), never a user's own site of the same name. System tab `pg.ref_box`

@@ -332,7 +332,18 @@ LINE_STYLES = (("Body 1 center", "#2563eb", 3, None), ("Body 1 limit", "#2563eb"
                ("Body 3 center", "#0d9488", 3, None), ("Body 3 limit", "#0d9488", 1.2, None),   # (sigma lines: dashed)
                ("Center line at site height", "#65a30d", 2, "10 4"), ("Centre", "#15803d", 3, None), ("Shadow limit", "#dc2626", 2, None), ("1-sigma", "#7c3aed", 1.5, "2 4"),
                ("3-sigma", "#d97706", 2, "6 6"), ("Satellite zone", "#0891b2", 1.5, "1 5"),
-               ("Proper motion", "#db2777", 1.5, "8 3 2 3"))       # the centre with another proper motion (pmcheck)
+               ("Proper motion", "#db2777", 1.5, "8 3 2 3"),       # the centre with another proper motion (pmcheck)
+               # lunar occultation maps (moonmap.py)
+               ("Occultation limit, Moon below the horizon", "#15803d", 1.5, "2 5"), ("Occultation limit", "#15803d", 3, None),
+               ("Disappearance with the Moon on the horizon", "#dc2626", 2.5, None),
+               ("Reappearance with the Moon on the horizon", "#2563eb", 2.5, None),
+               ("Sun on the horizon at disappearance", "#f59e0b", 2, "8 4"),
+               ("Dark/bright limb boundary at disappearance", "#7c3aed", 2, "3 4"),
+               ("Disappearance at", "#6b7280", 1, "1 3"),
+               ("Graze limit (smooth limb", "#15803d", 2.5, None), ("Graze limit at", "#16a34a", 2, "8 4"),
+               ("Graze: outermost event", "#7c3aed", 2, "3 4"))
+AREA_STYLES = (("Visible: disappearance and reappearance", "#6366f1", 0.35),   # filled areas (KML polygons)
+               ("Visible: disappearance only", "#f472b6", 0.30), ("Visible: reappearance only", "#38bdf8", 0.30))
 
 
 def kml_to_data(path):
@@ -342,12 +353,21 @@ def kml_to_data(path):
     web map draws that step the long way round, as a straight line across the whole map; each line is then
     shifted by 360 deg so that its part nearest the observer pin lies next to it."""
     root = ET.parse(path).getroot()
-    lines, pins = [], []
+    lines, pins, polys = [], [], []
     for pm in root.iter(KML_NS + "Placemark"):
         name = (pm.findtext(KML_NS + "name") or "").strip()
         ls = pm.find(f".//{KML_NS}LineString/{KML_NS}coordinates")
         pt = pm.find(f".//{KML_NS}Point/{KML_NS}coordinates")
-        if ls is not None and ls.text:
+        pg = pm.find(f".//{KML_NS}Polygon/{KML_NS}outerBoundaryIs/{KML_NS}LinearRing/{KML_NS}coordinates")
+        if pg is not None and pg.text:                            # filled areas (the Moon's visibility map)
+            pts = [[round(float(c.split(",")[1]), 4), round(float(c.split(",")[0]), 4)] for c in pg.text.split()]
+            color, op = "#6366f1", 0.3
+            for prefix, col, o_ in AREA_STYLES:
+                if name.startswith(prefix):
+                    color, op = col, o_
+                    break
+            polys.append(dict(name=name, color=color, op=op, pts=pts))
+        elif ls is not None and ls.text:
             pts = []
             for tok in ls.text.split():
                 c = tok.split(",")
@@ -364,7 +384,7 @@ def kml_to_data(path):
             pins.append(dict(name=name, desc=(pm.findtext(KML_NS + "description") or "").strip(),
                              lat=round(float(c[1]), 5), lon=round(float(c[0]), 5)))
     ref = next((p["lon"] for p in pins if p["name"] == "Observer"), 0.0)
-    for ln in lines:
+    for ln in lines + polys:
         pts = ln["pts"]
         for i in range(1, len(pts)):                              # continuous across the date line
             while pts[i][1] - pts[i - 1][1] > 180:
@@ -381,7 +401,10 @@ def kml_to_data(path):
             k = min((-2, -1, 0, 1, 2), key=lambda k: min(abs(q[1] - p["lon"] - 360 * k) + abs(q[0] - p["lat"])
                                                          for q in centre))
             p["lon"] = round(p["lon"] + 360 * k, 5)
-    return dict(lines=lines, pins=pins)
+    out = dict(lines=lines, pins=pins)
+    if polys:                                                     # a visibility map: opens zoomed to its areas
+        out.update(polys=polys, fit="areas")
+    return out
 
 
 def size_source_text(src):
@@ -451,6 +474,10 @@ def build_event(r, lat, lon, kml_dir, out_dir):
         moon = dict(icon=icon, sep=num(r["moon_sep_deg"]), alt=num(r["moon_alt_deg"]), illum=illum)
     row_site = str(r.get("site_name") or "").strip() or None     # its own site's map files (several sites in a list)
     kml_abs = None if archive else find_kml(kml_dir, tid, when, site=row_site)
+    if str(r.get("map_kml") or "").strip():                       # a lunar occultation's visibility map (moonmap.py)
+        mk = str(r["map_kml"]).strip()
+        kml_abs = mk if os.path.isabs(mk) else os.path.join(out_dir, mk)
+        kml_abs = kml_abs if os.path.isfile(kml_abs) else None
     prev_abs = None if archive else find_kml(kml_dir, tid, when, "svg", site=row_site)
     fov = 2.0                                                    # deg; the preview's field when there is one
     if prev_abs:
@@ -617,6 +644,8 @@ def moon_text(e):
 # ---------------------------------------------------------------- HTML
 
 CSS = """td.muted{opacity:.45}
+.keepbtn{border:none;background:none;cursor:pointer;font-size:1.1em;color:#999;padding:0 2px}.keepbtn.on{color:#e0a000}
+.keepbtn:disabled{cursor:default}.keepbtn:disabled:not(.on){display:none}
 
 .azsw{display:block;font-size:.75rem;font-weight:normal;text-transform:none;color:var(--muted);white-space:nowrap;
  cursor:pointer;margin-top:2px}
@@ -950,6 +979,45 @@ DIALOG = """<dialog id="mapdlg" aria-label="Shadow path map">
 <span class="legend" id="maplgd"></span></div>
 </dialog>"""
 
+MOONMAP_JS = """<script>
+(function(){            /* the Moon rows' 'Map…': the GUI makes the map (/api/moon/map), the page reloads and opens it */
+  var k=sessionStorage.getItem('pyo_open_map'),sv=sessionStorage.getItem('pyo_open_prev');
+  if(k){sessionStorage.removeItem('pyo_open_map');
+    setTimeout(function(){var b=document.querySelector('.mapbtn[data-k="'+k+'"]');if(b)b.click();},300);}
+  if(sv){sessionStorage.removeItem('pyo_open_prev');
+    setTimeout(function(){var b=document.querySelector('.prevbtn[data-src="'+sv+'"]');if(b)b.click();},300);}
+  if(!/^http/.test(location.protocol))return;
+  document.querySelectorAll('.keepbtn').forEach(function(b){b.disabled=false;
+    b.addEventListener('click',function(ev){ev.stopPropagation();ev.preventDefault();if(b.dataset.busy)return;
+      var on=!b.classList.contains('on');b.dataset.busy='1';b.textContent='…';
+      fetch('/api/moon/keep?star='+encodeURIComponent(b.dataset.star)+'&d='+encodeURIComponent(b.dataset.d)+'&on='+(on?1:0)+'&site='+encodeURIComponent(b.dataset.site||''))
+        .then(function(r){return r.json();}).then(function(j){delete b.dataset.busy;
+          if(!j.ok){b.textContent=b.classList.contains('on')?'★':'☆';
+                    if(window.pyoToast)pyoToast('Keep: '+(j.msg||'not found'),true);return;}
+          b.classList.toggle('on',on);b.textContent=on?'★':'☆';
+          b.title=on?'Kept: stays in the list when a run starts a fresh one; click to unstar':
+                     'Keep this event: it stays in the list when a run starts a fresh one';
+          var tr=b.closest('tr'),fl=(tr.dataset.fflags||'').split(' ').filter(function(x){return x&&x!=='kept';});
+          if(on)fl.push('kept');tr.dataset.fflags=fl.join(' ');})
+        .catch(function(){delete b.dataset.busy;b.textContent=b.classList.contains('on')?'★':'☆';
+                          if(window.pyoToast)pyoToast('No answer from the GUI',true);});
+    },true);});
+  document.querySelectorAll('.mkmap').forEach(function(b){b.hidden=false;b.className+=' mapbtn';
+    b.addEventListener('click',function(ev){ev.stopPropagation();if(b.disabled)return;
+      var api=b.dataset.api||'map';
+      b.disabled=true;b.textContent=api==='graze'?'analysing graze… (~20 s)':'making map…';
+      fetch('/api/moon/'+api+'?star='+encodeURIComponent(b.dataset.star)+'&d='+encodeURIComponent(b.dataset.d)+'&site='+encodeURIComponent(b.dataset.site||''))
+        .then(function(r){return r.json();}).then(function(j){
+          if(j.ok){if(j.svg)sessionStorage.setItem('pyo_open_prev',j.svg);else sessionStorage.setItem('pyo_open_map',j.key);
+                   location.reload();}
+          else{b.disabled=false;b.textContent=api==='graze'?'Graze…':'Map…';b.title=j.msg||'';
+               if(window.pyoToast)pyoToast((api==='graze'?'Graze: ':'Map: ')+(j.msg||'failed'),true);}})
+        .catch(function(){b.disabled=false;b.textContent=api==='graze'?'Graze…':'Map…';
+               if(window.pyoToast)pyoToast('No answer from the GUI',true);});
+    },true);});
+})();
+</script>"""
+
 MAP_JS = """
 (function(){
 var DATA=JSON.parse(document.getElementById('pathdata').textContent),TILES=__TILES__,OBS0=__OBS__,
@@ -966,6 +1034,8 @@ function nearest(line,o){            /* closest point of a polyline to o; equire
   return best;
 }
 function zoomAll(){if(map&&layer)map.fitBounds(layer.getBounds(),{padding:[20,20]});}
+var areas=null;
+function zoomAreas(){if(map&&areas&&areas.getLayers().length)map.fitBounds(areas.getBounds(),{padding:[20,20]});else zoomAll();}
 function zoomObs(){
   if(!map)return;
   if(obs&&near)map.fitBounds([[obs[0],obs[1]],[near.lat,near.lon]],{padding:[70,70],maxZoom:11});
@@ -982,6 +1052,7 @@ function lgdName(n,main){            /* legend label of a KML line name; main = 
   if(n.indexOf('3-sigma')===0)return '3\u03c3 limits';
   if(n.indexOf('Satellite zone')===0)return 'satellite zone';
   if(n.indexOf('Proper motion')===0)return 'proper motion '+n.slice(14);
+  if(n.indexOf('Disappearance at ')===0)return 'disappearance times (UT)';
   return n;
 }
 function legend(lines,title){         /* one entry per kind of line drawn, in drawing order, with its own color/dash */
@@ -1005,6 +1076,10 @@ function show(key,title){
   if(layer)layer.remove();
   layer=L.featureGroup().addTo(map);
   var centre=null;obs=OBS0;
+  areas=L.featureGroup().addTo(layer);
+  (d.polys||[]).forEach(function(p){
+    L.polygon(p.pts,{color:p.color,weight:0,fillColor:p.color,fillOpacity:p.op}).bindTooltip(p.name,{sticky:true}).addTo(areas);
+  });
   d.lines.forEach(function(l){
     L.polyline(l.pts,{color:l.color,weight:l.width,dashArray:l.dash||null}).bindTooltip(l.name,{sticky:true}).addTo(layer);
     if(!centre&&l.name.indexOf('Centre')===0)centre=l.pts;
@@ -1014,11 +1089,11 @@ function show(key,title){
       L.circleMarker(obs,{radius:7,color:'#fff',weight:2,fillColor:'#e11d48',fillOpacity:1}).bindTooltip('Observer',{permanent:true,direction:'right'}).addTo(layer);}
     else L.circleMarker([p.lat,p.lon],{radius:3,color:'#15803d',weight:1,fillOpacity:1}).bindTooltip(p.name+(p.desc?' · '+p.desc:'')).addTo(layer);
   });
-  legend(d.lines,title);
+  legend((d.polys||[]).map(function(p){return {name:p.name,color:p.color,width:6,dash:null};}).concat(d.lines),title);
   near=(obs&&centre&&centre.length>1)?nearest(centre,obs):null;
   if(near){gm.href='__GMAPS__'+near.lat.toFixed(5)+','+near.lon.toFixed(5);gm.hidden=false;}
   else gm.hidden=true;
-  setTimeout(function(){map.invalidateSize();zoomObs();},0);
+  setTimeout(function(){map.invalidateSize();if(d.fit==='areas')zoomAreas();else zoomObs();},0);
 }
 document.querySelectorAll('.mapbtn').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.k,b.dataset.t);});});
 document.getElementById('mapobs').addEventListener('click',zoomObs);
@@ -1387,6 +1462,7 @@ def html_row_moon(e):
     when it cannot be observed), duration, altitude, Sun, illumination."""
     r = e["rec"]
     s = lambda v, nd=3: "" if v is None else f"{v:.{nd}f}"
+    site_nm = str(r.get("site_name") or "").strip()
 
     def contact(p):
         k = p.lower()
@@ -1409,6 +1485,26 @@ def html_row_moon(e):
                 f'<span class="badge kind">{esc(limb or "?")}</span> <span class="sub">PA {fmt(pa, 0)} CA {ca_t}'
                 f'</span></td>')
 
+    graze_only = str(r.get("graze_only")).lower() == "true"
+    if graze_only:                                            # a graze line within reach (the star not covered here)
+        gd, gdir, gsd = num(r.get("graze_line_dist_km")), str(r.get("graze_line_dir") or ""), str(r.get("graze_line_side") or "")
+        glat, glon = num(r.get("graze_line_lat")), num(r.get("graze_line_lon"))
+        limb_g = {"D": "dark", "B": "bright"}.get(str(r.get("d_limb") or "").strip(), "")
+        where = (f"{abs(glat):.4f}°{'N' if glat >= 0 else 'S'} {abs(glon):.4f}°{'E' if glon >= 0 else 'W'}"
+                 if glat is not None and glon is not None else "")
+        gtip = (f"Grazing occultation: the {'northern' if gsd == 'N' else 'southern'} limit line passes "
+                f"{fmt(gd, 1)} km {gdir} of the site (nearest point {where}, {r.get('best_utc', '')[:19]} UTC, at the "
+                f"site's height, smooth limb as IOTA's lines); the star is not covered at the site itself. "
+                f"Graze… : the diagram across the line")
+        ca_g = num(r.get("d_ca"))
+        ca_t = ("" if ca_g is None else f"{ca_g:+.0f}") + str(r.get("d_cusp") or "")
+        muted = "" if str(r.get("d_visible")).lower() == "true" else ' class="muted"'
+        cell_d = (f'<td data-s="{e["when"].timestamp():.2f}" title="{esc(gtip)}"{muted}>{contact_text(r.get("best_utc"))} '
+                  f'<span class="badge kind">graze {esc(limb_g)}</span> <span class="sub">{fmt(gd, 1)} km {esc(gdir)} · '
+                  f'{esc(gsd)} limit</span></td>')
+        cell_r = (f'<td title="{esc(gtip)}"><span class="sub">{esc(where)}<br>PA {fmt(num(r.get("d_pa")), 0)} '
+                  f'CA {esc(ca_t)}</span></td>')
+        contact = lambda p: cell_d if p == "D" else cell_r
     name = str(r.get("star_name") or "").strip() or e.get("star_name") or e.get("star") or "?"
     src = str(r.get("star_source") or "").strip()
     sig = num(r.get("star_sigma_mas"))
@@ -1427,6 +1523,24 @@ def html_row_moon(e):
                      f'data-t="{esc(name + " · " + ph + " " + (r.get(ph.lower() + "_utc") or "")[:22])}" '
                      f'title="{"Disappearance" if ph == "D" else "Reappearance"}: the sky and the limb at the contact, '
                      f'with a magnifier of the limb at true scale">{ph}</button> ')
+    ref_utc = str(r.get("d_utc") or r.get("best_utc") or "").strip()
+    if not e.get("pkey") and ref_utc:                         # no map yet: made on request (GUI only: MOONMAP_JS)
+        pbtn += (f'<button class="mkmap" type="button" hidden data-api="map" data-star="{esc(name)}" data-site="{esc(site_nm)}" '
+                 f'data-d="{esc(ref_utc)}" title="Make the world visibility map of this event (about 5 s), then '
+                 f'open it">Map…</button> ')
+    gsvg = str(r.get("graze_svg") or "").strip()
+    gsite = str(r.get("site_name") or "").strip()
+    if gsvg:                                                  # the graze diagram and its lines on the map
+        pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{urllib.parse.quote(gsvg.replace(os.sep, "/"))}" '
+                 f'data-wide="1" data-t="{esc(name + " · graze" + (" from " + gsite if gsite else ""))}" title="The graze: the star hidden behind the '
+                 f'limb\'s mountains, seen from places across the limit line">Graze</button> ')
+        if e.get("gkey"):
+            pbtn += (f'<button class="mapbtn" type="button" data-k="{esc(e["gkey"])}" data-t="{esc(name + " · graze" + (" from " + gsite if gsite else ""))}" '
+                     f'title="The graze limit lines near the site">Graze map</button> ')
+    elif ref_utc and (str(r.get("graze")).lower() == "true" or (num(r.get("limb_dist_km")) or 99) < 20.0):
+        pbtn += (f'<button class="mkmap" type="button" hidden data-api="graze" data-star="{esc(name)}" data-site="{esc(site_nm)}" '
+                 f'data-d="{esc(ref_utc)}" title="Analyse the graze near the site: the limit lines and who sees '
+                 f'which disappearances and reappearances across them (about 20 s)">Graze…</button> ')
     if pbtn:
         tools = tools.replace('<td class="tools">', '<td class="tools">' + pbtn, 1)
     if str(r.get("graze")).lower() == "true":                 # near the limit: several D/R over the mountains
@@ -1439,10 +1553,18 @@ def html_row_moon(e):
     dash, minus = "\u2014", "\u2212"                          # (no backslash inside an f-string's braces: Python < 3.12)
     dur_t = dash if not dur else f"{dur / 60:.1f} min"
     wax_t = "+" if wax else minus
+    kept = str(r.get("kept")).lower() == "true"
+    keep_btn = ""
+    if ref_utc:                                               # ☆/★: keep it through fresh lists (GUI: MOONMAP_JS)
+        keep_btn = (f'<button class="keepbtn{" on" if kept else ""}" type="button" disabled data-star="{esc(name)}" data-site="{esc(site_nm)}" '
+                    f'data-d="{esc(ref_utc)}" title="{"Kept: stays in the list when a run starts a fresh one; click to "
+                    "unstar" if kept else "Keep this event: it stays in the list when a run starts a fresh one"}">'
+                    f'{"★" if kept else "☆"}</button> ')
     return (
-        f'<tr{filter_attrs(e)}><td data-s="{esc(name)}" title="{esc(tip)}">{esc(name)}'
+        f'<tr{filter_attrs(e)}><td data-s="{esc(name)}" title="{esc(tip)}">{keep_btn}{esc(name)}'
         + (f' <span class="badge kind">{esc(src)}</span>' if src and src != "Gaia" else "") + name_mark + '</td>'
-        f'<td data-s="{d_ts:.2f}" title="date of the disappearance (UT)">{esc(e["when"].strftime("%Y-%b-%d"))}</td>'
+        + f'<td data-s="{esc(site_nm)}">{esc(site_nm)}</td>'
+        + f'<td data-s="{d_ts:.2f}" title="date of the disappearance (UT)">{esc(e["when"].strftime("%Y-%b-%d"))}</td>'
         f'{contact("D")}{contact("R")}'
         f'<td class="num" data-s="{s(dur)}">{dur_t}</td>'
         f'<td class="num mag" data-s="{s(e["mag"])}">{fmt(e["mag"])}{star_mark(e)}{twilight_mark(e)}</td>'
@@ -1729,7 +1851,8 @@ def filter_attrs(e):
         ("wds", bool(e.get("wds"))), ("var", bool(e.get("var"))), ("twin", bool(e.get("twin"))),
         ("twi", bool(twilight_text(e.get("sun")))), ("hz", (e.get("hz") or ("",))[0] in ("behind", "near")),
         ("est", not e.get("body") and size_estimated(e)),
-        ("moon", not e.get("body") and bool(binaries.short(e["tid"])))) if ok]
+        ("moon", not e.get("body") and bool(binaries.short(e["tid"]))),
+        ("kept", str((e.get("rec") or {}).get("kept")).lower() == "true")) if ok]
     v = lambda x, nd=3: "" if x is None else f"{x:.{nd}f}"
     dur = e.get("contact_dur") if e.get("body") and e.get("contact_dur") else e.get("dur")
     chance = None if e.get("p_site") is None else 100.0 * e["p_site"]
@@ -1787,9 +1910,9 @@ def event_select(groups):
             'reports of one occultation">event <select data-s="evt">' + opt("", "any") + body + '</select></label>')
 
 
-def filter_bar(groups=None, nres=False):
+def filter_bar(groups=None, nres=False, kept=False):
     """The filter bar; the Observation Manager adds the event choice (groups from group_events) and 'results per
-    event' (nres)."""
+    event' (nres); the Moon list 'only kept' (kept)."""
     num = lambda key, label, unit, step, tip: (
         f'<label title="{esc(tip)}">{label} <input type="number" step="{step}" data-f="{key}">{unit}</label>')
     hide = "".join(f'<label><input type="checkbox" data-h="{k}">{esc(t)}</label>' for k, t in FILTER_FLAGS)
@@ -1824,7 +1947,9 @@ def filter_bar(groups=None, nres=False):
                       "stations, sites or reports; the archive: observers); 2 = multi-chord events") if nres else "")
                if groups or nres else "")
             + '</div><div class="frow"><span class="flab">hide:</span>' + hide
-            + '<span class="flab">only:</span><label><input type="checkbox" data-o="moon">+moon</label></div>'
+            + '<span class="flab">only:</span><label><input type="checkbox" data-o="moon">+moon</label>'
+            + ('<label title="only the starred (kept) events"><input type="checkbox" data-o="kept">★ kept</label>'
+               if kept else '') + '</div>'
             '<div class="frow"><select id="fset" aria-label="Saved filter sets"></select>'
             '<button class="mapbtn" id="fsave" type="button">Save as…</button>'
             '<button class="mapbtn" id="fdel" type="button">Delete</button>'
@@ -1992,6 +2117,7 @@ def to_html(events, meta):
         body = "".join(html_row_observed(e) for e in events)
     elif meta.get("layout") == "moon":                             # lunar occultations: D and R at the site
         head = ('<th data-k>Star</th>'
+                + '<th data-k title="Site the event was computed for; Map…, Graze… and ☆ act on this site\'s row">Site</th>' +
                 f'<th class="{on("date").strip()}" data-k title="Date of the disappearance, UT">Date</th>'
                 '<th data-k title="Disappearance (D): time UT, limb (dark/bright), position angle PA and cusp angle CA '
                 '(+ dark limb, - bright limb; N/S: the nearer cusp); greyed: not observable with the limits">D (UT)</th>'
@@ -2019,7 +2145,7 @@ def to_html(events, meta):
         body = "".join(html_row_body(e) for e in events)
     else:
         body = "".join(html_row(e) for e in events)
-    table = (filter_bar(meta.get("groups"), meta.get("nres")) + f'<div class="wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+    table = (filter_bar(meta.get("groups"), meta.get("nres"), kept=meta.get("layout") == "moon") + f'<div class="wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
              if events else '<div class="wrap"><div class="empty">No events match.</div></div>')
     if fav and not pick:
         opts = "".join(f"<option>{esc(x)}</option>" for x in meta.get("statuses", ()))
@@ -2063,7 +2189,7 @@ def to_html(events, meta):
 <li>Map shows the path on an interactive map (needs internet for the map tiles) and links the closest centre-line point in Google Maps. Google Maps itself cannot load a local KML file: use the KML link with Google Earth, or import it in My Maps (Create a new map, then Import).</li>
 </ul>
 </details>
-</main>{DIALOG if paths else ''}<script>{JS}</script>{map_script(paths, meta) if paths else ''}{PREVIEW_DIALOG if n_prev else ''}{TOAST_JS}{horizon_js(events, meta)}{FILTER_JS}{AZ_JS}{(FAVPAGE_CSS if fav else "") + PICK_JS if pick else FAVPAGE_JS if fav else FAV_JS}{OBS_JS if meta.get("layout") == "observed" and not pick else ""}{KSTARS_JS.replace("__SITE__", json.dumps(meta.get("site")))}</body></html>
+</main>{DIALOG if paths else ''}<script>{JS}</script>{map_script(paths, meta) if paths else ''}{PREVIEW_DIALOG if n_prev else ''}{TOAST_JS}{horizon_js(events, meta)}{FILTER_JS}{AZ_JS}{(FAVPAGE_CSS if fav else "") + PICK_JS if pick else FAVPAGE_JS if fav else FAV_JS}{OBS_JS if meta.get("layout") == "observed" and not pick else ""}{MOONMAP_JS if meta.get("layout") == "moon" else ""}{KSTARS_JS.replace("__SITE__", json.dumps(meta.get("site")))}</body></html>
 """
 
 
@@ -2194,6 +2320,16 @@ def main(argv=None):
     paths = {}
     if fmt_name == "html" and not a.no_embed:
         for e in events:
+            gk = str(e["rec"].get("graze_kml") or "").strip()     # a Moon event's graze lines (graze.py)
+            if gk:
+                gk_abs = gk if os.path.isabs(gk) else os.path.join(out_dir, gk)
+                if os.path.isfile(gk_abs):
+                    try:
+                        key = os.path.splitext(os.path.basename(gk_abs))[0]
+                        paths[key] = kml_to_data(gk_abs)
+                        e["gkey"] = key
+                    except (ET.ParseError, ValueError, OSError):
+                        pass
             if e["kml_abs"]:
                 key = os.path.splitext(os.path.basename(e["kml_abs"]))[0]
                 try:

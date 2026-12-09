@@ -51,6 +51,22 @@ Each observable contact gets a preview (report buttons "D", "R"): the sky around
 preview's size (x `moon_preview_scale`), the Moon with its lit part, the stars, the star's track with time marks, the
 camera frame, and a magnifier of the limb at true scale (40": mountains and valleys at the contact).
 
+Events of stars brighter than `moon_map_gmax` (G 6) get a world visibility map (report: Map): where on Earth D
+and R are seen (filled areas), the northern and southern limits, D and R with the Moon on the horizon, the Sun on the
+horizon at D, the dark/bright limb boundary, D-time lines; it opens zoomed to the visible areas (`moonmap.py`, ~5 s per
+map; Regulus 2026 Feb 3 checked against in-the-sky.org's map). Any other event: "Map…" in its row (report opened
+from the GUI): the map is made on request (~5 s) and opens. Moon tab: "Maps for stars G ≤" sets the limit.
+
+**Grazes within reach**: tick "Grazes within the site's reach" in the Moon tab: the search adds the grazes whose
+limit line passes within the site's reach (Site tab, reach km), where the star is not covered at the site itself.
+Their rows show the time at the line, its distance and direction ("48 km NW"), which limit, and the nearest point;
+Graze… gives the diagram there. (Command line: `pysyzygos moon --grazes [--graze-reach KM]`.)
+
+**Keeping events**: the ☆ in a row (report opened from the GUI) stars the event: it stays in the Moon list when a
+run starts a fresh list, until you unstar it (★). Filter: "only: ★ kept". A later run that finds the same event
+again (same star and site) gives its new row the star and keeps the maps and graze diagrams made for it. Not mixed
+with the asteroid favorites. (Command line: `pysyzygos moon --keep|--unkeep STAR_NAME UTC`.)
+
 **System tab, "Hipparcos stars"**: tick to download (8 MB), untick to delete.
 
 **Command line**:
@@ -218,6 +234,28 @@ event; phase 2, with the limb profile), the Jupiter limit lines of Sep 8 and Oct
 tables (Venus Jun 17, Jupiter Sep 8 / Oct 6 with Io and Ganymede, Mercury Feb 18/19): for planets as occulted
 objects.
 
+### To follow up: eta Leonis graze, 2027-01-24 (a lucky find)
+
+Found 2026-12-08 by the first "Grazes within the site's reach" search at a user's site (PySyzygos 1.9.0, Gaia DR4
+catalog, LOLA profile). Kept here to compare against IOTA's 2027 graze list once it is published (RASC Observer's
+Handbook 2027, `occultations.org/publications/rasc/2027/nam27grz.htm`; not there on 2026-12-08, the folder holds the
+asteroid files only).
+
+| Item | Our prediction |
+|---|---|
+| star | eta Leonis, HIP 49637, Gaia DR4 3879879704937353984, G 3.88 |
+| limit | northern limit, bright limb, CA -11 deg (N cusp side), PA 34.9 deg |
+| Moon / Sun | 94.7 % lit, waning; Moon 40.9 deg up (az 235.7); Sun -30.8 deg |
+| point on the line | 45.73872 N, 85.9446 W (sea level, smooth limb 1738.09 km) at 2027-01-24 10:16:22.42 UTC |
+| occultation anywhere on Earth | 08:11:39 - 12:03:38 UTC |
+| graze zone (LOLA) | events from -0.2 to +12 km across the line (into the zone) |
+
+Independent check (2026-12-08, astropy + DE440 via jplephem, no SPICE, at that point): closest approach at
+10:16:22.42 UTC (equal to 0.01 s), 1737.87 km from the Moon's center vs our 1738.09 (-0.22 km in the plane,
+~0.6 km on the ground; mostly astropy's aberration convention, see "Aberration" above); 1 km north/south of the
+point changes the distance by 0.38 km. To do when IOTA's 2027 lines appear: grazecheck.py on this event (line
+offset along the whole path, time at their longitudes), and, if observed, the archive's chords.
+
 ## The lunar limb profile: background
 
 The limb seen against a star is not the mean sphere: mountains and valleys along the line of sight raise or lower it
@@ -335,6 +373,12 @@ on the ground instead of the times. Aim for the profile: ~10 m in heights (the d
   profile); refraction at low altitude (as the archive's reductions); double stars (WDS) at lunar events.
 - Phase 2: done: LOLA download, profile-corrected D/R, graze flag; open: profile plot, graze limit lines and
   planning (below), finer grids as add-ons, the ~85 m constant against Occult.
+- Grazes: BUILT 2026-12-08 (steps 1, 2 and 5-in-part below; `graze.py`): limit lines checked against IOTA's 150
+  lines of 2026 (1738.09 km smooth limb: +13 m median, 136 m MAD, 1,477 points; owc_refs/lunar_rasc2026/
+  grazecheck.py), the graze diagram across the line on the LOLA profile (report "Graze…" on request, ~20 s), the
+  lines on the map; grazes within the site's reach (4, Moon tab checkbox: the line's distance and direction, the
+  nearest point). Open: eta Leonis 2027-01-24 against IOTA's 2027 list (Checks, "To follow up"), station planning (3), check against observed grazes of the archive (5), Fresnel/star size
+  marks.
 - Grazes (plan, 2026-12-07; phase 2, after the profile): near a limit the star's track relative to the Moon is
   almost tangent and cuts through the limb profile: each mountain gives a D, each valley an R; an observer's offset
   across the limit line shifts that track by the same distance, so the 2-3 km graze zone maps offset -> D/R

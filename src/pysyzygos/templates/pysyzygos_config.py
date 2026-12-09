@@ -153,6 +153,9 @@ moon_min_alt = None         # lowest Moon altitude (deg); None: the site's min_a
 moon_max_sun_alt = None     # highest Sun altitude (deg); None: the site's max_sun_alt
 moon_previews = True        # a preview per observable D and R (the sky and the limb at the contact, with a magnifier)
 moon_preview_scale = 1.0    # its field: this x the asteroid preview's (3 x the camera field, at least 10'); 2: twice
+moon_maps = True            # a world visibility map (report: Map) of the events of stars brighter than moon_map_gmax
+moon_map_gmax = 6.0         # ... (~5 s per map at the default grid)
+moon_map_grid_deg = 1.0     # the map's grid (deg); 0.5: finer lines, ~4 x the time
 
 ## cache folder for all tools (asteroid SPKs, SBDB downloads). /dev/shm is RAM on Linux (fast, emptied on reboot);
 ## elsewhere the system temp folder is used. Set any folder here, e.g. cache_path = "C:/pysyzygos_cache"

@@ -40,7 +40,17 @@ def panel(pg):
                                    value=st.get("moon_bright_gmax", lunar.DEFAULTS["moon_bright_gmax"]),
                                    min=-2, max=12, step=0.5).classes("w-40").tooltip(
                 "Faintest star at the sunlit limb: its glare hides fainter stars")
-            pg.m_fresh = ui.checkbox("Start a fresh list", value=st.get("moon_fresh", True))
+            pg.m_mapg = ui.number("Maps for stars G ≤", value=st.get("moon_map_gmax", 6.0), min=-2, max=16,
+                                  step=0.5).classes("w-40").tooltip(
+                "A world visibility map (report: Map) for each observable event of a star at least this bright; "
+                "about 5 s per map, so a high limit makes long runs slower")
+            pg.m_grazes = ui.checkbox("Grazes within the site's reach", value=st.get("moon_grazes", False)).tooltip(
+                "Also the grazing occultations whose limit line passes within the site's reach (Site tab, reach km), "
+                "where the star is not covered at the site itself: their rows show the line's distance and direction "
+                "and the nearest point; Graze… gives the diagram there")
+            pg.m_fresh = ui.checkbox("Start a fresh list", value=st.get("moon_fresh", True)).tooltip(
+                "On: the run's events replace the list, except the starred (★ kept) ones, which stay until you "
+                "unstar them. Off: the events are added to the list")
             pg.m_profile = ui.checkbox("Exact limb (LOLA profile)", value=st.get("moon_profile", True)).tooltip(
                 "On: D and R on the real limb (mountains and valleys; System tab installs it; ~0.3 s from IOTA's "
                 "predictions). Off: a smooth limb, faster for long windows (a year: ~30 s instead of ~2.5 min), "
@@ -65,7 +75,8 @@ def handlers(pg):
     """The Moon tab's functions, as attributes of pg."""
     def moon_remember(*_):
         save_ui_state(moon_days=pg.m_days.value, moon_gmax=pg.m_gmax.value, moon_bright_gmax=pg.m_bgmax.value,
-                      moon_fresh=bool(pg.m_fresh.value), moon_profile=bool(pg.m_profile.value))
+                      moon_fresh=bool(pg.m_fresh.value), moon_profile=bool(pg.m_profile.value),
+                      moon_map_gmax=pg.m_mapg.value, moon_grazes=bool(pg.m_grazes.value))
         moon_limits()
     pg.moon_remember = moon_remember
 
@@ -85,6 +96,10 @@ def handlers(pg):
                 "--gmax", str(float(pg.m_gmax.value)), "--bright-gmax", str(float(pg.m_bgmax.value))]
         if not pg.m_profile.value:
             args.append("--no-profile")
+        if pg.m_grazes.value:
+            args.append("--grazes")
+        if pg.m_mapg.value is not None:
+            args += ["--map-gmax", str(float(pg.m_mapg.value))]
         if pg.m_fresh.value:
             args.append("--fresh")
 
@@ -115,7 +130,7 @@ def handlers(pg):
 
 def connect(pg):
     """Remember the choices; the last report in the frame."""
-    for el in (pg.m_days, pg.m_gmax, pg.m_bgmax, pg.m_fresh, pg.m_profile):
+    for el in (pg.m_days, pg.m_gmax, pg.m_bgmax, pg.m_fresh, pg.m_profile, pg.m_mapg, pg.m_grazes):
         el.on_value_change(pg.moon_remember)
     pg.sel.on_value_change(lambda e: pg.moon_limits())
     pg.moon_limits()

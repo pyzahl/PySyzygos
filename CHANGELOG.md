@@ -6,7 +6,18 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Moon list: a ☆ in each row (report opened from the GUI) keeps the event: kept events stay in the list when a
+  run starts a fresh one, until they are unstarred (★ -> ☆). Found again by a later run (same star and site,
+  within 5 min), the new row takes over the star and the map/graze files made on request. Filter "only: ★ kept";
+  record field `kept`; `pysyzygos moon --keep|--unkeep STAR_NAME UTC`; route `/api/moon/keep`. Separate from the
+  asteroid favorites.
+
 ### Fixed
+- Moon report: a Site column, and the graze diagram/map titles name their site: the same event at two sites (kept
+  events of another site, runs added at another site) looked alike, and the graze map of the other site's row (its
+  observer pin) seemed not to follow the new site. Map…, Graze… and ☆ now name the row's site (`--event-site`): before,
+  they took the newest row of that star and time, which could be the other site's.
 - Results database: connections opening a NEW database file at the same moment (the GUI's start: a background task
   and the page) could fail with "database is locked" while switching it to WAL mode (that step is not covered by
   SQLite's busy timeout); `db.connect` now retries it briefly. The test for it failed about one run in three.
@@ -31,6 +42,40 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   into maps/ (`<stem>_<D|R>_<star>.svg`; ~0.25 s each); settings `moon_previews` (True), `moon_preview_scale` (1.0).
   Stars in the asteroid preview's photo style (BP-RP colours, core + halo, spikes on the brightest), including the
   Hipparcos stars Gaia lacks (colour from V-I: BP-RP ~ 1.2 (V-I)) and the occulted star itself.
+- Moon visibility maps (`moonmap.py`): for each observable event of a star brighter than `moon_map_gmax` (6) a
+  world map of where it is seen, in the report's Map dialog (the same Leaflet map and KML as the asteroid paths;
+  Google Earth too): northern and southern limits (dotted where the Moon is below the horizon), D and R with the
+  Moon on the horizon, the Sun on the horizon at D, the dark/bright limb boundary, D-time lines, and the areas where
+  D and R, only D or only R are seen (filled). It opens zoomed to the visible areas ("Whole path", "Zoom to
+  observer" as before). A lat/lon grid (`moon_map_grid_deg` 1) over the whole event in 1-min steps, contours by
+  marching squares; ~5 s per map. Moon tab: "Maps for stars G ≤" (remembered; `pysyzygos moon --map-gmax`). Any
+  other event's map on request: "Map…" in its row (report opened from the GUI) -> the GUI makes it (`/api/moon/map`
+  -> `pysyzygos moon --map-event STAR_NAME D_UTC`: the map from the record, the record gets map_kml, the list is
+  exported, the report rebuilt), the page reloads and opens it. The global start and end (the shadow cylinder touching the Earth's outline) are
+  in the map's title and the record. The report's map now reads KML polygons (filled areas) too. Checked on Regulus,
+  2026 Feb 3: the same band, limits and end curves as in-the-sky.org's map; global start 01:41:15 / end 05:49:41
+  UT vs their 01:40 / 05:48 (they likely count refraction at the horizon, ~0.6 deg; ours: geometric).
+- Moon grazes (`graze.py`): limit lines (`limit_point`, `limit_line`: where the star's ray just touches the smooth
+  limb, on a meridian, WGS84 at a height) and the graze near the site (`analyse`): the limit line at sea level and
+  at the site's height, the site's distance from it, and for observers at offsets across it (-4..+4 km, 0.1 km;
+  wider to include the site) the exact sequence of disappearances and reappearances on the LOLA profile. The graze
+  diagram (SVG: time across, offset up, the star hidden in black = the limb's mountains and valleys as seen across
+  the line; the limit line, the outermost event, the site) and the lines as KML (report: "Graze map"). On request in
+  the report: "Graze…" in rows near a limit (graze flag, or the star passing < 20 km inside the limb), via the GUI
+  (`/api/moon/graze` -> `pysyzygos moon --graze-event STAR_NAME D_UTC`, ~20 s), then "Graze" (diagram) and "Graze
+  map". Records: star_dir (the corrected direction), graze_svg, graze_kml, graze_dist_km, graze_side, graze_band.
+  Checked against IOTA's 150 graze lines of 2026 (RASC Observer's Handbook, `nam26grz.txt`): with the smooth limb of
+  1738.09 km (Occult's) our lines lie +13 m (median) from theirs, 136 m MAD, on 1,477 points (northern -56 m,
+  southern +30 m), times +1.1 s; with LOLA's 1737.4 km they lie 0.64 km off: IOTA's graze lines use 1738.09 km.
+- Grazes within the site's reach: Moon tab "Grazes within the site's reach" (remembered; `pysyzygos moon --grazes`,
+  `--graze-reach KM` instead of the site's reach_km). The search then also takes stars whose ray passes within the
+  reach of the limb (in the sky plane, at most the distance on the ground) and, where the star is not covered at the
+  site, finds the nearest point of the limit line (`lunar.graze_near`: exact limit points on the site's meridian and
+  at the perpendicular's foot, the site's height) and checks the Moon, the Sun and the limb there (`_graze_event`).
+  Their rows join the Moon list (fresh or added, as the occultations): the time at the line, "graze dark/bright",
+  distance and direction from the site ("48 km NW"), northern/southern limit, the nearest point, PA, CA; Map… and
+  Graze… work for them (the diagram at that line). Records: graze_only, graze_line_dist_km/_bearing/_dir/_lat/_lon/
+  _side; d_utc/r_utc empty. Cost: a 30-day search with 150 km reach 37 s instead of 35 s (9 grazes at Home Front).
 - Checks of the profile: at 377 observed contacts of the Lunar Occultation Archive our limb heights equal Occult's
   to 14 m (MAD) after a constant 0.685 km (Occult measures them from 1738.09 km = 0.2725076 x 6378.14 km), and the
   observed stars sit 27 m (median, 19 m MAD) above our profile limb (829 m MAD with the smooth limb). Against the

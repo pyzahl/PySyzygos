@@ -534,6 +534,81 @@ def main():
         favorites.write_page()
         return {"ok": ok, "msg": msg}
 
+    def _last_line(out):
+        """A process's last output line (an error's message, not its traceback); the whole output goes to the GUI's terminal."""
+        lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+        if lines:
+            print("moon request failed:\n" + out.strip()[-3000:], file=sys.stderr, flush=True)
+        return lines[-1][:300] if lines else "no output"
+
+    @app.get("/api/moon/map")
+    async def moon_map(star: str, d: str, site: str = ""):
+        """The Moon report's 'Map…': the visibility map of one event (pysyzygos moon --map-event, a process: SPICE),
+        then the Moon report again; answers the map's key, which the page opens after reloading."""
+        from pysyzygos import lunar
+        from pysyzygos.gui_common import PYSYZYGOS
+        env = dict(os.environ, PYSYZYGOS_HOME=ROOT, PYTHONUNBUFFERED="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        env["PYTHONPATH"] = os.pathsep.join(x for x in (os.path.dirname(PKG), env.get("PYTHONPATH")) if x)
+
+        async def run_(*args):
+            p = await asyncio.create_subprocess_exec(*PYSYZYGOS, *args, cwd=ROOT, env=env,
+                                                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            out, _ = await p.communicate()
+            return p.returncode, out.decode("utf-8", "replace")
+        rc, out = await run_("moon", "--map-event", star, d, *(("--event-site", site) if site else ()))
+        key = next((ln.split("=", 1)[1].strip() for ln in out.splitlines() if ln.startswith("MAPKEY=")), "")
+        if rc != 0 or not key:
+            msg = next((ln for ln in out.splitlines() if ln.startswith("no map:")), _last_line(out))
+            return {"ok": False, "msg": msg}
+        rc, out = await run_("report", lunar.CSV, "-o", lunar.HTML, "--layout", "moon")
+        if rc != 0:
+            return {"ok": False, "msg": "the map was made, the report failed: " + _last_line(out)}
+        return {"ok": True, "key": key}
+
+    @app.get("/api/moon/graze")
+    async def moon_graze(star: str, d: str, site: str = ""):
+        """The Moon report's 'Graze…': the graze diagram and lines of one event near the run's site (pysyzygos moon
+        --graze-event, a process), then the report again; answers the diagram's path (the page opens it)."""
+        from pysyzygos import lunar
+        from pysyzygos.gui_common import PYSYZYGOS
+        env = dict(os.environ, PYSYZYGOS_HOME=ROOT, PYTHONUNBUFFERED="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        env["PYTHONPATH"] = os.pathsep.join(x for x in (os.path.dirname(PKG), env.get("PYTHONPATH")) if x)
+
+        async def run_(*args):
+            p = await asyncio.create_subprocess_exec(*PYSYZYGOS, *args, cwd=ROOT, env=env,
+                                                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            out, _ = await p.communicate()
+            return p.returncode, out.decode("utf-8", "replace")
+        rc, out = await run_("moon", "--graze-event", star, d, *(("--event-site", site) if site else ()))
+        svg = next((ln.split("=", 1)[1].strip() for ln in out.splitlines() if ln.startswith("GRAZESVG=")), "")
+        if rc != 0 or not svg:
+            msg = next((ln for ln in out.splitlines() if ln.startswith("no graze:")), _last_line(out))
+            return {"ok": False, "msg": msg}
+        rc, out = await run_("report", lunar.CSV, "-o", lunar.HTML, "--layout", "moon")
+        if rc != 0:
+            return {"ok": False, "msg": "the graze was analysed, the report failed: " + _last_line(out)}
+        import urllib.parse
+        return {"ok": True, "svg": urllib.parse.quote(os.path.relpath(svg, ROOT).replace(os.sep, "/"))}
+
+    @app.get("/api/moon/keep")
+    async def moon_keep(star: str, d: str, on: int = 1, site: str = ""):
+        """The Moon report's ☆: star (keep) or unstar an event of the current Moon list (kept ones stay in a fresh
+        list), then the report again in the background (the page marks the row itself)."""
+        from pysyzygos import config as cfg, lunar, db
+        from pysyzygos.gui_common import PYSYZYGOS
+        try:
+            lunar.set_kept(os.path.join(ROOT, getattr(cfg, "results_db", db.DEFAULT)), star, d, on=bool(on),
+                           csv_path=os.path.join(ROOT, lunar.CSV), site=site or None)
+        except LookupError as ex:
+            return {"ok": False, "msg": str(ex)}
+        env = dict(os.environ, PYSYZYGOS_HOME=ROOT, PYTHONUNBUFFERED="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        env["PYTHONPATH"] = os.pathsep.join(x for x in (os.path.dirname(PKG), env.get("PYTHONPATH")) if x)
+        p = await asyncio.create_subprocess_exec(*PYSYZYGOS, "report", lunar.CSV, "-o", lunar.HTML, "--layout", "moon",
+                                                 cwd=ROOT, env=env, stdout=asyncio.subprocess.DEVNULL,
+                                                 stderr=asyncio.subprocess.DEVNULL)
+        await p.wait()
+        return {"ok": True, "on": bool(on)}
+
     @app.get("/api/favorites/add")
     def favorites_add(tid: str, utc: str, site: str = ""):
         """Star a results row: the event of that row's site (a list can hold the same event at several sites:
