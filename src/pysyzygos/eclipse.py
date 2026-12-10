@@ -1,0 +1,394 @@
+"""Solar eclipses (Moon tab "Solar eclipses", `pysyzygos moon --eclipses`): the Sun as a target of moonbodies.py's
+solver: type, C1-C4, maximum, magnitude and obscuration at a site; the central line and the limits of totality or
+annularity; a world map and a picture of the phases.
+
+Sizes (the usual ones of published predictions, so that the times compare): the Sun's radius is a setting
+(`sun_radius_arcsec` at 1 AU; 959.63" = 696,000 km); the Moon has two radii, as in NASA's tables: OUTER_KM (k =
+0.272508, mean limb) for C1 and C4, INNER_KM (k = 0.272281) for C2, C3 and the path: totality lasts only while the
+deepest valleys cover the Sun as well. The real limb (valleys and mountains at the event's libration) is a later step:
+C2 and C3 can differ by a few seconds.
+
+The path is computed from each ground point itself (light times from there), not on the map's grid: a path of totality is
+only 100-250 km wide.
+
+Import-safe: SPICE is passed in.
+"""
+import math
+import os
+
+import numpy as np
+
+from pysyzygos import lunar, moonbodies as B
+
+TARGET, SUN = "S:Sun", "SUN"
+EARTH_EQ_KM = 6378.137
+OUTER_KM = 0.272508 * EARTH_EQ_KM                # 1738.09
+INNER_KM = 0.272281 * EARTH_EQ_KM                # 1736.65
+SUN_RADIUS_ARCSEC = 959.63
+SUN_MAG = -26.7
+SAFETY = "Never look at the Sun without a certified solar filter, also in front of optics; only totality itself is safe."
+
+
+def sun_radius_km(arcsec=SUN_RADIUS_ARCSEC):
+    return B.AU_KM * math.sin(math.radians(float(arcsec) / 3600.0))
+
+
+# ----------------------------------------------------------------------------------------------- at a site
+def solve(obs, et_guess, half_s=600.0, r_sun=None):
+    return B.solve(obs, SUN, r_sun or sun_radius_km(), et_guess, half_s, moon_km=OUTER_KM, inner_km=INNER_KM)
+
+
+def magnitude(sol):
+    """Eclipse magnitude: the covered part of the Sun's diameter; total and annular: the ratio of the diameters."""
+    s, m, r = sol["sep"], sol["rho_moon"], sol["rho_target"]
+    return m / r if sol["type"] != "partial" else (m + r - s) / (2 * r)
+
+
+def new_moons(spice, et0, et1):
+    """Times of the geocentric approaches of Moon and Sun close enough for an eclipse somewhere on Earth."""
+    ets = np.arange(et0 - 8 * 3600.0, et1 + 8 * 3600.0, 3600.0)
+    pos = lambda n: lunar.unit(np.array([np.asarray(spice.spkpos(n, float(t), "J2000", "CN", "EARTH")[0], float)
+                                         for t in ets]))
+    a = np.degrees(np.arccos(np.clip(np.sum(pos(lunar.MOON) * pos(SUN), axis=1), -1, 1)))
+    k = np.flatnonzero((a[1:-1] <= a[:-2]) & (a[1:-1] < a[2:]) & (a[1:-1] < 2.0)) + 1
+    return [float(ets[i]) for i in k]
+
+
+def contact(obs, et):
+    """The Sun at et, and where on its edge the Moon's centre lies: position angle p (from the Sun's north through east)
+    and v (from the point nearest the zenith, the same way round)."""
+    M, S = obs.target(lunar.MOON, et), obs.target(SUN, et)
+    u = lunar.unit(S)
+    d = lunar.unit(M) - u
+    p = lunar.position_angle(S, d - np.dot(d, u) * u)
+    zen = obs._rot(et) @ obs.up_itrf
+    q = lunar.position_angle(S, zen - np.dot(zen, u) * u)
+    alt, az = obs.alt_az(et, S)
+    return dict(pa=p % 360.0, v=(p - q) % 360.0, alt=alt, az=az)
+
+
+def seen(obs, sol, r_sun, step_s=60.0):
+    """(largest obscuration, its time) while the Sun's centre is above the horizon; (0, None) if it never is."""
+    best = (0.0, None)
+    for t in [sol["et_ca"], *np.arange(sol["c1"], sol["c4"], step_s)]:
+        if obs.alt_az(t, obs.target(SUN, t))[0] > 0:
+            c = B.coverage(*B.state(obs, SUN, r_sun, t, OUTER_KM))
+            if c > best[0] + 1e-9:
+                best = (c, float(t))
+    return best
+
+
+def event(obs, spice, sol, r_sun):
+    """The eclipse as an event of lunar.search's kind (D = C1, R = C4), ev['body'] as moonbodies', ev['eclipse']."""
+    utc = lambda t: "" if t is None else spice.et2utc(t, "ISOC", 2)
+    cov, t_seen = seen(obs, sol, r_sun)
+    ev = dict(star=0, name="Sun", g=SUN_MAG, kind=0, star_source="JPL", hip=0, star_sigma_mas=None, bp_rp=None,
+              parallax_mas=0.0, corr_parallax_mas=0.0, corr_deflection_mas=0.0, et_ca=sol["et_ca"], profile="", s=None,
+              graze=False, crossings=[], waxing=False,
+              miss_km=lunar.miss_km(obs, sol["et_ca"], lunar.unit(obs.target(SUN, sol["et_ca"]))))
+    ev["limb_dist_km"] = OUTER_KM - ev["miss_km"]
+    ev["body"] = dict(target=TARGET, spice=SUN, type=sol["type"], diam_arcsec=2 * math.degrees(sol["rho_target"]) * 3600.0,
+                      r_km=r_sun, coverage=B.coverage(sol["sep"], sol["rho_moon"], sol["rho_target"]),
+                      max_utc=utc(sol["et_ca"]),
+                      **{k: (sol[k], utc(sol[k])) for k in ("c1", "c2", "c3", "c4", "mid_d", "mid_r")})
+    mx = contact(obs, sol["et_ca"])
+    ev["eclipse"] = dict(magnitude=magnitude(sol), max_alt=mx["alt"], max_az=mx["az"], seen_coverage=cov,
+                         seen_utc=utc(t_seen), central_s=sol["c3"] - sol["c2"] if sol["c2"] is not None else None)
+    for tag, k in (("D", "c1"), ("R", "c4")):
+        c = contact(obs, sol[k])
+        miss = lambda t: lunar.miss_km(obs, t, lunar.unit(obs.target(SUN, t)))
+        ev[tag] = dict(et=sol[k], utc=utc(sol[k]), pa=c["pa"], v=c["v"], alt=c["alt"], az=c["az"], sun_alt=c["alt"],
+                       ca=0.0, cusp="", limb="", elong=0.0, illum=0.0, vn_kms=miss(sol[k] + 0.5) - miss(sol[k] - 0.5),
+                       dist_km=float(np.linalg.norm(obs.target(lunar.MOON, sol[k]))), visible=c["alt"] > 0)
+    B.set_place(ev, obs, SUN)
+    return ev
+
+
+def search(spice, obs, et0, et1, r_sun=None, keep_all=False, log=print):
+    """Solar eclipses at obs in [et0, et1]; only those with some of it above the horizon unless keep_all."""
+    r_sun = r_sun or sun_radius_km()
+    out = []
+    for et_geo in new_moons(spice, et0, et1):
+        for t in B.approaches(obs, SUN, et_geo):
+            sol = solve(obs, t, 1.5 * B.NEAR_STEP_S, r_sun)
+            if sol is None or sol["c4"] < et0 or sol["c1"] > et1:
+                continue
+            ev = event(obs, spice, sol, r_sun)
+            if keep_all or ev["eclipse"]["seen_coverage"] > 0:
+                out.append(ev)
+    log(f"Sun: {len(out)} eclipses at the site")
+    return out
+
+
+def record_fields(ev):
+    """The extra record fields of an eclipse (after moonbodies.record_fields')."""
+    e = ev.get("eclipse")
+    if not e:
+        return {}
+    r = lambda v, n: None if v is None else round(v, n)
+    return dict(eclipse_mag=r(e["magnitude"], 4), eclipse_max_alt=r(e["max_alt"], 2), eclipse_max_az=r(e["max_az"], 2),
+                eclipse_seen=r(e["seen_coverage"], 4), eclipse_seen_utc=e["seen_utc"], eclipse_central_s=r(e["central_s"], 2),
+                d_v=r(ev["D"]["v"], 1), r_v=r(ev["R"]["v"], 1))
+
+
+# ----------------------------------------------------------------------------------------------- the path
+def central_point(spice, et, passes=4):
+    """(lat, lon) of the central line at et: where Moon and Sun are seen exactly in line (light times from that point);
+    None when the shadow's axis misses the Earth."""
+    from pysyzygos import earth
+    R = np.asarray(spice.pxform("J2000", "ITRF93", float(et)), float)
+    M = np.asarray(spice.spkpos(lunar.MOON, float(et), "J2000", "CN", "EARTH")[0], float)
+    S = np.asarray(spice.spkpos(SUN, float(et), "J2000", "CN", "EARTH")[0], float)
+    lonlat = None
+    for _ in range(passes):
+        w = lunar.unit(M - S)
+        try:
+            p = np.asarray(spice.surfpt(R @ M, R @ w, earth.A_KM, earth.A_KM, earth.C_KM), float)
+        except Exception:                                # noqa: BLE001 (SpiceyPy: NotFoundError, the ray misses)
+            return None
+        lon, lat, _h = spice.recgeo(p, earth.A_KM, earth.F)
+        lonlat = math.degrees(lat), math.degrees(lon)
+        obs = lunar.SiteObserver(spice, *lonlat, 0.0)
+        g = R.T @ p                                      # the bodies as this point sees them
+        M, S = g + obs.target(lunar.MOON, et), g + obs.target(SUN, et)
+    return lonlat
+
+
+def _limit(spice, lat, lon, north, east, et, r_sun, side, max_km=1200.0):
+    """The path's limit on one side of a central point: (lat, lon) where the inner phase just vanishes, going side *
+    (north, east) (unit vector on the ground); None if there is none within max_km (the path's ends)."""
+    from scipy.optimize import brentq, minimize_scalar
+    from pysyzygos import graze
+
+    def depth(x):
+        la, lo = graze._move(lat, lon, side * north * x, side * east * x)
+        obs = lunar.SiteObserver(spice, la, lo, 0.0)
+
+        def f(t):
+            s, m, r = B.state(obs, SUN, r_sun, et + t, INNER_KM)
+            return s - abs(m - r)
+        return float(minimize_scalar(f, bounds=(-900.0, 900.0), method="bounded", options={"xatol": 0.05}).fun)
+    a, b = 0.0, 40.0
+    if depth(a) >= 0:
+        return None
+    while depth(b) < 0:
+        a, b = b, 2 * b
+        if b > max_km:
+            return None
+    return graze._move(lat, lon, *(side * np.array([north, east]) * brentq(depth, a, b, xtol=0.01)))
+
+
+def path(spice, et_geo, r_sun=None, step_s=120.0, limits=True):
+    """The central path of the eclipse around et_geo: [dict(et, lat, lon, alt, type, dur_s, north, south)] (limits as
+    (lat, lon) or None), ends refined to the second; [] for an eclipse that is only partial on Earth."""
+    r_sun = r_sun or sun_radius_km()
+    ets = np.arange(et_geo - 5 * 3600.0, et_geo + 5 * 3600.0, 30.0)
+    hit = [t for t in ets if central_point(spice, t, passes=1) is not None]
+    if not hit:
+        return []
+
+    def edge(inside, outside):
+        while abs(inside - outside) > 0.5:
+            mid = 0.5 * (inside + outside)
+            inside, outside = (mid, outside) if central_point(spice, mid) is not None else (inside, mid)
+        return inside
+    t0, t1 = edge(hit[0] + 1.0, hit[0] - 30.0), edge(hit[-1] - 1.0, hit[-1] + 30.0)
+    # whole steps of UTC from the full hour (marks at 10 min must be among them; no leap second during an eclipse)
+    hour = spice.str2et(spice.et2utc(t0, "ISOC", 3)[:13].replace("T", " ") + ":00 UTC")
+    times = [t0] + [float(t) for t in np.arange(hour, t1, step_s) if t0 + 5 < t < t1 - 5] + [t1]
+    out = []
+    for t in times:
+        c = central_point(spice, t)
+        if c is None:
+            continue
+        obs = lunar.SiteObserver(spice, *c, 0.0)
+        sol = solve(obs, t, 300.0, r_sun)
+        row = dict(et=float(t), lat=c[0], lon=c[1], alt=obs.alt_az(t, obs.target(SUN, t))[0],
+                   type=sol["type"] if sol else "partial",
+                   dur_s=sol["c3"] - sol["c2"] if sol and sol["c2"] is not None else None, north=None, south=None)
+        if limits and row["dur_s"] is not None:
+            a, b = central_point(spice, t - 5.0), central_point(spice, t + 5.0)
+            if a and b:                                  # across the track on the ground
+                de = ((b[1] - a[1] + 180) % 360 - 180) * math.cos(math.radians(c[0]))
+                dn = b[0] - a[0]
+                n, e = np.array([de, -dn]) / math.hypot(de, dn)            # left or right of the motion ...
+                if n < 0:
+                    n, e = -n, -e                        # ... whichever points north
+                row["north"] = _limit(spice, *c, n, e, t, r_sun, 1)
+                row["south"] = _limit(spice, *c, n, e, t, r_sun, -1)
+        out.append(row)
+    return out
+
+
+# ----------------------------------------------------------------------------------------------- world map
+LEVELS = (0.2, 0.4, 0.6, 0.8)
+
+
+def map_fields(spice, et_ref, r_sun, grid_deg=1.0):
+    from pysyzygos import moonmap
+    return moonmap.fields(spice, None, et_ref, OUTER_KM, grid_deg=grid_deg, body=(SUN, r_sun), cover=True)
+
+
+def _dur(s):
+    return f"{int(round(s)) // 60} min {int(round(s)) % 60:02d} s"
+
+
+def kml(F, P, title, utc, site=None):
+    """KML of the eclipse: where it is seen at all, lines of equal coverage (the most seen with the Sun up), the maximum
+    at whole times, and the path P (central line with time marks, limits, the zone between them). utc(et) -> ISO text."""
+    from pysyzygos import moonmap as MM
+    lat, lon, pm = F["lat"], F["lon"], []
+    line = lambda name, col, w, pts: pm.append(
+        f'<Placemark><name>{name}</name><Style><LineStyle><color>{col}</color><width>{w}</width></LineStyle></Style>'
+        f'<LineString><tessellate>1</tessellate><coordinates>{MM._coords(pts)}</coordinates></LineString></Placemark>')
+    area = lambda name, col, pts: pm.append(
+        f'<Placemark><name>{name}</name><Style><LineStyle><width>0</width></LineStyle><PolyStyle><color>{col}</color>'
+        f'</PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>{MM._coords(pts)}</coordinates>'
+        f'</LinearRing></outerBoundaryIs></Polygon></Placemark>')
+    vis = np.where(np.abs(lat)[:, None] > 80.0, -1.0, F["vis"])          # (web maps end at 85 deg: else zoomed far out)
+    pad = np.pad(vis, 1, constant_values=-1.0)
+    plat = np.concatenate(([lat[0] - 1e-6], lat, [lat[-1] + 1e-6]))
+    plon = np.concatenate(([lon[0] - 1e-6], lon, [lon[-1] + 1e-6]))
+    for ring in MM.contours(pad, plat, plon, 0.0):
+        if len(ring) >= 4:
+            area("Eclipse visible (partial)", "400b9ef5", ring)
+    central = [p for p in P if p["dur_s"] is not None]
+    if central:
+        kind = {"total": "totality", "annular": "annularity"}.get(
+            max({p["type"] for p in central}, key=lambda k: sum(p["type"] == k for p in central)), "totality")
+        n, s = [p["north"] for p in central if p["north"]], [p["south"] for p in central if p["south"]]
+        if len(n) > 1 and len(s) > 1:
+            area(f"Path of {kind}", "803b291e", n + s[::-1] + n[:1])
+    for lv in LEVELS:
+        for ln in MM.contours(F["cover"], lat, lon, lv):
+            if len(ln) > 1:
+                line(f"Covered {100 * lv:.0f}% of the Sun", "ff0c58ea", 2, ln)
+    t0, t1 = F["global"]
+    if t0 is not None:
+        mx = np.where((F["vis"] > 0) & (F["alt_ca"] > 0), F["et_max"], np.nan)
+        step = 1800.0
+        base = t0 - (int(utc(t0)[14:16]) * 60 + float(utc(t0)[17:19])) % step
+        for t in np.arange(base + step, t1, step):
+            for ln in MM.contours(mx, lat, lon, float(t)):
+                if len(ln) > 1:
+                    line(f"Maximum at {utc(t + 0.5)[11:16]} UT", "ff8a8a8a", 1, ln)
+    if central:
+        for k, name in (("north", "northern"), ("south", "southern")):
+            pts = [p[k] for p in central if p[k]]
+            if len(pts) > 1:
+                line(f"Path limit, {name}", "ff2626dc", 2, pts)
+        line("Centre line", "ff3d8015", 3, [(p["lat"], p["lon"]) for p in P])
+        for p in P[1:-1]:
+            hm = utc(p["et"] + 0.5)[11:16]
+            if int(hm[3:]) % 10 == 0 and p["dur_s"] is not None:
+                pm.append(f'<Placemark><name>{hm} UT</name><description>{p["type"]}, {_dur(p["dur_s"])}, Sun '
+                          f'{p["alt"]:.0f}° up</description><Point><coordinates>{p["lon"]:.5f},{p["lat"]:.5f},0'
+                          f'</coordinates></Point></Placemark>')
+    if site:
+        pm.append(f'<Placemark><name>Observer</name><description>{site.get("name", "")}</description><Point>'
+                  f'<coordinates>{site["lon"]:.5f},{site["lat"]:.5f},0</coordinates></Point></Placemark>')
+    return ('<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+            f'<name>{title}</name>' + "".join(pm) + "</Document></kml>")
+
+
+def make_map(spice, et_ref, r_sun, path_out, site=None, grid_deg=1.0):
+    """Write the eclipse's map; returns (start, end) anywhere on Earth (ISO UTC, '' if unknown) and the path's kind
+    ('total', 'annular', 'hybrid' or 'partial')."""
+    utc = lambda t: spice.et2utc(float(t), "ISOC", 0)
+    F = map_fields(spice, et_ref, r_sun, grid_deg)
+    if F is None:
+        raise LookupError("the Moon's shadow does not reach the Earth near that time")
+    P = path(spice, et_ref, r_sun)
+    kinds = {p["type"] for p in P if p["dur_s"] is not None}
+    kind = "partial" if not kinds else kinds.pop() if len(kinds) == 1 else "hybrid"
+    g0, g1 = F["global"]
+    text = kml(F, P, f"Solar eclipse ({kind}) {utc(et_ref)[:10]}", utc, site)
+    os.makedirs(os.path.dirname(path_out) or ".", exist_ok=True)
+    with open(path_out + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(path_out + ".tmp", path_out)
+    return (utc(g0) if g0 else "", utc(g1) if g1 else ""), kind
+
+
+# ----------------------------------------------------------------------------------------------- the phases, drawn
+def phases(obs, spice, ev, site_name=""):
+    """Numbers for `phases_svg`: the disks at the contacts and the maximum, and the coverage over time."""
+    b, r_sun = ev["body"], ev["body"]["r_km"]
+    hms = lambda t: spice.et2utc(t, "ISOC", 0)[11:]
+
+    def view(label, t):
+        M, S = obs.target(lunar.MOON, t), obs.target(SUN, t)
+        n, e = lunar.sky_axes(S)
+        u = lunar.unit(S)
+        inner = label in ("C2", "C3")
+        rs, rm = B.ang_radius(r_sun, S), B.ang_radius(INNER_KM if inner else OUTER_KM, M)
+        d = lunar.unit(M) - u
+        zen = obs._rot(t) @ obs.up_itrf
+        return dict(label=label, time=hms(t), x=float(d @ e) / rs, y=float(d @ n) / rs, ratio=rm / rs,
+                    zen=math.atan2(float(zen @ e), float(zen @ n)), alt=obs.alt_az(t, S)[0])
+    keys = ["c1", "c2", "max", "c3", "c4"] if b["c2"][0] is not None else ["c1", "max", "c4"]
+    ts = np.linspace(b["c1"][0], b["c4"][0], 121)
+    return dict(type=b["type"], date=b["max_utc"][:10], site=site_name, coverage=b["coverage"], **ev["eclipse"],
+                views=[view(k.upper() if k != "max" else "maximum", ev["et_ca"] if k == "max" else b[k][0]) for k in keys],
+                t=(ts - ts[0]) / (ts[-1] - ts[0]), cov=[B.coverage(*B.state(obs, SUN, r_sun, t, OUTER_KM)) for t in ts],
+                alt=[obs.alt_az(t, obs.target(SUN, t))[0] for t in ts],
+                marks=[((ev["et_ca"] if k == "max" else b[k][0]) - ts[0]) / (ts[-1] - ts[0]) for k in keys])
+
+
+def phases_svg(d):
+    """SVG of the eclipse at a site: the Sun at each contact and at the maximum (north up, east left, a tick towards the
+    zenith), below them the covered part of the Sun and its altitude over time."""
+    n, w = len(d["views"]), 190
+    W, H = max(n * w, 600), 520
+    R = 58.0
+    esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
+    sub = (f"{100 * d['coverage']:.1f}% of the Sun covered, magnitude {d['magnitude']:.3f}"
+           + (f", {'totality' if d['type'] == 'total' else 'annularity'} {_dur(d['central_s'])}" if d["central_s"] else "")
+           + f" · Sun {d['max_alt']:.0f}° up at the maximum")
+    if 0 < d["seen_coverage"] < d["coverage"] - 0.005:
+        sub += f" · at most {100 * d['seen_coverage']:.0f}% with the Sun above the horizon"
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+         f'font-family="system-ui,sans-serif"><defs><radialGradient id="cor"><stop offset="0.5" stop-color="#e5e7eb" '
+         f'stop-opacity="0.75"/><stop offset="1" stop-color="#e5e7eb" stop-opacity="0"/></radialGradient></defs>'
+         f'<rect width="{W}" height="{H}" fill="#0b1020"/>',
+         f'<text x="14" y="24" fill="#e5e7eb" font-size="15" font-weight="600">Solar eclipse ({d["type"]}) {d["date"]} · '
+         f'{esc(d["site"])} · UT</text>',
+         f'<text x="14" y="44" fill="#9ca3af" font-size="12">{esc(sub)}</text>',
+         f'<text x="14" y="62" fill="#fbbf24" font-size="11">{SAFETY}</text>']
+    x0 = (W - n * w) / 2
+    for i, v in enumerate(d["views"]):
+        cx, cy = x0 + (i + 0.5) * w, 165.0
+        down = v["alt"] <= 0
+        total = d["type"] == "total" and v["label"] in ("C2", "maximum", "C3")
+        o.append(f'<clipPath id="p{i}"><rect x="{cx - w / 2 + 2}" y="78" width="{w - 4}" height="174"/></clipPath>'
+                 f'<g clip-path="url(#p{i})" opacity="{0.35 if down else 1}">')
+        if total:
+            o.append(f'<circle cx="{cx}" cy="{cy}" r="{1.45 * R}" fill="url(#cor)"/>')
+        o.append(f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="#fcd34d"/><circle cx="{cx - v["x"] * R:.2f}" '
+                 f'cy="{cy - v["y"] * R:.2f}" r="{v["ratio"] * R:.2f}" fill="#0b1020" stroke="#475569" '
+                 f'stroke-width="0.7"/></g>')
+        zx, zy = -math.sin(v["zen"]), -math.cos(v["zen"])
+        o.append(f'<line x1="{cx + zx * (R + 3):.1f}" y1="{cy + zy * (R + 3):.1f}" x2="{cx + zx * (R + 13):.1f}" '
+                 f'y2="{cy + zy * (R + 13):.1f}" stroke="#38bdf8" stroke-width="2"/>'
+                 f'<text x="{cx}" y="270" fill="#e5e7eb" font-size="13" text-anchor="middle">{v["label"]} {v["time"]}</text>'
+                 f'<text x="{cx}" y="287" fill="{"#f87171" if down else "#9ca3af"}" font-size="11" text-anchor="middle">'
+                 f'{"below the horizon" if down else "Sun %.0f° up" % v["alt"]}</text>')
+    gx, gy, gw, gh = 56, 322, W - 112, 140
+    X, Y = lambda t: gx + t * gw, lambda c: gy + gh * (1 - c)
+    top = max(10.0, 10.0 * math.ceil(max(d["alt"]) / 10.0))
+    o.append(f'<rect x="{gx}" y="{gy}" width="{gw}" height="{gh}" fill="#05070f" stroke="#374151"/>')
+    for c in (0, 0.5, 1.0):
+        o.append(f'<text x="{gx - 6}" y="{Y(c) + 4:.1f}" fill="#fcd34d" font-size="10.5" text-anchor="end">{100 * c:.0f}%'
+                 f'</text><text x="{gx + gw + 6}" y="{Y(c) + 4:.1f}" fill="#38bdf8" font-size="10.5">{c * top:.0f}°</text>')
+    for m, v in zip(d["marks"], d["views"]):
+        o.append(f'<line x1="{X(m):.1f}" y1="{gy}" x2="{X(m):.1f}" y2="{gy + gh}" stroke="#4b5563" stroke-dasharray="3 3"/>')
+        if v["label"] not in ("C2", "C3"):
+            o.append(f'<text x="{X(m):.1f}" y="{gy + gh + 15}" fill="#9ca3af" font-size="10.5" text-anchor="middle">'
+                     f'{v["time"][:5]}</text>')
+    pl = lambda ys, col, dash="": (f'<polyline points="{" ".join(f"{X(t):.1f},{Y(min(max(y, 0), 1)):.1f}" for t, y in zip(d["t"], ys))}" '
+                                   f'fill="none" stroke="{col}" stroke-width="2"{dash}/>')
+    o.append(pl(d["cov"], "#fcd34d") + pl([a / top for a in d["alt"]], "#38bdf8", ' stroke-dasharray="6 3"'))
+    o.append(f'<text x="{gx}" y="{H - 20}" fill="#fcd34d" font-size="11">— part of the Sun covered</text><text x="{gx + 190}" '
+             f'y="{H - 20}" fill="#38bdf8" font-size="11">- - Sun\'s altitude</text><text x="{W - 14}" y="{H - 20}" '
+             f'fill="#9ca3af" font-size="11" text-anchor="end">north up, east left; blue tick: towards the zenith</text></svg>')
+    return "".join(o)

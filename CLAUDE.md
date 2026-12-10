@@ -765,6 +765,31 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   newest match. CLI --keep/--unkeep. Moon report: Site column always (to_html's site_col excludes moon), graze
   titles "from <site>"; buttons carry data-site -> API site= -> CLI --event-site -> `_find_event(..., site=)`
   (the same event at two sites: the row's own site; its run summary gives the position).
+- `pysyzygos/moonbodies.py` (2026-12-09; steps A + B of the plan in MOON.md Open items, C-F open): planets and their moons
+  behind the Moon, a solver beside lunar.py's (untouched): both bodies from the site at every time, sep against rho =
+  asin(R/dist): C1/C4 rho_m + rho_t, C2/C3 |rho_m - rho_t|, centre rho_m (`solve`: type total/annular/partial, c1..c4,
+  mid_d/mid_r; works for "SUN" too, not listed yet). `scan` (geocentric, hourly, de440 names; BARY) -> `approaches` at
+  the site -> `system_targets` by magnitude -> bodies.ensure_kernel (+-1 d; offline: barycentre, no moons, a run
+  warning) -> `event` = lunar.search's dict with D = C1, R = C4, ev['body']; `hidden_by_planet`; `visible` (daylight rule
+  moon_daylight_mag, DAYLIGHT_ELONG_DEG 15). lunar: `--planets`, record fields body, body_event, body_diam_arcsec,
+  body_coverage, max_utc, c1..c4_utc, mid_d/r_utc, d_/r_hidden (end); db contacts C1-C4; summary planets.
+  Previews/maps (step D): moonpreview.data with ev['body'] (time = mid_d/mid_r, else et_ca; smooth limb; d['disk'] rings,
+  `neighbours`; magnifier 3.2 disks; cat may be None), moonmap.fields(body=(SPICE name, r_km)): direction per point, cone
+  of the first touch (`axis`), dmin_km scaled to radius_km = touch, din_km < 0 = hidden -> KML "Fully hidden limit";
+  write_maps: planets only, moons via Map… (map_event: `spice_name`); file names `lunar.file_tag`. They have star '' : report.dedupe and lunar.same_event then compare star_name (Jupiter, Io and
+  Ganymede within 300 s were one row). GUI `pg.m_planets` (gui_state moon_planets, default on), `pg.m_stars` (moon_stars; off ->
+  `--no-stars`: no catalog, Hipparcos or limb loaded; summary star_search). The Handbook's planet
+  times are the disk's CENTER. Checks: owc_refs/lunar_rasc2026/planets.py (112/112), planet_limits.py.
+  tests/test_moonbodies.py.
+- `pysyzygos/eclipse.py` (2026-12-09; step E, F open): solar eclipses in the Moon list: body 'S:Sun', moonbodies.solve with
+  moon_km OUTER_KM (k 0.272508) and inner_km INNER_KM (k 0.272281: NASA's convention; LIMB_RADIUS_KM made totality 6 s
+  too long), Sun from config sun_radius_arcsec. `search` (new_moons -> approaches), `event` (ev['eclipse']; visible = Sun up,
+  no site limits; `seen`), `contact` P/V, record fields eclipse_mag/_max_alt/_max_az/_seen/_seen_utc/_central_s, d_v, r_v,
+  path_type (end). `central_point` (surfpt, light times from the ground point), `_limit` (brentq across the track), `path`;
+  `make_map` = moonmap.fields(cover=True: cover, vis, et_max) + path -> KML ("Centre line", "Path limit", "Path of",
+  "Covered N%", "Maximum at": report LINE_/AREA_STYLES); `phases`/`phases_svg` -> d_preview, button "Phases". lunar:
+  --eclipses, write_maps/write_previews/map_event branches; GUI `pg.m_eclipses` (gui_state moon_eclipses, default on).
+  Check: docs/verification/eclipse_path_check.py FOLDER (NASA tables). tests/test_eclipse.py.
 - `pysyzygos/refsites.py` (2026-12-07): published reference stations as optional sites; data/reference_stations.json
   (group iota_nam: the 18 IOTA/RASC standard stations, 0.1 deg, ele 0); add/remove as a group by the site key
   `reference` (kept by gui_site.collect), never a user's own site of the same name. System tab `pg.ref_box`
@@ -1367,7 +1392,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   from `file://`. Map dialog reopen bug fixed 2026-10-02 (the box was cleared on every open, removing Leaflet's panes).
 
 ## Ideas not built yet
-- Hipparcos stars in the ASTEROID pick/pre-screens/search (to-do 2026-12-07, after the Moon's planets): Gaia DR3 lacks
+- Hipparcos stars in the ASTEROID pick/pre-screens/search (to-do 2026-12-07, again 2026-12-08: bright stars not
+  covered by Gaia DR3/DR4 into the star catalog for asteroid occultations): Gaia DR3 (and DR4) lacks
   the brightest (Betelgeuse: (319) Leona 2023-12 would be missed; Regulus, Spica, Antares, Aldebaran, Pollux).
   Counts vs the G 16 xref: G<=2 67 Hip stars, 64 unmatched; G<=4 697 / 274 unmatched + 401 weak (kind != 0); G<=6
   6,796 / 1,291 + 1,133; G<=8 49,690 / 7,936 + 3,714. Plan: missing + weak Hip stars propagated rigorously to the
@@ -1375,6 +1401,13 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (corridor_stars) and a separate small screen at pick time instead of rebuilding pre-screens; Gaia-only steps skip
   them (online check, twin, OWC by Gaia id); star_sigma from Hipparcos errors at the date (tens of mas) into path
   sigma/chance; star angular size (Betelgeuse ~42 mas) not modelled yet: mark drop/duration as optimistic.
+  Epoch: hipparcos.propagate from J1991.25 to the CATALOG's epoch (corridor.GAIA_EPOCH_YEAR: DR3 2016.0, DR4 2017.5)
+  for the stored rows, then the usual propagate_exact to the event; no Gaia pm-bias for them; Hipparcos-2 frame vs
+  Gaia-CRF (spin ~0.1 mas/yr: tens of mas at 2026 for a 35-yr span; check against Gaia for the matched stars, as
+  lunar.star_list's per-star choice of the smaller sigma). Kept as extra rows (or a starcat part) so DR4
+  catalogs get them too.
+- Moon, longer term (details in MOON.md, Plan and Open items): planets on the real limb with their shapes, previews and
+  maps (step C), the real limb for eclipses, transits of Mercury and Venus, lunar eclipses, later observers in space.
 - Python version catch-ups (to-do 2026-11-07): `.python-version` pins 3.12 here and in PyStarLight (a fresh clone
   there picked 3.15, which has no scikit-image wheels). Plan: a check script (`uv pip compile --python-version X
   --python-platform <linux x86_64/aarch64, windows, macOS arm64/x86_64> --only-binary :all:`) naming the newest

@@ -41,7 +41,9 @@ MOON = "MOON"                # SPICE name (never a number: see CLAUDE.md "never 
 DEFAULTS = dict(moon_gmax=10.0,           # faintest star (G) at a dark limb
                 moon_bright_gmax=6.0,     # faintest star at a bright limb (glare)
                 moon_min_alt=None,        # lowest Moon altitude (deg); None: the site's min_alt
-                moon_max_sun_alt=None)    # highest Sun altitude (deg); None: the site's max_sun_alt
+                moon_max_sun_alt=None,    # highest Sun altitude (deg); None: the site's max_sun_alt
+                moon_daylight_mag=-1.5,   # planets at least this bright also with the Sun up (None: never)
+                sun_radius_arcsec=959.63)  # the Sun's radius at 1 AU (eclipse.py)
 
 
 # ----------------------------------------------------------------------------------------------- observers
@@ -602,15 +604,25 @@ def rows(events, both=False):
                             az=round(c["az"], 1), sun_alt=round(c["sun_alt"], 1),
                             illum=f"{c['illum']:.0f}{'+' if e['waxing'] else '-'}", vn_kms=round(c["vn_kms"], 3),
                             limb_dist_km=round(e["limb_dist_km"], 1),
-                            graze=(f"{e['graze_line']['dist_km']:.1f} km {e['graze_line']['compass']} "
+                            graze=body_text(e, ph) if e.get("body") else (f"{e['graze_line']['dist_km']:.1f} km {e['graze_line']['compass']} "
                                    f"{e['graze_line']['side']} limit" if e.get("graze_only") else "")))
     out.sort(key=lambda r: r["utc"])
     return out
 
 
+def body_text(e, ph):
+    """The other contact of a planet or moon beside its C1 (D) or C4 (R): 'C1, C2 20:20:41.6'."""
+    b = e["body"]
+    if e.get("eclipse"):
+        return (f"{'C1' if ph == 'D' else 'C4'}, {b['type']} eclipse, {100 * b['coverage']:.0f} % covered, max "
+                f"{b['max_utc'][11:19]}" + (f", C2 {b['c2'][1][11:21]}, C3 {b['c3'][1][11:21]}" if b["c2"][0] else ""))
+    k, k2 = ("c1", "c2") if ph == "D" else ("c4", "c3")
+    return f"{k.upper()}, " + (f"{k2.upper()} {b[k2][1][11:21]}" if b[k2][0] else f"partial, {100 * b['coverage']:.0f} % covered")
+
+
 def print_table(rs, out=sys.stdout):
     head = (f"{'UTC':23s} {'Ph':2s} {'Star':>32s} {'G':>5s} {'L':1s} {'PA':>6s} {'CA':>5s} {'Alt':>5s} {'Az':>5s} "
-            f"{'Sun':>5s} {'Ill%':>5s} {'vn km/s':>8s} {'in km':>7s}  graze line")
+            f"{'Sun':>5s} {'Ill%':>5s} {'vn km/s':>8s} {'in km':>7s}  graze line / disk contacts")
     print(head, file=out)
     for r in rs:
         print(f"{r['utc']:23s} {r['ph']:2s} {r['name']:>32s} {r['g']:5.2f} {r['limb']:1s} {r['pa']:6.1f} {r['ca']:>5s} "
@@ -664,6 +676,12 @@ def record(ev, site_name, release):
                     f"{k}_vn_kms": round(c["vn_kms"], 4),
                     f"{k}_limb_h_km": None if c.get("limb_h_km") is None else round(float(c["limb_h_km"]), 3),
                     f"{k}_preview": c.get("preview") or ""})
+    if ev.get("body"):                                   # a planet or moon: its four contacts (D = C1, R = C4)
+        from pysyzygos import moonbodies
+        rec.update(moonbodies.record_fields(ev))
+        if ev.get("eclipse"):
+            from pysyzygos import eclipse
+            rec.update(eclipse.record_fields(ev), path_type=ev.get("path_type", ""))
     return rec
 
 
@@ -678,10 +696,15 @@ def summary(C, lim, start, days, events, n_stars, warnings, t0, profile=""):
                 catalog=C.gaia_local_dir, stars=n_stars, warnings=warnings, total_s=round(time.time() - t0, 1))
 
 
+def file_tag(ev):
+    """The star's (or planet's) part of a file name."""
+    return ev["name"] if ev.get("body") else ev["star"] if ev["star"] > 0 else f"HIP{ev['hip']}"
+
+
 def preview_stem(ev, phase, site_name):
     """<map_stem>_<D|R>_<star> (several stars can be occulted in the same minute)."""
     from pysyzygos import report
-    star = ev["star"] if ev["star"] > 0 else f"HIP{ev['hip']}"
+    star = file_tag(ev)
     return f"{report.map_stem(TARGET, ev[phase]['utc'], site_name)}_{phase}_{star}"
 
 
@@ -693,6 +716,14 @@ def write_previews(spice, obs, cat, events, heights, C):
     fov = preview.camera_fov_arcmin(C.camera_focal_mm, C.camera_sensor_mm)
     n = 0
     for ev in events:
+        if ev.get("eclipse"):                            # one picture: the Sun at the contacts and the maximum
+            from pysyzygos import eclipse
+            path = os.path.join(C.map_dir, preview_stem(ev, "D", C.site_name) + ".svg")
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                f.write(eclipse.phases_svg(eclipse.phases(obs, spice, ev, C.site_name)))
+            os.replace(path + ".tmp", path)
+            ev["D"]["preview"], n = path, n + 1
+            continue
         for ph in ("D", "R"):
             if not ev[ph]["visible"] or ev.get("graze_only"):    # (a graze elsewhere: the Graze diagram instead)
                 continue
@@ -722,17 +753,28 @@ def write_maps(spice, events, C):
     site = dict(name=C.site_name, lat=C.LAT, lon=C.LON)
     n = 0
     for ev in events:
-        if ev["g"] > gmax or not (ev["D"]["visible"] or ev["R"]["visible"]):
+        b = ev.get("body")
+        if ev.get("eclipse"):
+            from pysyzygos import eclipse
+            path = os.path.join(C.map_dir, f"{report.map_stem(TARGET, ev['D']['utc'], C.site_name)}_map_Sun.kml")
+            try:
+                ev["global_utc"], ev["path_type"] = eclipse.make_map(spice, ev["et_ca"], b["r_km"], path, site, grid)
+                ev["map_kml"], n = path, n + 1
+            except Exception as ex:                      # noqa: BLE001 (the eclipse without its map)
+                print(f" --- no map of the eclipse: {ex}")
             continue
+        if ev["g"] > gmax or not (ev["D"]["visible"] or ev["R"]["visible"]) or (b and b["target"].startswith("M:")):
+            continue                                     # (a planet's moons: nearly the planet's map, on request)
         try:
-            F = moonmap.fields(spice, corridor._unit(ev["ra"], ev["dec"]), ev["et_ca"], LIMB_RADIUS_KM, grid_deg=grid)
+            F = moonmap.fields(spice, corridor._unit(ev["ra"], ev["dec"]), ev["et_ca"], LIMB_RADIUS_KM, grid_deg=grid,
+                               body=(b["spice"], b["r_km"]) if b else None)
             if F is None:
                 continue
             g0, g1 = F["global"]
             title = (f"Lunar occultation of {ev['name']} (G {ev['g']:.1f})"
                      + (f", anywhere {spice.et2utc(g0, 'ISOC', 0)[:16]} - {spice.et2utc(g1, 'ISOC', 0)[11:16]} UT"
                         if g0 and g1 else ""))
-            star = ev["star"] if ev["star"] > 0 else f"HIP{ev['hip']}"
+            star = file_tag(ev)
             path = os.path.join(C.map_dir, f"{report.map_stem(TARGET, ev['D']['utc'], C.site_name)}_map_{star}.kml")
             with open(path + ".tmp", "w", encoding="utf-8") as f:
                 f.write(moonmap.kml(F, title, spice=spice, site=site))
@@ -837,15 +879,36 @@ def map_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=
         eid, rec, sm = _find_event(con, star_name, d_utc, lst, site)
         site = sm.get("site") or {}
         et_ref = spice.str2et((rec.get("d_utc") or rec["best_utc"]).replace("T", " ") + " UTC")
-        F = moonmap.fields(spice, _star_dir(rec), et_ref,
-                           LIMB_RADIUS_KM, grid_deg=float(getattr(C, "moon_map_grid_deg", moonmap.GRID_DEG)))
+        body, target = None, str(rec.get("body") or "").strip()
+        if target == "S:Sun":                            # a solar eclipse: its own map
+            from pysyzygos import eclipse
+            stem = report.map_stem(TARGET, rec["d_utc"], rec.get("site_name") or site.get("name", "")) + "_map_Sun"
+            path = os.path.join(C.map_dir, stem + ".kml")
+            when, kind = eclipse.make_map(
+                spice, spice.str2et(rec["max_utc"].replace("T", " ") + " UTC"),
+                eclipse.sun_radius_km((sm.get("limits") or {}).get("sun_radius_arcsec") or eclipse.SUN_RADIUS_ARCSEC), path,
+                dict(name=site.get("name", ""), lat=site["lat"], lon=site["lon"]) if "lat" in site else None,
+                float(getattr(C, "moon_map_grid_deg", moonmap.GRID_DEG)))
+            rec.update(map_kml=path, global_start_utc=when[0], global_end_utc=when[1], path_type=kind)
+            con.execute("UPDATE events SET record=? WHERE id=?", (db._json(rec), eid))
+            con.commit()
+            db.export(con, csv_path, lst=lst)
+            return stem
+        if target:                                       # a planet or moon: its ephemeris and radius
+            from pysyzygos import moonbodies
+            try:
+                body = (moonbodies.spice_name(spice, target, et_ref, C.cache_path, "."),
+                        moonbodies.radius_km(spice, target))
+            except Exception as ex:                      # noqa: BLE001 (JPL Horizons not reached)
+                raise LookupError(f"no ephemeris for {star_name} ({ex})") from ex
+        F = moonmap.fields(spice, None if body else _star_dir(rec), et_ref, LIMB_RADIUS_KM, body=body, grid_deg=float(getattr(C, "moon_map_grid_deg", moonmap.GRID_DEG)))
         if F is None:
             raise LookupError("the Moon's shadow does not reach the Earth near that time")
         g0, g1 = F["global"]
         title = (f"Lunar occultation of {star_name} (G {float(rec['mag']):.1f})"
                  + (f", anywhere {spice.et2utc(g0, 'ISOC', 0)[:16]} - {spice.et2utc(g1, 'ISOC', 0)[11:16]} UT"
                     if g0 and g1 else ""))
-        star = rec.get("star") or f"HIP{rec.get('star_hip')}"
+        star = star_name if body else rec.get("star") or f"HIP{rec.get('star_hip')}"
         stem = (f"{report.map_stem(TARGET, rec.get('d_utc') or rec['best_utc'], rec.get('site_name') or site.get('name', ''))}"
                 f"_map_{star}")
         os.makedirs(C.map_dir, exist_ok=True)
@@ -888,12 +951,14 @@ def kept_events(con, lst=LIST):
 
 
 def same_event(a, b, tol_s=KEEP_TOL_S):
-    """The same lunar event: same star, same site, best times within tol_s."""
+    """The same lunar event: same star (or planet: those have no Gaia number, only the name), same site, best times
+    within tol_s."""
     try:
         dt = abs(float(a.get("best_et") or 0) - float(b.get("best_et") or 0))
     except (TypeError, ValueError):
         return False
-    return (str(a.get("star")) == str(b.get("star")) and str(a.get("site_name") or "") == str(b.get("site_name") or "")
+    return (str(a.get("star")) == str(b.get("star")) and
+            (bool(a.get("star")) or str(a.get("star_name")) == str(b.get("star_name"))) and str(a.get("site_name") or "") == str(b.get("site_name") or "")
             and dt <= tol_s)
 
 
@@ -949,7 +1014,9 @@ def save(events, sm, release, db_path, new_series=False, lst=LIST, csv_path=CSV)
                 break
         db.add_event(con, run_id, rec, kind="moon", commit=False,
                      contacts=[(p, ev[p]["utc"], ev[p]["et"], {k: v for k, v in ev[p].items() if k not in ("et",)})
-                               for p in ("D", "R")])
+                               for p in ("D", "R")] +
+                              [(k.upper(), ev["body"][k][1], ev["body"][k][0], {})
+                               for k in ("c1", "c2", "c3", "c4") if ev.get("body") and ev["body"][k][0] is not None])
     for i, (eid, rid, k) in enumerate(kept):
         if series != old_series:
             if i not in found:
@@ -994,6 +1061,12 @@ def main(argv=None):
     ap.add_argument("--grazes", action="store_true",
                     help="also grazes within the site's reach (reach_km): the limit line passing near, the star not "
                          "covered at the site (their rows: the line's distance and direction, the nearest point)")
+    ap.add_argument("--planets", action="store_true",
+                    help="also occultations of the planets and their larger moons (moonbodies.py: the four contacts of "
+                         "their disks, smooth limb); planets at least as bright as moon_daylight_mag also by day")
+    ap.add_argument("--eclipses", action="store_true",
+                    help="also solar eclipses (eclipse.py: contacts, maximum, coverage; map with the central path)")
+    ap.add_argument("--no-stars", action="store_true", help="with --planets or --eclipses: no stars")
     ap.add_argument("--graze-reach", type=float, metavar="KM", help="with --grazes: this reach instead of the site's")
     ap.add_argument("--no-profile", action="store_true",
                     help="the smooth limb (sphere + mean limb height) even when the LOLA profile is installed")
@@ -1004,6 +1077,9 @@ def main(argv=None):
                     help="with --map-event, --graze-event, --keep, --unkeep: the row of this site (a list can hold "
                          "the same event for several sites)")
     a = ap.parse_args(argv)
+    if a.no_stars and not (a.planets or a.eclipses):
+        ap.error("--no-stars needs --planets or --eclipses (nothing to search otherwise)")
+    stars = not a.no_stars
     if a.keep or a.unkeep:                               # no SPICE needed
         from pysyzygos import config as C
         star, utc = a.keep or a.unkeep
@@ -1056,10 +1132,10 @@ def main(argv=None):
     et0 = spice.str2et(start.replace("T", " ") + " UTC")
     et1 = et0 + a.days * 86400.0
     obs = SiteObserver(spice, C.LAT, C.LON, C.ELE, name=C.site_name)
-    cat = StarCatalog(C.gaia_local_dir)
+    cat = StarCatalog(C.gaia_local_dir) if stars else None
     from pysyzygos import hipparcos
     warnings_ = []
-    if not hipparcos.installed("."):                     # small (8 MB, seconds): fetched at the first Moon search
+    if stars and not hipparcos.installed("."):                     # small (8 MB, seconds): fetched at the first Moon search
         try:
             hipparcos.build(".")
         except Exception as e:                           # noqa: BLE001 (offline, VizieR down): Gaia only, said so
@@ -1069,10 +1145,10 @@ def main(argv=None):
             warnings_.append(w)
     from pysyzygos import limb
     heights = None
-    if not a.no_profile and limb.installed("."):         # the LOLA limb profile (System tab, pysyzygos limb add)
+    if stars and not a.no_profile and limb.installed("."):         # the LOLA limb profile (System tab, pysyzygos limb add)
         limb.load_kernels(spice, ".")
         heights = limb.heights(".")
-    elif not a.no_profile:
+    elif stars and not a.no_profile:
         w = ("no lunar limb profile installed (System tab, or pysyzygos limb add): the limb is a smooth sphere, "
              "times uncertain by ~2 s")
         print("WARNING: " + w)
@@ -1080,13 +1156,25 @@ def main(argv=None):
     print(f"limb: {heights.name + ' profile' if heights else 'smooth sphere of %.2f km' % LIMB_RADIUS_KM}")
     print(f"PySyzygos {__version__} moon: site {C.site_name}, {start} + {a.days:g} d, dark limb G <= "
           f"{lim['moon_gmax']:g}, bright limb G <= {lim['moon_bright_gmax']:g}, Moon alt >= {lim['moon_min_alt']:g}, "
-          f"Sun alt <= {lim['moon_max_sun_alt']:g}, catalog {C.gaia_local_dir}")
+          f"Sun alt <= {lim['moon_max_sun_alt']:g}, " + (f"catalog {C.gaia_local_dir}" if stars else "no stars"))
     n_stars = []
-    reach = (a.graze_reach if a.graze_reach else float(getattr(C, "max_shadow_dist", 0.0) or 0.0)) if a.grazes else None
-    if a.grazes:
+    reach = (a.graze_reach if a.graze_reach else float(getattr(C, "max_shadow_dist", 0.0) or 0.0)) if a.grazes and stars else None
+    if a.grazes and stars:
         print(f"grazes within the site's reach: {reach:g} km")
     events = search(spice, cat, obs, et0, et1, lim, keep_all=a.all, n_stars=n_stars, heights=heights,
-                    graze_reach_km=reach if reach else None)
+                    graze_reach_km=reach if reach else None) if stars else []
+    if a.planets:
+        from pysyzygos import moonbodies
+        t_b = time.time()
+        found = moonbodies.search(spice, obs, et0, et1, lim, C.cache_path, ".", keep_all=a.all, warnings=warnings_)
+        print(f"planets and their moons: {len(found)} occultations ({time.time() - t_b:.1f} s)")
+        events = sorted(events + found, key=lambda e: e["D"]["et"])
+    if a.eclipses:
+        from pysyzygos import eclipse
+        found = eclipse.search(spice, obs, et0, et1, eclipse.sun_radius_km(lim["sun_radius_arcsec"]), keep_all=a.all)
+        if found:
+            print(eclipse.SAFETY)
+        events = sorted(events + found, key=lambda e: e["D"]["et"])
     rs = rows(events, both=a.all)
     print_table(rs)
     print(f"{len(events)} occultations, {len(rs)} contacts listed")
@@ -1103,13 +1191,19 @@ def main(argv=None):
         t_m, n_m = time.time(), write_maps(spice, events, C)
         if n_m:
             print(f"visibility maps: {n_m} written to {C.map_dir}/ ({time.time() - t_m:.1f} s)")
+    if cat is None and events and not a.no_save and getattr(C, "moon_previews", True):
+        try:                                             # planets only: the field stars of the previews, if there
+            cat = StarCatalog(C.gaia_local_dir)
+        except Exception:                                # noqa: BLE001 (no catalog: previews without stars)
+            cat = None
     if not a.no_save and getattr(C, "moon_previews", True):   # D and R previews of the observable contacts
         t_p, n_p = time.time(), write_previews(spice, obs, cat, events, heights, C)
         print(f"previews: {n_p} written to {C.map_dir}/ ({time.time() - t_p:.1f} s)")
     if not a.no_save:
         sm = summary(C, lim, start, a.days, events, n_stars[0] if n_stars else 0, warnings_, t0,
                      profile=heights.name if heights else "")
-        save(events, sm, cat.release, getattr(C, "results_db", "pysyzygos.db"), new_series=a.fresh)
+        sm["planets"], sm["star_search"], sm["eclipses"] = bool(a.planets), stars, bool(a.eclipses)
+        save(events, sm, cat.release if stars else "", getattr(C, "results_db", "pysyzygos.db"), new_series=a.fresh)
         print(f"saved to the Moon results list ({CSV}); report: pysyzygos report {CSV} -o {HTML} --layout moon")
     return 0
 

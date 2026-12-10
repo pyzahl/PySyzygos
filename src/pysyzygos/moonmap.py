@@ -12,6 +12,10 @@ up at the closest approach, dotted below the horizon), D and R with the Moon on 
 D, the dark/bright limb boundary at D, D at whole times (every 10-60 min). Areas: D and R both with the Moon up, D
 only, R only. The map opens zoomed to the visible areas. Accuracy: a map, not a graze prediction: the smooth limb,
 geocentric light time, the grid's interpolation (~a few km for the limits at 1 deg).
+
+A planet or moon (`body`): no common direction: each point looks at the moving target itself, and the target is a disk.
+The limit is where it is just touched, D and R are C1 and C4 (moonbodies.py), and a second line ("Fully hidden limit")
+bounds the places where the whole disk disappears.
 """
 import math
 
@@ -117,10 +121,25 @@ def _itrf_grid(lat, lon):
     return xyz.reshape(-1, 3), up.reshape(-1, 3)
 
 
-def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, block=6000):
+def covered(sep, m, r):
+    """moonbodies.coverage for arrays: the covered part of a disk of radius r behind one of radius m."""
+    s = np.maximum(sep, 1e-12)
+    a = np.arccos(np.clip((s * s + r * r - m * m) / (2 * s * r), -1, 1))
+    b = np.arccos(np.clip((s * s + m * m - r * r) / (2 * s * m), -1, 1))
+    part = (r * r * (a - np.sin(2 * a) / 2) + m * m * (b - np.sin(2 * b) / 2)) / (np.pi * r * r)
+    return np.where(sep >= m + r, 0.0, np.where(sep <= np.abs(m - r), np.minimum(1.0, (m / r) ** 2), part))
+
+
+def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, block=6000, body=None, cover=False):
     """The grid's fields for a star direction s (J2000 unit vector) around the reference time et_ref (an event's
-    time somewhere on Earth). dict(lat, lon, et (the event's span), and (lat x lon) arrays: occ, et_d, et_r, alt_d,
+    time somewhere on Earth), or for body = (SPICE name, radius km): a moving disk, s unused; dmin_km is then the limb's
+    distance scaled so that radius_km is the first touch, and din_km < 0 where the disk is fully hidden;
+    cover (eclipse.py): also cover (the largest covered part of the disk while it is up), vis (> 0 where any of the event
+    is up) and et_max. dict(lat, lon, et (the event's span), and (lat x lon) arrays: occ, et_d, et_r, alt_d,
     alt_r, alt_ca, sun_d, limb_d (+ bright, - dark), dmin_km)."""
+    if body:
+        target = lambda t: np.asarray(spice.spkpos(body[0], float(t), "J2000", "CN", "EARTH")[0], float)
+        s = target(et_ref)
     s = np.asarray(s, float) / np.linalg.norm(s)
     e = np.cross([0.0, 0.0, 1.0], s)
     e /= np.linalg.norm(e)
@@ -129,10 +148,22 @@ def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, b
     # the span: the shadow's axis within (Earth + limb radius) of the Earth's centre, in the plane
     coarse = et_ref + np.arange(-6 * 3600.0, 6 * 3600.0 + 1, 120.0)
     reach = []
-    for t in coarse:
+
+
+    def axis(t):
+        """(Moon, the shadow axis' direction, the shadow's radius at the Earth): for a star the cylinder along s; for a
+        body the cone of the first touch (its edge rays cross between the body and the Moon)."""
         M = moon(t)
-        reach.append(math.hypot(float(M @ n), float(M @ e)) < radius_km + EARTH_R_KM + 50.0
-                     and float(M @ s) > 0)
+        if not body:
+            return M, s, radius_km
+        w = target(t) - M
+        far = float(np.linalg.norm(w))
+        w = w / far
+        return M, w, radius_km + (radius_km + body[1]) * float(M @ w) / far
+
+    for t in coarse:
+        M, w, r_sh = axis(t)
+        reach.append(np.linalg.norm(M - (M @ w) * w) < r_sh + EARTH_R_KM + 50.0 and float(M @ w) > 0)
     reach = np.array(reach)
     if not reach.any():
         return None
@@ -142,6 +173,7 @@ def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, b
     Ms = np.array([moon(t) for t in ets])                                  # (T, 3)
     Ss = np.array([np.asarray(spice.spkpos("SUN", float(t), "J2000", "CN", "EARTH")[0], float) for t in ets])
     Rs = np.array([np.asarray(spice.pxform("ITRF93", "J2000", float(t)), float) for t in ets])   # (T, 3, 3)
+    Ts = np.array([target(t) for t in ets]) if body else None               # (T, 3)
     m2 = np.stack((Ms @ n, Ms @ e), axis=1)                                 # the axis in the plane (T, 2)
     sun_from_moon = Ss - Ms
     sun_from_moon /= np.linalg.norm(sun_from_moon, axis=1, keepdims=True)
@@ -152,19 +184,41 @@ def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, b
     xyz, up = _itrf_grid(lat, lon)
     P = len(xyz)
     out = {k: np.full(P, np.nan) for k in ("et_d", "et_r", "alt_d", "alt_r", "alt_ca", "sun_d", "limb_d", "dmin_km")}
+    if body:
+        out["din_km"] = np.full(P, np.nan)
+        if cover:
+            out.update({k: np.full(P, np.nan) for k in ("cover", "vis", "et_max")})
     occ = np.zeros(P, bool)
     for b0 in range(0, P, block):
         X, U = xyz[b0:b0 + block], up[b0:b0 + block]
         O = np.einsum("tij,pj->tpi", Rs, X)                                 # (T, B, 3) J2000
         UP = np.einsum("tij,pj->tpi", Rs, U)
         rel = Ms[:, None, :] - O                                            # observer -> Moon
-        o2 = np.stack((O @ n, O @ e), axis=2)
-        d = np.linalg.norm(m2[:, None, :] - o2, axis=2)                     # (T, B) distance from the axis
+        if body:                                                            # angles between the two disks (T, B)
+            tv = Ts[:, None, :] - O
+            dm, dt = np.linalg.norm(rel, axis=2), np.linalg.norm(tv, axis=2)
+            tv /= dt[..., None]
+            sep = 2.0 * np.arcsin(np.minimum(1.0, 0.5 * np.linalg.norm(rel / dm[..., None] - tv, axis=2)))
+            rm, rt = np.arcsin(radius_km / dm), np.arcsin(body[1] / dt)
+            d = radius_km + (sep - rm - rt) * dm                            # radius_km = the first touch
+            out["din_km"][b0:b0 + block] = ((sep - np.abs(rm - rt)) * dm).min(axis=0)
+        else:
+            o2 = np.stack((O @ n, O @ e), axis=2)
+            d = np.linalg.norm(m2[:, None, :] - o2, axis=2)                 # (T, B) distance from the axis
         sin_alt = np.einsum("tpi,tpi->tp", UP, rel) / np.linalg.norm(rel, axis=2)
         sun_alt = np.einsum("tpi,ti->tp", UP, sun_dir)
         g = d - radius_km
         kmin = np.argmin(d, axis=0)
         cols = np.arange(len(X))
+        if cover:
+            alt_deg = np.degrees(np.arcsin(np.clip(sin_alt, -1, 1)))
+            out["cover"][b0:b0 + block] = np.where(sin_alt > 0, covered(sep, rm, rt), 0.0).max(axis=0)
+            out["vis"][b0:b0 + block] = np.minimum(-g / DEG_KM, alt_deg).max(axis=0)
+            k1 = np.clip(kmin, 1, T - 2)                                    # the minimum between the steps (parabola)
+            y0, y1, y2 = d[k1 - 1, cols], d[k1, cols], d[k1 + 1, cols]
+            den = y0 - 2 * y1 + y2
+            out["et_max"][b0:b0 + block] = ets[k1] + step_s * np.clip(
+                0.5 * (y0 - y2) / np.where(den > 1e-9, den, 1e9), -1, 1)
         out["dmin_km"][b0:b0 + block] = d[kmin, cols]
         out["alt_ca"][b0:b0 + block] = np.degrees(np.arcsin(np.clip(sin_alt[kmin, cols], -1, 1)))
         inside = g < 0
@@ -185,7 +239,8 @@ def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, b
                 su = sun_alt[ko, cols] + f * (sun_alt[kk, cols] - sun_alt[ko, cols])
                 out["sun_d"][b0:b0 + block] = np.where(valid, np.degrees(np.arcsin(np.clip(su, -1, 1))), np.nan)
                 # the limb at D: the contact point (centre -> star ray) against the Sun's direction from the Moon
-                off = (rel[kk, cols] - np.einsum("pi,i->p", rel[kk, cols], s)[:, None] * s)
+                sp = tv[kk, cols] if body else np.broadcast_to(s, (len(X), 3))
+                off = rel[kk, cols] - np.einsum("pi,pi->p", rel[kk, cols], sp)[:, None] * sp
                 cdir = -off / np.linalg.norm(off, axis=1, keepdims=True)
                 out["limb_d"][b0:b0 + block] = np.where(valid, np.einsum("pi,pi->p", cdir, sun_from_moon[kk]), np.nan)
     shape = (len(lat), len(lon))
@@ -198,13 +253,15 @@ def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, b
     from pysyzygos import earth
 
     def gap(t):
-        M = moon(t)
-        x, y = float(M @ e), float(M @ n)
-        nz = s[2]                                                       # the pole's tilt against the plane
+        M, w, r_sh = axis(t)
+        ee = np.cross([0.0, 0.0, 1.0], w)
+        ee /= np.linalg.norm(ee)
+        x, y = float(M @ ee), float(M @ np.cross(w, ee))
+        nz = w[2]                                                       # the pole's tilt against the plane
         ang = math.atan2(y, x)                                          # direction of the axis' footprint
         sinb = math.sin(ang) * math.sqrt(max(0.0, 1 - nz * nz))         # how far towards the projected pole
         r_out = earth.A_KM * earth.C_KM / math.sqrt(earth.A_KM ** 2 * sinb ** 2 + earth.C_KM ** 2 * (1 - sinb ** 2))
-        return math.hypot(x, y) - (radius_km + r_out)
+        return math.hypot(x, y) - (r_sh + r_out)
     g = np.array([gap(t) for t in ets])
     ins = np.flatnonzero(g < 0)
     g0 = g1 = None
@@ -219,7 +276,7 @@ def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, b
 # ----------------------------------------------------------------------------------------------- KML
 LINE = {"limit_up": ("Occultation limit", "ff3d8015", 3), "limit_down": ("Occultation limit, Moon below the horizon",
                                                                           "ff3d8015", 1),
-        "d_hz": ("Disappearance with the Moon on the horizon", "ff2626dc", 2),
+        "hidden": ("Fully hidden limit", "ff9d2fd9", 2), "d_hz": ("Disappearance with the Moon on the horizon", "ff2626dc", 2),
         "r_hz": ("Reappearance with the Moon on the horizon", "ffeb6325", 2),
         "sun": ("Sun on the horizon at disappearance", "ff0b9ef5", 2),
         "limb": ("Dark/bright limb boundary at disappearance", "ffed3a7c", 2),
@@ -282,6 +339,8 @@ def kml(F, title, spice=None, site=None, min_alt=0.0):
                           f'</coordinates></LineString></Placemark>')
 
     lines("limit_up", F["radius_km"] - F["dmin_km"], split=F["alt_ca"])
+    if F.get("din_km") is not None:                                      # a disk: where it is hidden as a whole
+        lines("hidden", np.where(F["alt_ca"] > 0, -F["din_km"], np.nan))
     inside = lambda f: np.where(occ, f, np.nan)
     lines("d_hz", inside(F["alt_d"]))
     lines("r_hz", inside(F["alt_r"]))

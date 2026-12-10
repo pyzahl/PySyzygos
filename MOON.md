@@ -24,8 +24,9 @@ on the command line; the limb is still a sphere (no limb profile, no grazes).
 | Phase | What | Status |
 |---|---|---|
 | 1 | Lunar occultations of stars at a site: D/R times, position and cusp angles, bright/dark limb, Moon and Sun data; Hipparcos stars for the brightest; results list, report and the **Moon** tab | done (first version); open items below |
-| 2 | Limb profile from LRO LOLA heights: profile-corrected D/R times, profile plot per event, graze limit lines | next after phase 1 |
-| 3 | Solar eclipses (shadow cone, Besselian elements, C1-C4, limb profile for C2/C3 and Baily's beads); later lunar eclipses, planets occulted by the Moon, other Moon phenomena seen from Earth | later |
+| 2 | Limb profile from LRO LOLA heights: profile-corrected D/R times, graze limit lines, graze diagrams, grazes within reach | done (first version); open items below |
+| 2b | Planets and their moons occulted by the Moon (moving disks: four contacts) | first version done (smooth limb); steps C and D in Open items |
+| 3 | Solar eclipses: C1-C4, coverage, map with the central path; later the limb profile for C2/C3 and Baily's beads, lunar eclipses, transits of Mercury and Venus, other Moon phenomena seen from Earth | eclipses: first version done; the rest in Open items |
 | 4 | Observers anywhere in space | long term |
 
 Decisions (2026-12-07):
@@ -61,6 +62,26 @@ from the GUI): the map is made on request (~5 s) and opens. Moon tab: "Maps for 
 limit line passes within the site's reach (Site tab, reach km), where the star is not covered at the site itself.
 Their rows show the time at the line, its distance and direction ("48 km NW"), which limit, and the nearest point;
 Graze… gives the diagram there. (Command line: `pysyzygos moon --grazes [--graze-reach KM]`.)
+
+**Planets and their moons**: tick "Planets and their moons" in the Moon tab. They join the same list. They are disks,
+so there are four contacts: C1 first touch, C2 fully hidden, C3 first light, C4 last touch (hover: the time of the
+disk's center, as published tables give it). "partial": touched, never fully hidden. The magnitude limits are the stars';
+planets of magnitude -1.5 or brighter (`moon_daylight_mag`) are also listed by day, not within 15 deg of the Sun. A
+planet's moon behind the planet or in its shadow does not count. Always the smooth limb for now: a few seconds.
+**D** and **R** open previews: the disk at true size with its sunlit part, at the moment its center is at the limb, dashed
+rings at its two contacts, the planet's other bodies as dots. **Map**: where on Earth it is seen; the green line is where
+the disk is just touched, the pink one ("Fully hidden limit") bounds the places where all of it disappears. Planets get
+their map with the search (about 7 s each), their moons on request ("Map…"). No graze diagrams for them yet. Untick "Stars" to search only the
+planets and their moons. (Command line: `pysyzygos moon --planets [--no-stars]`.)
+
+**Solar eclipses**: tick "Solar eclipses" in the Moon tab. Every eclipse with any part above the site's horizon joins the
+list: C1 and C4, for total and annular ones also C2 and C3, the maximum, the covered part of the Sun and the duration of
+totality (the Site tab's altitude and Sun limits do not apply). P and V: where on the Sun's edge the Moon touches, from
+the Sun's north and from its top. **Phases** shows the Sun at each contact and the maximum with the coverage over time;
+**Map** (about 13 s each) where the eclipse is seen, lines of 20, 40, 60 and 80% coverage, the path of totality or
+annularity and the center line with a mark every 10 minutes (hover: duration); the path's limits stop a little before its sunrise and
+sunset ends. Never look at the Sun without a certified
+solar filter. Setting `sun_radius_arcsec`. (Command line: `pysyzygos moon --eclipses [--no-stars]`.)
 
 **Keeping events**: the ☆ in a row (report opened from the GUI) stars the event: it stays in the Moon list when a
 run starts a fresh list, until you unstar it (★). Filter: "only: ★ kept". A later run that finds the same event
@@ -234,6 +255,37 @@ event; phase 2, with the limb profile), the Jupiter limit lines of Sep 8 and Oct
 tables (Venus Jun 17, Jupiter Sep 8 / Oct 6 with Io and Ganymede, Mercury Feb 18/19): for planets as occulted
 objects.
 
+### Planets and their moons (2026-12-09)
+
+Smooth limb, `owc_refs/lunar_rasc2026/planets.py` and `planet_limits.py` (private reference files):
+
+| Check | Result |
+|---|---|
+| Handbook 2026, planet and moon rows (Mercury, Venus, Jupiter, Io, Ganymede) at the 18 stations | **112 of 112** found |
+| time of the disk's center at the limb, ours - Handbook (its times are the center's) | +1.6 s median, 3.6 s spread (stars on the same limb: +1.6 / 4.3 s); largest +16.9 s at a near-graze |
+| IOTA's inner and outer limit lines of Jupiter (Sep 8, Oct 6), 1,409 points: our touch condition there | 0.1-0.35 km off at the Moon (medians), with the equatorial radius as theirs; the polar one: ~2 km |
+| the world map's C1 and C4 against the solver at 1,909 grid points (Venus Jun 17, Jupiter Sep 8 and Oct 6) | 0.2 s median, 95 % within 0.8 s, the rest near the limits (up to 14 s); hidden or partial the same at every point |
+| a target at rest without size | the star solver's D and R within 1 ms |
+| the solver on the Sun: 2024 Apr 8 Dallas (total), 2023 Oct 14 San Antonio (annular), against timeanddate.com | type and the minutes of C1 and C4 agree; totality 3:58 against 3:52, annularity 4:14 against 4:21 (our smooth limb is larger than the radius usual for C2/C3: step C) |
+
+### Solar eclipses (2026-12-09)
+
+Against NASA's path tables (F. Espenak, https://eclipse.gsfc.nasa.gov/SEpath/SEpath.html; `docs/verification/
+eclipse_path_check.py`), every 2 min along the path, at the same dynamical time, longitudes corrected for the difference
+between their assumed and the measured rotation of the Earth:
+
+| Eclipse | positions | center line | limits (Sun 10 deg up or more) | central duration |
+|---|---|---|---|---|
+| 2005 Oct 3 annular | 108 | 0.5 km median | 0.3 km | within 0.2 s |
+| 2006 Mar 29 total | 96 | 0.5 km | 0.5 km | within 0.2 s |
+| 2008 Aug 1 total | 58 | 0.6 km | 0.4 km | within 0.1 s |
+| 2017 Aug 21 total | 96 | 0.1 km | 0.1 km | within 0.1 s |
+| 2024 Apr 8 total | 96 | 0.7 km | 0.5 km | within 0.2 s |
+
+Largest center line difference: 3.5 km, with the Sun near the horizon. At cities: totality at Dallas 2024 3:51
+(timeanddate.com: 3:52), annularity at San Antonio 2023 4:22 (4:21). Both sides use a smooth Moon: this does not test
+the real limb.
+
 ### To follow up: eta Leonis graze, 2027-01-24 (a lucky find)
 
 Found 2026-12-08 by the first "Grazes within the site's reach" search at a user's site (PySyzygos 1.9.0, Gaia DR4
@@ -357,9 +409,9 @@ on the ground instead of the times. Aim for the profile: ~10 m in heights (the d
 ## Open items
 
 - Results: the Moon events are their own list `moon` in the results database (`moon_log.csv`, `.runs.jsonl`; one
-  record per occultation, listed by D when observable else R; D and R also as contacts). Not yet: favorites (the ☆
-  button is left out of Moon rows), the Results tab's SQL fields for Moon columns, a CSV with chosen columns, maps
-  (where the event is visible), previews.
+  record per occultation, listed by D when observable else R; D and R also as contacts). Built since: contact
+  previews, visibility maps, the ☆ keep mark (kept events stay through fresh lists; separate from the asteroid
+  favorites), the Site column. Not yet: the Results tab's SQL fields for Moon columns, a CSV with chosen columns.
 - Preview per contact: BUILT 2026-12-08 (`moonpreview.py`, see the changelog): D and R pictures with the limb
   magnifier; still open from the plan below: the whole-disk overview and, for grazes, the whole graze zone.
 - Preview per Moon event (plan, user 2026-12-07): a sketch of the Moon at the event, like the asteroid preview:
@@ -396,6 +448,27 @@ on the ground instead of the times. Aim for the profile: ~10 m in heights (the d
      predicted sequence per station offset.
   Marks: Fresnel diffraction (long near-tangent fades, blinks/flashes: archive phases B/F), star diameter and doubles,
   bright limb / Moon low / sunlight along the line (IOTA's B/A/S ends).
+- Planets, their moons and the Sun behind the Moon (plan 2026-12-09; user: A and B first). A solver of its own
+  (`moonbodies.py`), the star solver unchanged:
+  - A. Core: BUILT 2026-12-09. Moving target, finite distances, C1-C4 on the smooth limb.
+  - B. Planets and their larger moons in the Moon search, list and tab: BUILT 2026-12-09 (checks above).
+  - C. Real limb and shapes: the target's outline against the LOLA profile (C1/C4: the first/last outline point
+    touching it; C2/C3: the last point covered, the first one free; annular: the whole lunar limb inside the Sun).
+    Around the whole limb the viewing direction differs by ~0.25 deg (8 km on the Moon): `limb.profile` needs the
+    direction per position angle. Flattening of Jupiter and Saturn, the lit part only (Venus, Mercury), rings last.
+  - D. Results: previews with the disk and the world map with a moving target (outer and "fully hidden" limits): BUILT
+    2026-12-09. Open: exact limit lines near the site, partial events within the site's reach, planets anywhere on Earth
+    (2027 has none observable from North America, but Jupiter from Australia and southern Africa).
+  - E. Solar eclipses at a site, with map and phases: BUILT 2026-12-09 (`eclipse.py`; in the Moon list, not a list of its
+    own; NASA's two lunar radii, the Sun's radius a setting).
+  - F. The real limb for C2 and C3 (step C's profile around the whole limb) and Baily's beads; eclipses anywhere on Earth.
+- Transits of Mercury and Venus across the Sun as a heads-up (user, 2026-12-09: "later"): the same two-disk solver with the
+  planet in front instead of the Moon (annular type: C1-C4, duration, the planet's track on the Sun); a check of every
+  inferior conjunction finds them. Rare: Mercury next on 2032 Nov 13, Venus not before 2117. With the solar filter warning.
+- Further outlook (phase 3, after planets): solar eclipses (shadow cone instead of a cylinder: Besselian elements,
+  C1-C4 at a site, central line and limits on the map, the LOLA limb for C2/C3 and Baily's beads), lunar eclipses
+  (Earth's umbra/penumbra, contact times, star occultations during totality), other Moon phenomena seen from Earth;
+  phase 4: observers in space (the observer object already separates position from the site).
 - The 0.771 km reference radius of Occult's limb heights: confirm with our own LOLA heights.
 - Archive check: also SAO-numbered stars, bright-limb events, reappearances, Hipparcos-2 positions (RefCat Hip2).
 - Docs once complete: README, manual (chapter + the settings appendix already has the `moon_*` keys), math slides,

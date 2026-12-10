@@ -7,6 +7,16 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Moon: solar eclipses (`eclipse.py`; Moon tab "Solar eclipses", `pysyzygos moon --eclipses`): C1-C4, maximum, coverage,
+  duration of totality or annularity at the site; a picture of the phases; a map with coverage lines and the exactly
+  computed path. Against NASA's path tables of five eclipses: center line 0.1-0.7 km (median), duration within 0.2 s.
+  Setting `sun_radius_arcsec`. Smooth lunar limb: C2 and C3 can differ by a few seconds from the real ones.
+- Moon: occultations of the planets and their larger moons (`moonbodies.py`; Moon tab "Planets and their moons",
+  `pysyzygos moon --planets`), with a solver of its own: the target moves during the event and is a disk, so four
+  contacts C1-C4 (or a partial event), on the smooth limb. Planets of magnitude -1.5 or brighter also by day (setting
+  `moon_daylight_mag`). All 112 planet and moon rows of the RASC Handbook 2026 found at 18 stations, +1.6 s median.
+  Previews with the disk at true size (its sunlit part, rings at the contacts, the planet's other bodies) and world
+  visibility maps with a second line where the disk is fully hidden. No graze diagrams for them yet. Checkbox "Stars" (`--no-stars`): off = planets and moons only.
 - Moon list: a ☆ in each row (report opened from the GUI) keeps the event: kept events stay in the list when a
   run starts a fresh one, until they are unstarred (★ -> ☆). Found again by a later run (same star and site,
   within 5 min), the new row takes over the star and the map/graze files made on request. Filter "only: ★ kept";
