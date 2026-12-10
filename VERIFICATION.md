@@ -1,8 +1,9 @@
 # PySyzygos: verification
 
 How PySyzygos's predictions were checked: against OccultWatcher Cloud (OWC) search results and Occult's (occult.exe)
-event plots, against its own older code paths, and with independent geometry. What is computed and how: `ABOUT.md`;
-open items: `ABOUT.md`, Part 6. Updated 2026-11-04 (version 1.5.2). The observing sites are named Test site 1, 2, 3
+event plots, against its own older code paths, with independent geometry, and, for solar eclipses, against NASA's
+predictions. What is computed and how: `ABOUT.md`;
+open items: `ABOUT.md`, Part 6. Updated 2026-12-09 (version 1.9.0: section 7). The observing sites are named Test site 1, 2, 3
 (real sites, not named here).
 
 Contents:
@@ -18,6 +19,7 @@ Contents:
 - [4. Internal and geometric checks](#4-internal-and-geometric-checks)
 - [5. Observed events: chord fits and binary bodies](#5-observed-events-chord-fits-and-binary-bodies)
 - [6. What the differences mean](#6-what-the-differences-mean)
+- [7. Solar eclipses: against NASA's predictions](#7-solar-eclipses-against-nasas-predictions)
 
 ---
 
@@ -924,3 +926,55 @@ In short: where both use the same orbit and star, PySyzygos and Occult now compu
 across the track and about 10 ms along it, well inside the uncertainty of any prediction; the remaining differences
 against OWC come from the inputs (orbits of small asteroids, diameters, the asteroid's magnitude), not from the
 computation.
+
+---
+
+## 7. Solar eclipses: against NASA's predictions
+
+Checked 2026-12-09 (`eclipse.py`, version 1.9.0). Both sides treat the Moon as smooth, with NASA's two lunar radii (k =
+0.272508 for C1 and C4, 0.272281 for C2, C3 and the path) and a solar radius of 959.63" at 1 AU. So this tests the
+geometry and the ephemerides, not the real lunar limb, which can move C2 and C3 by a few seconds. The checks of lunar
+occultations (stars, planets, grazes) are in `MOON.md`.
+
+### 7.1 Greatest eclipse, both eclipses of 2027
+
+NASA: F. Espenak, https://eclipse.gsfc.nasa.gov/OH/OH2027.html. The times are in TD (dynamical time), which does not depend
+on the Earth's rotation.
+
+| | 2027 Aug 2 total, NASA | PySyzygos | 2027 Feb 6 annular, NASA | PySyzygos |
+|---|---|---|---|---|
+| greatest eclipse (TD) | 10:07:50 | 10:07:50.1 | 16:00:48 | 16:00:47.7 |
+| gamma | 0.14209 | 0.14210 | -0.29515 | -0.29516 |
+| magnitude | 1.07903 | 1.07906 | 0.92811 | 0.92808 |
+| central duration | 6 min 23 s | 6 min 22.5 s | 7 min 51 s | 7 min 50.8 s |
+| path width | 258 km | 258 km | 282 km | 281 km |
+| place | 25.5 N 33.2 E | 25.50 N 33.17 E | 31.3 S 48.5 W | 31.30 S 48.48 W |
+
+### 7.2 The path, five eclipses
+
+NASA's path tables (https://eclipse.gsfc.nasa.gov/SEpath/SEpath.html), a position every 2 minutes, compared at the same TD;
+their longitudes are corrected for the difference between their Delta T and the measured one. Script:
+`docs/verification/eclipse_path_check.py`.
+
+| Eclipse | positions | center line, median (largest) | limits, median | central duration, largest difference |
+|---|---|---|---|---|
+| 2005 Oct 3 annular | 108 | 0.50 km (2.6) | 0.3 km | 0.18 s |
+| 2006 Mar 29 total | 96 | 0.49 km (3.5) | 0.5 km | 0.20 s |
+| 2008 Aug 1 total | 58 | 0.59 km (2.8) | 0.4 km | 0.07 s |
+| 2017 Aug 21 total | 96 | 0.07 km (0.2) | 0.1 km | 0.10 s |
+| 2024 Apr 8 total | 96 | 0.69 km (3.1) | 0.5 km | 0.20 s |
+
+The limits were compared where the Sun is at least 10 deg up.
+
+### 7.3 Why published clock times differ by seconds
+
+- **Delta T.** Clock time is UT = TD - Delta T, and Delta T has to be predicted. For 2027 Aug 2 NASA's two pages assume
+  76.0 s (7.1) and 71.7 s (path table), PySyzygos 69.2 s (the measured rotation of the Earth and its current forecast).
+  Greatest eclipse is then at 10:06:34, 10:06:38 or 10:06:41 UT: the same geometry, 7 s apart on the clock.
+- **The radii.** At Luxor on 2027 Aug 2, one lunar radius (k = 0.272508) for all contacts makes totality 4.4 s longer, a
+  solar radius of 959.95" makes it 1.6 s shorter.
+- **The position.** 5 km east at Luxor moves the contacts by about 6 s.
+
+Example, timeanddate.com's durations at its own city coordinates (sea level) against ours: Luxor 2027 6:22 against 6:21.1,
+Dallas 2024 3:52 against 3:50.4, San Antonio 2023 (annular) 4:21 against 4:24.0. Their radii are not published; the Moon's
+mean radius (1737.4 km) for C2 and C3 would bring all three within 1.5 s.

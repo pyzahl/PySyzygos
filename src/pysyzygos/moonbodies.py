@@ -104,7 +104,7 @@ def solve(obs, target, r_km, et_guess, half_s, moon_km=lunar.LIMB_RADIUS_KM, inn
     i, c = _crossings(inner, et_ca), _crossings(centre, et_ca)
     s, m, r = st(et_ca)
     m_in = state(obs, target, r_km, et_ca, inner_km or moon_km)[1]
-    return dict(et_ca=et_ca, sep=s, rho_moon=m, rho_target=r,
+    return dict(et_ca=et_ca, sep=s, rho_moon=m, rho_target=r, rho_inner=m_in,
                 type="partial" if i is None else "total" if m_in >= r else "annular",
                 c1=o[0], c4=o[1], c2=i[0] if i else None, c3=i[1] if i else None,
                 mid_d=c[0] if c else None, mid_r=c[1] if c else None)

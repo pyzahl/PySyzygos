@@ -39,9 +39,10 @@ def solve(obs, et_guess, half_s=600.0, r_sun=None):
 
 
 def magnitude(sol):
-    """Eclipse magnitude: the covered part of the Sun's diameter; total and annular: the ratio of the diameters."""
+    """Eclipse magnitude: the covered part of the Sun's diameter; total and annular: the ratio of the diameters
+    (with the Moon's inner radius, as NASA's)."""
     s, m, r = sol["sep"], sol["rho_moon"], sol["rho_target"]
-    return m / r if sol["type"] != "partial" else (m + r - s) / (2 * r)
+    return sol["rho_inner"] / r if sol["type"] != "partial" else (m + r - s) / (2 * r)
 
 
 def new_moons(spice, et0, et1):

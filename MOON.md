@@ -282,6 +282,11 @@ between their assumed and the measured rotation of the Earth:
 | 2017 Aug 21 total | 96 | 0.1 km | 0.1 km | within 0.1 s |
 | 2024 Apr 8 total | 96 | 0.7 km | 0.5 km | within 0.2 s |
 
+Greatest eclipse of both 2027 eclipses against NASA's https://eclipse.gsfc.nasa.gov/OH/OH2027.html: Aug 2 at 10:07:50 TD
+(theirs 10:07:50), gamma 0.14210 (0.14209), magnitude 1.0791 (1.0790), 6 min 22.5 s (6:23), width 258 km (258); Feb 6 at
+16:00:47.7 TD (16:00:48), gamma -0.29516 (-0.29515), 7 min 50.8 s (7:51), width 281 km (282). Universal times differ by the
+assumed Delta T: theirs 76.0 s there and 71.7 s in the path table, ours 69.2 s (measured rotation and its forecast).
+
 Largest center line difference: 3.5 km, with the Sun near the horizon. At cities: totality at Dallas 2024 3:51
 (timeanddate.com: 3:52), annularity at San Antonio 2023 4:22 (4:21). Both sides use a smooth Moon: this does not test
 the real limb.
