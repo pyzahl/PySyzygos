@@ -1146,3 +1146,381 @@
   $103.6 \times 59.9$\,km, $40.6^\circ$); centers $(+14.3, +7.4)$ vs $(+14.0, +6.9)$\,km. Ganymede 2025 Oct 14:
   center within 1.2\,km of Occult's. Our reports of the same stations: same points within 1\,mm.}
 \end{frame}
+
+% ------------------------------------------------------------------------------------------------ the Moon
+% lunar.py, hipparcos.py, limb.py, graze.py (stars), moonbodies.py (planets, moons), eclipse.py (Sun), moonmap.py (maps)
+\section{The Moon: occultations and eclipses}
+
+\subsection{Stars behind the Moon}
+\begin{frame}{A star behind the Moon}\slideid{MO}
+  \footnotesize\tightdisplays
+  \begin{columns}[T]
+  \begin{column}{0.62\textwidth}
+  \SP\ The Moon's center from the site, light time from the site (as LT.1, \texttt{spkcpo}, DE440):
+  \[
+    \tcbhighmath{\vv{m}(t) = \vv{M}(t - \tau) - \vv{O}(t),\qquad c\,\tau = |\vv{m}(t)|}
+    \tag{MO.1}
+  \]
+  \OWN\ The line of sight to the star $\uv{s}$ (ST2.3, deflection as star minus Moon) passes the Moon's center at
+  \[
+    \tcbhighmath{\vv{d}(t) = \vv{m} - (\vv{m}\cdot\uv{s})\,\uv{s},\qquad d = |\vv{d}|}
+    \tag{MO.2}
+  \]
+  \SC\ Closest approach $t^{*}$ as CA.1; disappearance and reappearance are the roots (\texttt{brentq}, \SI{0.1}{ms}) around it:
+  \[
+    \tcbhighmath{d(t_D) = d(t_R) = R_L,\qquad t_D < t^{*} < t_R}
+    \tag{MO.3}
+  \]
+  {\small Smooth limb: $R_L = 1737.4 + \SI{1.42}{km}$ (mean height of the observed limb, 377 video timings); real limb: ML.}
+  \end{column}
+  \begin{column}{0.36\textwidth}
+  \centering
+  \begin{tikzpicture}[scale=0.82, font=\scriptsize, >={Stealth[length=1.6mm]}]
+    \fill[black!12] (3.1,0) circle (1.15);
+    \draw[black!50] (3.1,0) circle (1.15);
+    \fill (3.1,0) circle (1.2pt) node[below right=-1pt] {$\vv{M}$};
+    \fill[syzblue] (0,0.75) circle (1.6pt) node[left] {$\vv{O}$};
+    \draw[->, syzblue, thick] (0,0.75) -- (4.75,0.75) node[above left] {$\uv{s}$};
+    \draw[->] (0,0.75) -- (3.06,0.03) node[pos=0.42, below] {$\vv{m}$};
+    \draw[->, syzaccent, thick] (3.1,0.75) -- (3.1,0.05) node[pos=0.45, right] {$\vv{d}$};
+    \draw[syzaccent] (2.95,0.75) -- (2.95,0.62) -- (3.1,0.62);
+    \draw[densely dotted] (3.1,0) -- (2.2,-0.72) node[pos=0.6, above left=-3pt] {$R_L$};
+  \end{tikzpicture}\\[0.5ex]
+  {\scriptsize hidden while $d < R_L$}\\[1.5ex]
+  \raggedright\scriptsize\color{black!75}\textbf{Not apparent places:} aberration stretches the sky by up to $v/c = 10^{-4}$,
+  \SI{90}{m} at the limb, when only the positions and not the Moon's radius are corrected.
+  \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Which stars, which limb}\slideid{MO}
+  \footnotesize\tightdisplays
+  \OWN\ Candidates: the Moon's track $\uv{m}_k$ every $\Delta = \SI{600}{s}$, largest rate $\omega$; a star is tested at
+  \emph{every} pass with
+  \[
+    \tcbhighmath{\min_k \arccos(\uv{m}_k\cdot\uv{s}) < \arcsin\frac{R_{\max}}{|\vv{m}_k|} + \tfrac12\,\omega\,\Delta}
+    \tag{MO.4}
+  \]
+  ($R_{\max}$: the highest mountains, 1737.4 + \SI{10.9}{km}.) Position angle of a direction $\vv{p}$ on the sky, north through
+  east, with the east and north axes of FP.1 taken at the Moon:
+  \[
+    \tcbhighmath{\mathrm{PA}(\vv{p}) = \operatorname{atan2}(\uv{x}\cdot\vv{p},\ \uv{y}\cdot\vv{p}),\qquad
+    \mathrm{PA} = \mathrm{PA}(-\vv{d}),\quad \mathrm{PA}_\odot = \mathrm{PA}(\vv{S} - \vv{M})}
+    \tag{MO.5}
+  \]
+  Cusp angle: from the nearer cusp (N or S), $+$ on the dark, $-$ on the bright limb (Occult's sign):
+  \[
+    \tcbhighmath{\mathrm{CA} = |\mathrm{PA} - \mathrm{PA}_\odot|_{180} - 90^\circ}
+    \tag{MO.6}
+  \]
+  {\small $|\cdot|_{180}$: difference folded to 0\ldots\SI{180}{\degree}. Observable: Moon high, Sun low enough, and the star bright
+  enough for its limb (default $G \le 10$ dark, $\le 6$ bright).}
+\end{frame}
+
+\begin{frame}{The brightest stars: Hipparcos}\slideid{HS}
+  \footnotesize\tightdisplays
+  Gaia lacks most of the brightest stars (saturation): 64 of the 67 brighter than $G = 2$ (Aldebaran, Regulus, Spica,
+  Antares, \ldots). Hipparcos-2 fills them in. \AP\ From its epoch 1991.25 as ST1 (\texttt{apply\_space\_motion}); its error
+  at the event:
+  \[
+    \tcbhighmath{\sigma_{\mathrm{Hip}}(t) = \sqrt{\sigma_0^2 + \bigl(\sigma_\mu\,(t - 1991.25)\bigr)^2}}
+    \tag{HS.1}
+  \]
+  Same star (HIP number, else within $2''$ and 1 mag): the astrometry with the smaller error counts:
+  \[
+    \tcbhighmath{\text{use Hipparcos} \iff \sigma_{\mathrm{Hip}}(t) < \sigma_{\mathrm{Gaia}}(t)\ \text{ or the star is not in Gaia}}
+    \tag{HS.2}
+  \]
+  Its Gaia magnitude, fitted on 87\,868 stars in both catalogs (RMS 0.05 mag), $c = V - I$:
+  \[
+    \tcbhighmath{G = V + 0.05101 - 0.31583\,c + 0.00353\,c^2 - 0.01828\,c^3}
+    \tag{HS.3}
+  \]
+\end{frame}
+
+\begin{frame}{The real limb: LOLA heights}\slideid{ML}
+  \footnotesize\tightdisplays
+  \begin{columns}[T]
+  \begin{column}{0.62\textwidth}
+  \OWN\ A surface direction at position angle $P$, the angle $D$ in front of or behind the edge ($\uv{y}$ north, $\uv{x}$ east, FP.1):
+  \[
+    \tcbhighmath{\uv{u}(P, D) = \cos D\,(\cos P\,\uv{y} + \sin P\,\uv{x}) + \sin D\,\uv{s}}
+    \tag{ML.1}
+  \]
+  \SP\ Height $h$ there: LOLA grid (64 pixels/deg, \SI{0.47}{km}) in the Moon's frame, $\mathsf{L} =$
+  \texttt{pxform('J2000', 'MOON\_ME', t-}$\tau$\texttt{)}. The limb is the highest terrain along the line of sight ($R_0 = \SI{1737.4}{km}$):
+  \[
+    \tcbhighmath{R_L(P) = \max_{|D| \le 6.5^\circ}\ \bigl(R_0 + h(\mathsf{L}\,\uv{u})\bigr)\cos D}
+    \tag{ML.2}
+  \]
+  \SC\ The contacts are the sign changes of
+  \[
+    \tcbhighmath{g(t) = d(t) - R_L\bigl(\mathrm{PA}(-\vv{d}(t))\bigr)}
+    \tag{ML.3}
+  \]
+  \end{column}
+  \begin{column}{0.36\textwidth}
+  \centering
+  \begin{tikzpicture}[scale=0.9, font=\scriptsize, >={Stealth[length=1.6mm]}]
+    \draw[densely dashed, black!45] (-2.1,0.95) arc (115:65:5.0);
+    \fill[black!12] (-2.1,0.75) .. controls (-1.6,1.35) and (-1.4,1.0) .. (-1.0,1.25) .. controls (-0.6,1.75) and (-0.4,1.95)
+      .. (-0.15,1.7) .. controls (0.2,1.25) and (0.6,1.3) .. (0.9,1.45) .. controls (1.3,1.5) and (1.7,1.0) .. (2.1,0.75)
+      -- (2.1,0) -- (-2.1,0) -- cycle;
+    \draw[black!60] (-2.1,0.75) .. controls (-1.6,1.35) and (-1.4,1.0) .. (-1.0,1.25) .. controls (-0.6,1.75) and (-0.4,1.95)
+      .. (-0.15,1.7) .. controls (0.2,1.25) and (0.6,1.3) .. (0.9,1.45) .. controls (1.3,1.5) and (1.7,1.0) .. (2.1,0.75);
+    \draw[->, syzblue, thick] (-2.3,1.85) -- (2.3,1.85) node[above left] {$\uv{s}$};
+    \fill[syzaccent] (-0.38,1.84) circle (1.8pt);
+    \draw[syzaccent, <->] (-0.38,0.0) -- (-0.38,1.80) node[pos=0.4, right] {$R_L(P)$};
+    \draw[->] (0.15,0.25) -- (1.2,0.25) node[right] {$D$};
+  \end{tikzpicture}\\
+  {\scriptsize one $P$, seen from the side: the peak before or behind the edge ($D \ne 0$) sets the limb}\\[1ex]
+  \raggedright\scriptsize\color{black!75}Every contact lies between those of two smooth spheres, $R_0 + 10.9$ and $R_0 - \SI{9.2}{km}$ (highest and
+  lowest terrain): only there is $g$ evaluated, $\approx\SI{28}{ms}$ per contact. Inner sphere not reached: a \alert{graze}.
+  \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Grazes: the limit line and what is seen across it}\slideid{GZ}
+  \footnotesize\tightdisplays
+  \SC\ The limit on the meridian $\lambda$: the latitude whose closest approach just touches the limb (\texttt{brentq}, \SI{1}{cm}):
+  \[
+    \tcbhighmath{\varphi_L(\lambda):\quad \min_t\, d(t;\,\varphi_L, \lambda, h) = R_{\mathrm{ref}},\qquad R_{\mathrm{ref}} = \SI{1738.09}{km}}
+    \tag{GZ.1}
+  \]
+  ($R_{\mathrm{ref}}$: the smooth limb of IOTA's and Occult's graze lines, $k = 0.2725076$.)\\[0.4ex]
+  \OWN\ The diagram: places at the offset $x$ from the line ($\uv{c}$: across it, into the zone), each with its own crossings of the
+  real limb (ML.3); hidden where $g < 0$:
+  \[
+    \tcbhighmath{\vv{G}(x) = \vv{G}_0 + x\,\uv{c},\qquad \{t_D, t_R, t_D, \ldots\}(x) = \{t:\ g(t;\,\vv{G}(x)) = 0\}}
+    \tag{GZ.2}
+  \]
+  Grazes within reach: the star not covered at the site, $\vv{G}_F$ the foot of the perpendicular on the line:
+  \[
+    \tcbhighmath{R_L < d_{\min} < R_{\mathrm{ref}} + \text{reach}\quad\text{and}\quad |\vv{G}_F - \vv{G}_{\mathrm{site}}| \le \text{reach}}
+    \tag{GZ.3}
+  \]
+  {\small Near the limit the star moves almost along the limb: each mountain hides it, each valley shows it again.}
+\end{frame}
+
+\subsection{Planets, their moons and the Sun}
+\begin{frame}{Two disks: planets, their moons and the Sun}\slideid{MB}
+  \footnotesize\tightdisplays
+  \begin{columns}[T]
+  \begin{column}{0.60\textwidth}
+  These targets \alert{move} during the event and are \alert{disks}. \SP\ Both bodies from the site at every time, each with its own light time
+  (MO.1; $\vv{b}$ the target, radius $r_b$):
+  \[
+    \tcbhighmath{\sigma = \angle(\vv{m}, \vv{b}),\ \
+    \rho_m = \arcsin\tfrac{R_m}{|\vv{m}|},\ \ \rho_b = \arcsin\tfrac{r_b}{|\vv{b}|}}
+    \tag{MB.1}
+  \]
+  Seen from one point two spheres are two cones: exact. \SC\ The four contacts:
+  \[
+    \tcbhighmath{\begin{aligned}
+      \sigma(t_{C1}) = \sigma(t_{C4}) &= \rho_m + \rho_b\\
+      \sigma(t_{C2}) = \sigma(t_{C3}) &= |\rho_m - \rho_b|
+    \end{aligned}}
+    \tag{MB.2}
+  \]
+  At the closest approach $\sigma^{*}$:
+  \[
+    \tcbhighmath{\begin{aligned}
+      \text{partial:}\ & \sigma^{*} \ge |\rho_m - \rho_b|, \quad \text{else}\\
+      \text{total:}\ & \rho_m \ge \rho_b,\quad \text{annular: } \rho_m < \rho_b
+    \end{aligned}}
+    \tag{MB.3}
+  \]
+  \end{column}
+  \begin{column}{0.38\textwidth}
+  \centering
+  \begin{tikzpicture}[scale=0.74, font=\scriptsize, >={Stealth[length=1.6mm]}]
+    \fill[black!14] (0,0) circle (1.6);
+    \draw[black!50] (0,0) circle (1.6);
+    \draw[syzaccent, ->] (-2.9,-0.45) -- (3.0,0.75);
+    \foreach \x/\y/\n/\q in {-2.01/-0.266/C1/0.72, -1.13/-0.084/C2/0.72, 1.07/0.371/C3/-0.72, 1.97/0.557/C4/-0.72} {
+      \draw[syzblue, thick] (\x,\y) circle (0.45);
+      \node[syzblue] at (\x,{\y+\q}) {\n};
+    }
+    \fill (0,0) circle (1.2pt) node[below] {Moon};
+  \end{tikzpicture}\\[0.4ex]
+  {\scriptsize the target's disk at its contacts; published planet times are those of its center ($\sigma = \rho_m$)}\\[1ex]
+  \raggedright\scriptsize\color{black!75}Motion matters: the Sun moves $\approx 150''$/h, Venus up to $190''$/h, the Moon $\approx 1800''$/h. Without size and motion
+  MB.2 is MO.3: $|\vv{m}|\sin\sigma = R_L$.
+  \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{How much is covered}\slideid{MB}
+  \footnotesize\tightdisplays
+  \OWN\ Covered part of the target's disk (area of the two circles' overlap; $\rho_m, \rho_b, \sigma$ as plane lengths):
+  \[
+    \tcbhighmath{\begin{gathered}
+      f = \frac{\rho_b^2\,(\alpha - \tfrac12\sin 2\alpha) + \rho_m^2\,(\beta - \tfrac12\sin 2\beta)}{\pi\,\rho_b^2}\\
+      \cos\alpha = \frac{\sigma^2 + \rho_b^2 - \rho_m^2}{2\,\sigma\,\rho_b},\qquad
+      \cos\beta = \frac{\sigma^2 + \rho_m^2 - \rho_b^2}{2\,\sigma\,\rho_m}
+    \end{gathered}}
+    \tag{MB.4}
+  \]
+  \begin{itemize}\setlength{\itemsep}{0.4ex}
+    \item Inner phase: $f = 1$ (total) or $(\rho_m/\rho_b)^2$ (annular); outside: 0
+    \item Planets and moons: smooth limb ($R_m = \SI{1738.82}{km}$), equatorial radius; flattening, phase and rings not yet
+    \item A planet's moon behind its planet, or in its shadow, does not count (seen from $V$ = the site or the Sun):
+  \end{itemize}
+  \[
+    \tcbhighmath{\angle_{V}(\text{moon}, \text{planet}) < \arcsin\frac{r_{\mathrm{planet}}}{|\text{planet} - V|}
+    \ \text{ and the moon farther from } V}
+    \tag{MB.5}
+  \]
+\end{frame}
+
+\begin{frame}{Solar eclipses at a site}\slideid{EC}
+  \footnotesize\tightdisplays
+  MB.1--MB.4 with the Sun as the target and the conventional sizes of published predictions ($a = \SI{6378.137}{km}$):
+  \[
+    \tcbhighmath{R_m = \begin{cases} 0.272508\,a = \SI{1738.09}{km} & C1, C4\\ 0.272281\,a = \SI{1736.65}{km} & C2, C3,\ \text{path}\end{cases}
+    \qquad r_\odot = \SI{1}{au}\cdot\sin 959.63''}
+    \tag{EC.1}
+  \]
+  {\small The smaller radius: totality lasts only while the valleys are covered too. One radius for all contacts made it
+  4--\SI{6}{s} too long.}\\[0.5ex]
+  Magnitude (covered part of the Sun's \emph{diameter}; central eclipses: ratio of the diameters):
+  \[
+    \tcbhighmath{\mathcal{M} = \frac{\rho_m + \rho_\odot - \sigma^{*}}{2\,\rho_\odot}\ \text{(partial)},\qquad
+    \mathcal{M} = \rho_m^{(C2)}/\rho_\odot\ \text{(total, annular)}}
+    \tag{EC.2}
+  \]
+  Where the Moon touches the Sun's edge, from north ($P$) and from the top ($V$; $\uv{u}$ the zenith):
+  \[
+    \tcbhighmath{P = \mathrm{PA}(\uv{m} - \uv{b}),\qquad V = P - \mathrm{PA}(\uv{u})}
+    \tag{EC.3}
+  \]
+  {\scriptsize\color{black!75}\textbf{Clock time:} $\mathrm{UT} = \mathrm{TD} - \Delta T$. For 2027 Aug 2 published pages assume $\Delta T$ = 71.7 or \SI{76.0}{s}; the
+  measured rotation and its forecast (ITRF93) give \SI{69.2}{s}: the same geometry, up to \SI{7}{s} apart on the clock.}
+\end{frame}
+
+\begin{frame}{The path of totality}\slideid{EP}
+  \footnotesize\tightdisplays
+  \begin{columns}[T]
+  \begin{column}{0.62\textwidth}
+  \SP\ The central line at $t$: the ray from the Sun's through the Moon's center meets the ellipsoid, both as seen \emph{from that
+  point} (4 iterations from the Earth's center, as PL.3):
+  \[
+    \tcbhighmath{\begin{aligned}
+      \uv{w} &= (\vv{m} - \vv{b})/|\vv{m} - \vv{b}|\\
+      \vv{G} &= \mathsf{R}^{\mathsf T}\,\mathrm{surfpt}\bigl(\mathsf{R}(\vv{G} + \vv{m}),\ \mathsf{R}\uv{w};\ a, a, c\bigr)
+    \end{aligned}}
+    \tag{EP.1}
+  \]
+  \SC\ The limits: across the track ($\uv{c}$) until the inner phase just vanishes:
+  \[
+    \tcbhighmath{x_\pm:\quad \min_t \bigl(\sigma - |\rho_m - \rho_\odot|\bigr)\big|_{\vv{G} \pm x_\pm\uv{c}} = 0}
+    \tag{EP.2}
+  \]
+  Duration on the line, from MB.2 at $\vv{G}$:\quad $\Delta t_c = t_{C3} - t_{C2}$ \eqtag{EP.3}
+  \end{column}
+  \begin{column}{0.36\textwidth}
+  \centering
+  \begin{tikzpicture}[scale=0.8, font=\scriptsize]
+    \fill[yellow!65!orange] (0,0) circle (0.85) node[black] {Sun};
+    \fill[syzblue!35] (2.5,0.24) -- (4.35,0.05) -- (4.35,-0.05) -- (2.5,-0.24) -- cycle;
+    \fill[black!10] (2.5,0.24) -- (4.45,1.05) -- (4.35,0.05) -- cycle;
+    \fill[black!10] (2.5,-0.24) -- (4.45,-1.05) -- (4.35,-0.05) -- cycle;
+    \fill[black!65] (2.5,0) circle (0.24);
+    \node[above] at (2.5,0.25) {Moon};
+    \fill[green!45!blue!35] (4.95,0) circle (0.6);
+    \node at (4.97,0) {Earth};
+    \draw[densely dashed, syzaccent] (0.9,0) -- (4.35,0) node[pos=0.28, above] {$\uv{w}$};
+    \fill[syzaccent] (4.35,0) circle (1.6pt);
+    \node[syzaccent] at (4.15,-0.28) {$\vv{G}$};
+  \end{tikzpicture}\\[0.5ex]
+  {\scriptsize not to scale; blue: total, gray: partial}
+  \end{column}
+  \end{columns}
+  \vspace{0.8ex}
+  {\small Each point is solved on its own, not read off the map's grid: the path is typically 100--\SI{300}{km} wide, the grid \SI{1}{\degree}
+  (\SI{111}{km}).}
+\end{frame}
+
+\subsection{Maps, variables and checks}
+\begin{frame}{Where on Earth is it seen?}\slideid{MM}
+  \footnotesize\tightdisplays
+  \OWN\ On a \SI{1}{\degree} grid of places $\vv{G}_{ij}$ in \SI{60}{s} steps: the distance from the touching limb, in km at the Moon (star: $d$ of MO.2
+  in the geocentric plane; planet, Sun: the angles of MB.1 from each place):
+  \[
+    \tcbhighmath{\delta(t) = d - R_L\ \text{(star)},\qquad \delta(t) = (\sigma - \rho_m - \rho_b)\,|\vv{m}|\ \text{(disk)}}
+    \tag{MM.1}
+  \]
+  Lines are contours (marching squares): the limit $\min_t\delta = 0$, $D$ and $R$ at the first and last $\delta < 0$ (linear between steps), the
+  Moon or Sun on the horizon there. Seen at all, with the altitude $h_m$:
+  \[
+    \tcbhighmath{\max_t\ \min\bigl(-\delta(t)/\SI{111.2}{km},\ h_m(t)\bigr) > 0}
+    \tag{MM.2}
+  \]
+  \SC\ First and last touch anywhere on Earth: the axis's distance from the Earth's center equals the shadow's radius plus the Earth's outline $r_\oplus(\psi)$
+  ($\vv{m}, \vv{b}$ from the Earth's center, $\uv{w} = (\vv{b} - \vv{m})/|\vv{b} - \vv{m}|$; star: $r_s = R_L$, $\uv{w} = \uv{s}$):
+  \[
+    \tcbhighmath{\begin{gathered}
+      |\vv{m} - (\vv{m}\cdot\uv{w})\,\uv{w}| = r_s + r_\oplus(\psi),\qquad r_s = R_m + (R_m + r_b)\,\frac{\vv{m}\cdot\uv{w}}{|\vv{b} - \vv{m}|}\\
+      r_\oplus = \frac{a\,c}{\sqrt{a^2 q^2 + c^2 (1 - q^2)}},\qquad q = \sin\psi\,\sqrt{1 - w_z^2}
+    \end{gathered}}
+    \tag{MM.3}
+  \]
+\end{frame}
+
+% explicit inputs, intermediate variables and outputs of the Moon slides (MO, HS, ML, GZ, MB, EC, EP, MM)
+\begin{frame}{The Moon: variables and outputs}
+  \scriptsize\renewcommand{\arraystretch}{1.0}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \textbf{Inputs}\\[0.3ex]
+      \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.78\linewidth}@{}}
+        $\uv{s}$ & corrected star (ST2.3; Hipparcos: HS) \\
+        $\vv{O}$ & site: WGS84 with its height (OB) \\
+        $h(\cdot)$, $\mathsf{L}$ & LOLA heights, lunar orientation (ML.2) \\
+        $r_b$, $r_\odot$ & target's, Sun's radius (EC.1) \\
+      \end{tabular}\\[0.6ex]
+      \textbf{Intermediate}\\[0.3ex]
+      \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.78\linewidth}@{}}
+        $\vv{m}, \vv{b}$ & Moon, target from the site (MO.1) \\
+        $\vv{d}, d$ & line of sight to the Moon's center (MO.2) \\
+        $R_L$, $R_m$ & limb (smooth or ML.2); Moon's radius for disks \\
+        $g(t)$ & star's height over the real limb (ML.3) \\
+        $\sigma, \rho_m, \rho_b$ & separation, angular radii (MB.1) \\
+        $\delta(t)$ & distance from the touch, map (MM.1) \\
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \textbf{Outputs} {\tiny(record fields)}\\[0.3ex]
+      \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.74\linewidth}@{}}
+        $t_D, t_R$ & \texttt{d\_utc}, \texttt{r\_utc} (disks: C1, C4) \\
+        $t_{C1}..t_{C4}$ & \texttt{c1\_utc} .. \texttt{c4\_utc}; center: \texttt{mid\_d\_utc}, \texttt{mid\_r\_utc} \\
+        PA, CA & \texttt{d\_pa}, \texttt{d\_ca}, \texttt{d\_cusp} (\texttt{r\_\ldots}) \\
+        $R_L - R_0$ & limb height at the contact: \texttt{d\_limb\_h\_km} \\
+        $R_L - d_{\min}$ & depth behind the limb: \texttt{limb\_dist\_km} \\
+        graze & \texttt{graze}, \texttt{crossings}; line: \texttt{graze\_line\_dist\_km}, \ldots \\
+        type, $f$ & \texttt{body\_event}, \texttt{body\_coverage} \\
+        $\mathcal{M}$, $\Delta t_c$ & \texttt{eclipse\_mag}, \texttt{eclipse\_central\_s} \\
+        $P$, $V$ & eclipse: \texttt{d\_pa}, \texttt{d\_v} (\texttt{r\_\ldots}) \\
+        first, last touch & anywhere: \texttt{global\_start\_utc}, \texttt{global\_end\_utc} \\
+      \end{tabular}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The Moon: checks}
+  \scriptsize\renewcommand{\arraystretch}{1.18}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.47\textwidth} >{\raggedright\arraybackslash}p{0.49\textwidth}@{}}
+    \textbf{Against} & \textbf{Result} \\ \midrule
+    RASC Handbook 2026 (IOTA, Occult), stars at 18 stations & 593 of 593 found; smooth limb $+\SI{1.6}{s}$ median;
+      real limb (3 stations) $+\SI{0.3}{s}$ \\
+    The same, planets and moons & 112 of 112 found, $+\SI{1.6}{s}$ median (smooth limb) \\
+    Occult's reductions of 377 observed timings (Lunar Occultation Archive) & constant \SI{0.77}{km} (reference radius), scatter \SI{12}{m} \\
+    Occult's limb heights there & constant \SI{0.685}{km} (reference radius), scatter \SI{14}{m} \\
+    IOTA's graze lines 2026 (1\,477 points) & $+\SI{13}{m}$ median, scatter \SI{136}{m} \\
+    NASA's eclipse paths, 5 eclipses (454 positions) & center line 0.1--\SI{0.7}{km} median, duration within \SI{0.2}{s} \\
+    NASA, greatest eclipse of both 2027 eclipses & time within \SI{0.3}{s}, gamma within 0.00001 \\
+    EclipseWise (F.\ Espenak), contacts at two places in 2024 & \SI{0.10}{s} RMS \\
+  \end{tabular}\\[1.2ex]
+  {\small Scatter: median absolute deviation. Eclipses and planets are checked with a smooth Moon on both sides: the real limb
+  for C2, C3 and Baily's beads is the next step. Details: \texttt{MOON.md}, \texttt{VERIFICATION.md}.}
+\end{frame}

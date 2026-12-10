@@ -152,6 +152,7 @@ def orientation(spice, obs, et):
     return np.asarray(spice.pxform("J2000", FRAME, et - lt), float)
 
 
+# Math: ML.1, ML.2 (slide ML): the limb = the highest terrain along the line of sight, per position angle.
 def profile(H, R, s, pa_deg, dmax_deg=DMAX_DEG, d_step_deg=None):
     """Limb radius (km from the centre of mass, in the plane perpendicular to s) at the position angles pa_deg
     (array, deg): max over D of (R0 + h) cos D. R: J2000 -> MOON_ME rotation; s: the star's direction (J2000)."""

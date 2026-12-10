@@ -89,6 +89,7 @@ def unit(v):
     return v / np.linalg.norm(v, axis=-1, keepdims=True)
 
 
+# Math: MO.2 (slide MO): the line of sight's distance vector from the Moon's center.
 def limb_offset(M, s):
     """Perpendicular vector (km) from the line of sight toward the star s (unit) to the Moon's centre M (observer ->
     Moon): its length is the distance of the star's ray from the Moon's centre; < radius = occulted."""
@@ -109,6 +110,7 @@ def sky_axes(d):
     return np.cross(d, e), e
 
 
+# Math: MO.5 (slide MO): position angle on the sky, north through east.
 def position_angle(d, p):
     """Position angle (deg, north through east) of the direction p seen from the sky direction d."""
     n, e = sky_axes(d)
@@ -119,6 +121,7 @@ def wrap180(a):
     return (a + 180.0) % 360.0 - 180.0
 
 
+# Math: MO.6 (slide MO): the angle from the nearer cusp, + dark, - bright limb.
 def cusp_angle(pa, pa_bright):
     """(CA, cusp): the contact's angle from the nearer cusp (deg) and that cusp ('N' or 'S'). CA > 0 on the dark limb,
     < 0 on the bright limb (Occult's sign). The cusps are at pa_bright +- 90."""
@@ -130,6 +133,7 @@ def cusp_angle(pa, pa_bright):
 
 
 # ----------------------------------------------------------------------------------------------- scan
+# Math: MO.1, LT.1 (slides MO, LT): the Moon from the site, light time from the site (SiteObserver.target).
 def track(obs, et0, et1, step_s=STEP_S):
     """Times and the Moon's vectors from the observer on the scan grid (one step beyond both ends)."""
     ets = np.arange(et0 - step_s, et1 + 2 * step_s, step_s)
@@ -146,6 +150,7 @@ def candidate_rows(cat, U, w_deg, gmax):
     return idx
 
 
+# Math: MO.4 (slide MO): the candidates, every pass of the Moon over a star.
 def approach(U, a_rad, S, step_s, rate_max):
     """Every pass of the Moon over each star: (star index, grid index of the pass's smallest separation) pairs where
     that separation is below the Moon's angular radius + half a step's motion. A star can be passed several times
@@ -169,6 +174,7 @@ def approach(U, a_rad, S, step_s, rate_max):
 
 
 # ----------------------------------------------------------------------------------------------- exact solution
+# Math: CA.1 (slide CA): the closest approach, solved for the offset from the guess.
 def closest(obs, s, et_guess, half_s):
     """(et, km): the closest approach of the star's ray to the Moon's centre near et_guess (+-half_s)."""
     from scipy.optimize import minimize_scalar
@@ -177,6 +183,7 @@ def closest(obs, s, et_guess, half_s):
     return et_guess + float(res.x), float(res.fun)
 
 
+# Math: MO.3 (slide MO): D and R where the distance equals the limb's radius.
 def contacts(obs, s, et_ca, d_min, radius_km):
     """(et_d, et_r) where the ray's distance from the centre equals radius_km, or None (it stays outside)."""
     from scipy.optimize import brentq
@@ -225,6 +232,7 @@ GRID_S = 1.0                  # exact Moon positions every second inside the bra
 FINE_S = 0.25                 # ... this grid for the crossings (a graze's mountains are seconds apart)
 
 
+# Math: ML.3 (slide ML): the crossings of the real limb.
 def profile_crossings(spice, obs, s, t_lo, t_hi, H):
     """Every crossing of the LOLA limb by the star's ray between t_lo and t_hi: [dict(et, phase 'D' (outside ->
     behind) or 'R', limb_h_km)], sorted by time. The profile is computed once for the position angles the star
@@ -272,6 +280,7 @@ def profile_crossings(spice, obs, s, t_lo, t_hi, H):
     return out
 
 
+# Math: ML.3 (slide ML): the bracket between the highest and the lowest terrain; a graze when the inner one is not reached.
 def on_profile(spice, obs, s, et_ca, d_min, H):
     """D and R on the limb profile: (D crossing, R crossing, all crossings, graze) or None (not occulted: the ray
     passes above every mountain). Brackets: between the outer and inner spheres' contacts; a graze (the inner sphere
@@ -379,6 +388,7 @@ def star_name(r):
     return f"{int(r['source_id'])}" + (f" = HIP {hip}" if hip else "")
 
 
+# Math: HS.2 (slide HS): Gaia's or Hipparcos' astrometry, whichever has the smaller error at the date.
 def star_list(cat, U, w_deg, gmax, jyear, home=".", log=print):
     """Stars near the Moon's path as one frame (Gaia rows and the Hipparcos stars Gaia lacks or measures worse):
     columns of StarCatalog.frame + epoch_jyear, hip, star_source, sigma_mas (1-sigma position error at jyear; NaN:
@@ -436,6 +446,7 @@ def star_list(cat, U, w_deg, gmax, jyear, home=".", log=print):
 COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
 
 
+# Math: GZ.3 (slide GZ): the nearest point of the graze line, within the site's reach.
 def graze_near(spice, obs, s, et_ca, reach_km):
     """The graze line nearest the site within reach_km (the star not covered at the site): dict(lat, lon, et,
     dist_km, bearing_deg, compass, side) of the nearest point of the smooth-limb limit line (graze.REF_RADIUS_KM), at

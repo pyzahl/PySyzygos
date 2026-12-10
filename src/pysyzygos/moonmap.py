@@ -121,6 +121,7 @@ def _itrf_grid(lat, lon):
     return xyz.reshape(-1, 3), up.reshape(-1, 3)
 
 
+# Math: MB.4 (slide MB): the covered part of the disk, for arrays.
 def covered(sep, m, r):
     """moonbodies.coverage for arrays: the covered part of a disk of radius r behind one of radius m."""
     s = np.maximum(sep, 1e-12)
@@ -130,6 +131,7 @@ def covered(sep, m, r):
     return np.where(sep >= m + r, 0.0, np.where(sep <= np.abs(m - r), np.minimum(1.0, (m / r) ** 2), part))
 
 
+# Math: MM.1-MM.3 (slide MM): the event followed over a grid of places; first and last touch on Earth.
 def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, block=6000, body=None, cover=False):
     """The grid's fields for a star direction s (J2000 unit vector) around the reference time et_ref (an event's
     time somewhere on Earth), or for body = (SPICE name, radius km): a moving disk, s unused; dmin_km is then the limb's

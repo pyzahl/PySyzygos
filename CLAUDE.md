@@ -1221,7 +1221,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (corridor.py), pre-screens and picks PS (shadowtrack.py), conventions, who computes what, notation, frame choice FR (2026-11-24: ICRS vs classical axes of date/TETE, article Sect. 4.1),
   astrometry ST1 ST2 AS, solver IN OB LT, Besselian figure, FG FP CA OV, shadow path on the map PG (geocentric-plane figure + inputs)
   PT PL PD (paths.shadow_path, height_shift_km; added 2026-10-26); section "Observed events: the chord plot" CH.1-CH.7 (chords.py: plane points, fit,
-  O-C; three slides, added 2026-11-03); "variables and outputs" slides (no ID) after the
+  O-C; three slides, added 2026-11-03); section "The Moon: occultations and eclipses" (2026-12-09): MO (star, candidates,
+  PA/CA), HS (Hipparcos), ML (LOLA limb), GZ (grazes), MB (two disks, C1-C4, coverage), EC + EP (eclipses, path), MM (world
+  map), variables and checks slides; "variables and outputs" slides (no ID) after the
   astrometry, solver and PG slides: inputs, intermediate symbols, outputs with record field names (keep in step)), `preamble.tex` (theme, colours, \vv \uv \slideid \eqtag \grp,
   library tags; shared), `figures/` (Besselian elements, CC BY-SA 3.0, credit on its slide), `Makefile`
   (check_xref then latexmk), `check_xref.py` -> `xref_table.tex` (generated appendix "Code references"). The

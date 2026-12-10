@@ -7,6 +7,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Math slides: a section on the Moon (stars behind the smooth and the real limb, grazes, planets and the Sun as disks, the
+  path of totality, the world map), 29 numbered formulas cited in the code.
 - Moon: solar eclipses (`eclipse.py`; Moon tab "Solar eclipses", `pysyzygos moon --eclipses`): C1-C4, maximum, coverage,
   duration of totality or annularity at the site; a picture of the phases (totality in front of a real corona: 2024 Apr 8,
   photo by Percy Zahl); a map with coverage lines and the exactly

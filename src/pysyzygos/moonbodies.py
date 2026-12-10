@@ -50,6 +50,7 @@ def ang_radius(r_km, v):
     return math.asin(min(1.0, r_km / float(np.linalg.norm(v))))
 
 
+# Math: MB.1 (slide MB): separation and angular radii of the two disks, seen from the site.
 def state(obs, target, r_km, et, moon_km=lunar.LIMB_RADIUS_KM):
     """(sep, rho_moon, rho_target) in rad at et. target: a SPICE name."""
     M, T = obs.target(lunar.MOON, et), obs.target(target, et)
@@ -80,6 +81,7 @@ def _crossings(g, et_ca, step_s=300.0, max_s=6 * 3600.0):
     return tuple(out)
 
 
+# Math: MB.2, MB.3 (slide MB): the four contacts and the type.
 def solve(obs, target, r_km, et_guess, half_s, moon_km=lunar.LIMB_RADIUS_KM, inner_km=None):
     """(inner_km: another lunar radius for C2 and C3, eclipse.py.) The contacts near et_guess: dict(et_ca, sep, rho_moon, rho_target, type, c1..c4, mid_d, mid_r) or None (no
     touch). type: 'total' (hidden), 'annular' (the Moon inside the target's disk) or 'partial' (c2 = c3 = None);
@@ -110,6 +112,7 @@ def solve(obs, target, r_km, et_guess, half_s, moon_km=lunar.LIMB_RADIUS_KM, inn
                 mid_d=c[0] if c else None, mid_r=c[1] if c else None)
 
 
+# Math: MB.4 (slide MB): the covered part of the disk.
 def coverage(sep, m, r):
     """Covered fraction of the target's disk (area) for the angular radii m (Moon) and r (target)."""
     if sep >= m + r:
@@ -208,6 +211,7 @@ def neighbours(obs, target, et):
     return out
 
 
+# Math: MB.5 (slide MB): a planet's moon behind its planet or in its shadow.
 def hidden_by_planet(obs, spice, moon, planet, r_planet, et):
     """'' or why a planet's moon cannot be seen at et: behind the planet's disk, or in its shadow."""
     T, P = obs.target(moon, et), obs.target(planet, et)

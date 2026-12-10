@@ -36,6 +36,7 @@ def closest(spice, s, lat, lon, et0, h_km=0.0, half_s=1800.0):
     return lunar.closest(_Site(spice, lat, lon, h_km), s, et0, half_s)[::-1]
 
 
+# Math: GZ.1 (slide GZ): the latitude of the limit on a meridian.
 def limit_point(spice, s, lon, lat0, et0, radius_km=lunar.MOON_RADIUS_KM, h_km=0.0, span_deg=2.0):
     """The limit's latitude on the meridian lon near lat0, and the time of the closest approach there:
     (lat, et) or None (no limit within +-span_deg)."""
@@ -90,6 +91,7 @@ def _move(lat, lon, north_km, east_km):
             lon + east_km / (EARTH_KM_DEG * max(math.cos(math.radians(lat)), 1e-6)))
 
 
+# Math: GZ.2 (slide GZ): the crossings of the real limb at offsets across the limit line.
 def analyse(spice, s, et_ref, site, heights, half_km=4.0, step_km=0.1, line_km=150.0, line_step_km=5.0):
     """The graze nearest a site: dict(line (lon, lat, et) at height 0 and line_h at the site's height over
     +-line_km along the limit, nearest (lat, lon, et, dist_km of the site from the line, side 'N'/'S'), perp

@@ -100,6 +100,7 @@ def parse(hip2_text, main_text):
     return a
 
 
+# Math: HS.3 (slide HS): Gaia G from V and V-I.
 def g_estimate(a):
     """Gaia G of the stars: V + (G - V)(V-I) with the fitted polynomial; without V: Hp (G ~ Hp within ~0.2 mag)."""
     v, vi = a["vmag"].astype(float), a["vi"].astype(float)
@@ -200,6 +201,7 @@ def frame(rows):
                              star_source="Hipparcos-2"))
 
 
+# Math: HS.1 (slide HS): the position error at the date.
 def sigma_mas(pos_err, pm_err, jyear):
     """1-sigma position error (mas, per axis) at jyear."""
     t = abs(jyear - EPOCH_JYEAR)

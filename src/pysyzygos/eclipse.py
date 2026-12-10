@@ -29,15 +29,18 @@ SUN_MAG = -26.7
 SAFETY = "Never look at the Sun without a certified solar filter, also in front of optics; only totality itself is safe."
 
 
+# Math: EC.1 (slide EC): the Sun's radius from its angular size at 1 AU.
 def sun_radius_km(arcsec=SUN_RADIUS_ARCSEC):
     return B.AU_KM * math.sin(math.radians(float(arcsec) / 3600.0))
 
 
 # ----------------------------------------------------------------------------------------------- at a site
+# Math: EC.1, MB.2 (slides EC, MB): the contacts with the two lunar radii.
 def solve(obs, et_guess, half_s=600.0, r_sun=None):
     return B.solve(obs, SUN, r_sun or sun_radius_km(), et_guess, half_s, moon_km=OUTER_KM, inner_km=INNER_KM)
 
 
+# Math: EC.2 (slide EC): the eclipse's magnitude.
 def magnitude(sol):
     """Eclipse magnitude: the covered part of the Sun's diameter; total and annular: the ratio of the diameters
     (with the Moon's inner radius, as NASA's)."""
@@ -55,6 +58,7 @@ def new_moons(spice, et0, et1):
     return [float(ets[i]) for i in k]
 
 
+# Math: EC.3 (slide EC): P from the Sun's north, V from its top.
 def contact(obs, et):
     """The Sun at et, and where on its edge the Moon's centre lies: position angle p (from the Sun's north through east)
     and v (from the point nearest the zenith, the same way round)."""
@@ -133,6 +137,7 @@ def record_fields(ev):
 
 
 # ----------------------------------------------------------------------------------------------- the path
+# Math: EP.1 (slide EP): the central line, light times from the ground point.
 def central_point(spice, et, passes=4):
     """(lat, lon) of the central line at et: where Moon and Sun are seen exactly in line (light times from that point);
     None when the shadow's axis misses the Earth."""
@@ -155,6 +160,7 @@ def central_point(spice, et, passes=4):
     return lonlat
 
 
+# Math: EP.2 (slide EP): the path's limit, where the inner phase vanishes.
 def _limit(spice, lat, lon, north, east, et, r_sun, side, max_km=1200.0):
     """The path's limit on one side of a central point: (lat, lon) where the inner phase just vanishes, going side *
     (north, east) (unit vector on the ground); None if there is none within max_km (the path's ends)."""
@@ -179,6 +185,7 @@ def _limit(spice, lat, lon, north, east, et, r_sun, side, max_km=1200.0):
     return graze._move(lat, lon, *(side * np.array([north, east]) * brentq(depth, a, b, xtol=0.01)))
 
 
+# Math: EP.1-EP.3 (slide EP): the central path with its limits and durations.
 def path(spice, et_geo, r_sun=None, step_s=120.0, limits=True):
     """The central path of the eclipse around et_geo: [dict(et, lat, lon, alt, type, dur_s, north, south)] (limits as
     (lat, lon) or None), ends refined to the second; [] for an eclipse that is only partial on Earth."""
