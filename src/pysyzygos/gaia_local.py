@@ -43,6 +43,7 @@ KIND_MAIN, KIND_RUWE, KIND_2P = 0, 1, 2
 KIND_2P_UCAC5, KIND_2P_UCAC4 = 3, 4                   # 2-parameter stars with a proper motion from UCAC5 / UCAC4
 KIND_2P_EPOCH = 5                                     # ... from UCAC4's central-epoch position to Gaia's (starcat.pm_epoch)
 PM_SOURCE = {KIND_2P_UCAC5: "UCAC5", KIND_2P_UCAC4: "UCAC4", KIND_2P_EPOCH: "UCAC4 epoch to Gaia"}
+KIND_HIP = 6                                           # brightstars.py, hipparcos.py: a star not from Gaia
 PM_UNKNOWN_MAS_YR = 10.0                               # 1 sigma per axis of an unknown proper motion (stars G 10-16)
 RUWE_SIGMA_CAP_MAS = 1000.0     # a high-RUWE star's position uncertainty at the event: at most 1 arcsec (2026-12-05:
                                 # DR4 stars with RUWE 300-400, mostly duplicate detections, gave 30-37 arcsec and paths
@@ -681,6 +682,8 @@ def star_flag(kind, ruwe=None):
         return f"RUWE {r:.2f}" if np.isfinite(r) else "RUWE >= 1.4"
     if k == KIND_2P:
         return "2-param, NO proper motion"
+    if k == KIND_HIP:
+        return "Hipparcos/USNO, not from Gaia"
     return f"2-param, pm {PM_SOURCE[k]}" if k in PM_SOURCE else ""
 
 
@@ -692,7 +695,7 @@ def pm_source(kind):
         k = int(kind)
     except (TypeError, ValueError):
         return ""
-    return "none" if k == KIND_2P else PM_SOURCE.get(k, "Gaia DR3")
+    return "none" if k == KIND_2P else "Hipparcos/USNO" if k == KIND_HIP else PM_SOURCE.get(k, "Gaia DR3")
 
 
 def star_sigma_mas(kind, ruwe, pos_err, pm_err, years):
@@ -707,6 +710,8 @@ def star_sigma_mas(kind, ruwe, pos_err, pm_err, years):
         return None
     f = lambda x, d: d if x is None or not np.isfinite(float(x)) or float(x) <= 0 else float(x)
     t = max(float(years), 0.0)
+    if k == KIND_HIP:                                        # bright-star add-on: its errors at the catalog's epoch
+        return float(np.hypot(f(pos_err, 10.0), f(pm_err, 0.0) * t))
     if k == KIND_2P or k in PM_SOURCE:
         pm = PM_UNKNOWN_MAS_YR if k == KIND_2P else f(pm_err, PM_UNKNOWN_MAS_YR)
         return float(np.hypot(f(pos_err, 1.0), pm * t))

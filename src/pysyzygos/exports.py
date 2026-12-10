@@ -184,6 +184,9 @@ def pick_shown(r, targets):
     if str(r.get("D_est")).lower() == "true":                        # size from H only (see the report note)
         s["name"] = f"{r.get('name', '')} *"
     s["target"] = "✓" if str(r.get("number")) in targets else ""
+    if str(r.get("star") or "").startswith("-"):                     # bright-star add-on: -HIP, shown by its name
+        from pysyzygos import brightstars
+        s["star"] = brightstars.star_name(str(r["star"])[1:].split(".")[0])
     from pysyzygos.gaia_local import star_flag                       # supplement star (RUWE >= 1.4, 2-parameter)
     flag = star_flag(r.get("star_kind") or 0, r.get("star_ruwe"))
     s["star_flag"] = flag

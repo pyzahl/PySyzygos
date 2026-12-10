@@ -3,7 +3,7 @@
 How PySyzygos's predictions were checked: against OccultWatcher Cloud (OWC) search results and Occult's (occult.exe)
 event plots, against its own older code paths, with independent geometry, and, for solar eclipses, against NASA's
 predictions. What is computed and how: `ABOUT.md`;
-open items: `ABOUT.md`, Part 6. Updated 2026-12-09 (version 1.9.0: section 7). The observing sites are named Test site 1, 2, 3
+open items: `ABOUT.md`, Part 6. Updated 2026-12-09 (version 1.9.0: sections 7 and 8). The observing sites are named Test site 1, 2, 3
 (real sites, not named here).
 
 Contents:
@@ -20,6 +20,7 @@ Contents:
 - [5. Observed events: chord fits and binary bodies](#5-observed-events-chord-fits-and-binary-bodies)
 - [6. What the differences mean](#6-what-the-differences-mean)
 - [7. Solar eclipses: against NASA's predictions](#7-solar-eclipses-against-nasas-predictions)
+- [8. The brightest stars: Leona and Betelgeuse](#8-the-brightest-stars-leona-and-betelgeuse)
 
 ---
 
@@ -994,3 +995,46 @@ real height (434 m) place 1 has every contact 0.3 to 0.5 s after EclipseWise's: 
 Example, timeanddate.com's durations at its own city coordinates (sea level) against ours: Luxor 2027 6:22 against 6:21.1,
 Dallas 2024 3:52 against 3:50.4, San Antonio 2023 (annular) 4:21 against 4:24.0. Their radii are not published; the Moon's
 mean radius (1737.4 km) for C2 and C3 would bring all three within 1.5 s.
+
+---
+
+## 8. The brightest stars: Leona and Betelgeuse
+
+Checked 2026-12-09 (`brightstars.py`, version 1.9.0). Gaia lacks most of the brightest stars; a small add-on for each release
+gives their positions from the US Naval Observatory (UBAD, UBSC) and Hipparcos-2.
+
+### 8.1 The sources against Gaia DR4
+
+Stars that Gaia DR4 measured well, all moved to 2027 (`docs/verification/bright_star_check.py`), error per axis:
+
+| Source | stars | real error, median (90%) | claimed, median | factor applied |
+|---|---|---|---|---|
+| UBAD (Munn et al. 2022) | 251 | 2.5 mas (6.1) | 2.1 mas | 1.4 |
+| UBSC (Zacharias et al. 2022) | 1,011 | 10.8 mas (28.9) | 7.9 mas | 1.65 |
+| Hipparcos-2 (van Leeuwen 2007) | 80,280 | 28.3 mas (71.6) | 27.9 mas | 1.3 |
+
+For stars that DR3 measured poorly, against the same truth: without a proper motion in DR3 the add-on is closer in 96-100%
+of the cases (median 3 to 55 mas against 190 to 880); with a high RUWE, DR3 is mostly still the better one (Hipparcos closer
+in 13%, UBSC 45%, UBAD 62% of the cases where the claimed errors favor them). So only the first group is replaced, and of the
+second the stars UBAD measured.
+
+### 8.2 (319) Leona and Betelgeuse, 2023 Dec 12
+
+Betelgeuse is in neither DR3 nor DR4: without the add-on the search finds nothing, with it the event is found with both
+catalogs. Against the 55 complete chords of Occult's observation archive (Portugal to Uzbekistan;
+`docs/verification/leona_betelgeuse.py`), mid-times along the track, chord lengths across it:
+
+| Betelgeuse's position from | along the track | across | together | stated error per axis |
+|---|---|---|---|---|
+| UBSC (used) | -3.8 km (-0.34 s) | -5.3 km | 5.0 mas | 3.5 mas |
+| UBAD | -5.8 km (-0.53 s) | -4.7 km | 5.7 mas | 7.8 mas |
+| Hipparcos-2 alone | +111.8 km (+10.2 s) | +44.6 km | 92 mas | 44 mas |
+
+The asteroid's orbit is today's, which may include observations from after the event. Betelgeuse is a disk of about 43 mas, 56 km at Leona:
+larger than the asteroid's 50 km (JPL), so it faded instead of vanishing. The report marks such stars with their size; its drop and duration are
+those of a point.
+
+### 8.3 No event lost in the pick
+
+Pre-screens built before do not contain these stars, so the pick looks for the asteroids that can pass one with two-body
+orbits first. Against integrated orbits, 3,000 made-up stars, three windows up to two years ahead: 0 of 7,463 passes missed.

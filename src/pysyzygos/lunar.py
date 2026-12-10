@@ -388,7 +388,7 @@ def star_name(r):
     return f"{int(r['source_id'])}" + (f" = HIP {hip}" if hip else "")
 
 
-# Math: HS.2 (slide HS): Gaia's or Hipparcos' astrometry, whichever has the smaller error at the date.
+# Math: HS.2 (slide HS): Gaia's astrometry, or the bright-star add-on's (USNO, Hipparcos) where that is better.
 def star_list(cat, U, w_deg, gmax, jyear, home=".", log=print):
     """Stars near the Moon's path as one frame (Gaia rows and the Hipparcos stars Gaia lacks or measures worse):
     columns of StarCatalog.frame + epoch_jyear, hip, star_source, sigma_mas (1-sigma position error at jyear; NaN:
@@ -411,6 +411,16 @@ def star_list(cat, U, w_deg, gmax, jyear, home=".", log=print):
     h["sigma_mas"] = [hipparcos.sigma_mas(pe, pm, jyear) for pe, pm in zip(h["pos_err"], h["pm_err"])]
     if not len(h):
         return g
+    from pysyzygos import brightstars                    # G <= 9: the add-on's choice and its better USNO positions
+    ours = {int(b["hip"]): b for b in brightstars.load(getattr(cat, "release", "Gaia DR3"))}
+    for j in range(len(h)):
+        b = ours.get(int(h["hip"].iat[j]))
+        if b is not None:
+            for c in ("ra", "dec", "parallax", "pmra", "pmdec"):
+                h.at[h.index[j], c] = float(b[c])
+            h.at[h.index[j], "epoch_jyear"] = float(corridor.GAIA_EPOCH_YEAR)
+            h.at[h.index[j], "sigma_mas"] = math.hypot(b["pos_err"], b["pm_err"] * (jyear - corridor.GAIA_EPOCH_YEAR))
+            h.at[h.index[j], "star_source"] = brightstars.SOURCES[int(b["source"])]
     # match: the xref's HIP number, else the position at jyear and G
     gu = corridor._unit(*linear_place(g, jyear)) if len(g) else np.zeros((0, 3))
     hu = corridor._unit(*linear_place(h, jyear))
@@ -429,10 +439,11 @@ def star_list(cat, U, w_deg, gmax, jyear, home=".", log=print):
             continue
         g.at[i, "hip"] = int(h["hip"].iat[j])
         sg, sh = g["sigma_mas"].iat[i], h["sigma_mas"].iat[j]
-        if np.isfinite(sg) and sh < sg:                    # Gaia's solution is the weaker one: Hipparcos' astrometry
+        if int(h["hip"].iat[j]) in ours or (h["phot_g_mean_mag"].iat[j] > brightstars.GMAX and brightstars.replaces(
+                int(g["star_kind"].iat[i]), 1, brightstars.REAL[1] * sh, sg)):       # Gaia's solution is the weaker one
             for c in ("ra", "dec", "parallax", "pmra", "pmdec", "epoch_jyear", "sigma_mas"):
                 g.at[i, c] = h[c].iat[j]
-            g.at[i, "star_source"] = "Hipparcos-2"
+            g.at[i, "star_source"] = h["star_source"].iat[j]
             replaced += 1
         else:
             kept += 1

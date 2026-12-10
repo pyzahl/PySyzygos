@@ -28,6 +28,7 @@ from pysyzygos.paths import shadow_path, path_sigma3_km, path_error, write_shado
     ground_scale
 from pysyzygos import corridor
 from pysyzygos import doubles          # close and double stars at an event
+from pysyzygos import brightstars      # the stars Gaia lacks (Hipparcos/USNO add-on): names, sizes
 from pysyzygos import horizon          # the site's own horizon (OccultWatcher [User Horizon])
 from pysyzygos import db               # results database
 from pysyzygos import bodies           # planets and moons as targets (P:Jupiter, M:Io, ...)
@@ -1807,7 +1808,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                                                         g=row.phot_g_mean_mag, ruwe=row.ruwe), twin_near))
             except Exception as ex:                       # a side note: never stops the search
                 print(f" --- no duplicate check: {ex}")
-        if star_kind >= gaia_local.KIND_2P and getattr(config, "pm_alternatives", True):
+        if gaia_local.KIND_2P <= star_kind < gaia_local.KIND_HIP and getattr(config, "pm_alternatives", True):
             # 2-parameter star: the other proper-motion estimates (VizieR); their spread is the realistic uncertainty
             try:
                 from pysyzygos import pmcheck
@@ -1886,6 +1887,9 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
             me = near[near["source_id"].astype("int64") == int(row.source_id)]
             if len(me):
                 names = dict(star_ucac4=me["ucac4"].iloc[0], star_tyc=me["tyc"].iloc[0], star_hip=me["hip"].iloc[0])
+        if kind_ == gaia_local.KIND_HIP:                                  # bright-star add-on: no Gaia number
+            names["star_hip"] = str(-int(row.source_id))
+            record["star"] = ""
         record.update(names)
         # the site's own horizon (horizon.py, OccultWatcher's [User Horizon]): behind it / near it, as a warning
         site_ = {} if EARTH else (getattr(config, "site", None) or {})
@@ -1927,8 +1931,13 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         record.update(path_sigma_rss_km=round(sigma1_rss, 3))             # the whole ellipse's 1 sigma (end)
         record.update(star_pm_check=pm_check)                             # '' or why the VizieR check failed (end)
         record.update(star_twin=twin)                                     # DR4 duplicate detection? (end; 2026-12-05)
-        record.update(star_release=corridor.GAIA_RELEASE,                 # 'Gaia DR3' / 'Gaia DR4' (end; 2026-12-02)
-                      star_epoch=corridor.GAIA_EPOCH_YEAR)
+        hip_star = kind_ == gaia_local.KIND_HIP
+        record.update(star_release="Hipparcos/USNO" if hip_star else corridor.GAIA_RELEASE,   # 'Gaia DR3' / 'Gaia DR4'
+                      star_epoch=corridor.GAIA_EPOCH_YEAR)                                    # (end; 2026-12-02)
+        diam = brightstars.DIAMETER_MAS.get(-int(row.source_id)) if hip_star else None         # a star that is a disk
+        if diam:
+            d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', 'EARTH')[0]))
+            record.update(star_diam_mas=diam, star_diam_km=round(diam * d_km * np.pi / 648000000.0, 1))
         record.update(frames_max=round(screen.frames_max(record["max_duration_s"], row.phot_g_mean_mag,
                                                          record["extinction_mag"], opt), 2))   # detection frames (end)
         print(f"* hit: {record['target_name']} at {record['best_utc'][:19]} UT"
@@ -1964,7 +1973,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                 except Exception as ex:
                     print(f" --- no path for proper motion {e['label']}: {ex}")
             write_shadow_kml(paths, f"{config.map_dir}/{stem}.kml",
-                             f"{record['target_name']} / Gaia {row.source_id}", observer=site_lle(record)[:2])
+                             f"{record['target_name']} / " + (brightstars.star_name(-int(row.source_id)) if int(row.source_id) < 0
+                                                                  else f"Gaia {row.source_id}"), observer=site_lle(record)[:2])
             if getattr(config, "debug_save_paths", False):               # debug: the geodetic path for later checks
                 try:
                     save_path_debug(f"{config.map_dir}/{stem}_path.npz", paths, record, target_id, star_dir, sigma3)

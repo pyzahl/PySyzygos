@@ -7,6 +7,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The brightest stars for asteroid occultations (`brightstars.py`, `pysyzygos bright`): Gaia lacks Aldebaran, Antares,
+  Betelgeuse, Regulus, Spica and others. A small add-on for each release comes with the program (DR3 543 stars, DR4 279): those
+  missing and those Gaia measured worse, with positions from the US Naval Observatory (UBAD, UBSC) and Hipparcos-2 and errors
+  checked against DR4. Used by the search, the pick (older pre-screens: an extra step, about a minute) and new pre-screens;
+  the Moon search takes its better positions too. (319) Leona and Betelgeuse 2023: found, 6.5 km from the 55 observed chords.
+  A giant star's own size is marked. Setting `bright_stars`.
 - Math slides: a section on the Moon (stars behind the smooth and the real limb, grazes, planets and the Sun as disks, the
   path of totality, the world map), 29 numbered formulas cited in the code.
 - Moon: solar eclipses (`eclipse.py`; Moon tab "Solar eclipses", `pysyzygos moon --eclipses`): C1-C4, maximum, coverage,
@@ -27,6 +33,7 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   asteroid favorites.
 
 ### Fixed
+- Moon: weak Gaia stars were replaced by Hipparcos positions that are mostly worse today; now only where ours are better.
 - Moon report: a Site column, and the graze diagram/map titles name their site: the same event at two sites (kept
   events of another site, runs added at another site) looked alike, and the graze map of the other site's row (its
   observer pin) seemed not to follow the new site. Map…, Graze… and ☆ now name the row's site (`--event-site`): before,

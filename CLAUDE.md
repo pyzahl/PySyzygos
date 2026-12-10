@@ -670,6 +670,16 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (PAD_DAYS - 1) d (the bodies' files end on whole days); finish: perr from NIMA, sigma_source "NIMA", record
   orbit_source/orbit_choice at the END; summary orbits_nima; report hover "orbit ...". GUI System `pg.sys_nima`.
   cleanup patterns. tests/test_nima.py. Only TNOs? No: whatever NIMA lists (TNOs, Centaurs, some Trojans).
+- `pysyzygos/brightstars.py` (2026-12-09, user: "very rare, but potentially great events"): stars Gaia lacks or measures worse, per
+  release data/bright_dr3.npy (543), bright_dr4.npy (279), shipped; rebuilt by `pysyzygos bright build --dir <catalog>`
+  (Hipparcos-2 G <= 9 + VizieR UBSC J/AJ/164/36, UBAD J/AJ/163/131; `choose`, REAL factors, `replaces`: only Gaia kind 2, kind 3 by
+  error, kind 1 against UBAD; doubles Gaia resolves left out), positions at the release's epoch. StarCatalog(bright=): added in
+  near_path, corridor_stars, cone (source_id -HIP, kind 6 KIND_HIP), replaced ids left out; frame/rows stay Gaia's. Switch config
+  bright_stars / env PYSYZYGOS_BRIGHT (0, 1, 'only' = the add-on alone, pick's second step). search: record star '' + star_hip,
+  star_release 'Hipparcos/USNO', star_diam_mas/_km (end), no pmcheck. pick `bright_events` when the pre-screen's meta has no `bright`:
+  `near_asteroids` (two-body, pass_margin_deg) then run_screen. prescreen meta/SHARE_KEYS bright (partials from before go on without).
+  lunar.star_list uses its choice and positions. report star_label, `big_star_mark`. Checks: docs/verification/bright_star_check.py,
+  leona_betelgeuse.py; VERIFICATION 8. tests/test_brightstars.py (tests with made-up catalogs: PYSYZYGOS_BRIGHT=0).
 - `pysyzygos/lunar.py` (1.9.0, 2026-12-07, Moon tab phase 1; all Moon docs in `MOON.md` until it is complete, then README/manual/slides): `pysyzygos moon --start
   --days [--site --gmax --bright-gmax --all --csv]`. Import-safe (spice and catalog passed in). `SiteObserver`
   (WGS84 site; pos, target(name, et) = spkcpo 'CN' from the site, alt_az): the observer is an object so phase 4
@@ -1396,20 +1406,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   from `file://`. Map dialog reopen bug fixed 2026-10-02 (the box was cleared on every open, removing Leaflet's panes).
 
 ## Ideas not built yet
-- Hipparcos stars in the ASTEROID pick/pre-screens/search (to-do 2026-12-07, again 2026-12-08: bright stars not
-  covered by Gaia DR3/DR4 into the star catalog for asteroid occultations): Gaia DR3 (and DR4) lacks
-  the brightest (Betelgeuse: (319) Leona 2023-12 would be missed; Regulus, Spica, Antares, Aldebaran, Pollux).
-  Counts vs the G 16 xref: G<=2 67 Hip stars, 64 unmatched; G<=4 697 / 274 unmatched + 401 weak (kind != 0); G<=6
-  6,796 / 1,291 + 1,133; G<=8 49,690 / 7,936 + 3,714. Plan: missing + weak Hip stars propagated rigorously to the
-  Gaia epoch as extra rows (source_id -HIP, KIND_HIP 6; lunar.star_list's matching) for pick (screen), search
-  (corridor_stars) and a separate small screen at pick time instead of rebuilding pre-screens; Gaia-only steps skip
-  them (online check, twin, OWC by Gaia id); star_sigma from Hipparcos errors at the date (tens of mas) into path
-  sigma/chance; star angular size (Betelgeuse ~42 mas) not modelled yet: mark drop/duration as optimistic.
-  Epoch: hipparcos.propagate from J1991.25 to the CATALOG's epoch (corridor.GAIA_EPOCH_YEAR: DR3 2016.0, DR4 2017.5)
-  for the stored rows, then the usual propagate_exact to the event; no Gaia pm-bias for them; Hipparcos-2 frame vs
-  Gaia-CRF (spin ~0.1 mas/yr: tens of mas at 2026 for a 35-yr span; check against Gaia for the matched stars, as
-  lunar.star_list's per-star choice of the smaller sigma). Kept as extra rows (or a starcat part) so DR4
-  catalogs get them too.
+- Bright stars (brightstars.py, built 2026-12-09), open: star angular diameter in the drop and duration (Betelgeuse 43 mas;
+  now only marked, DIAMETER_MAS); orbits of Sirius, Procyon, alpha Cen (ORBITS: 1" error).
 - Moon, longer term (details in MOON.md, Plan and Open items): planets on the real limb with their shapes, previews and
   maps (step C), the real limb for eclipses, transits of Mercury and Venus, lunar eclipses, later observers in space.
 - Python version catch-ups (to-do 2026-11-07): `.python-version` pins 3.12 here and in PyStarLight (a fresh clone

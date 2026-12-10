@@ -453,6 +453,9 @@ def star_label(r):
     if h.endswith(".0"):
         h = h[:-2]
     others = [x for x in (gaia if u else "", f"TYC {t}" if t else "", f"HIP {h}" if h else "") if x]
+    if not u and not gaia and h:                             # bright-star add-on (brightstars.py): not from Gaia
+        from pysyzygos import brightstars
+        return brightstars.star_name(h), "position from Hipparcos/USNO, not Gaia"
     return (f"UCAC4 {u}" if u else gaia), " · ".join(others)
 
 
@@ -587,7 +590,8 @@ def dedupe(events, tol=300.0):
     for ev in events:
         for i, k in enumerate(kept):
             if k["tid"] == ev["tid"] and k["star"] == ev["star"] and (
-                    k["star"] or (k.get("rec") or {}).get("star_name") == (ev.get("rec") or {}).get("star_name")) and (k.get("site_name") or "") == (
+                    k["star"] or all((k.get("rec") or {}).get(f) == (ev.get("rec") or {}).get(f)
+                                     for f in ("star_name", "star_hip"))) and (k.get("site_name") or "") == (
                     ev.get("site_name") or "") and (k.get("star_release") or "Gaia DR3") == (
                     ev.get("star_release") or "Gaia DR3") and abs((k["when"] - ev["when"]).total_seconds()) < tol:
                 kept[i] = ev
@@ -1395,10 +1399,22 @@ def twin_mark(e):
     return f' <span class="swarn2" title="{esc(tip)}">twin?</span>'
 
 
+def big_star_mark(e):
+    """'star 43 km' after the magnitude of a giant whose own disk matters at the asteroid's distance (star_diam_km)."""
+    d, r = num((e.get("rec") or {}).get("star_diam_km")), e.get("rad")
+    if d is None or not r or d < 0.1 * 2 * r:
+        return ""
+    tip = (f"The star is a disk of {d:.0f} km at the asteroid's distance (asteroid {2 * r:.0f} km): it fades instead of "
+           f"switching off, and the drop and duration shown (for a point) are too large")
+    return f' <span class="swarn2" title="{esc(tip)}">star {d:.0f} km</span>'
+
+
 def release_mark(e):
     """' DR4' after the magnitude when the star comes from a Gaia DR4 catalog (DR3, the default, is not marked): the
     same event computed with both catalogs shows as two rows."""
     rel = str(e.get("star_release") or "Gaia DR3")
+    if not rel.startswith("Gaia"):
+        return big_star_mark(e)
     if rel == "Gaia DR3":
         return ""
     return (f' <span class="srel" title="star from a {esc(rel)} catalog (experimental): its own id, position and '
@@ -1715,7 +1731,7 @@ def html_row_observed(e):
         f'{esc(fmt_time(e["when"]))}</td>'
         f'<td class="num mag" data-s="{s(e["mag"])}" title="{star_tip}">'
         + (f'<a href="{esc(VIZIER_GAIA)}{urllib.parse.quote(str(e["star"]))}" target="_blank" rel="noopener">{fmt(e["mag"])}</a>'
-           if e.get("star") else fmt(e["mag"])) + star_mark(e) + '</td>'
+           if e.get("star") or e.get("star_name") else fmt(e["mag"])) + star_mark(e) + '</td>'
         f'<td class="num" data-s="{s(e["dur"])}" title="longest observed chord">{fmt(e["dur"])}</td>'
         f'<td class="num" data-s="{s(pos, 0)}" title="{obs_tip}">{int(pos or 0)} / {int(obs or 0)}'
         + (f' <span class="sub">{int(miss)} miss</span>' if miss else "") + '</td>'
@@ -1798,7 +1814,7 @@ def html_row(e):
            f'{fmt(e["mag"])}</a>' if e.get("star") and e.get("star_release", "Gaia DR3") == "Gaia DR3" else
            f'<span title="{esc(e.get("star_name") or "")}'
            f'{esc(" (" + e["star_tip"] + ")") if e.get("star_tip") else ""}. {mag_tip}">{fmt(e["mag"])}</span>'
-           if e.get("star") else fmt(e["mag"]))
+           if e.get("star") or e.get("star_name") else fmt(e["mag"]))
         + star_mark(e) + twilight_mark(e) + '</td>'
         f'<td class="num" data-s="{s(e["drop"])}" title="{drop_tip}">{fmt(e["drop"])}{double_mark(e)}</td>'
         f'<td class="num" data-s="{s(e["dur"])}"{frames_tip(e)}>{fmt(e["dur"])}</td>'

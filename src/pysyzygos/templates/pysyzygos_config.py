@@ -145,6 +145,7 @@ preview_zoom_arcsec = None  # its field in arcsec; None: 3 x the nearest neighbo
 preview_seeing_arcsec = 2.0 # halo size of each star in the magnifier: overlapping halos blend in a camera
 preview_style = "photo"      # star look: "photo" (Gaia BP-RP colours, Moffat core + halo, spikes on the brightest, after ESA's DR4 renderings) or "classic" (white dots)
 default_sigma3_km = 10.0
+bright_stars = True         # the brightest stars, which Gaia lacks or measures poorly, from Hipparcos/USNO (brightstars.py)
 
 ## Moon: lunar occultations of stars (pysyzygos moon, the Moon tab; experimental, totals only: no limb profile yet)
 moon_gmax = 10.0            # faintest star (Gaia G) at the Moon's dark limb

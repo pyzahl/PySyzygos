@@ -1388,9 +1388,11 @@ def _use_supplement():
 class StarCatalog:
     """Read side of a format-2 catalog: the methods of gaia_local.LocalGaia (cone, corridor_stars, high_pm, gmax) and of
     its BrightIndex (near_path), on one memory-mapped core. supplement (default: gaia_local.use_supplement()): also the
-    high-RUWE and 2-parameter stars (flagged by kind); off: kind 0 only."""
+    high-RUWE and 2-parameter stars (flagged by kind); off: kind 0 only. bright (default: brightstars.enabled()): the
+    release's bright-star add-on (brightstars.py: source_id -HIP, kind 6) in near_path, corridor_stars and cone, in place
+    of the Gaia entries it replaces; frame and rows (row numbers of the core) stay Gaia's."""
 
-    def __init__(self, d, supplement=None, allow_partial=False):
+    def __init__(self, d, supplement=None, allow_partial=False, bright=None):
         self.dir = d
         self.man = _manifest(d)
         self.gmax = float(self.man["gmax"])
@@ -1406,6 +1408,11 @@ class StarCatalog:
         self.extras = self.groups.get("extras")
         self.xref = self.groups.get("xref")
         self.stars = self.core                                   # (BrightIndex users test len(index.stars))
+        from pysyzygos import brightstars
+        use = brightstars.enabled() if bright is None else bool(bright)
+        self.bright = brightstars.load(self.release) if use else brightstars.load("")[:0]
+        self._bright_u = corridor._unit(self.bright["ra"], self.bright["dec"]) if len(self.bright) else None
+        self._replaced = np.sort(self.bright["replaces"][self.bright["replaces"] != 0])
 
     # rows -------------------------------------------------------------------------------------
     def _cell_rows(self, cells, cap=None):
@@ -1502,9 +1509,39 @@ class StarCatalog:
         r, d = decode(np.searchsorted(self.offsets, idx, side="right") - 1, c["dra"], c["ddec"])
         return idx[near_path_mask(_unit(r, d), U, w_deg)]
 
+    # the bright-star add-on
+    def _bright_near(self, U, w_deg, cap):
+        """The add-on's stars near the path U (0.05 deg wider: some move by arcseconds a year), G <= cap."""
+        a = self.bright
+        if not len(a) or not len(U):
+            return a[:0]
+        from pysyzygos.gaia_local import near_path_mask
+        keep = near_path_mask(self._bright_u, U, np.broadcast_to(np.asarray(w_deg, float), (len(U),)) + 0.05)
+        return a[keep & ((a["g"] <= cap + 1e-6) if cap is not None else True)]
+
+    def _with_bright(self, df, add):
+        """A frame without the replaced Gaia entries, plus the add-on's rows add."""
+        if len(self._replaced) and len(df):
+            df = df[~np.isin(df["source_id"].to_numpy(np.int64), self._replaced)]
+        if len(add):
+            import pandas as pd
+            from pysyzygos import brightstars
+            b = brightstars.frame(add, list(df.columns))
+            df = pd.concat([df, b], ignore_index=True) if len(df) else b
+        return df.reset_index(drop=True)
+
     def near_path(self, U, w_deg, mag_cap=None, sample_deg=None):
         """As BrightIndex.near_path: ROWS within w_deg of the path U (a superset; the scan does the exact test)."""
-        return self.rows(self._path_rows(U, w_deg, mag_cap, sample_deg))[0]
+        from pysyzygos import brightstars
+        idx = np.empty(0, np.int64) if brightstars.only() else self._path_rows(U, w_deg, mag_cap, sample_deg)
+        r = self.rows(idx)[0]
+        if len(self.bright):
+            if len(r) and len(self._replaced):
+                r = r[~np.isin(r["source_id"], self._replaced)]
+            add = self._bright_near(U, w_deg, mag_cap)
+            if len(add):
+                r = np.concatenate((r, brightstars.rows(add, ROWS)))
+        return r
 
     def high_pm(self):
         return self.rows(self.hpm_rows)[0]
@@ -1522,7 +1559,8 @@ class StarCatalog:
         if include_high_pm and len(self.hpm_rows):
             h = self.hpm_rows[_mag(self.core["g"][self.hpm_rows]) <= cap + 1e-9]
             idx = np.union1d(idx, h)
-        return self.frame(idx).drop_duplicates("source_id").reset_index(drop=True)
+        df = self.frame(idx).drop_duplicates("source_id").reset_index(drop=True)
+        return self._with_bright(df, self._bright_near(U, w, cap)) if len(self.bright) else df
 
     def names(self, source_id, ra_deg, dec_deg, radius_arcsec=60.0):
         """{'star_ucac4': '573-029535', 'star_tyc': '...', 'star_hip': '...'} of a star found by its source_id near
@@ -1546,7 +1584,12 @@ class StarCatalog:
             c = np.asarray(self.core[idx][["dra", "ddec"]])
             r, d = decode(np.searchsorted(self.offsets, idx, side="right") - 1, c["dra"], c["ddec"])
             idx = idx[_unit(r, d) @ _unit(ra_deg, dec_deg) >= math.cos(math.radians(radius_deg))]
-        return self.frame(idx, full=True)
+        df = self.frame(idx, full=True)
+        if not len(self.bright):
+            return df
+        a = self.bright
+        m = self._bright_u @ _unit(ra_deg, dec_deg) >= math.cos(math.radians(radius_deg))
+        return self._with_bright(df, a[m & ((a["g"] <= mag_cap) if mag_cap is not None else True)])
 
 
 # ----------------------------------------------------------------------------------------------- Zenodo

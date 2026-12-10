@@ -168,6 +168,8 @@ def single_thread_workers():
     from pysyzygos import fastkernels as FK                 # the config's numba mode: workers do not load the config
     os.environ.setdefault("PYSYZYGOS_NUMBA", FK.mode())
     FK.available()                                          # the "Numba not installed" line once, in the parent
+    from pysyzygos import brightstars
+    os.environ.setdefault("PYSYZYGOS_BRIGHT", "1" if brightstars.enabled() else "0")
     os.environ["PYSYZYGOS_NUMBA_QUIET"] = "1"               # not again in every worker
 
 
@@ -209,6 +211,40 @@ def run_screen(rows, et0, et1, opt, site_args, workers, chunk=None, mp_start="sp
             print(f"  {done}/{len(rows)} asteroids, {len(events)} events, {hms(el)}, "
                   f"ETA {hms(el / done * (len(rows) - done))}", file=sys.stderr, flush=True)
     return events
+
+
+def bright_events(spice, all_rows, done, et0, et1, opt, a):
+    """The events of the bright-star add-on (brightstars.py: the stars Gaia lacks) for the asteroids that the pre-screen
+    left out, because it was built without those stars: first the asteroids that come near one at all (two-body), then
+    the usual screen of those with the add-on's stars only."""
+    import numpy as np
+    from pysyzygos import brightstars as B, starcat
+    if not B.enabled() or not starcat.is_format2(a.catalog):
+        return []
+    t0 = time.time()
+    stars = B.load(starcat.release_of(starcat._manifest(a.catalog)))
+    stars = stars[(stars["g"] <= a.cam_limit) & (90.0 - np.abs(stars["dec"] - a.lat) > max(a.min_alt, 0.0) - 1.0)]   # rises
+    have = {int(r["number"]) for r in done}
+    lo, hi = (a.a_min if a.a_min is not None else 0.0), (a.a_max if a.a_max is not None else float("inf"))
+    rest = [r for r in all_rows if int(r["number"]) not in have and r["group"] in a.group_set
+            and (lo <= r["a"] <= hi) != bool(a.a_exclude)]
+    near = B.near_asteroids(spice, rest, et0, et1, stars)
+    rest = [r for r, k in zip(rest, near) if k]
+    print(f"brightest stars ({len(stars)} not or poorly in Gaia, not in this pre-screen): {len(rest)} more asteroids come near "
+          f"one ({time.time() - t0:.0f} s)", file=sys.stderr, flush=True)
+    if not rest:
+        return []
+    old = os.environ.get("PYSYZYGOS_BRIGHT")
+    os.environ["PYSYZYGOS_BRIGHT"] = "only"              # inherited by the workers
+    try:
+        ev = run_screen(rest, et0, et1, opt, (a.catalog, a.cam_limit, a.lat, a.lon, a.ele), a.workers, mp_start=a.mp_start)
+    finally:
+        if old is None:
+            os.environ.pop("PYSYZYGOS_BRIGHT", None)
+        else:
+            os.environ["PYSYZYGOS_BRIGHT"] = old
+    print(f"brightest stars: {len(ev)} events, {time.time() - t0:.0f} s", file=sys.stderr, flush=True)
+    return ev
 
 
 # ---------------------------------------------------------------- output
@@ -396,6 +432,7 @@ def main(argv=None):
                                                             for p, _, bad in other)
                   + "\n  -> screening all asteroids", file=sys.stderr)
         a.prescreen = path
+    all_rows, with_bright = rows, True                  # (a full screen meets the bright-star add-on's stars too)
     if a.prescreen:                                     # only the asteroids with events in the pre-screen
         from pysyzygos import prescreen as PS
         meta = PS.read_meta(a.prescreen)
@@ -451,6 +488,7 @@ def main(argv=None):
             print(f"  read in {time.time() - t_r:.1f} s", file=sys.stderr, flush=True)
             how = f"events in the window with a star G <= {a.cam_limit:g}"
         rows = [r for r in rows if int(r["number"]) in keep or int(r["number"]) in kn or other(r)]
+        with_bright = bool(meta.get("bright"))
         print(f"pre-screen {PS.describe(a.prescreen, meta)}: {len(rows)} of {n_all} asteroids ({how})", file=sys.stderr)
         a.screened = f"{len(rows)} of {n_all} (pre-screen {os.path.basename(a.prescreen)})"
     if a.a_min is not None or a.a_max is not None:       # a semi-major-axis range (AU)
@@ -481,6 +519,8 @@ def main(argv=None):
     t0 = time.time()
     ev = run_screen(rows, et0, et1, opt, (a.catalog, a.cam_limit, a.lat, a.lon, a.ele), a.workers, mp_start=a.mp_start)
     print(f"screened in {time.time() - t0:.0f} s: {len(ev)} events", file=sys.stderr)
+    if not with_bright:
+        ev += bright_events(spice, all_rows, rows, et0, et1, opt, a)
     T["screen"] = time.time()
     N["events"] = len(ev)
 

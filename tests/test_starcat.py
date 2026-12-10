@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import numpy as np
 import pandas as pd
 from pysyzygos import gaia_local as GL, starcat as SC
+os.environ["PYSYZYGOS_BRIGHT"] = "0"                                 # made-up stars only (the add-on: test_brightstars.py)
 STEMS, SHAS = dict(SC.ZENODO_STEM), dict(SC.ARCHIVE_SHA256)        # the published tables (later tests change them)
 
 rng = np.random.default_rng(7)

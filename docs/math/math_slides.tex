@@ -1217,18 +1217,19 @@
   enough for its limb (default $G \le 10$ dark, $\le 6$ bright).}
 \end{frame}
 
-\begin{frame}{The brightest stars: Hipparcos}\slideid{HS}
+\begin{frame}{The brightest stars: USNO and Hipparcos}\slideid{HS}
   \footnotesize\tightdisplays
-  Gaia lacks most of the brightest stars (saturation): 64 of the 67 brighter than $G = 2$ (Aldebaran, Regulus, Spica,
-  Antares, \ldots). Hipparcos-2 fills them in. \AP\ From its epoch 1991.25 as ST1 (\texttt{apply\_space\_motion}); its error
-  at the event:
+  Gaia lacks most of the brightest stars (saturation): of the 67 brighter than $G = 2$, 59 in DR3 and 41 in DR4 (Aldebaran,
+  Antares, Betelgeuse, Regulus, Spica, \ldots). An add-on per release (543 and 279 stars), for asteroids and the Moon: per star the best of UBAD
+  (US Naval Observatory, 2016--2021), UBSC (with Hipparcos) and Hipparcos-2. \AP\ From the source's epoch $t_0$ to
+  Gaia's as ST1; error at the event, $q$ = how much larger than claimed (1.3--1.65, found with DR4's good stars):
   \[
-    \tcbhighmath{\sigma_{\mathrm{Hip}}(t) = \sqrt{\sigma_0^2 + \bigl(\sigma_\mu\,(t - 1991.25)\bigr)^2}}
+    \tcbhighmath{\sigma(t) = q\,\sqrt{\sigma_0^2 + \bigl(\sigma_\mu\,(t - t_0)\bigr)^2}}
     \tag{HS.1}
   \]
-  Same star (HIP number, else within $2''$ and 1 mag): the astrometry with the smaller error counts:
+  A star Gaia has is replaced only where that is really better (checked: DR3 against DR4):
   \[
-    \tcbhighmath{\text{use Hipparcos} \iff \sigma_{\mathrm{Hip}}(t) < \sigma_{\mathrm{Gaia}}(t)\ \text{ or the star is not in Gaia}}
+    \tcbhighmath{\text{no proper motion in Gaia, or}\ \sigma < \sigma_{\mathrm{Gaia}}\ \text{(UBAD against RUWE} \ge 1.4;\ \text{any against UCAC5's motion)}}
     \tag{HS.2}
   \]
   Its Gaia magnitude, fitted on 87\,868 stars in both catalogs (RMS 0.05 mag), $c = V - I$:
@@ -1236,6 +1237,8 @@
     \tcbhighmath{G = V + 0.05101 - 0.31583\,c + 0.00353\,c^2 - 0.01828\,c^3}
     \tag{HS.3}
   \]
+  {\small\textbf{Check:} (319) Leona and Betelgeuse, 2023 Dec 12, 55 observed chords: shadow \SI{6.5}{km} off (\SI{5}{mas}); with
+  Hipparcos alone \SI{120}{km}.}
 \end{frame}
 
 \begin{frame}{The real limb: LOLA heights}\slideid{ML}

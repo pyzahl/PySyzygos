@@ -80,10 +80,10 @@ U = H.unit([56.2, 56.6, 57.0, 69.0], [24.3, 24.3, 24.2, 16.5])     # Pleiades, t
 logs = []
 out = lunar.star_list(Cat(), U, 0.5, 10.0, 2026.9, home=home, log=logs.append)
 by = {int(s): r for s, r in zip(out["source_id"], out.to_dict("records"))}
-assert -21421 in by and by[-21421]["star_source"] == "Hipparcos-2" and lunar.star_name(by[-21421]) == "HIP 21421"
+assert -21421 in by and by[-21421]["star_source"] in ("UBSC", "UBAD") and lunar.star_name(by[-21421]) == "HIP 21421"
 alc = by[66714384142368256]                                       # matched by position: Hipparcos' astrometry
-assert alc["star_source"] == "Hipparcos-2" and alc["hip"] == 17702 and alc["epoch_jyear"] == 1991.25, alc
-assert abs(alc["pmra"] - 19.34) < 1e-3
+assert alc["star_source"] in ("UBSC", "UBAD") and alc["hip"] == 17702 and alc["epoch_jyear"] == 2016.0, alc
+assert abs(alc["pmra"] - 19.34) < 1.5 and alc["sigma_mas"] < 10          # the bright-star add-on's USNO position
 good = by[65296907494549120]                                      # matched by number: stays Gaia's
 assert good["star_source"] == lunar.GAIA_SOURCE and good["epoch_jyear"] == 2016.0
 assert lunar.star_name(good) == "65296907494549120 = HIP 17531"

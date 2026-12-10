@@ -384,7 +384,9 @@ def open_partial(path, settings, fresh=False):
                       "CREATE TABLE IF NOT EXISTS chunks (n INTEGER, data BLOB);")
     row = con.execute("SELECT value FROM meta WHERE key = 'settings'").fetchone()
     if row is None:
+        from pysyzygos import brightstars
         con.execute("INSERT INTO meta VALUES ('settings', ?)", (json.dumps(settings),))
+        con.execute("INSERT INTO meta VALUES ('bright', ?)", (json.dumps(brightstars.enabled()),))
         con.commit()
     elif json.loads(row[0]) != json.loads(json.dumps(settings)):
         con.close()
@@ -461,6 +463,9 @@ def build(start, days, region, cam_limit=16.0, hmax=17.0, min_drop=0.1, reach_km
                     supplement=supplement, **({"selection": sel} if PK.restricted(sel) else {}),
                     **({"reach_sigma": reach_sigma} if reach_sigma else {}))
     con = open_partial(partial, settings, fresh)
+    b_row = con.execute("SELECT value FROM meta WHERE key = 'bright'").fetchone()
+    bright = bool(b_row and json.loads(b_row[0]))                  # a partial build from before 1.9.0 goes on without them
+    os.environ["PYSYZYGOS_BRIGHT"] = "1" if bright else "0"       # (brightstars.py; inherited by the workers)
     done_nums = {r[0] for r in con.execute("SELECT number FROM done")}
     n_events = con.execute("SELECT COUNT(*) FROM events").fetchone()[0] + \
         (con.execute("SELECT SUM(n) FROM chunks").fetchone()[0] or 0)
@@ -556,7 +561,7 @@ def build(start, days, region, cam_limit=16.0, hmax=17.0, min_drop=0.1, reach_km
                 hmax=hmax, min_drop=min_drop, reach_km=reach_km, max_sun_alt=max_sun_alt, min_alt=min_alt,
                 asteroids_screened=len(rows), sbdb_fetched=fetched, built=time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
                 build_s=round(time.time() - t0), catalog=os.path.basename(str(catalog)), version=__version__,
-                resumed=bool(done_nums), supplement=supplement, workers=w, reach_sigma=reach_sigma, **sel)
+                resumed=bool(done_nums), supplement=supplement, bright=bright, workers=w, reach_sigma=reach_sigma, **sel)
     if region is None:
         n_ev, n_ast = _write_global(con, out, meta)
         con.close()
@@ -1065,7 +1070,7 @@ def remove(path):
 MANIFEST = "prescreens.json"
 SHARE_DIR = os.path.join("release", "world-prescreens")
 SHARE_KEYS = ("start", "days", "et0", "et1", "region", "cam_limit", "hmax", "min_drop", "reach_km", "max_sun_alt",
-              "min_alt", "supplement", "asteroids_screened", "n_events", "n_asteroids", "built", "build_s", "version",
+              "min_alt", "supplement", "bright", "asteroids_screened", "n_events", "n_asteroids", "built", "build_s", "version",
               "groups", "a_min", "a_max", "a_exclude")
 
 
