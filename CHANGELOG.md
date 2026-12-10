@@ -8,7 +8,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ### Added
 - Moon: solar eclipses (`eclipse.py`; Moon tab "Solar eclipses", `pysyzygos moon --eclipses`): C1-C4, maximum, coverage,
-  duration of totality or annularity at the site; a picture of the phases; a map with coverage lines and the exactly
+  duration of totality or annularity at the site; a picture of the phases (totality in front of a real corona: 2024 Apr 8,
+  photo by Percy Zahl); a map with coverage lines and the exactly
   computed path. Against NASA's path tables of five eclipses: center line 0.1-0.7 km (median), duration within 0.2 s.
   Setting `sun_radius_arcsec`. Smooth lunar limb: C2 and C3 can differ by a few seconds from the real ones.
 - Moon: occultations of the planets and their larger moons (`moonbodies.py`; Moon tab "Planets and their moons",

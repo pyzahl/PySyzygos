@@ -787,7 +787,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   no site limits; `seen`), `contact` P/V, record fields eclipse_mag/_max_alt/_max_az/_seen/_seen_utc/_central_s, d_v, r_v,
   path_type (end). `central_point` (surfpt, light times from the ground point), `_limit` (brentq across the track), `path`;
   `make_map` = moonmap.fields(cover=True: cover, vis, et_max) + path -> KML ("Centre line", "Path limit", "Path of",
-  "Covered N%", "Maximum at": report LINE_/AREA_STYLES); `phases`/`phases_svg` -> d_preview, button "Phases". lunar:
+  "Covered N%", "Maximum at": report LINE_/AREA_STYLES); `phases`/`phases_svg` -> d_preview, button "Phases" (totality: the user's own 2024 corona photo
+  data/corona_2024.jpg as a data URI, metadata stripped, Sun's north pole up, drawn turned by
+  `sun_axis`; pyproject package-data data/*.jpg). lunar:
   --eclipses, write_maps/write_previews/map_event branches; GUI `pg.m_eclipses` (gui_state moon_eclipses, default on).
   Check: docs/verification/eclipse_path_check.py FOLDER (NASA tables). tests/test_eclipse.py.
 - `pysyzygos/refsites.py` (2026-12-07): published reference stations as optional sites; data/reference_stations.json

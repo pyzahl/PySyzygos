@@ -329,18 +329,45 @@ def phases(obs, spice, ev, site_name=""):
                     zen=math.atan2(float(zen @ e), float(zen @ n)), alt=obs.alt_az(t, S)[0])
     keys = ["c1", "c2", "max", "c3", "c4"] if b["c2"][0] is not None else ["c1", "max", "c4"]
     ts = np.linspace(b["c1"][0], b["c4"][0], 121)
-    return dict(type=b["type"], date=b["max_utc"][:10], site=site_name, coverage=b["coverage"], **ev["eclipse"],
+    axis = sun_axis(spice, ev["et_ca"], obs.target(SUN, ev["et_ca"]))
+    return dict(axis=axis, type=b["type"], date=b["max_utc"][:10], site=site_name, coverage=b["coverage"], **ev["eclipse"],
                 views=[view(k.upper() if k != "max" else "maximum", ev["et_ca"] if k == "max" else b[k][0]) for k in keys],
                 t=(ts - ts[0]) / (ts[-1] - ts[0]), cov=[B.coverage(*B.state(obs, SUN, r_sun, t, OUTER_KM)) for t in ts],
                 alt=[obs.alt_az(t, obs.target(SUN, t))[0] for t in ts],
                 marks=[((ev["et_ca"] if k == "max" else b[k][0]) - ts[0]) / (ts[-1] - ts[0]) for k in keys])
 
 
+# The corona of 2024 Apr 8, from 165 exposures by Percy Zahl: the Moon centred, the picture CORONA_R lunar radii to each
+# side, turned so that the Sun's north pole is up (the photo's north from 7 of its stars, residuals < 0.5 px; the Sun's
+# axis then at position angle -26.28 deg). Drawn at the event's own axis angle. A backdrop only: the corona looks
+# different at every eclipse.
+CORONA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "corona_2024.jpg")
+CORONA_R = 2.55
+
+
+def sun_axis(spice, et, S):
+    """Position angle (deg, north through east) of the Sun's north pole, seen in the direction S."""
+    z = np.asarray(spice.pxform("IAU_SUN", "J2000", float(et)), float)[:, 2]
+    return lunar.position_angle(S, z)
+
+
+def corona_uri():
+    """The corona photo as a data URI (the SVG stays one file), '' without the file."""
+    import base64
+    try:
+        with open(CORONA_FILE, "rb") as f:
+            return "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
+    except OSError:
+        return ""
+
+
 def phases_svg(d):
     """SVG of the eclipse at a site: the Sun at each contact and at the maximum (north up, east left, a tick towards the
-    zenith), below them the covered part of the Sun and its altitude over time."""
-    n, w = len(d["views"]), 190
-    W, H = max(n * w, 600), 520
+    zenith; during totality a photographed corona as the backdrop), below them the covered part of the Sun and its altitude over time."""
+    photo = corona_uri() if d["type"] == "total" else ""
+    widths = [320 if photo and v["label"] == "maximum" else 190 for v in d["views"]]
+    dy = 130 if photo else 0                             # room for the corona
+    W, H = max(sum(widths), 600), 520 + dy
     R = 58.0
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
     sub = (f"{100 * d['coverage']:.1f}% of the Sun covered, magnitude {d['magnitude']:.3f}"
@@ -350,31 +377,43 @@ def phases_svg(d):
         sub += f" · at most {100 * d['seen_coverage']:.0f}% with the Sun above the horizon"
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
          f'font-family="system-ui,sans-serif"><defs><radialGradient id="cor"><stop offset="0.5" stop-color="#e5e7eb" '
-         f'stop-opacity="0.75"/><stop offset="1" stop-color="#e5e7eb" stop-opacity="0"/></radialGradient></defs>'
+         f'stop-opacity="0.75"/><stop offset="1" stop-color="#e5e7eb" stop-opacity="0"/></radialGradient>'
+         + (f'<radialGradient id="fade"><stop offset="0.62" stop-color="#fff"/><stop offset="1" stop-color="#000"/>'
+            f'</radialGradient><mask id="cm"><circle r="{CORONA_R}" fill="url(#fade)"/></mask><mask id="cn"><circle r="1.5" '
+            f'fill="url(#fade)"/></mask><image id="photo" x="{-CORONA_R}" y="{-CORONA_R}" width="{2 * CORONA_R}" '
+            f'height="{2 * CORONA_R}" href="{photo}"/><g id="corona" mask="url(#cm)"><use href="#photo"/></g>'
+            f'<g id="corona2" mask="url(#cn)"><use href="#photo"/></g>' if photo else "") + '</defs>'
          f'<rect width="{W}" height="{H}" fill="#0b1020"/>',
          f'<text x="14" y="24" fill="#e5e7eb" font-size="15" font-weight="600">Solar eclipse ({d["type"]}) {d["date"]} · '
          f'{esc(d["site"])} · UT</text>',
          f'<text x="14" y="44" fill="#9ca3af" font-size="12">{esc(sub)}</text>',
          f'<text x="14" y="62" fill="#fbbf24" font-size="11">{SAFETY}</text>']
-    x0 = (W - n * w) / 2
+    x0 = (W - sum(widths)) / 2
     for i, v in enumerate(d["views"]):
-        cx, cy = x0 + (i + 0.5) * w, 165.0
+        w = widths[i]
+        cx, cy = x0 + sum(widths[:i]) + w / 2, 165.0 + dy / 2
         down = v["alt"] <= 0
         total = d["type"] == "total" and v["label"] in ("C2", "maximum", "C3")
-        o.append(f'<clipPath id="p{i}"><rect x="{cx - w / 2 + 2}" y="78" width="{w - 4}" height="174"/></clipPath>'
+        o.append(f'<clipPath id="p{i}"><rect x="{cx - w / 2 + 2}" y="78" width="{w - 4}" height="{174 + dy}"/></clipPath>'
                  f'<g clip-path="url(#p{i})" opacity="{0.35 if down else 1}">')
-        if total:
+        if total and photo:                              # its Moon a little smaller than ours: no gap at the edge
+            o.append(f'<use href="#{"corona" if w > 190 else "corona2"}" transform="translate({cx - v["x"] * R:.2f},{cy - v["y"] * R:.2f}) '
+                     f'rotate({-d["axis"]:.2f}) scale({0.985 * v["ratio"] * R:.2f})"/>')
+        elif total:
             o.append(f'<circle cx="{cx}" cy="{cy}" r="{1.45 * R}" fill="url(#cor)"/>')
-        o.append(f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="#fcd34d"/><circle cx="{cx - v["x"] * R:.2f}" '
-                 f'cy="{cy - v["y"] * R:.2f}" r="{v["ratio"] * R:.2f}" fill="#0b1020" stroke="#475569" '
-                 f'stroke-width="0.7"/></g>')
+        o.append((f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="#fcd34d"/>' if not total else "") + f'<circle cx="{cx - v["x"] * R:.2f}" '
+                 f'cy="{cy - v["y"] * R:.2f}" r="{v["ratio"] * R:.2f}" fill="{"#000" if total else "#0b1020"}" '
+                 f'stroke="#475569" stroke-width="{0 if total else 0.7}"/></g>')
         zx, zy = -math.sin(v["zen"]), -math.cos(v["zen"])
         o.append(f'<line x1="{cx + zx * (R + 3):.1f}" y1="{cy + zy * (R + 3):.1f}" x2="{cx + zx * (R + 13):.1f}" '
                  f'y2="{cy + zy * (R + 13):.1f}" stroke="#38bdf8" stroke-width="2"/>'
-                 f'<text x="{cx}" y="270" fill="#e5e7eb" font-size="13" text-anchor="middle">{v["label"]} {v["time"]}</text>'
-                 f'<text x="{cx}" y="287" fill="{"#f87171" if down else "#9ca3af"}" font-size="11" text-anchor="middle">'
+                 f'<text x="{cx}" y="{270 + dy}" fill="#e5e7eb" font-size="13" text-anchor="middle">{v["label"]} {v["time"]}</text>'
+                 f'<text x="{cx}" y="{287 + dy}" fill="{"#f87171" if down else "#9ca3af"}" font-size="11" text-anchor="middle">'
                  f'{"below the horizon" if down else "Sun %.0f° up" % v["alt"]}</text>')
-    gx, gy, gw, gh = 56, 322, W - 112, 140
+    gx, gy, gw, gh = 56, 322 + dy, W - 112, 140
+    if photo:
+        o.append(f'<text x="{W - 14}" y="24" fill="#6b7280" font-size="10.5" text-anchor="end">corona: photo of 2024 Apr 8 '
+                 f'by Percy Zahl, turned to the Sun\'s axis; it looks different at every eclipse</text>')
     X, Y = lambda t: gx + t * gw, lambda c: gy + gh * (1 - c)
     top = max(10.0, 10.0 * math.ceil(max(d["alt"]) / 10.0))
     o.append(f'<rect x="{gx}" y="{gy}" width="{gw}" height="{gh}" fill="#05070f" stroke="#374151"/>')

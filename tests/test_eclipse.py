@@ -104,6 +104,16 @@ assert any(p["name"].endswith(" UT") and "total, " in p["desc"] for p in K["pins
 assert next(x for x in K["lines"] if x["name"].startswith("Covered"))["color"] == "#ea580c"
 svg = E.phases_svg(E.phases(site(sp, P[len(P) // 2]["lat"], P[len(P) // 2]["lon"]), sp, ev, "Test <site>"))
 assert svg.startswith("<svg") and "Solar eclipse (total)" in svg and "maximum" in svg and "solar filter" in svg
+assert svg.count("data:image/jpeg;base64,") == 1 and svg.count('href="#corona') == 3 and "by Percy Zahl" in svg
+keep, E.CORONA_FILE = E.CORONA_FILE, "/nowhere.jpg"                                 # without the photo: the plain glow
+plain = E.phases_svg(E.phases(site(sp, P[len(P) // 2]["lat"], P[len(P) // 2]["lon"]), sp, ev, "T"))
+E.CORONA_FILE = keep
+assert "data:image" not in plain and "url(#cor)" in plain and "Percy" not in plain
+tilted = types.SimpleNamespace(pxform=lambda a, b, t: np.array([[1, 0, 0], [0, 0, math.sin(0.5)], [0, 0, math.cos(0.5)]]))
+assert abs(E.sun_axis(tilted, 0.0, np.array([1.0, 0, 0])) - math.degrees(0.5)) < 1e-9      # pole towards east: positive
+assert "rotate(-0.00)" in svg or "rotate(0.00)" in svg
+import xml.dom.minidom
+xml.dom.minidom.parseString(svg), xml.dom.minidom.parseString(plain)
 assert "C2 " in svg and "Test &lt;site>" in svg
 C = types.SimpleNamespace(site=dict(desc=""), site_name="Test site", LAT=10.0, LON=5.0, ELE_MSL=0.0, GEOID_M=0.0, ELE=0.0,
                           gaia_local_dir="gaia_dr3_g16")

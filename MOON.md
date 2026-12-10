@@ -77,7 +77,8 @@ planets and their moons. (Command line: `pysyzygos moon --planets [--no-stars]`.
 **Solar eclipses**: tick "Solar eclipses" in the Moon tab. Every eclipse with any part above the site's horizon joins the
 list: C1 and C4, for total and annular ones also C2 and C3, the maximum, the covered part of the Sun and the duration of
 totality (the Site tab's altitude and Sun limits do not apply). P and V: where on the Sun's edge the Moon touches, from
-the Sun's north and from its top. **Phases** shows the Sun at each contact and the maximum with the coverage over time;
+the Sun's north and from its top. **Phases** shows the Sun at each contact and the maximum with the coverage over time (behind totality a photo of the 2024
+Apr 8 corona by Percy Zahl, `data/corona_2024.jpg`: a backdrop turned to the tilt of the Sun's axis at the event, not a prediction of the corona);
 **Map** (about 13 s each) where the eclipse is seen, lines of 20, 40, 60 and 80% coverage, the path of totality or
 annularity and the center line with a mark every 10 minutes (hover: duration); the path's limits stop a little before its sunrise and
 sunset ends. Never look at the Sun without a certified

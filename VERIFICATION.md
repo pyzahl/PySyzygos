@@ -966,7 +966,23 @@ their longitudes are corrected for the difference between their Delta T and the 
 
 The limits were compared where the Sun is at least 10 deg up.
 
-### 7.3 Why published clock times differ by seconds
+### 7.3 Contact times at two places, 2024 Apr 8
+
+F. Espenak's EclipseWise calculator (www.eclipsewise.com), computed the day before the eclipse for two exact positions in
+the path (not named here). Its stated assumptions (http://www.eclipsewise.com/help/de406-predictions.html): JPL DE406, the
+Moon's center of mass without a center-of-figure correction, k = 0.272281 instead of the IAU's 0.2725076. PySyzygos:
+DE440, also the center of mass, the same k for C2 and C3. Both at sea level, ours minus EclipseWise:
+
+| | C1 | C2 | maximum | C3 | C4 | totality |
+|---|---|---|---|---|---|---|
+| place 1 | +0.15 s | +0.06 s | +0.03 s | -0.01 s | -0.11 s | 193.7 s (193.8) |
+| place 2 | +0.12 s | -0.08 s | -0.07 s | -0.08 s | -0.19 s | 198.2 s (198.2) |
+
+Root mean square 0.10 s; the table's times are given to 0.1 s. The comparison also tells the assumptions apart: the IAU's k
+for C2 and C3 would make totality 3.9 s longer, Delta T = 70.6 s (NASA's older table) shift every contact by 1.8 s. At its
+real height (434 m) place 1 has every contact 0.3 to 0.5 s after EclipseWise's: PySyzygos uses the height.
+
+### 7.4 Why published clock times differ by seconds
 
 - **Delta T.** Clock time is UT = TD - Delta T, and Delta T has to be predicted. For 2027 Aug 2 NASA's two pages assume
   76.0 s (7.1) and 71.7 s (path table), PySyzygos 69.2 s (the measured rotation of the Earth and its current forecast).
