@@ -890,6 +890,70 @@ def graze_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, sit
         con.close()
 
 
+def site_equipment(name):
+    """(aperture_cm, focal_mm) of the sites.py site of that name, or (None, None)."""
+    try:
+        from pysyzygos.sitesfile import load_sites
+        s = load_sites()[0].get(name) or {}
+    except Exception:                                    # noqa: BLE001 (no sites.py, a broken one)
+        return None, None
+    ap = s.get("aperture_cm")
+    fm = s.get("focal_mm") or (100.0 * float(ap) if ap else None)
+    return (float(ap) if ap else None), (float(fm) if fm else None)
+
+
+def beads_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=None):
+    """Baily's beads of one solar eclipse of the current Moon list at its run's site, on request (the report's 'Beads…'):
+    beads.analyse on the LOLA profile, frames around the real C2 and C3 and (total eclipses) the exposure table for the
+    site's telescope; the record gets beads_svg, c2_real_utc, c3_real_utc. Returns the SVG's path."""
+    from pysyzygos import beads, db, eclipse, limb, report
+    if not limb.installed("."):
+        raise LookupError("no lunar limb profile installed (System tab, or pysyzygos limb add)")
+    limb.load_kernels(spice, ".")
+    con = db.connect(db_path)
+    try:
+        eid, rec, sm = _find_event(con, star_name, d_utc, lst, site)
+        if str(rec.get("body") or "") != "S:Sun":
+            raise LookupError("not a solar eclipse")
+        kind = str(rec.get("body_event") or "")
+        if kind not in ("total", "annular") or not rec.get("c2_utc") or not rec.get("c3_utc"):
+            raise LookupError("a partial eclipse at this site: no C2 and C3, no beads")
+        site = sm.get("site") or {}
+        if "lat" not in site:
+            raise LookupError("the run's site is unknown")
+        r_arc = (sm.get("limits") or {}).get("sun_radius_arcsec")
+        if r_arc:
+            eclipse.SUN_RADIUS_ARCSEC = float(r_arc)    # (beads.geometry takes the module's setting)
+        obs = SiteObserver(spice, site["lat"], site["lon"], float(site.get("ele_wgs84", site.get("ele", 0.0)) or 0.0),
+                           name=site.get("name", ""))
+        et = lambda u: spice.str2et(str(u).replace("T", " ") + " UTC")
+        ev_body = {k: (et(rec[k + "_utc"]), rec[k + "_utc"]) for k in ("c2", "c3")}
+        et_ca = et(rec.get("max_utc") or rec["c2_utc"])
+        A = beads.analyse(spice, obs, ev_body, et_ca, limb.heights("."), kind)
+        utc = lambda t: spice.et2utc(float(t), "ISOC", 2)
+        eq = dict(sun_alt=float(rec.get("eclipse_max_alt") or 60.0))
+        ap, fm = site_equipment(rec.get("site_name") or site.get("name", ""))
+        if ap and fm:                                    # the site's telescope: a column of its own
+            eq["site"] = (f"{ap:g} cm f/{fm / (10.0 * ap):.1f}", fm / (10.0 * ap))
+        title = f"Baily's beads, {'total' if kind == 'total' else 'annular'} solar eclipse {rec['c2_utc'][:10]}"
+        sub = (f"{site.get('name', '')} · real lunar limb (LOLA) · C2 {utc(A['c2']['real'] or A['c2']['smooth'])[11:22]}, "
+               f"C3 {utc(A['c3']['real'] or A['c3']['smooth'])[11:22]} UT")
+        stem = report.map_stem(TARGET, rec["d_utc"], rec.get("site_name") or site.get("name", "")) + "_beads_Sun"
+        os.makedirs(C.map_dir, exist_ok=True)
+        path = os.path.join(C.map_dir, stem + ".svg")
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            f.write(beads.svg(A, title, sub, utc, eq=eq))
+        os.replace(path + ".tmp", path)
+        real = lambda k: utc(A[k]["real"]) if A[k]["real"] else ""
+        rec.update(beads_svg=path, c2_real_utc=real("c2"), c3_real_utc=real("c3"))
+        con.execute("UPDATE events SET record=? WHERE id=?", (db._json(rec), eid))
+        con.commit()
+        db.export(con, csv_path, lst=lst)
+        return path
+    finally:
+        con.close()
+
+
 def map_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=None):
     """The visibility map of one event of the current Moon list, on request (the report's 'Map…' button via the
     GUI): the event by its star's name and D time; the map from its record (star direction, time), the run's site
@@ -951,7 +1015,7 @@ def map_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=
 
 KEEP_TOL_S = 300.0         # a new event within this of a kept one (same star, same site) is the same event
 KEEP_CARRY = ("map_kml", "global_start_utc", "global_end_utc", "graze_svg", "graze_kml", "graze_dist_km",
-              "graze_side", "graze_band")     # files made on request: a re-found kept event keeps them
+              "graze_side", "graze_band", "beads_svg", "c2_real_utc", "c3_real_utc")     # files made on request: a re-found kept event keeps them
 
 
 def _is_kept(rec):
@@ -1080,6 +1144,9 @@ def main(argv=None):
                          "button)")
     ap.add_argument("--graze-event", nargs=2, metavar=("STAR_NAME", "D_UTC"),
                     help="only make the graze diagram and lines of this event near the run's site (report: Graze…)")
+    ap.add_argument("--beads-event", nargs=2, metavar=("NAME", "D_UTC"),
+                    help="only simulate the Baily's beads of this solar eclipse (name 'Sun') at the run's site, with "
+                         "exposure suggestions for the site's telescope (report: Beads…)")
     ap.add_argument("--grazes", action="store_true",
                     help="also grazes within the site's reach (reach_km): the limit line passing near, the star not "
                          "covered at the site (their rows: the line's distance and direction, the nearest point)")
@@ -1096,7 +1163,7 @@ def main(argv=None):
                     help="star this event of the current Moon list: it stays when a run starts a fresh list")
     ap.add_argument("--unkeep", nargs=2, metavar=("STAR_NAME", "UTC"), help="unstar it again")
     ap.add_argument("--event-site", metavar="SITE_NAME",
-                    help="with --map-event, --graze-event, --keep, --unkeep: the row of this site (a list can hold "
+                    help="with --map-event, --graze-event, --beads-event, --keep, --unkeep: the row of this site (a list can hold "
                          "the same event for several sites)")
     a = ap.parse_args(argv)
     if a.no_stars and not (a.planets or a.eclipses):
@@ -1141,6 +1208,15 @@ def main(argv=None):
             return 1
         print(f"GRAZESVG={svg_path}")
         print(f"MAPKEY={stem}")
+        return 0
+    if a.beads_event:                                    # Baily's beads on request, then done
+        try:
+            svg_path = beads_event(spice, C, a.beads_event[0], a.beads_event[1],
+                                   getattr(C, "results_db", "pysyzygos.db"), site=a.event_site)
+        except LookupError as ex:
+            print(f"no beads: {ex}")
+            return 1
+        print(f"BEADSSVG={svg_path}")
         return 0
     lim = limits_from_config(C)
     if a.gmax is not None:

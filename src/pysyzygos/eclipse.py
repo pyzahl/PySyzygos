@@ -319,6 +319,39 @@ def make_map(spice, et_ref, r_sun, path_out, site=None, grid_deg=1.0):
 
 
 # ----------------------------------------------------------------------------------------------- the phases, drawn
+MOON_SKETCH = ((-0.30, -0.35, 0.34, 0.26), (0.25, -0.30, 0.22, 0.30), (0.05, 0.20, 0.30, 0.20), (-0.45, 0.15, 0.16, 0.22),
+               (0.50, 0.25, 0.12, 0.12), (-0.10, 0.62, 0.09, 0.09), (0.32, 0.62, 0.06, 0.06), (-0.60, -0.10, 0.07, 0.07),
+               (0.62, -0.05, 0.05, 0.05))          # the phases picture's Moon: maria (ellipses) and craters, in lunar radii
+
+
+MOON_ART_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "moon_sketch.svg")
+MOON_ART_OPACITY = 0.5                     # the drawing half way to the background
+
+
+def moon_art():
+    """(defs, group) of the Moon drawing (data/moon_sketch.svg: its disk group, center 120,120, radius 80; sky, stars and
+    glow left out; ids prefixed), or ('', '') without the file."""
+    import re
+    try:
+        with open(MOON_ART_FILE, encoding="utf-8") as f:
+            t = f.read()
+    except OSError:
+        return "", ""
+    i = t.find('<g transform="translate(20, 20)">')
+    if i < 0:
+        return "", ""
+    depth, j = 0, i                                  # the matching </g>
+    for m in re.finditer(r"<g\b|</g>", t[i:]):
+        depth += 1 if m.group() != "</g>" else -1
+        if depth == 0:
+            j = i + m.end()
+            break
+    defs = "".join(re.findall(r'<radialGradient id="moonHighlandBase".*?</radialGradient>|<clipPath id="moonClip">.*?</clipPath>',
+                              t, re.S))
+    ren = lambda x: x.replace("moonHighlandBase", "fmBase").replace("moonClip", "fmClip")
+    return ren(defs), f'<g id="moonart" fill="none">{ren(t[i:j])}</g>'        # (the file's root: fill none)
+
+
 def phases(obs, spice, ev, site_name=""):
     """Numbers for `phases_svg`: the disks at the contacts and the maximum, and the coverage over time."""
     b, r_sun = ev["body"], ev["body"]["r_km"]
@@ -332,8 +365,15 @@ def phases(obs, spice, ev, site_name=""):
         rs, rm = B.ang_radius(r_sun, S), B.ang_radius(INNER_KM if inner else OUTER_KM, M)
         d = lunar.unit(M) - u
         zen = obs._rot(t) @ obs.up_itrf
-        return dict(label=label, time=hms(t), x=float(d @ e) / rs, y=float(d @ n) / rs, ratio=rm / rs,
-                    zen=math.atan2(float(zen @ e), float(zen @ n)), alt=obs.alt_az(t, S)[0])
+        x, y = float(d @ e) / rs, float(d @ n) / rs
+        zen_pa = math.atan2(float(zen @ e), float(zen @ n))
+        out = dict(label=label, time=hms(t), x=x, y=y, ratio=rm / rs, zen=zen_pa, alt=obs.alt_az(t, S)[0])
+        if label != "maximum":                           # where the Moon touches the Sun's edge: C1/C4 and annular C2/C3 on
+            k = -1.0 if inner and rm > rs else 1.0       # the Moon's side, total C2/C3 opposite (the Sun inside the Moon)
+            out["pa"] = math.atan2(k * x, k * y)          # (east, north) -> position angle
+            out["P"] = math.degrees(out["pa"]) % 360.0
+            out["V"] = (out["P"] - math.degrees(zen_pa)) % 360.0
+        return out
     keys = ["c1", "c2", "max", "c3", "c4"] if b["c2"][0] is not None else ["c1", "max", "c4"]
     ts = np.linspace(b["c1"][0], b["c4"][0], 121)
     axis = sun_axis(spice, ev["et_ca"], obs.target(SUN, ev["et_ca"]))
@@ -372,9 +412,10 @@ def phases_svg(d):
     """SVG of the eclipse at a site: the Sun at each contact and at the maximum (north up, east left, a tick towards the
     zenith; during totality a photographed corona as the backdrop), below them the covered part of the Sun and its altitude over time."""
     photo = corona_uri() if d["type"] == "total" else ""
+    art_defs, art = moon_art()
     widths = [320 if photo and v["label"] == "maximum" else 190 for v in d["views"]]
     dy = 130 if photo else 0                             # room for the corona
-    W, H = max(sum(widths), 600), 520 + dy
+    W, H = max(sum(widths), 600), 534 + dy
     R = 58.0
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
     sub = (f"{100 * d['coverage']:.1f}% of the Sun covered, magnitude {d['magnitude']:.3f}"
@@ -383,7 +424,9 @@ def phases_svg(d):
     if 0 < d["seen_coverage"] < d["coverage"] - 0.005:
         sub += f" · at most {100 * d['seen_coverage']:.0f}% with the Sun above the horizon"
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
-         f'font-family="system-ui,sans-serif"><defs><radialGradient id="cor"><stop offset="0.5" stop-color="#e5e7eb" '
+         f'font-family="system-ui,sans-serif"><defs><radialGradient id="bead"><stop offset="0" stop-color="#fff"/>'
+         f'<stop offset="0.2" stop-color="#fff"/><stop offset="0.45" stop-color="#fef3c7" stop-opacity="0.85"/>'
+         f'<stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient>{art_defs}{art}<radialGradient id="cor"><stop offset="0.5" stop-color="#e5e7eb" '
          f'stop-opacity="0.75"/><stop offset="1" stop-color="#e5e7eb" stop-opacity="0"/></radialGradient>'
          + (f'<radialGradient id="fade"><stop offset="0.62" stop-color="#fff"/><stop offset="1" stop-color="#000"/>'
             f'</radialGradient><mask id="cm"><circle r="{CORONA_R}" fill="url(#fade)"/></mask><mask id="cn"><circle r="1.5" '
@@ -408,16 +451,35 @@ def phases_svg(d):
                      f'rotate({-d["axis"]:.2f}) scale({0.985 * v["ratio"] * R:.2f})"/>')
         elif total:
             o.append(f'<circle cx="{cx}" cy="{cy}" r="{1.45 * R}" fill="url(#cor)"/>')
-        o.append((f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="#fcd34d"/>' if not total else "") + f'<circle cx="{cx - v["x"] * R:.2f}" '
-                 f'cy="{cy - v["y"] * R:.2f}" r="{v["ratio"] * R:.2f}" fill="{"#000" if total else "#0b1020"}" '
-                 f'stroke="#475569" stroke-width="{0 if total else 0.7}"/></g>')
+        mx, my, mr = cx - v["x"] * R, cy - v["y"] * R, v["ratio"] * R
+        o.append((f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="#fcd34d"/>' if not total else "") + f'<circle cx="{mx:.2f}" '
+                 f'cy="{my:.2f}" r="{mr:.2f}" fill="{"#000" if total else "#1c2433"}" '
+                 f'stroke="#94a3b8" stroke-width="{0 if total else 1.2}"/>')
+        if not total and art:                            # the Moon drawing (it is new: half way to the background)
+            o.append(f'<circle cx="{mx:.2f}" cy="{my:.2f}" r="{mr:.2f}" fill="#0b1020"/><use href="#moonart" '
+                     f'opacity="{MOON_ART_OPACITY}" transform="translate({mx:.2f},{my:.2f}) scale({mr / 80:.4f}) translate(-120,-120)"/>')
+        elif not total:                                  # (without the drawing: maria and craters as ellipses)
+            o.append(f'<clipPath id="m{i}"><circle cx="{mx:.2f}" cy="{my:.2f}" r="{mr:.2f}"/></clipPath><g clip-path="url(#m{i})" '
+                     f'fill="#2c3648" stroke="#3b4659" stroke-width="0.6">'
+                     + "".join(f'<{"ellipse" if rx != ry else "circle"} cx="{mx + ux * mr:.1f}" cy="{my + uy * mr:.1f}" '
+                               + (f'rx="{rx * mr:.1f}" ry="{ry * mr:.1f}"' if rx != ry else f'r="{rx * mr:.1f}"') + '/>'
+                               for ux, uy, rx, ry in MOON_SKETCH) + '</g>')
+        o.append('</g>')
+        if "pa" in v:                                    # the contact: a white tick; total C2/C3: the last / first bead
+            ux, uy = -math.sin(v["pa"]), -math.cos(v["pa"])
+            o.append(f'<line x1="{cx + ux * (R + 3):.1f}" y1="{cy + uy * (R + 3):.1f}" x2="{cx + ux * (R + 12):.1f}" '
+                     f'y2="{cy + uy * (R + 12):.1f}" stroke="#f8fafc" stroke-width="2"/>')
+            if total:
+                o.append(f'<circle cx="{cx + ux * R:.1f}" cy="{cy + uy * R:.1f}" r="9" fill="url(#bead)"/>')
         zx, zy = -math.sin(v["zen"]), -math.cos(v["zen"])
         o.append(f'<line x1="{cx + zx * (R + 3):.1f}" y1="{cy + zy * (R + 3):.1f}" x2="{cx + zx * (R + 13):.1f}" '
                  f'y2="{cy + zy * (R + 13):.1f}" stroke="#38bdf8" stroke-width="2"/>'
                  f'<text x="{cx}" y="{270 + dy}" fill="#e5e7eb" font-size="13" text-anchor="middle">{v["label"]} {v["time"]}</text>'
                  f'<text x="{cx}" y="{287 + dy}" fill="{"#f87171" if down else "#9ca3af"}" font-size="11" text-anchor="middle">'
-                 f'{"below the horizon" if down else "Sun %.0f° up" % v["alt"]}</text>')
-    gx, gy, gw, gh = 56, 322 + dy, W - 112, 140
+                 f'{"below the horizon" if down else "Sun %.0f° up" % v["alt"]}</text>'
+                 + (f'<text x="{cx}" y="{303 + dy}" fill="#9ca3af" font-size="11" text-anchor="middle">P {v["P"]:.0f}° · '
+                    f'V {v["V"]:.0f}°</text>' if "P" in v else ""))
+    gx, gy, gw, gh = 56, 336 + dy, W - 112, 140
     if photo:
         o.append(f'<text x="{W - 14}" y="24" fill="#6b7280" font-size="10.5" text-anchor="end">corona: photo of 2024 Apr 8 '
                  f'by Percy Zahl, turned to the Sun\'s axis; it looks different at every eclipse</text>')
@@ -437,5 +499,6 @@ def phases_svg(d):
     o.append(pl(d["cov"], "#fcd34d") + pl([a / top for a in d["alt"]], "#38bdf8", ' stroke-dasharray="6 3"'))
     o.append(f'<text x="{gx}" y="{H - 20}" fill="#fcd34d" font-size="11">— part of the Sun covered</text><text x="{gx + 190}" '
              f'y="{H - 20}" fill="#38bdf8" font-size="11">- - Sun\'s altitude</text><text x="{W - 14}" y="{H - 20}" '
-             f'fill="#9ca3af" font-size="11" text-anchor="end">north up, east left; blue tick: towards the zenith</text></svg>')
+             f'fill="#9ca3af" font-size="11" text-anchor="end">north up, east left; blue tick: towards the zenith; white tick: where '
+             f'the Moon touches (P from north, V from the top)</text></svg>')
     return "".join(o)

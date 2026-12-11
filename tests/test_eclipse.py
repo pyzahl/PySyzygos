@@ -109,6 +109,11 @@ keep, E.CORONA_FILE = E.CORONA_FILE, "/nowhere.jpg"                             
 plain = E.phases_svg(E.phases(site(sp, P[len(P) // 2]["lat"], P[len(P) // 2]["lon"]), sp, ev, "T"))
 E.CORONA_FILE = keep
 assert "data:image" not in plain and "url(#cor)" in plain and "Percy" not in plain
+assert svg.count('<use href="#moonart"') == 2 and 'id="moonart" fill="none"' in svg and "fmClip" in svg   # the Moon drawing at C1, C4
+keep, E.MOON_ART_FILE = E.MOON_ART_FILE, "/nowhere.svg"                                # without it: the ellipse sketch
+bare = E.phases_svg(E.phases(site(sp, P[len(P) // 2]["lat"], P[len(P) // 2]["lon"]), sp, ev, "T"))
+E.MOON_ART_FILE = keep
+assert "moonart" not in bare and "<ellipse" in bare
 tilted = types.SimpleNamespace(pxform=lambda a, b, t: np.array([[1, 0, 0], [0, 0, math.sin(0.5)], [0, 0, math.cos(0.5)]]))
 assert abs(E.sun_axis(tilted, 0.0, np.array([1.0, 0, 0])) - math.degrees(0.5)) < 1e-9      # pole towards east: positive
 assert "rotate(-0.00)" in svg or "rotate(0.00)" in svg
@@ -126,6 +131,17 @@ assert report.main([csv_path, "-o", html]) == 0
 p = open(html, encoding="utf-8").read()
 for want in ("total eclipse</span>", "100% covered", "totality ", ">Phases</button>", "certified solar filter", "C2 ", "C3 "):
     assert want in p, want
+assert 'data-api="beads"' in p and ">Beads…</button>" in p          # (made on request: beads.py)
+import sqlite3, json as _json
+con = sqlite3.connect(os.path.join(d, "t.db"))
+eid, rec = con.execute("SELECT id, record FROM events").fetchone()
+rec = _json.loads(rec); open(os.path.join(d, "b.svg"), "w").write("<svg/>"); rec["beads_svg"] = os.path.join(d, "b.svg")
+con.execute("UPDATE events SET record=? WHERE id=?", (_json.dumps(rec), eid)); con.commit(); con.close()
+from pysyzygos import db as _db
+_c = _db.connect(os.path.join(d, "t.db")); _db.export(_c, csv_path, lst=lunar.LIST); _c.close()
+assert report.main([csv_path, "-o", html]) == 0
+p2 = open(html, encoding="utf-8").read()
+assert ">Beads</button>" in p2 and 'b.svg?m=' in p2 and 'data-lab="↻"' in p2 and ">Beads…</button>" not in p2   # view + rebuild
 assert ">-26.7" not in p                                   # (only the sort value, not shown)
 assert "total eclipse, 100 % covered" in lunar.rows(evs)[0]["graze"]
 print("ECLIPSE TESTS PASSED")

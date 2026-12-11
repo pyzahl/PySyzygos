@@ -1007,7 +1007,7 @@ MOONMAP_JS = """<script>
   if(k){sessionStorage.removeItem('pyo_open_map');
     setTimeout(function(){var b=document.querySelector('.mapbtn[data-k="'+k+'"]');if(b)b.click();},300);}
   if(sv){sessionStorage.removeItem('pyo_open_prev');
-    setTimeout(function(){var b=document.querySelector('.prevbtn[data-src="'+sv+'"]');if(b)b.click();},300);}
+    setTimeout(function(){var b=document.querySelector('.prevbtn[data-src^="'+sv+'"]');if(b)b.click();},300);}
   if(!/^http/.test(location.protocol))return;
   document.querySelectorAll('.keepbtn').forEach(function(b){b.disabled=false;
     b.addEventListener('click',function(ev){ev.stopPropagation();ev.preventDefault();if(b.dataset.busy)return;
@@ -1026,15 +1026,16 @@ MOONMAP_JS = """<script>
     },true);});
   document.querySelectorAll('.mkmap').forEach(function(b){b.hidden=false;b.className+=' mapbtn';
     b.addEventListener('click',function(ev){ev.stopPropagation();if(b.disabled)return;
-      var api=b.dataset.api||'map';
-      b.disabled=true;b.textContent=api==='graze'?'analysing graze… (~20 s)':'making map…';
+      var api=b.dataset.api||'map',LAB={map:'Map…',graze:'Graze…',beads:'Beads…'},
+          NAME={map:'Map: ',graze:'Graze: ',beads:'Beads: '};
+      b.disabled=true;b.textContent={map:'making map…',graze:'analysing graze… (~20 s)',beads:'simulating beads… (~30 s)'}[api];
       fetch('/api/moon/'+api+'?star='+encodeURIComponent(b.dataset.star)+'&d='+encodeURIComponent(b.dataset.d)+'&site='+encodeURIComponent(b.dataset.site||''))
         .then(function(r){return r.json();}).then(function(j){
           if(j.ok){if(j.svg)sessionStorage.setItem('pyo_open_prev',j.svg);else sessionStorage.setItem('pyo_open_map',j.key);
                    location.reload();}
-          else{b.disabled=false;b.textContent=api==='graze'?'Graze…':'Map…';b.title=j.msg||'';
-               if(window.pyoToast)pyoToast((api==='graze'?'Graze: ':'Map: ')+(j.msg||'failed'),true);}})
-        .catch(function(){b.disabled=false;b.textContent=api==='graze'?'Graze…':'Map…';
+          else{b.disabled=false;b.textContent=b.dataset.lab||LAB[api];b.title=j.msg||'';
+               if(window.pyoToast)pyoToast(NAME[api]+(j.msg||'failed'),true);}})
+        .catch(function(){b.disabled=false;b.textContent=b.dataset.lab||LAB[api];
                if(window.pyoToast)pyoToast('No answer from the GUI',true);});
     },true);});
 })();
@@ -1617,6 +1618,22 @@ def html_row_moon(e):
         pbtn += (f'<button class="mkmap" type="button" hidden data-api="graze" data-star="{esc(name)}" data-site="{esc(site_nm)}" '
                  f'data-d="{esc(ref_utc)}" title="Analyse the graze near the site: the limit lines and who sees '
                  f'which disappearances and reappearances across them (about 20 s)">Graze…</button> ')
+    bsvg = str(r.get("beads_svg") or "").strip()
+    if sun and bsvg:                                          # Baily's beads (beads.py), made on request
+        try:                                                  # (the file's time in the link: a rebuilt picture is not cached)
+            ver = f"?m={int(os.path.getmtime(bsvg))}"
+        except OSError:
+            ver = ""
+        pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{urllib.parse.quote(bsvg.replace(os.sep, "/"))}{ver}" '
+                 f'data-wide="1" data-t="{esc("Baily\'s beads · " + (r.get("max_utc") or "")[:10] + " · " + site_nm)}" '
+                 f'title="Simulated frames around C2 and C3 on the real lunar limb, exposure suggestions">Beads</button> '
+                 f'<button class="mkmap" type="button" hidden data-api="beads" data-lab="↻" data-star="{esc(name)}" '
+                 f'data-site="{esc(site_nm)}" data-d="{esc(ref_utc)}" title="Rebuild the Baily\'s beads picture (after a '
+                 f'change of the site\'s telescope in the Site tab, or of the limb data)">↻</button> ')
+    elif sun and ref_utc and str(r.get("body_event") or "") in ("total", "annular") and r.get("c2_utc"):
+        pbtn += (f'<button class="mkmap" type="button" hidden data-api="beads" data-star="{esc(name)}" data-site="{esc(site_nm)}" '
+                 f'data-d="{esc(ref_utc)}" title="Simulate Baily\'s beads at this site on the real lunar limb (LOLA), with '
+                 f'the real C2/C3 and exposure suggestions for the site\'s telescope (about 10-30 s)">Beads…</button> ')
     if pbtn:
         tools = tools.replace('<td class="tools">', '<td class="tools">' + pbtn, 1)
     if sun:

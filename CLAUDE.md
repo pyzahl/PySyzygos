@@ -797,11 +797,22 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   no site limits; `seen`), `contact` P/V, record fields eclipse_mag/_max_alt/_max_az/_seen/_seen_utc/_central_s, d_v, r_v,
   path_type (end). `central_point` (surfpt, light times from the ground point), `_limit` (brentq across the track), `path`;
   `make_map` = moonmap.fields(cover=True: cover, vis, et_max) + path -> KML ("Centre line", "Path limit", "Path of",
-  "Covered N%", "Maximum at": report LINE_/AREA_STYLES); `phases`/`phases_svg` -> d_preview, button "Phases" (totality: the user's own 2024 corona photo
+  "Covered N%", "Maximum at": report LINE_/AREA_STYLES); `phases`/`phases_svg` (views: contact pa/P/V of the touching point, total C2/C3 opposite the Moon's centre; white tick,
+  bead glow at total C2/C3, the non-total Moon: `moon_art` = the user's drawing data/moon_sketch.svg (its disk group, ids fmBase/fmClip, fill none) at
+  MOON_ART_OPACITY 0.5 over a background disk; MOON_SKETCH ellipses without the file; pyproject package-data data/*.svg) -> d_preview, button "Phases" (totality: the user's own 2024 corona photo
   data/corona_2024.jpg as a data URI, metadata stripped, Sun's north pole up, drawn turned by
   `sun_axis`; pyproject package-data data/*.jpg). lunar:
   --eclipses, write_maps/write_previews/map_event branches; GUI `pg.m_eclipses` (gui_state moon_eclipses, default on).
   Check: docs/verification/eclipse_path_check.py FOLDER (NASA tables). tests/test_eclipse.py.
+  Baily's beads (2026-12-10, `beads.py`, on request): g(P) = Sun's far edge - LOLA limb (BB.1) around the contact (WINDOW_DEG
+  60, half-pixel PA steps), `real_contact` (BB.2: total max g = 0, annular min g = 0, brentq), `frame` (beads + band binned
+  BIN_DEG 0.1 for the picture), `stretches` (beads' phase, total only: longest stretch < half the smooth crescent; annular
+  has no single duration), `exposures` (BB.3 Espenak t = N^2/(ISO 2^Q) + airmass), `svg` (frames zoomed ZOOM_DEG, radial
+  PX_PER_KM, limb strips around C2 and C3, exposure table: `exposure_columns` = the site's telescope if known + DEFAULT_F
+  f/8, f/10 at EXPOSURE_ISOS 100/400, '≤' past 1/8000 s). lunar `beads_event` (--beads-event Sun D_UTC; BEADSSVG=; record beads_svg,
+  c2/c3_real_utc, KEEP_CARRY), `site_equipment(name)` (sites.py aperture_cm/focal_mm) -> GUI `/api/moon/beads` -> report
+  "Beads…" (mkmap data-api=beads) / "Beads" prevbtn (data-src + ?m=<mtime>: no stale cache; MOONMAP_JS opens by
+  data-src^=) + "↻" (mkmap data-lab: rebuild, e.g. after the site's telescope changed). tests/test_beads.py.
 - `pysyzygos/refsites.py` (2026-12-07): published reference stations as optional sites; data/reference_stations.json
   (group iota_nam: the 18 IOTA/RASC standard stations, 0.1 deg, ele 0); add/remove as a group by the site key
   `reference` (kept by gui_site.collect), never a user's own site of the same name. System tab `pg.ref_box`

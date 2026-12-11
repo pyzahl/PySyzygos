@@ -7,6 +7,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Moon: Baily's beads of a total or annular solar eclipse at the site (`beads.py`; report button "Beads…", about 5-10 s;
+  needs the lunar limb): the real C2 and C3 on the LOLA limb (Luxor 2027: totality 2.3 s shorter than on the smooth limb),
+  simulated frames from 15 s before C2 to 15 s after C3, the limb with the Sun's edge, how long the beads last, and
+  exposure times for the site's telescope (F. Espenak's guide).
 - The brightest stars for asteroid occultations (`brightstars.py`, `pysyzygos bright`): Gaia lacks Aldebaran, Antares,
   Betelgeuse, Regulus, Spica and others. A small add-on for each release comes with the program (DR3 543 stars, DR4 279): those
   missing and those Gaia measured worse, with positions from the US Naval Observatory (UBAD, UBSC) and Hipparcos-2 and errors

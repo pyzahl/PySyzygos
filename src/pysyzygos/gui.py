@@ -590,6 +590,31 @@ def main():
         import urllib.parse
         return {"ok": True, "svg": urllib.parse.quote(os.path.relpath(svg, ROOT).replace(os.sep, "/"))}
 
+    @app.get("/api/moon/beads")
+    async def moon_beads(star: str, d: str, site: str = ""):
+        """The Moon report's 'Beads…': Baily's beads of one solar eclipse at the run's site (pysyzygos moon --beads-event,
+        a process), then the report again; answers the picture's path (the page opens it)."""
+        from pysyzygos import lunar
+        from pysyzygos.gui_common import PYSYZYGOS
+        env = dict(os.environ, PYSYZYGOS_HOME=ROOT, PYTHONUNBUFFERED="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        env["PYTHONPATH"] = os.pathsep.join(x for x in (os.path.dirname(PKG), env.get("PYTHONPATH")) if x)
+
+        async def run_(*args):
+            p = await asyncio.create_subprocess_exec(*PYSYZYGOS, *args, cwd=ROOT, env=env,
+                                                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            out, _ = await p.communicate()
+            return p.returncode, out.decode("utf-8", "replace")
+        rc, out = await run_("moon", "--beads-event", star, d, *(("--event-site", site) if site else ()))
+        svg = next((ln.split("=", 1)[1].strip() for ln in out.splitlines() if ln.startswith("BEADSSVG=")), "")
+        if rc != 0 or not svg:
+            msg = next((ln for ln in out.splitlines() if ln.startswith("no beads:")), _last_line(out))
+            return {"ok": False, "msg": msg}
+        rc, out = await run_("report", lunar.CSV, "-o", lunar.HTML, "--layout", "moon")
+        if rc != 0:
+            return {"ok": False, "msg": "the beads were simulated, the report failed: " + _last_line(out)}
+        import urllib.parse
+        return {"ok": True, "svg": urllib.parse.quote(os.path.relpath(svg, ROOT).replace(os.sep, "/"))}
+
     @app.get("/api/moon/keep")
     async def moon_keep(star: str, d: str, on: int = 1, site: str = ""):
         """The Moon report's ☆: star (keep) or unstar an event of the current Moon list (kept ones stay in a fresh

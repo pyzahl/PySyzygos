@@ -77,12 +77,23 @@ planets and their moons. (Command line: `pysyzygos moon --planets [--no-stars]`.
 **Solar eclipses**: tick "Solar eclipses" in the Moon tab. Every eclipse with any part above the site's horizon joins the
 list: C1 and C4, for total and annular ones also C2 and C3, the maximum, the covered part of the Sun and the duration of
 totality (the Site tab's altitude and Sun limits do not apply). P and V: where on the Sun's edge the Moon touches, from
-the Sun's north and from its top. **Phases** shows the Sun at each contact and the maximum with the coverage over time (behind totality a photo of the 2024
+the Sun's north and from its top. **Phases** shows the Sun at each contact and the maximum (the contact marked by a white tick with its P and V below, at
+total C2/C3 a bright last / first bead; the Moon at C1/C4 as a drawing, `data/moon_sketch.svg`, half way to the background) with the coverage over time (behind totality a photo of the 2024
 Apr 8 corona by Percy Zahl, `data/corona_2024.jpg`: a backdrop turned to the tilt of the Sun's axis at the event, not a prediction of the corona);
 **Map** (about 13 s each) where the eclipse is seen, lines of 20, 40, 60 and 80% coverage, the path of totality or
 annularity and the center line with a mark every 10 minutes (hover: duration); the path's limits stop a little before its sunrise and
 sunset ends. Never look at the Sun without a certified
 solar filter. Setting `sun_radius_arcsec`. (Command line: `pysyzygos moon --eclipses [--no-stars]`.)
+
+**Baily's beads** (total and annular eclipses, report opened from the GUI, needs the LOLA limb): **Beads…** (5-10 s)
+simulates the contacts on the real limb (`beads.py`): the real C2 and C3 (where the last sunlight vanishes in the deepest
+valley, or the ring closes), frames from -15 s to the contact and back (each zoomed on ±20° of the limb, the sunlit band
+between the mountains and the Sun's edge exaggerated radially), how long the beads last (total eclipses: from the crescent breaking up), strips of the limb around C2 and C3 with the Sun's edge at each frame, and for total eclipses an exposure table
+(F. Espenak's guide, lengthened for the Sun's altitude; ISO 100 and 400, bracket ±2 stops) for the site's telescope
+(aperture_cm, focal_mm) and for f/8 and f/10. The record gets c2_real_utc, c3_real_utc. Checks: Luxor 2027 Aug 2 totality 2.3 s shorter
+than on the smooth limb (C3 2.1 s earlier; matches the ~2 s found against timeanddate/NASA), Dallas 2024 Apr 8 2.5 s
+shorter. **↻** next to **Beads** builds it again (after a change of the site's aperture_cm / focal_mm, or of the limb data).
+(Command line, also to rebuild: `pysyzygos moon --beads-event Sun <D time> [--event-site NAME]`.)
 
 **Keeping events**: the ☆ in a row (report opened from the GUI) stars the event: it stays in the Moon list when a
 run starts a fresh list, until you unstar it (★). Filter: "only: ★ kept". A later run that finds the same event
@@ -467,7 +478,10 @@ on the ground instead of the times. Aim for the profile: ~10 m in heights (the d
     (2027 has none observable from North America, but Jupiter from Australia and southern Africa).
   - E. Solar eclipses at a site, with map and phases: BUILT 2026-12-09 (`eclipse.py`; in the Moon list, not a list of its
     own; NASA's two lunar radii, the Sun's radius a setting).
-  - F. The real limb for C2 and C3 (step C's profile around the whole limb) and Baily's beads; eclipses anywhere on Earth.
+  - F. The real limb for C2 and C3 and Baily's beads: BUILT 2026-12-10 on request (`beads.py`, report "Beads…"); open:
+    the real C2/C3 in the list itself (now only after Beads…), a check against the 2024 photo series' frame times
+    (Lake Francis: smooth C2 19:28:20.9, real 19:28:19.9 UT; C3 19:31:34.7 / 19:31:33.3), eclipses anywhere on Earth,
+    limb darkening in the pictures.
 - Transits of Mercury and Venus across the Sun as a heads-up (user, 2026-12-09: "later"): the same two-disk solver with the
   planet in front instead of the Moon (annular type: C1-C4, duration, the planet's track on the Sun); a check of every
   inferior conjunction finds them. Rare: Mercury next on 2032 Nov 13, Venus not before 2117. With the solar filter warning.

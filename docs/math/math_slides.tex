@@ -1401,6 +1401,31 @@
   measured rotation and its forecast (ITRF93) give \SI{69.2}{s}: the same geometry, up to \SI{7}{s} apart on the clock.}
 \end{frame}
 
+\begin{frame}{Baily's beads: the real limb at C2 and C3}\slideid{BB}
+  \footnotesize\tightdisplays
+  Seen from the Moon's center, at the Moon's distance: $\vv{c}$ the Sun's center (east, north; km), $\rho$ its radius,
+  $\uv{u}(P) = (\sin P, \cos P)$. The Sun's far edge at position angle $P$ and the sunlight above the limb $R_L(P)$ (LOLA, ML.2):
+  \[
+    \tcbhighmath{d(P) = \vv{c}\cdot\uv{u} + \sqrt{\rho^2 - (\vv{c}\times\uv{u})^2},\qquad g(P) = d(P) - R_L(P)}
+    \tag{BB.1}
+  \]
+  Sunlight where $g > 0$: a bead in each valley. The real contacts, near the smooth ones (MB.2 with EC.1):
+  \[
+    \tcbhighmath{\text{total: } \max_P g(P, t_{C2,C3}) = 0,\qquad \text{annular: } \min_P g(P, t_{C2,C3}) = 0}
+    \tag{BB.2}
+  \]
+  {\small $P$ within $\pm 60^\circ$ of the contact, half a grid pixel apart; brentq on $t$. The limb is taken along the line of
+  sight to the Moon's center ($0.26^\circ$ off the true tangent: below the grid's \SI{0.47}{km}).}\\[0.5ex]
+  Exposures for a camera at the focal ratio $N$ (F.~Espenak's eclipse guide; $Q$ from 12 for the beads to $-1$ for the outer
+  corona), lengthened by the Sun's airmass $X$ at \SI{0.25}{mag} per airmass:
+  \[
+    \tcbhighmath{t = \frac{N^2}{\mathrm{ISO}\cdot 2^{Q}}\cdot 10^{\,0.1\,(X - 1)}}
+    \tag{BB.3}
+  \]
+  {\scriptsize\color{black!75}Checks: Luxor 2027 Aug 2: totality 2.3\,s shorter on the real limb (C3 2.1\,s earlier); Dallas 2024 Apr 8:
+  2.5\,s shorter. Pictures: the sunlit band radially exaggerated; the Sun without limb darkening.}
+\end{frame}
+
 \begin{frame}{The path of totality}\slideid{EP}
   \footnotesize\tightdisplays
   \begin{columns}[T]
