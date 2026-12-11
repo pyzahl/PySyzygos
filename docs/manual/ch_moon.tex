@@ -1,0 +1,237 @@
+\chapter{Moon: occultations, grazes and eclipses}
+\label{ch:moon}
+
+\tab{Moon} predicts what the Moon covers as seen from your site: stars (total occultations and grazes), the planets
+and their larger moons, and the Sun (solar eclipses). All of it goes into one list of its own, the Moon list,
+separate from the asteroid results and the favorites. The tab is marked \gui{Experimental}: results are checked
+(section~\ref{sec:mooncheck}), but the layout may still change.
+
+\begin{caution}[Never look at the Sun without a filter]
+  Never look at the Sun without a certified solar filter, and never through optics without one in front of them.
+  Only totality itself is safe to look at. The ring of an annular eclipse is never safe.
+\end{caution}
+
+\section{What it needs}
+\begin{itemize}
+  \item \textbf{Stars}: the local Gaia catalog chosen in the header, as for asteroids. The brightest stars, which
+    Gaia lacks or measures poorly (Aldebaran, Spica, Antares, Regulus, \ldots), come from Hipparcos:
+    \tab{System} \then \gui{Hipparcos stars (Moon tab)} (8\,MB, fetched at the first Moon search anyway).
+  \item \textbf{The lunar limb profile}: \tab{System} \then \gui{Lunar limb profile (Moon tab)} (545\,MB): the
+    Moon's mountains and valleys from the laser altimeter of NASA's Lunar Reconnaissance Orbiter (LOLA), with heights
+    every 0.47\,km. With it, the times follow the real limb (about 0.3\,s); without it the limb is a smooth sphere
+    (about 2\,s), and there are no graze diagrams and no Baily's beads.
+  \item \textbf{Planets and eclipses} need no extra data: the Moon, the Sun and the planets come from JPL's DE440,
+    the planets' moons from JPL Horizons (as in \tab{Planets \& Moons}).
+\end{itemize}
+
+\section{Running a search}
+Choose the site in the header. Its altitude and Sun limits (\tab{Site}) are the Moon's lowest altitude and the
+highest Sun altitude, and its reach is used for grazes. Then set:
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \gui{Start (UTC date)}, \gui{Days} & the window (up to 400 days). A year takes about 2.5 minutes with the limb
+    profile, about 30\,s without \\
+  \gui{Dark limb: star G ≤} & the faintest star listed at the Moon's dark limb \\
+  \gui{Bright limb: star G ≤} & the faintest star at the sunlit limb, whose glare hides fainter stars \\
+  \gui{Maps for stars G ≤} & a world visibility map for each observable event of a star at least this bright,
+    about 5\,s each. Other events get their map on request \\
+  \gui{Grazes within the site's reach} & also the grazes whose limit line passes within the site's reach
+    (section~\ref{sec:grazes}) \\
+  \gui{Stars} & occultations of stars. Untick it to search only planets and eclipses (seconds per year) \\
+  \gui{Planets and their moons} & also the planets and their larger moons (section~\ref{sec:moonplanets}) \\
+  \gui{Solar eclipses} & also solar eclipses (section~\ref{sec:eclipses}) \\
+  \gui{Start a fresh list} & on: the run's events replace the list, except the kept ones (\sym{\faStar}). Off: they are added \\
+  \gui{Exact limb (LOLA profile)} & on: contacts on the real limb. Off: the smooth limb, faster for long windows \\
+  \bottomrule
+\end{tabularx}
+
+\gui{Run} starts the search, and the report appears below the buttons. \gui{Rebuild report} draws it again,
+\gui{Open in a new tab} opens it on its own, and \gui{CSV} downloads the whole list (\file{moon\_log.csv}).
+
+\section{The Moon list}
+One row per event: the star, the site, the date, \textbf{D} and \textbf{R} (disappearance and reappearance, UT),
+the duration, the Moon's altitude, the Sun's altitude and the Moon's illuminated fraction (+ waxing, $-$ waning).
+Each contact shows:
+\begin{itemize}
+  \item the \textbf{limb}: dark, or bright (sunlit);
+  \item \textbf{PA}, the position angle of the contact point on the Moon, from north through east;
+  \item \textbf{CA}, the cusp angle from the nearer cusp: + on the dark limb, $-$ on the bright limb (Occult's sign);
+  \item hover: all its numbers, including the limb's height there and its speed across the star.
+\end{itemize}
+A contact that cannot be observed with your limits (Moon too low, Sun too high) is greyed. The filter bar works as
+in \tab{Results}, with \gui{only: \faStar\ kept} added.
+
+The buttons in a row (those ending in \ldots{} make something first, so they work only in the report opened from
+the GUI):
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \gui{D}, \gui{R} & the contact preview (Figure~\ref{fig:moonpreview}) \\
+  \gui{Map}, \gui{Map\ldots} & where on Earth the event is seen \\
+  \gui{Graze\ldots}, \gui{Graze}, \gui{Graze map} & the graze diagram and its lines (section~\ref{sec:grazes}) \\
+  \gui{Phases}, \gui{Beads\ldots}, \gui{Beads}, \gui{↻} & solar eclipses (section~\ref{sec:eclipses}) \\
+  \favstar{} / \sym{\faStar} & keep the event (section~\ref{sec:moonkeep}) \\
+  \bottomrule
+\end{tabularx}
+
+\subsection{Contact previews}
+Each observable contact gets a preview: the sky around the contact point (three times your camera's field), the
+Moon with its sunlit part, the stars, the star's track with time marks, the camera frame, and a magnifier of the
+limb at true scale (40$''$: the mountains and valleys at the contact). Setting \key{moon\_preview\_scale} enlarges
+the field.
+
+\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=0.72\linewidth]{moon_preview}}
+  \caption{Reappearance preview: $\pi$ Scorpii (G 2.9) at the dark limb, 2027 Mar 27, seen from a made-up site on
+  Sardinia. The orange line is the star's track relative to the Moon. The magnifier shows the real limb
+  at the contact.}\label{fig:moonpreview}
+\end{figure}
+
+\subsection{Visibility maps}
+\gui{Map} opens a world map of the event: where the disappearance and the reappearance are seen (filled areas), the
+northern and southern limits, where D and R happen with the Moon on the horizon, where the Sun is on the horizon,
+the boundary between the dark and the bright limb, and lines of equal D time. Stars brighter than \gui{Maps for stars
+G ≤} get their map with the search. For any other event, \gui{Map\ldots} makes it on request (about 5\,s) and opens
+it.
+
+\section{Grazes}
+\label{sec:grazes}
+Near the northern or southern limit, the star passes behind the Moon's mountains: it can disappear and reappear
+several times. Such events are marked \gui{graze} in the list.
+\begin{itemize}
+  \item \gui{Graze\ldots} (offered for events near a limit) analyses the graze near your site, about 20\,s. The
+    diagram (\gui{Graze}) has time across and the distance from the limit line upward. It shows in black where the
+    star is hidden behind the real limb, so you can read who sees which disappearances and reappearances. It also
+    marks the limit line at height 0 and at your site's height, your site, and the outermost event.
+    \gui{Graze map} shows the lines on the map.
+  \item \gui{Grazes within the site's reach} also lists the grazes whose limit line passes within your site's reach
+    (\tab{Site}, reach km) although the star is not covered at the site itself. Their rows show the time at the
+    line, its distance and direction (``48\,km NW''), which limit, and the nearest point on the line. \gui{Graze\ldots}
+    gives the diagram there.
+\end{itemize}
+Our limit lines use the same smooth reference limb as IOTA's (1738.09\,km): 13\,m from IOTA's published lines
+(median).
+
+\section{Planets and their moons}
+\label{sec:moonplanets}
+A planet or one of its larger moons is a disk, so it has four contacts:
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  C1 & first touch: the disk begins to disappear \\
+  C2 & fully hidden \\
+  C3 & first light: the disk begins to reappear \\
+  C4 & last touch \\
+  \bottomrule
+\end{tabularx}
+
+The list's D and R are C1 and C4, with C2 and C3 beside them. Hovering a contact gives the time of the disk's
+center, which is what published tables list. An event marked \gui{partial} is only grazed by the limb, never fully
+hidden. Planets of magnitude $-1.5$ or brighter (Venus, Jupiter; setting \key{moon\_daylight\_mag}) are listed by
+day too, unless they are within 15° of the Sun. A moon hidden behind its planet or in its shadow does not count.
+The previews show the disk at its true size with its sunlit part, rings at its two contacts, and the planet's
+other bodies. On the map, the green line is where the disk is just touched, and the pink one (\gui{Fully hidden
+limit}) bounds the region where all of it disappears.
+
+For now the limb is always smooth for planets: times are good to a few seconds. There are no graze diagrams for them
+yet.
+
+\section{Solar eclipses}
+\label{sec:eclipses}
+Every solar eclipse with any part above your horizon joins the list. The Site tab's altitude and Sun limits do not
+apply. The row gives:
+\begin{itemize}
+  \item C1 and C4; for a total or annular eclipse also C2 and C3, and the duration of totality or annularity;
+  \item the maximum: its time, the Sun's altitude, and the covered part of the Sun;
+  \item \textbf{P} and \textbf{V}: where on the Sun's edge the Moon touches, from the Sun's north and from its top
+    (both through east).
+\end{itemize}
+The Moon's and the Sun's sizes follow NASA's conventions: the Moon's radius 0.272508 Earth radii for C1/C4 and
+0.272281 for C2/C3 and the path, the Sun's radius 959.63$''$ at 1\,AU (setting \key{sun\_radius\_arcsec}).
+On NASA's published path tables of five eclipses our center line is 0.1--0.7\,km from theirs, and the duration
+agrees within 0.2\,s.
+
+\textbf{Phases} (Figure~\ref{fig:phases}) shows the Sun at each contact and at the maximum, north up and east left.
+The blue tick points to the zenith, the white tick to where the Moon touches; P and V are written below.
+At C2 and C3 of a total eclipse a bright bead marks the last and the first sunlight. During totality, the corona
+behind the Moon is a photograph of the 2024 eclipse, turned to the tilt of the Sun's axis at the event; it is a
+backdrop, not a prediction of that eclipse's corona. Below the pictures, the covered part of the Sun and its altitude
+over the whole eclipse.
+
+\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=\linewidth]{eclipse_phases}}
+  \caption{Phases of the total eclipse of 2027 Aug 2 at Luxor: 6\,min 21\,s of totality with the Sun 82° up.}
+  \label{fig:phases}
+\end{figure}
+
+\textbf{Map} shows where the eclipse is seen: lines of 20, 40, 60 and 80\,\% coverage, the path of totality or
+annularity with its limits, and the center line with a mark every 10 minutes (hover: the duration there). It takes
+about 13\,s.
+
+\subsection{Baily's beads}
+Just before totality, the last sunlight shines through the valleys at the Moon's edge as a string of beads; just
+after, the first light returns the same way. \gui{Beads\ldots} (total and annular eclipses, with the limb profile
+installed, about 10\,s) simulates them at your site on the real limb (Figure~\ref{fig:beads}):
+\begin{itemize}
+  \item the \textbf{real C2 and C3}: when the last bead vanishes and the first one appears. They differ from the
+    smooth-limb contacts by a second or two; at Luxor in 2027, totality is 2.3\,s shorter;
+  \item \textbf{frames} from 15\,s before C2 to C2, and from C3 to 15\,s after, each zoomed on 40° of the limb
+    around the contact. The sunlit band between the mountains and the Sun's edge is exaggerated in height so the
+    beads show;
+  \item how long the beads last, and how many there are at most;
+  \item two \textbf{limb strips}, around C2 and around C3: the limb's heights, and the Sun's edge at each frame
+    (colored by time). Sunlight shows wherever the edge is above the limb;
+  \item for a total eclipse, an \textbf{exposure table} (F.~Espenak's guide, lengthened for a low Sun) for your
+    site's telescope (its aperture and focal length in \tab{Site}) and for f/8 and f/10, at ISO 100 and 400.
+    ``≤1/8000\,s'' means faster than the shutter: stop down. Bracket by $\pm 2$ stops.
+\end{itemize}
+Then \gui{Beads} opens it again, and \gui{↻} builds it anew, for instance after you change the telescope in
+\tab{Site}.
+
+\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=\linewidth]{eclipse_beads}}
+  \caption{Baily's beads at Luxor, 2027 Aug 2: frames around C2 (top row) and C3, the limb around both contacts
+  with the Sun's edge at each frame, and the exposure table for a 10\,cm f/7 telescope and for f/8 and f/10.}
+  \label{fig:beads}
+\end{figure}
+
+\section{Keeping events}
+\label{sec:moonkeep}
+The \favstar{} in a row stars the event (\sym{\faStar}). A kept event stays in the Moon list when a run starts a fresh list, until you
+unstar it. If a later run finds the same event again (same star, same site), the new row is starred and keeps the
+maps, graze diagrams and beads made for the old one. Moon events are not mixed with the asteroid favorites. The list
+can hold the same event for several sites; each row's buttons act on its own site, shown in the \gui{Site} column.
+
+\section{How good are the predictions?}
+\label{sec:mooncheck}
+\begin{itemize}
+  \item \textbf{Stars}: against the RASC Observer's Handbook 2026 (IOTA's predictions computed with Occult), all 593
+    star events at the 18 standard stations found, cusp angles within 1°; with the limb profile the times are
+    0.3\,s from IOTA's (median).
+    Against observed timings of the Lunar Occultation Archive, the limb heights agree with Occult's to 14\,m (MAD).
+  \item \textbf{Planets}: all 112 planet and moon events of the Handbook 2026 found, 1.6\,s from the disk-center
+    times (median, smooth limb).
+  \item \textbf{Eclipses}: as above; at the 2024 eclipse, 0.1\,s from EclipseWise's times for a place at sea level.
+\end{itemize}
+Details and more checks: \file{VERIFICATION.md} and \file{MOON.md}.
+
+\section{Reference stations}
+\tab{System} \then \gui{Reference stations} adds the 18 standard stations of IOTA's North American predictions as
+sites, so you can compare with published tables. They are added and removed as a group and never touch your own
+sites.
+
+\section{From the command line}
+\begin{verbatim}
+pysyzygos moon --start 2027-01-01 --days 30      # the config's site
+pysyzygos moon ... --site NAME --gmax 9 --bright-gmax 5
+pysyzygos moon ... --planets --eclipses          # also planets, eclipses
+pysyzygos moon ... --no-stars                    # (with them) no stars
+pysyzygos moon ... --grazes [--graze-reach KM]   # grazes within reach
+pysyzygos moon ... --fresh                       # a fresh list
+pysyzygos moon ... --all                         # also unobservable ones
+pysyzygos report moon_log.csv -o moon_report.html --layout moon
+pysyzygos limb status|add|remove                 # the lunar limb profile
+pysyzygos hipparcos status|add|remove            # the Hipparcos stars
+\end{verbatim}
+The settings are in the appendix (section~\ref{sec:settings}, ``Moon'').
