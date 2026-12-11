@@ -72,6 +72,28 @@ def panel(pg):
                  "search.").classes("text-xs text-slate-500")
         with resizable_box("bodies", 60):
             pg.b_frame = ui.element("iframe").style("width: 100%; height: 100%; border: 0; display: block")
+        st = load_ui_state()
+        with ui.expansion("Transits of the Sun (Mercury, Venus)", icon="wb_sunny",
+                          value=bool(st.get("transit_open", False)),
+                          on_value_change=lambda e: save_ui_state(transit_open=bool(e.value))).classes("w-full"):
+            ui.label("A daytime search: Mercury or Venus as a black dot crossing the Sun, at the selected site (C1, C2 on "
+                     "the disk, C3, C4 off it; the geocentric times of published tables on hover). Only a few per "
+                     "century: search decades. Never look at the Sun without a certified solar filter, also in front "
+                     "of optics.").classes("text-sm text-slate-600")
+            with ui.row().classes("items-end gap-4"):
+                pg.tr_start = ui.input("Start (UTC date)", value=today_utc()).props("type=date").classes("w-36")
+                pg.tr_years = ui.number("Years", value=st.get("transit_years", 50), min=1, max=500, step=1).classes(
+                    "w-24").tooltip("Limited by the Earth orientation data (1962 to 2126 with the long-term file); "
+                                    "beyond a year ahead the clock times rest on the forecast of the Earth's rotation").on_value_change(lambda e: save_ui_state(transit_years=e.value))
+                pg.tr_scope = ui.toggle({"site": "At the site", "earth": "Anywhere on Earth"},
+                                        value=st.get("transit_scope", "site"),
+                                        on_change=lambda e: save_ui_state(transit_scope=e.value)).props("dense no-caps")
+                pg.tr_all = ui.checkbox("Also not seen from the site", value=False).tooltip(
+                    "Also the transits that happen while the Sun is below the site's horizon (at the site)")
+                ui.button("Search transits", on_click=lambda: pg.run_transits()).props("color=primary")
+                ui.link("Open in a new tab", "/out/transits_report.html", new_tab=True).classes("self-center")
+            with resizable_box("transits", 40):
+                pg.tr_frame = ui.element("iframe").style("width: 100%; height: 100%; border: 0; display: block")
 
 
 def handlers(pg):
@@ -149,7 +171,25 @@ def handlers(pg):
         pg.download_csv("bodies", shown, f"bodies{'_earth' if li['lst'] != 'bodies' else ''}_{today_utc()}.csv")
     pg.bodies_csv = bodies_csv
 
+    async def run_transits():
+        """Transits of Mercury and Venus at the site (pysyzygos transits: a fresh list each time), then the report."""
+        pg.ensure_saved()
+        args = ["transits", "--start", str(pg.tr_start.value), "--years", str(int(pg.tr_years.value or 50))]
+        if pg.tr_scope.value == "earth":
+            args.append("--earth")
+        elif pg.tr_all.value:
+            args.append("--all")
+
+        async def done(rc):
+            if rc == 0:
+                await run_process(PYSYZYGOS + ["report", "transits_log.csv", "-o", "transits_report.html"], pg.log)
+                pg.tr_frame.props(f"src=/out/transits_report.html?t={int(time.time())}")
+        await run_process(PYSYZYGOS + args, pg.log, env_site=pg.state["name"], on_done=done)
+    pg.run_transits = run_transits
+
 
 def connect(pg):
     """First fill: the scope's note and its list's last report (run after all tabs' handlers)."""
     pg.b_scope_changed()
+    if os.path.isfile(os.path.join(ROOT, "transits_report.html")):
+        pg.tr_frame.props(f"src=/out/transits_report.html?t={int(time.time())}")

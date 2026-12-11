@@ -215,6 +215,31 @@ def long_term_check(spice, folder, et1):
                   f"(measured to {last or '?'}; {EARTH_PCK} ends {day(stop)})")
 
 
+def long_range_check(spice, folder, et0, et1):
+    """A long window (Moon tab, transits: years or decades) against the loaded Earth orientation files (screen.load_kernels).
+    (False, reason): part of it has no Earth orientation at all (the site's position is unknown there). (True, warning):
+    covered, but past the long-term prediction's LONG_TERM_MAX_DAYS (the asteroid search's limit) the clock times rest on
+    the forecast of the Earth's rotation: warning for the run's Warnings. (True, None): fine."""
+    day = lambda et: spice.et2utc(et, "ISOC", 0)[:10]
+    spans = [(os.path.basename(p), *pck_span(spice, p)) for p in earth_kernels(folder) if os.path.isfile(p)]
+    ok, why = window_coverage(spans, et0, et1)
+    if not ok:
+        have = ", ".join(f"{n} {day(a)}..{day(b)}" for n, a, b in spans) or "none"
+        hint = ("" if historic_earth_pck(folder) else f"; the long-term file ({EARTH_HISTORIC_GLOB}, 1962 to about a "
+                f"century ahead) is not installed: pysyzygos setup --historic-earth")
+        return False, (f"the window {day(et0)} .. {day(et1)} {why} the Earth orientation files ({have}){hint}. "
+                       f"Shorten the window")
+    h = historic_earth_pck(folder)
+    last = pck_comment_dates(h)["last_datum"] if h else None
+    if h and last:
+        limit = spice.str2et(last) + LONG_TERM_MAX_DAYS * 86400.0
+        if et1 > max(limit, pck_span(spice, os.path.join(folder, EARTH_PCK))[1]):
+            return True, (f"after {day(limit)} the clock times (UTC) rest on the long-term forecast of the Earth's "
+                          f"rotation ({os.path.basename(h)}, measured to {last}) and assume no further leap seconds: "
+                          f"uncertain by seconds, growing over the years; the geometry itself is unchanged")
+    return True, None
+
+
 def pck_span(spice, path, frame=3000):
     """(start_et, stop_et) of an Earth orientation PCK (frame 3000 = ITRF93)."""
     cover = spice.cell_double(2000) if hasattr(spice, "cell_double") else spice.stypes.SPICEDOUBLE_CELL(2000)

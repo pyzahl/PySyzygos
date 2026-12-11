@@ -6,6 +6,37 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.9.2] "Beyond Horizons" - 2026-12-11
+
+### Added
+- Transits of Mercury and Venus across the Sun (`transit.py`, `pysyzygos transits`; Planets & Moons tab, "Transits of the
+  Sun"): a daytime search over decades (seconds), C1-C4 and greatest transit at the site (the geocentric times of published
+  tables beside them), where on the Sun (P, V), the Sun's altitude, a Track picture (the planet's path across the Sun at true
+  size, hour marks) and a world map (seen in full / in part). Own list `transits_log.csv`. Against NASA's catalogs 2004-2039:
+  within the printed minutes, closest approaches to 0.1". Next: Mercury 2032 Nov 13; Venus 2117.
+- Moon: lunar eclipses (`lunareclipse.py`; Moon tab "Lunar eclipses", `pysyzygos moon --lunar-eclipses`, `--no-penumbral`):
+  P1-P4, U1-U4, U2-U3, greatest eclipse, umbral and penumbral magnitude, the Moon's altitude at each contact, a Shadow picture
+  (the Moon's path through the Earth's penumbra and umbra) and a map of where the Moon is up. Against NASA's Five Millennium
+  Catalog (10 eclipses 2021-2029): greatest eclipse within 1.1 s, magnitudes within 0.0002, durations within 0.1 min.
+- Moon: planets and their moons on the real limb: with the lunar limb profile installed their C1-C4 follow the LOLA
+  mountains and valleys (`moonbodies.on_limb`); the RASC Handbook 2026's planet times +0.1 s median (smooth limb: +1.6 s),
+  spread 2.6 s (3.6 s). Previews draw the profile; records keep the smooth times (`c1_smooth_utc`, ...).
+- Moon tab "Anywhere on Earth" (`pysyzygos moon --earth`, `moonearth.py`): every star occultation, planet occultation and
+  solar or lunar eclipse seen somewhere on Earth, each described at its own point (where it is central; lunar eclipses: the
+  Moon overhead) with D/R and altitudes there, world maps for the bright ones; own list `moon_earth_log.csv`. Also for
+  transits (`pysyzygos transits --earth`: the Sun overhead).
+- Moon tab: windows up to 100 years (was 400 days). Moon and transit runs check the window against the Earth orientation
+  files first (1962-2126 with the long-term file; beyond: a clear message instead of a SPICE error) and note in the
+  report's Warnings when the clock times rest on the forecast of the Earth's rotation (more than a year ahead).
+- Math slides: Planets on the real limb (MB.6, MB.7), Transits (TR.1-TR.4), Lunar eclipses (LE.1, LE.2), Anywhere on
+  Earth (ME.1), with their sources (Meeus, Espenak & Meeus, Danjon); the Moon's outputs and checks slides updated.
+  VERIFICATION.md section 9.
+- About box and the manual's introduction: PySyzygos is mainly an asteroid occultation prediction and verification tool,
+  and also covers the other occultation-type events of the Solar System (planets and their moons, the Moon, eclipses,
+  transits).
+- User manual: lunar eclipses, anywhere on Earth and transits of the Sun, with figures (a transit's Track, a lunar
+  eclipse's Shadow), pointers to the math slides and the literature.
+
 ## [1.9.1] "Beyond Horizons" - 2026-12-10
 
 ### Added
@@ -1931,6 +1962,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.9.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.9.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.9.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.5]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main

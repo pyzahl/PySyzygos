@@ -7,7 +7,8 @@ star's track relative to the Moon with time ticks, and a magnifier of the limb a
 
 A planet or moon (moonbodies.py): drawn as its disk at true size with its sunlit part, at the moment its center is at the
 limb, covered by the Moon; rings show the disk at its two contacts (C1 and C2, or C3 and C4), the other bodies of its
-system are dots; the magnifier is as wide as the disk needs; the limb is the smooth one the contacts are computed with.
+system are dots; the magnifier is as wide as the disk needs; the limb is the one the contacts are computed with
+(the LOLA profile when installed).
 
 `data(...)` gathers the numbers (SPICE, catalog, profile); `render_svg(d)` is pure (tests). One file per contact:
 <map_dir>/<map_stem>_<D|R>_<star>.svg (several stars can be occulted in the same minute).
@@ -45,7 +46,6 @@ def data(spice, obs, cat, ev, phase, heights=None, fov_arcmin=(7.7, 4.4), field_
     et = float(c["et"])
     body = ev.get("body")
     if body:                                                      # the moment its centre is at the limb (if ever)
-        heights = None
         mid = body["mid_d" if phase == "D" else "mid_r"][0]
         et = float(mid if mid is not None else ev["et_ca"])
         s_of = lambda t: lunar.unit(obs.target(body["spice"], t))
@@ -235,7 +235,7 @@ def render_svg(d):
         title = (f"Moon · {d['name']} · {ph} {d['utc'][:10]} · " +
                  " · ".join(f"{q} {t}" for q, t, _, _ in dk["rings"]) + " UT")
         sub = sub.replace("G ", "mag ", 1) + (f" · PARTIAL, {100 * dk['coverage']:.0f}%" if dk["type"] == "partial" else "")
-        sub2 = (f"disk {2 * dk['r']:.1f}″, {100 * dk['lit_frac']:.0f}% lit · smooth limb · {d.get('site') or ''} · field "
+        sub2 = (f"disk {2 * dk['r']:.1f}″, {100 * dk['lit_frac']:.0f}% lit · {(d['profile'] + ' limb') if d.get('profile') else 'smooth limb'} · {d.get('site') or ''} · field "
                 f"{field / 60:.1f}′ · drawn at {dk['ref']} UT, " + ("its center at the limb" if dk["at_limb"] else
                                                                      "deepest moment"))
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '

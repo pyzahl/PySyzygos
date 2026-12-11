@@ -813,6 +813,40 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   c2/c3_real_utc, KEEP_CARRY), `site_equipment(name)` (sites.py aperture_cm/focal_mm) -> GUI `/api/moon/beads` -> report
   "Beads…" (mkmap data-api=beads) / "Beads" prevbtn (data-src + ?m=<mtime>: no stale cache; MOONMAP_JS opens by
   data-src^=) + "↻" (mkmap data-lab: rebuild, e.g. after the site's telescope changed). tests/test_beads.py.
+- `pysyzygos/transit.py` (2026-12-11, user's request): transits of Mercury and Venus, `pysyzygos transits --start --years
+  [--all --earth --add --no-save]`, Planets & Moons tab expansion "Transits of the Sun" (gui_bodies run_transits, pg.tr_*,
+  gui_state transit_open/years/scope; route /out/transits_report.html). moonbodies.solve got `front=` (the body in front;
+  moon_km = its radius) and `max_s`; transit.solve = planet in front of 'SUN' (type 'annular' = full transit, shown as
+  'transit'). `conjunctions` (12 h geocentric scan, < NEAR_DEG 0.40, planet nearer than the Sun: superior conjunctions were
+  'transits' once), `GeoObserver` (geocentric contacts = published tables), `on_disk` (x/y solar radii, P, V), event =
+  lunar.search-like (D = C1, R = C4) + ev['transit'] -> lunar.record (transit.record_fields: target_id P:Mercury, kind
+  'transit', geo_*_utc, transit_*), lunar.save(lst LIST 'transits', CSV transits_log.csv); summary kind 'transit' ->
+  report layout moon (title, header_info branch, html_row_moon `transit` branch, button Track, no ☆/Map…). `track_svg`,
+  `alt_range`/`areas_kml` (shared with lunareclipse: the body's altitude over a span on a 2 deg grid; areas 'Transit seen
+  in full/part', report AREA_STYLES). Check docs/verification/transit_check.py (NASA catalogs; future dates shifted to the
+  catalog's predicted Delta T).
+- `pysyzygos/lunareclipse.py` (2026-12-11): lunar eclipses in the Moon list (`--lunar-eclipses`, `--no-penumbral`, Moon tab
+  pg.m_leclipses, gui_state moon_leclipses): geocentric APPARENT places (ABCORR 'CN+S'; astrometric made greatest 70-90 s
+  late) and Danjon's 1.01 pi_moon WITHOUT 0.998340 (NASA's canon; with it -0.0031 mag); SHADOW_RULE / rule="chauvenet".
+  solve -> p1,u1,u2,max,u3,u4,p4, umag, pmag; event: body target 'L:Eclipse' (c1..c4 None), ev['leclipse'], D = P1, R = P4
+  (Moon alt); record lecl_* (end); `diagram`/`diagram_svg` (button "Shadow", file tag lunar_eclipse), `kml` (Moon up during
+  the umbral phase, parallax). Check docs/verification/lunar_eclipse_check.py (10 eclipses: 1.1 s, 0.0002, 0.1 min).
+- Planets on the LOLA limb (2026-12-11, Moon step C part 1): `moonbodies.on_limb` (MB.6 disk_edges near/far along rays from
+  the Moon's centre, MB.7 min(near - R_L) = 0 for C1/C4, max(far - R_L) = 0 for C2/C3, |c| = R_L for the centre), search
+  (heights=) from lunar.main (heights now loaded for --planets too); records *_smooth_utc (end), d_/r_limb_h_km;
+  moonpreview keeps the profile for bodies. RASC 2026 center times +0.1 s median (smooth +1.6).
+- `pysyzygos/moonearth.py` (2026-12-11, user: "Anywhere on Earth should be available for any search"): `moon --earth`
+  (Moon tab pg.m_scope, gui_state moon_scope; list LIST_EARTH moon_earth, moon_earth_log.csv/_report.html, route, cleanup):
+  stars (geocentric scan with the disk + Earth radius, then lunar.star_event at the point), planets, solar and lunar
+  eclipses; each at `ground_point` (ME.1: line through the front body along -w meets WGS84, else the nearest point) ->
+  SiteObserver named geo.earth_site; ev obs/site_name/earth -> write_previews/write_maps per event, record scope 'earth',
+  ground_lat/lon, geo_utc; report: header 'anywhere on Earth', no Map…/Graze…/Beads…/☆ (those look up the site list).
+  lunar.search's per-candidate part is now `star_event` (checked byte-identical output). transit.search(earth=): the Sun
+  overhead.
+  Long windows (2026-12-11, user: no 400-day cap for non-asteroid searches): Moon tab Days max 36525; lunar.main and
+  transit.main call `kernels.long_range_check(spice, folder, et0, et1)` (window_coverage over earth_kernels: outside ->
+  exit 2 with the files' spans; past the long-term file's last datum + LONG_TERM_MAX_DAYS -> a run warning, allowed
+  here unlike the asteroid search's long_term_check). 30 years of planets + eclipses, no stars: 310 s search + ~420 s maps.
 - `pysyzygos/refsites.py` (2026-12-07): published reference stations as optional sites; data/reference_stations.json
   (group iota_nam: the 18 IOTA/RASC standard stations, 0.1 deg, ele 0); add/remove as a group by the site key
   `reference` (kept by gui_site.collect), never a user's own site of the same name. System tab `pg.ref_box`
@@ -1420,8 +1454,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
 ## Ideas not built yet
 - Bright stars (brightstars.py, built 2026-12-09), open: star angular diameter in the drop and duration (Betelgeuse 43 mas;
   now only marked, DIAMETER_MAS); orbits of Sirius, Procyon, alpha Cen (ORBITS: 1" error).
-- Moon, longer term (details in MOON.md, Plan and Open items): planets on the real limb with their shapes, previews and
-  maps (step C), the real limb for eclipses, transits of Mercury and Venus, lunar eclipses, later observers in space.
+- Moon, longer term (details in MOON.md, Plan and Open items): the planets' shapes on the limb (step C part 2), the real
+  limb for eclipses in the list itself, Jupiter's moons' mutual events (PHEMU, a season around 2027?), later observers in
+  space.
 - Python version catch-ups (to-do 2026-11-07): `.python-version` pins 3.12 here and in PyStarLight (a fresh clone
   there picked 3.15, which has no scikit-image wheels). Plan: a check script (`uv pip compile --python-version X
   --python-platform <linux x86_64/aarch64, windows, macOS arm64/x86_64> --only-binary :all:`) naming the newest

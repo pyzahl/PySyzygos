@@ -2,7 +2,8 @@
 \label{ch:moon}
 
 \tab{Moon} predicts what the Moon covers as seen from your site: stars (total occultations and grazes), the planets
-and their larger moons, and the Sun (solar eclipses). All of it goes into one list of its own, the Moon list,
+and their larger moons, and the Sun (solar eclipses); and when the Moon passes through the Earth's shadow (lunar
+eclipses). All of it goes into one list of its own, the Moon list,
 separate from the asteroid results and the favorites. The tab is marked \gui{Experimental}: results are checked
 (section~\ref{sec:mooncheck}), but the layout may still change.
 
@@ -30,8 +31,10 @@ highest Sun altitude, and its reach is used for grazes. Then set:
 
 \begin{tabularx}{\linewidth}{@{}l L@{}}
   \toprule
-  \gui{Start (UTC date)}, \gui{Days} & the window (up to 400 days). A year takes about 2.5 minutes with the limb
-    profile, about 30\,s without \\
+  \gui{Start (UTC date)}, \gui{Days} & the window, up to 100 years (36525 days): the Earth orientation data reach from 1962 to 2126, and
+    more than a year ahead the clock times rest on the forecast of the Earth's rotation (a note in the report's
+    \gui{Warnings}). A year of stars takes about 2.5 minutes with the limb profile (30\,s without), of planets about
+    10\,s, of eclipses a few seconds; each world map 5--15\,s more \\
   \gui{Dark limb: star G ≤} & the faintest star listed at the Moon's dark limb \\
   \gui{Bright limb: star G ≤} & the faintest star at the sunlit limb, whose glare hides fainter stars \\
   \gui{Maps for stars G ≤} & a world visibility map for each observable event of a star at least this bright,
@@ -41,10 +44,13 @@ highest Sun altitude, and its reach is used for grazes. Then set:
   \gui{Stars} & occultations of stars. Untick it to search only planets and eclipses (seconds per year) \\
   \gui{Planets and their moons} & also the planets and their larger moons (section~\ref{sec:moonplanets}) \\
   \gui{Solar eclipses} & also solar eclipses (section~\ref{sec:eclipses}) \\
+  \gui{Lunar eclipses} & also lunar eclipses (section~\ref{sec:lunareclipses}) \\
   \gui{Start a fresh list} & on: the run's events replace the list, except the kept ones (\sym{\faStar}). Off: they are added \\
   \gui{Exact limb (LOLA profile)} & on: contacts on the real limb. Off: the smooth limb, faster for long windows \\
   \bottomrule
 \end{tabularx}
+
+\gui{At the site} / \gui{Anywhere on Earth} (below the limits) chooses the scope; see section~\ref{sec:moonearth}.
 
 \gui{Run} starts the search, and the report appears below the buttons. \gui{Rebuild report} draws it again,
 \gui{Open in a new tab} opens it on its own, and \gui{CSV} downloads the whole list (\file{moon\_log.csv}).
@@ -71,6 +77,7 @@ the GUI):
   \gui{Map}, \gui{Map\ldots} & where on Earth the event is seen \\
   \gui{Graze\ldots}, \gui{Graze}, \gui{Graze map} & the graze diagram and its lines (section~\ref{sec:grazes}) \\
   \gui{Phases}, \gui{Beads\ldots}, \gui{Beads}, \gui{↻} & solar eclipses (section~\ref{sec:eclipses}) \\
+  \gui{Shadow} & lunar eclipses (section~\ref{sec:lunareclipses}) \\
   \favstar{} / \sym{\faStar} & keep the event (section~\ref{sec:moonkeep}) \\
   \bottomrule
 \end{tabularx}
@@ -134,8 +141,11 @@ The previews show the disk at its true size with its sunlit part, rings at its t
 other bodies. On the map, the green line is where the disk is just touched, and the pink one (\gui{Fully hidden
 limit}) bounds the region where all of it disappears.
 
-For now the limb is always smooth for planets: times are good to a few seconds. There are no graze diagrams for them
-yet.
+With the limb profile installed and \gui{Exact limb (LOLA profile)} ticked, the four contacts follow the real limb: the
+disk's edge meets the mountains and valleys at the event's libration (math slides, MB.6 and MB.7: along each ray from
+the Moon's center, the disk's near and far edge against the limb's height there). Against the RASC Handbook 2026 the disk-center
+times are then 0.1\,s from IOTA's (median; 1.6\,s on the smooth limb). Hovering a contact also gives the smooth limb's
+C1, for comparison. There are no graze diagrams for planets yet.
 
 \section{Solar eclipses}
 \label{sec:eclipses}
@@ -196,6 +206,59 @@ Then \gui{Beads} opens it again, and \gui{↻} builds it anew, for instance afte
   \label{fig:beads}
 \end{figure}
 
+\section{Lunar eclipses}
+\label{sec:lunareclipses}
+\gui{Lunar eclipses} adds every lunar eclipse during which the Moon is above your horizon for at least part of the time.
+Its contacts are the same moment for everybody who has the Moon up:
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  P1, P4 & the Moon enters and leaves the Earth's penumbra (hardly visible at first) \\
+  U1, U4 & it enters and leaves the umbra: the partial phase \\
+  U2, U3 & totality begins and ends \\
+  greatest & the Moon closest to the shadow's axis \\
+  \bottomrule
+\end{tabularx}
+
+The row gives P1 and P4 with U1 and U4 below them (greyed when the Moon is below your horizon then), the type
+(\gui{total}, \gui{partial} or \gui{penumbral}), the umbral magnitude (the part of the Moon's diameter inside the umbra at
+greatest eclipse; above 1: total), the length of totality, and how much of the eclipse you see with the Moon up.
+\gui{Shadow} draws the Earth's penumbra and umbra with the Moon at each contact, north up and east left, and lists the
+Moon's altitude at each (Figure~\ref{fig:lunareclipse}); \gui{Map} shows where the Moon is up during all of the umbral
+phase and during part of it. The Moon's color in totality cannot be predicted. \cmd{--no-penumbral} leaves out the
+penumbral-only eclipses.
+
+\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=\linewidth]{lunar_eclipse}}
+  \caption{\gui{Shadow} of the total lunar eclipse of 2028 Dec 31 from the made-up Sardinien site: the Moon rises during
+    the partial phase, totality (1\,h\,11\,min) begins with the Moon 2° up.}
+  \label{fig:lunareclipse}
+\end{figure}
+
+How it is computed (math slides, LE.1 and LE.2): from the Earth's center, with the apparent places of Sun and Moon (the
+shadow's axis points away from the Sun as we see it), the shadow's radii follow Danjon's rule (A.~Danjon, L'Astronomie 65, 51, 1951):
+1.01 times the Moon's horizontal parallax, $\mp$ the Sun's radius, $+$ the Sun's parallax. This is the convention of NASA's Five
+Millennium Canon (F.~Espenak and J.~Meeus, NASA/TP-2009-214172), and against that catalog the greatest eclipse agrees
+within about a second, the magnitudes within 0.0002 and the durations within 0.1 minute (\file{VERIFICATION.md},
+section~9). The older Chauvenet rule ($\times 1.02$) makes the penumbral phase 3--5 minutes longer.
+
+\section{Anywhere on Earth}
+\label{sec:moonearth}
+\gui{Anywhere on Earth} lists every event seen from somewhere on Earth, not only from your site: star occultations, the
+planets and their moons, and solar and lunar eclipses, as ticked. As in \tab{Search} (section~\ref{sec:earth}), each
+event is described at one point of its own, in the \gui{Site} column:
+\begin{itemize}
+  \item stars, planets and solar eclipses: where it is central (the star passes behind the Moon's center; the central
+    line of an eclipse at greatest eclipse);
+  \item lunar eclipses: where the Moon is overhead at greatest eclipse.
+\end{itemize}
+There the row gives D and R, altitudes and the Sun, without the altitude and Sun limits; \gui{Map} shows where else the
+event is seen (stars brighter than \gui{Maps for stars G ≤}). Where the Moon's shadow only touches the Earth's edge the
+point lies on that edge, with the Moon on the horizon. These results are a list of their own (\file{moon\_earth\_log.csv});
+the switch shows its report. The point is found as in math slides ME.1. Keep the star limits low (G 4--6): fainter stars are occulted somewhere on Earth by the
+hundred each day. Grazes within reach, \gui{Map\ldots}, \gui{Graze\ldots}, \gui{Beads\ldots} and keeping events need a
+site and are not offered in this list.
+
 \section{Keeping events}
 \label{sec:moonkeep}
 The \favstar{} in a row stars the event (\sym{\faStar}). A kept event stays in the Moon list when a run starts a fresh list, until you
@@ -210,8 +273,12 @@ can hold the same event for several sites; each row's buttons act on its own sit
     star events at the 18 standard stations found, cusp angles within 1°; with the limb profile the times are
     0.3\,s from IOTA's (median).
     Against observed timings of the Lunar Occultation Archive, the limb heights agree with Occult's to 14\,m (MAD).
-  \item \textbf{Planets}: all 112 planet and moon events of the Handbook 2026 found, 1.6\,s from the disk-center
-    times (median, smooth limb).
+  \item \textbf{Planets}: all 112 planet and moon events of the Handbook 2026 found, 0.1\,s from the disk-center
+    times on the limb profile (median; smooth limb 1.6\,s).
+  \item \textbf{Lunar eclipses}: ten eclipses 2021--2029 against NASA's Five Millennium Catalog: greatest eclipse within
+    1.1\,s, magnitudes within 0.0002, the phases' durations within 0.1\,min.
+  \item \textbf{Transits} (\tab{Planets \& Moons}, section~\ref{sec:transits}): NASA's transit catalogs 2004--2039,
+    within their printed minutes.
   \item \textbf{Eclipses}: as above; at the 2024 eclipse, 0.1\,s from EclipseWise's times for a place at sea level.
 \end{itemize}
 Details and more checks: \file{VERIFICATION.md} and \file{MOON.md}.
@@ -226,6 +293,8 @@ sites.
 pysyzygos moon --start 2027-01-01 --days 30      # the config's site
 pysyzygos moon ... --site NAME --gmax 9 --bright-gmax 5
 pysyzygos moon ... --planets --eclipses          # also planets, eclipses
+pysyzygos moon ... --lunar-eclipses [--no-penumbral]
+pysyzygos moon ... --earth                       # anywhere on Earth
 pysyzygos moon ... --no-stars                    # (with them) no stars
 pysyzygos moon ... --grazes [--graze-reach KM]   # grazes within reach
 pysyzygos moon ... --fresh                       # a fresh list
@@ -233,5 +302,6 @@ pysyzygos moon ... --all                         # also unobservable ones
 pysyzygos report moon_log.csv -o moon_report.html --layout moon
 pysyzygos limb status|add|remove                 # the lunar limb profile
 pysyzygos hipparcos status|add|remove            # the Hipparcos stars
+pysyzygos transits --start 2026-01-01 --years 50 [--earth]
 \end{verbatim}
 The settings are in the appendix (section~\ref{sec:settings}, ``Moon'').

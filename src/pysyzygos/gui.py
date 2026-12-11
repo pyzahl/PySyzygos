@@ -136,11 +136,14 @@ def index():
                 ui.label("PySyzygos").classes("text-2xl font-semibold")
                 ui.label(f"Version {__version__} \u201c{__codename__}\u201d").classes("text-slate-600")
                 ui.label(f"by {__author__}").classes("text-sm text-slate-600")
-        ui.label("Asteroid occultation prediction for your observing sites: picks the events at your site from all "
-                 "numbered asteroids, computes them exactly (JPL Horizons orbits, NAIF SPICE, a local Gaia DR3 "
-                 "catalog), and shows shadow paths, star-field previews and whole-Earth plots. Every observed "
-                 "event, positive or negative, adds to what we know about the sizes, shapes and orbits of the small "
-                 "bodies of the Solar System.").classes("text-sm")
+        ui.label("Mainly a tool to predict asteroid occultations for your observing sites and to verify them: it "
+                 "picks the events at your site from all numbered asteroids, computes them exactly (JPL Horizons orbits, "
+                 "NAIF SPICE, a local Gaia catalog), shows shadow paths, star-field previews and whole-Earth plots, and "
+                 "checks predictions against observed events. Every observed event, positive or negative, adds to what "
+                 "we know about the sizes, shapes and orbits of the small bodies of the Solar System.").classes("text-sm")
+        ui.label("It also covers other occultation-type events in our Solar System: stars occulted by the planets and "
+                 "their moons, lunar occultations of stars and planets (with grazes on the real lunar limb), solar and "
+                 "lunar eclipses, and transits of Mercury and Venus across the Sun.").classes("text-sm mt-1")
         ui.label("The name: Greek s\u00fdzygos (\u03c3\u03cd\u03b6\u03c5\u03b3\u03bf\u03c2), \u201cyoked together\u201d (syn "
                  "\u201ctogether\u201d, zyg\u00f3n \u201cyoke\u201d), the root of syzygy: three celestial bodies in a "
                  "straight line, as the observer, the asteroid and the star are during an occultation. Called PyOccult "
@@ -737,7 +740,8 @@ def main():
                         strict=False, max_cache_age=0)
     for name in ("earth_report.html", "observed_report.html",          # the Results tab's other sources
                  "bodies_earth_report.html",                           # Planets & Moons anywhere on Earth
-                 "moon_report.html"):                                  # the Moon tab
+                 "moon_report.html", "moon_earth_report.html",         # the Moon tab (at the site, anywhere on Earth)
+                 "transits_report.html"):                              # Planets & Moons: transits of the Sun
         app.add_static_file(local_file=os.path.join(ROOT, name), url_path=f"/out/{name}", strict=False, max_cache_age=0)
     # always the decimal point: Firefox formats number fields by the page's language (German: "45,12345"), while the
     # values, logs and reports are Python's "45.12345". The page declares English before it is drawn, and every number

@@ -25,8 +25,8 @@ on the command line; the limb is still a sphere (no limb profile, no grazes).
 |---|---|---|
 | 1 | Lunar occultations of stars at a site: D/R times, position and cusp angles, bright/dark limb, Moon and Sun data; Hipparcos stars for the brightest; results list, report and the **Moon** tab | done (first version); open items below |
 | 2 | Limb profile from LRO LOLA heights: profile-corrected D/R times, graze limit lines, graze diagrams, grazes within reach | done (first version); open items below |
-| 2b | Planets and their moons occulted by the Moon (moving disks: four contacts) | first version done (smooth limb); steps C and D in Open items |
-| 3 | Solar eclipses: C1-C4, coverage, map with the central path; later the limb profile for C2/C3 and Baily's beads, lunar eclipses, transits of Mercury and Venus, other Moon phenomena seen from Earth | eclipses: first version done; the rest in Open items |
+| 2b | Planets and their moons occulted by the Moon (moving disks: four contacts) | done: on the LOLA limb since 2026-12-11 (step C, part 1); shapes open |
+| 3 | Solar eclipses: C1-C4, coverage, map with the central path, Baily's beads; lunar eclipses; transits of Mercury and Venus (Planets & Moons tab); anywhere on Earth | done (2026-12-09 to 12-11); open items below |
 | 4 | Observers anywhere in space | long term |
 
 Decisions (2026-12-07):
@@ -303,6 +303,14 @@ Largest center line difference: 3.5 km, with the Sun near the horizon. At cities
 (timeanddate.com: 3:52), annularity at San Antonio 2023 4:22 (4:21). Both sides use a smooth Moon: this does not test
 the real limb.
 
+### Planets on the real limb, transits, lunar eclipses (2026-12-11)
+
+VERIFICATION.md section 9: the Handbook's planet and moon center times on the LOLA limb +0.1 s median, SD 2.6 s (smooth:
++1.6 s, 3.6 s); transits of Mercury and Venus 2004-2039 within NASA's printed minutes, closest approaches to 0.1"; ten
+lunar eclipses 2021-2029 against NASA's canon: greatest eclipse within 1.1 s, magnitudes within 0.0002, durations within
+0.1 min (apparent places and Danjon's 1.01 pi_moon are both needed). The refactored star search (star_event for anywhere on
+Earth) gives byte-identical results to the one before (5 days at a site, 219 occultations).
+
 ### To follow up: eta Leonis graze, 2027-01-24 (a lucky find)
 
 Found 2026-12-08 by the first "Grazes within the site's reach" search at a user's site (PySyzygos 1.9.0, Gaia DR4
@@ -469,26 +477,30 @@ on the ground instead of the times. Aim for the profile: ~10 m in heights (the d
   (`moonbodies.py`), the star solver unchanged:
   - A. Core: BUILT 2026-12-09. Moving target, finite distances, C1-C4 on the smooth limb.
   - B. Planets and their larger moons in the Moon search, list and tab: BUILT 2026-12-09 (checks above).
-  - C. Real limb and shapes: the target's outline against the LOLA profile (C1/C4: the first/last outline point
+  - C. Real limb and shapes: BUILT 2026-12-11 for round disks (`moonbodies.on_limb`, MB.6/MB.7: the disk's near and far
+    edges along the rays from the Moon's centre against the profile; records c*_smooth_utc keep the smooth times;
+    previews draw the profile). Open: the target's outline against the LOLA profile (C1/C4: the first/last outline point
     touching it; C2/C3: the last point covered, the first one free; annular: the whole lunar limb inside the Sun).
     Around the whole limb the viewing direction differs by ~0.25 deg (8 km on the Moon): `limb.profile` needs the
     direction per position angle. Flattening of Jupiter and Saturn, the lit part only (Venus, Mercury), rings last.
   - D. Results: previews with the disk and the world map with a moving target (outer and "fully hidden" limits): BUILT
-    2026-12-09. Open: exact limit lines near the site, partial events within the site's reach, planets anywhere on Earth
-    (2027 has none observable from North America, but Jupiter from Australia and southern Africa).
+    2026-12-09. Planets anywhere on Earth: BUILT 2026-12-11 (`moonearth.py`). Open: exact limit lines near the site,
+    partial events within the site's reach.
   - E. Solar eclipses at a site, with map and phases: BUILT 2026-12-09 (`eclipse.py`; in the Moon list, not a list of its
     own; NASA's two lunar radii, the Sun's radius a setting).
   - F. The real limb for C2 and C3 and Baily's beads: BUILT 2026-12-10 on request (`beads.py`, report "Beads…"); open:
     the real C2/C3 in the list itself (now only after Beads…), a check against the 2024 photo series' frame times
     (Lake Francis: smooth C2 19:28:20.9, real 19:28:19.9 UT; C3 19:31:34.7 / 19:31:33.3), eclipses anywhere on Earth,
     limb darkening in the pictures.
-- Transits of Mercury and Venus across the Sun as a heads-up (user, 2026-12-09: "later"): the same two-disk solver with the
-  planet in front instead of the Moon (annular type: C1-C4, duration, the planet's track on the Sun); a check of every
-  inferior conjunction finds them. Rare: Mercury next on 2032 Nov 13, Venus not before 2117. With the solar filter warning.
-- Further outlook (phase 3, after planets): solar eclipses (shadow cone instead of a cylinder: Besselian elements,
-  C1-C4 at a site, central line and limits on the map, the LOLA limb for C2/C3 and Baily's beads), lunar eclipses
-  (Earth's umbra/penumbra, contact times, star occultations during totality), other Moon phenomena seen from Earth;
-  phase 4: observers in space (the observer object already separates position from the site).
+- Transits of Mercury and Venus: BUILT 2026-12-11 (`transit.py`, `pysyzygos transits`, Planets & Moons tab "Transits of the
+  Sun"; own list transits_log.csv; Track picture, world map; at the site or anywhere on Earth). Open: the black drop,
+  Venus' atmosphere, refraction near the horizon.
+- Lunar eclipses: BUILT 2026-12-11 (`lunareclipse.py`, `--lunar-eclipses`, Moon tab checkbox; Shadow picture, map where
+  the Moon is up). Open: craters entering the umbra, star occultations during totality marked as such, the Danjon scale.
+- Anywhere on Earth for the Moon tab: BUILT 2026-12-11 (`moonearth.py`, `--earth`, list moon_earth): stars, planets, both
+  eclipse kinds, each at its own point. Open: Map…/Graze…/Beads…/☆ for that list (they look up the site's list now).
+- Further outlook: other Moon phenomena seen from Earth; phase 4: observers in space (the observer object already
+  separates position from the site; moonearth.GeoObserver is a first non-site observer).
 - The 0.771 km reference radius of Occult's limb heights: confirm with our own LOLA heights.
 - Archive check: also SAO-numbered stars, bright-limb events, reappearances, Hipparcos-2 positions (RefCat Hip2).
 - Docs once complete: README, manual (chapter + the settings appendix already has the `moon_*` keys), math slides,

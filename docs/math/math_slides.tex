@@ -1366,7 +1366,7 @@
   \]
   \begin{itemize}\setlength{\itemsep}{0.4ex}
     \item Inner phase: $f = 1$ (total) or $(\rho_m/\rho_b)^2$ (annular); outside: 0
-    \item Planets and moons: smooth limb ($R_m = \SI{1738.82}{km}$), equatorial radius; flattening, phase and rings not yet
+    \item Planets and moons: the LOLA limb profile when installed (MB.6, MB.7), else the smooth limb ($R_m = \SI{1738.82}{km}$); equatorial radius; flattening, phase and rings not yet
     \item A planet's moon behind its planet, or in its shadow, does not count (seen from $V$ = the site or the Sun):
   \end{itemize}
   \[
@@ -1374,6 +1374,30 @@
     \ \text{ and the moon farther from } V}
     \tag{MB.5}
   \]
+\end{frame}
+
+\begin{frame}{Planets on the real limb}\slideid{MB}
+  \footnotesize\tightdisplays
+  As BB.1 for any disk: at the Moon's distance, seen from its center, $\vv{c}$ the target's center (east, north; km), $\rho$ its
+  radius, $\uv{u}(P) = (\sin P, \cos P)$. A ray at position angle $P$ enters and leaves the disk at
+  \[
+    \tcbhighmath{n(P), f(P) = \vv{c}\cdot\uv{u} \mp \sqrt{\rho^2 - (\vv{c}\times\uv{u})^2}\qquad (|\vv{c}\times\uv{u}| \le \rho)}
+    \tag{MB.6}
+  \]
+  Against the limb profile $R_L(P)$ (LOLA, ML.2) at the event's libration, the contacts near the smooth ones (MB.2):
+  \[
+    \tcbhighmath{\begin{aligned}
+      C1, C4:&\quad \min_P\,[\,n(P) - R_L(P)\,] = 0 &&\text{(the first / last point of the disk behind the limb)}\\
+      C2, C3:&\quad \max_P\,[\,f(P) - R_L(P)\,] = 0 &&\text{(the whole disk behind it)}\\
+      \text{center:}&\quad |\vv{c}| = R_L(P_c)
+    \end{aligned}}
+    \tag{MB.7}
+  \]
+  {\small $P$ over the disk's width $+3^\circ$ (its motion along the limb), half a grid pixel apart; brentq on $t$ within
+  $\pm\SI{40}{s}$ (then $\pm\SI{120}{s}$) of the smooth contact.}\\[0.5ex]
+  {\scriptsize\color{black!75}Check: the RASC Handbook 2026 (IOTA, Occult 4), 112 planet and moon events at 18 stations,
+  center times: smooth limb median $+1.6$\,s, SD 3.6\,s; on the profile $+0.1$\,s, SD 2.6\,s (Jupiter $-0.1$, Io $+0.1$,
+  Venus $-0.7$\,s).}
 \end{frame}
 
 \begin{frame}{Solar eclipses at a site}\slideid{EC}
@@ -1496,6 +1520,82 @@
 \end{frame}
 
 % explicit inputs, intermediate variables and outputs of the Moon slides (MO, HS, ML, GZ, MB, EC, EP, MM)
+\begin{frame}{Transits of Mercury and Venus}\slideid{TR}
+  \footnotesize\tightdisplays
+  The planet in front of the Sun: MB.1--MB.3 with the planet as the front disk ($R_p$, pck radius) and the Sun behind it
+  ($r_\odot$ of EC.1). Candidates from a geocentric scan, every 12\,h, kept near inferior conjunction only:
+  \[
+    \tcbhighmath{\min_t \angle(\vv{p}, \vv{s}) < 0.40^\circ\quad\text{and}\quad |\vv{p}| < |\vv{s}|}
+    \tag{TR.1}
+  \]
+  Contacts at the site and from the Earth's center (the published tables' times):
+  \[
+    \tcbhighmath{\sigma(t_{C1,C4}) = \rho_\odot + \rho_p,\qquad \sigma(t_{C2,C3}) = \rho_\odot - \rho_p}
+    \tag{TR.2}
+  \]
+  Where on the Sun: $x, y$ in solar radii (east, north), $P$ from the Sun's north, $V$ from its top (as EC.3):
+  \[
+    \tcbhighmath{(x, y) = \frac{(\uv{p} - \uv{s})\cdot(\uv{e}, \uv{n})}{\rho_\odot},\qquad P = \operatorname{atan2}(x, y),\quad V = P - \mathrm{PA}(\uv{u})}
+    \tag{TR.3}
+  \]
+  Where it is seen (map; also the lunar eclipses): the body's altitude over the event's span on a $2^\circ$ grid, every 10\,min,
+  in full where $\min_t h > 0$, in part where $\max_t h > 0$ (the Moon: $h$ minus its parallax $\pi\cos h$):
+  \[
+    \tcbhighmath{h(\phi, \lambda, t) = \arcsin\big(\uv{z}(\phi, \lambda)\cdot R_{\mathrm{ITRF}}(t)\,\uv{b}(t)\big)}
+    \tag{TR.4}
+  \]
+  {\scriptsize\color{black!75}Check: NASA's transit catalogs (F.~Espenak), 2004--2039: every contact within 1\,min of the
+  printed minute (2039 compared with the catalog's predicted $\Delta T$), minimum separations equal to $0.1''$.
+  Method: J.~Meeus, \emph{Transits}, Willmann-Bell (1989), here solved numerically on DE440.}
+\end{frame}
+
+\begin{frame}{Lunar eclipses}\slideid{LE}
+  \footnotesize\tightdisplays
+  Seen from the Earth's center, \alert{apparent} places of Moon $\vv{m}$ and Sun $\vv{s}$ (light time and aberration: the shadow's
+  axis points away from the Sun as seen; astrometric places made greatest eclipse 70--90\,s late). Horizontal parallaxes $\pi$
+  ($a = \SI{6378.137}{km}$), angular radii $s$; Danjon's enlargement (as NASA's canon):
+  \[
+    \tcbhighmath{\begin{gathered}
+      \sigma = \angle(\vv{m}, -\vv{s}),\qquad
+      \rho_U = 1.01\,\pi_m - s_\odot + \pi_\odot,\qquad \rho_P = 1.01\,\pi_m + s_\odot + \pi_\odot
+    \end{gathered}}
+    \tag{LE.1}
+  \]
+  Contacts (the same moments for everyone with the Moon up; $s_m$ with $k = 0.2725076$) and magnitudes:
+  \[
+    \tcbhighmath{\begin{aligned}
+      P1, P4:\ \sigma &= \rho_P + s_m, & U1, U4:\ \sigma &= \rho_U + s_m, & U2, U3:\ \sigma &= \rho_U - s_m\\
+      \mathcal{M}_U &= \frac{\rho_U + s_m - \sigma^{*}}{2\,s_m}, & \mathcal{M}_P &= \frac{\rho_P + s_m - \sigma^{*}}{2\,s_m}
+    \end{aligned}}
+    \tag{LE.2}
+  \]
+  {\small Chauvenet's older rule ($1.02\,(0.998340\,\pi_m \mp s_\odot + \pi_\odot)$) made the penumbral phase 3--5\,min longer.
+  Danjon's rule: A.~Danjon, L'Astronomie 65, 51 (1951); as F.~Espenak \& J.~Meeus, \emph{Five Millennium Canon of Lunar
+  Eclipses}, NASA/TP-2009-214172 (2009).}\\[0.5ex]
+  {\scriptsize\color{black!75}Check: NASA's Five Millennium Catalog (Espenak \& Meeus), 10 eclipses 2021--2029: magnitudes within
+  0.0002, phase durations within 0.1\,min, greatest eclipse within 1.1\,s (docs/verification/lunar\_eclipse\_check.py).}
+\end{frame}
+
+\begin{frame}{Anywhere on Earth: one point per event}\slideid{ME}
+  \footnotesize\tightdisplays
+  Found from the Earth's center with the Moon's disk widened by the Earth's radius ($R_L + a$: the shadow touches the Earth),
+  then described at one ground point and solved there with the site's machinery (no altitude or Sun limits), as the asteroid
+  search's earth scope. The point: the line through the front body's center $\vv{F}$ along $-\uv{w}$ ($\uv{w}$ toward the
+  body behind) meets the WGS84 Earth; where it misses, the Earth's point nearest it:
+  \[
+    \tcbhighmath{\vv{G} = \operatorname{surfpt}\big(\vv{F}, -\uv{w}\big)\quad\text{else}\quad
+    \vv{G} \propto \vv{F} - (\vv{F}\cdot\uv{w})\,\uv{w}}
+    \tag{ME.1}
+  \]
+  \begin{itemize}\setlength{\itemsep}{0.3ex}
+    \item stars and planets: $\vv{F}$ the Moon, $\uv{w}$ toward the star or planet (the occultation central there, longest)
+    \item solar eclipses: toward the Sun (the central line at greatest eclipse); lunar eclipses: $\uv{w} = \uv{m}$ (the Moon
+      overhead); transits: $\vv{F}$ the Sun, $\uv{w} = \uv{s}$ (the Sun overhead)
+  \end{itemize}
+  {\scriptsize\color{black!75}Where the shadow only grazes the Earth the point is on the Earth's edge: the Moon near the
+  horizon there. The world map (MM, TR.4) shows where else it is seen.}
+\end{frame}
+
 \begin{frame}{The Moon: variables and outputs}
   \scriptsize\renewcommand{\arraystretch}{1.0}
   \begin{columns}[T]
@@ -1535,20 +1635,55 @@
   \end{columns}
 \end{frame}
 
+\begin{frame}{The Moon: variables and outputs (planets on the limb, transits, lunar eclipses)}
+  \scriptsize\renewcommand{\arraystretch}{1.0}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \textbf{Inputs}\\[0.3ex]
+      \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.78\linewidth}@{}}
+        $R_p$ & Mercury's, Venus' radius (pck; TR.2) \\
+        $\vv{s}$, $\vv{m}$ & apparent Sun and Moon from the Earth's center (LE.1) \\
+      \end{tabular}\\[0.6ex]
+      \textbf{Intermediate}\\[0.3ex]
+      \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.78\linewidth}@{}}
+        $n(P), f(P)$ & disk's near, far edge on a ray (MB.6) \\
+        $x, y$ & planet on the Sun, solar radii (TR.3) \\
+        $\rho_U, \rho_P$ & Earth's umbra, penumbra (LE.1) \\
+        $\vv{G}$ & an event's point, anywhere on Earth (ME.1) \\
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \textbf{Outputs} {\tiny(record fields)}\\[0.3ex]
+      \begin{tabular}{@{}l >{\raggedright\arraybackslash}p{0.74\linewidth}@{}}
+        $t_{C1..4}$ smooth & on the profile also \texttt{c1\_smooth\_utc} .. (MB.7) \\
+        transit & \texttt{c1\_utc}..\texttt{c4\_utc} at the site, \texttt{geo\_c1\_utc}.. geocentric (TR.2) \\
+        closest & \texttt{transit\_sep\_arcsec}, \texttt{transit\_seen} \\
+        $P$, $V$ & \texttt{d\_pa}, \texttt{d\_v} (TR.3) \\
+        contacts & \texttt{lecl\_p1\_utc}, \texttt{lecl\_u1\_utc} .. \texttt{lecl\_p4\_utc}, Moon alt.\ \texttt{lecl\_p1\_alt} .. \\
+        $\mathcal{M}_U, \mathcal{M}_P$ & \texttt{lecl\_umag}, \texttt{lecl\_pmag} (LE.2); \texttt{lecl\_total\_s} \\
+        $\vv{G}$ & \texttt{scope} earth, \texttt{ground\_lat}, \texttt{ground\_lon}, \texttt{geo\_utc} (ME.1) \\
+      \end{tabular}
+    \end{column}
+  \end{columns}
+\end{frame}
+
 \begin{frame}{The Moon: checks}
-  \scriptsize\renewcommand{\arraystretch}{1.18}
+  \tiny\renewcommand{\arraystretch}{1.15}
   \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.47\textwidth} >{\raggedright\arraybackslash}p{0.49\textwidth}@{}}
     \textbf{Against} & \textbf{Result} \\ \midrule
     RASC Handbook 2026 (IOTA, Occult), stars at 18 stations & 593 of 593 found; smooth limb $+\SI{1.6}{s}$ median;
       real limb (3 stations) $+\SI{0.3}{s}$ \\
-    The same, planets and moons & 112 of 112 found, $+\SI{1.6}{s}$ median (smooth limb) \\
+    The same, planets and moons & 112 of 112 found; center times $+\SI{1.6}{s}$ median on the smooth limb,
+      $+\SI{0.1}{s}$ (SD \SI{2.6}{s}) on the LOLA profile (MB.7) \\
     Occult's reductions of 377 observed timings (Lunar Occultation Archive) & constant \SI{0.77}{km} (reference radius), scatter \SI{12}{m} \\
     Occult's limb heights there & constant \SI{0.685}{km} (reference radius), scatter \SI{14}{m} \\
     IOTA's graze lines 2026 (1\,477 points) & $+\SI{13}{m}$ median, scatter \SI{136}{m} \\
     NASA's eclipse paths, 5 eclipses (454 positions) & center line 0.1--\SI{0.7}{km} median, duration within \SI{0.2}{s} \\
     NASA, greatest eclipse of both 2027 eclipses & time within \SI{0.3}{s}, gamma within 0.00001 \\
     EclipseWise (F.\ Espenak), contacts at two places in 2024 & \SI{0.10}{s} RMS \\
+    NASA's transit catalogs, Mercury and Venus 2004--2039 & within the printed minutes; closest approach to $0.1''$ \\
+    NASA's Five Millennium Canon, 10 lunar eclipses 2021--2029 & greatest within \SI{1.1}{s}, magnitudes 0.0002, durations \SI{0.1}{min} \\
   \end{tabular}\\[1.2ex]
-  {\small Scatter: median absolute deviation. Eclipses and planets are checked with a smooth Moon on both sides: the real limb
-  for C2, C3 and Baily's beads is the next step. Details: \texttt{MOON.md}, \texttt{VERIFICATION.md}.}
+  {\scriptsize Scatter: median absolute deviation. Solar eclipses are checked with a smooth Moon on both sides (the real limb:
+  Baily's beads, BB). Details: \texttt{MOON.md}, \texttt{VERIFICATION.md} (sections 7--9).}
 \end{frame}

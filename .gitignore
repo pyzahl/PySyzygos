@@ -39,6 +39,12 @@ bodies_earth_report.html
 moon_log.csv
 moon_log.runs.jsonl
 moon_report.html
+moon_earth_log.csv
+moon_earth_log.runs.jsonl
+moon_earth_report.html
+transits_log.csv
+transits_log.runs.jsonl
+transits_report.html
 observed_report.html
 obs_checks/
 maps/

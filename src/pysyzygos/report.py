@@ -95,9 +95,26 @@ def header_info(run, lat, lon):
                           + (f"; predictions checked {run['checked']} ({run.get('checked_n', '?')} events, "
                              f"obs-check)" if run.get("checked") else "; predictions not checked yet (obs-check)"))]
     s, L = run["site"], run["limits"]
+    if run.get("kind") == "transit":                            # transits of Mercury and Venus (transit.py)
+        ns, ew = ("N" if s["lat"] >= 0 else "S"), ("E" if s["lon"] >= 0 else "W")
+        return [("Site", "anywhere on Earth: every transit, each at the point with the Sun overhead at greatest transit; "
+                         "Map: where it is seen" if run.get("scope") == "earth" else
+                 f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
+                 + f": {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew}, {s['ele']:g} m"),
+                ("Transits", f"Mercury and Venus across the Sun with any part above the site's horizon; C1-C4 at the "
+                             f"site (light times from there), the geocentric ones of published tables on hover and in "
+                             f"Track; the Sun's radius {L.get('sun_radius_arcsec', 959.63):g}″ at 1 AU. Altitude and Sun "
+                             f"columns: the Sun's altitude. Never look at the Sun without a certified solar filter"),
+                ("Run", f"PySyzygos {run.get('version', '?')}, {run['run_utc']} UT, {run['window_start'][:10]} + "
+                        f"{run.get('window_years', round(run['window_days'] / 365.25, 1)):g} years, {run['events']} transits, "
+                        f"{run.get('total_s', 0):.0f} s")] + warnings_info(run)
     if run.get("kind") == "moon":                               # lunar occultations (lunar.py)
         ns, ew = ("N" if s["lat"] >= 0 else "S"), ("E" if s["lon"] >= 0 else "W")
-        return [("Site", f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
+        return [("Site", "anywhere on Earth: every event seen somewhere, each described at its own point (stars, planets "
+                         "and solar eclipses: where the occultation is central at the geocentric closest approach; lunar "
+                         "eclipses: the Moon overhead at greatest eclipse); no altitude or Sun limits there; Map: where "
+                         "else" if run.get("scope") == "earth" else
+                 f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
                  + f": {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew}, {s['ele']:g} m"
                  + (f", MPC code {s['mpc_code']}" if s.get("mpc_code") else "")),
                 ("Limits", f"stars G ≤ {L['moon_gmax']:g} at the dark limb, G ≤ {L['moon_bright_gmax']:g} at "
@@ -110,8 +127,13 @@ def header_info(run, lat, lon):
                  f"a sphere of {L.get('limb_radius_km', 1738.82):.2f} km (mean radius + the mean height of the observed "
                  f"limb); no limb profile: times uncertain by ~2 s (1 sigma)")] + (
                 [("Planets", f"four contacts of the disk: C1 first touch, C2 hidden, C3 first light, C4 last touch; "
-                                f"always on the smooth limb ({L.get('limb_radius_km', 1738.82):.2f} km), a few seconds "
-                                f"uncertain")] if run.get("planets") else []) + [
+                                + (f"on the {L['limb_profile']} limb profile (the disk's edges against the mountains and "
+                                   f"valleys)" if L.get("limb_profile") else
+                                   f"on the smooth limb ({L.get('limb_radius_km', 1738.82):.2f} km), a few seconds "
+                                   f"uncertain"))] if run.get("planets") else []) + [
+                *([("Lunar eclipses", "the Moon in the Earth's shadow, with any part of it above the site's horizon: "
+                                      "P1/P4 penumbra, U1/U4 umbra, U2/U3 totality, the same moments everywhere; shadow "
+                                      "after Danjon (as NASA's canon)")] if run.get("lunar_eclipses") else []),
                 *([("Eclipses", f"solar eclipses with any part above the horizon; C1-C4 with the Sun's radius "
                                 f"{L.get('sun_radius_arcsec', 959.63):g}″ at 1 AU and NASA's two lunar radii (k 0.272508, "
                                 f"C2/C3 0.272281); the real limb can move C2 and C3 by a few seconds. Never look at the Sun "
@@ -358,7 +380,9 @@ LINE_STYLES = (("Body 1 center", "#2563eb", 3, None), ("Body 1 limit", "#2563eb"
                ("Graze: outermost event", "#7c3aed", 2, "3 4"))
 AREA_STYLES = (("Eclipse visible", "#f59e0b", 0.15), ("Path of ", "#1e293b", 0.5),
                ("Visible: disappearance and reappearance", "#6366f1", 0.35),   # filled areas (KML polygons)
-               ("Visible: disappearance only", "#f472b6", 0.30), ("Visible: reappearance only", "#38bdf8", 0.30))
+               ("Visible: disappearance only", "#f472b6", 0.30), ("Visible: reappearance only", "#38bdf8", 0.30),
+               ("Transit seen in full", "#f59e0b", 0.45), ("Transit seen in part", "#38bdf8", 0.25),
+               ("Lunar eclipse seen in full", "#b91c1c", 0.40), ("Lunar eclipse seen in part", "#38bdf8", 0.25))
 
 
 def kml_to_data(path):
@@ -1515,7 +1539,9 @@ def html_row_moon(e):
         first = "C1 (first touch)" if p == "D" else "C4 (last touch)"
         tip = (f"{first}; " + (f"{'C2 (fully hidden)' if p == 'D' else 'C3 (first light)'} {t2[11:]} UTC" if t2 else part)
                + (f"; the disk's center at the limb {tm[11:]} UTC" if tm else "") + f"; disk "
-               f"{fmt(num(r.get('body_diam_arcsec')), 1)}″; smooth limb (a few seconds)"
+               f"{fmt(num(r.get('body_diam_arcsec')), 1)}″; "
+               + (f"on the {r.get('limb_profile')} limb profile" + (f" (smooth limb: C1 {str(r.get('c1_smooth_utc'))[11:22]})"
+                  if r.get("c1_smooth_utc") else "") if str(r.get("limb_profile") or "").strip() else "smooth limb (a few seconds)")
                + (f"; not seen: {why}" if why else "") + ". ")
         return tip, f"{k2.upper()} {contact_text(t2)}" if t2 else part
 
@@ -1558,6 +1584,38 @@ def html_row_moon(e):
                     f'{fmt(num(r.get(k + "_pa")), 0)}° V {fmt(num(r.get(k + "_v")), 0)}°'
                     + (f'<br>{k2.upper()} {contact_text(t2)}' if t2 else '') + '</span></td>')
 
+    transit = str(r.get("kind") or "") == "transit"           # Mercury or Venus on the Sun (transit.py)
+    if transit:
+        def contact(p):
+            k, first, k2 = p.lower(), "C1" if p == "D" else "C4", "c2" if p == "D" else "c3"
+            t, t2 = str(r.get(f"{k}_utc") or ""), str(r.get(f"{k2}_utc") or "").strip()
+            alt = num(r.get(f"{k}_alt"))
+            g = str(r.get(f"geo_{k2[:1]}{'1' if p == 'D' else '4'}_utc") or "").strip()
+            tip = (f"{first}: the transit {'begins' if p == 'D' else 'ends'} {t} UTC at the site, Sun {fmt(alt, 0)}° up"
+                   + ("" if (alt or 0) > 0 else " (below the horizon)") + f"; on the Sun's edge at P {fmt(num(r.get(k + '_pa')), 0)}° "
+                   f"(from north through east), V {fmt(num(r.get(k + '_v')), 0)}° (from the top)"
+                   + (f"; {k2.upper()} {t2} UTC" if t2 else "") + (f"; geocentric {first} {g} UTC (published tables)" if g else ""))
+            return (f'<td data-s="{parse_utc(t).timestamp():.2f}" title="{esc(tip)}"'
+                    + ("" if (alt or 0) > 0 else ' class="muted"') + f'>{first} {contact_text(t)} <span class="sub">P '
+                    f'{fmt(num(r.get(k + "_pa")), 0)}° V {fmt(num(r.get(k + "_v")), 0)}°'
+                    + (f'<br>{k2.upper()} {contact_text(t2)}' if t2 else '') + '</span></td>')
+        sun = False
+
+    lecl = body == "L:Eclipse"                                # the Moon in the Earth's shadow (lunareclipse.py)
+    if lecl:
+        def contact(p):
+            k, first, k2 = p.lower(), "P1" if p == "D" else "P4", "u1" if p == "D" else "u4"
+            t, t2 = str(r.get(f"{k}_utc") or ""), str(r.get(f"lecl_{k2}_utc") or "").strip()
+            alt, alt2 = num(r.get(f"{k}_alt")), num(r.get(f"lecl_{k2}_alt"))
+            tip = (f"{first}: the Moon {'enters' if p == 'D' else 'leaves'} the Earth's penumbra {t} UTC, Moon {fmt(alt, 0)}° "
+                   f"up" + ("" if (alt or 0) > 0 else " (below the horizon)")
+                   + (f"; {k2.upper()}: {'enters' if p == 'D' else 'leaves'} the umbra {t2} UTC, Moon {fmt(alt2, 0)}° up"
+                      if t2 else "") + ". The same moment everywhere the Moon is up")
+            return (f'<td data-s="{parse_utc(t).timestamp():.2f}" title="{esc(tip)}"'
+                    + ("" if (alt or 0) > 0 else ' class="muted"') + f'>{first} {contact_text(t)}'
+                    + (f'<br><span class="sub{"" if (alt2 or 0) > 0 else " muted"}">{k2.upper()} {contact_text(t2)}</span>'
+                       if t2 else '') + '</td>')
+
     graze_only = str(r.get("graze_only")).lower() == "true"
     if graze_only:                                            # a graze line within reach (the star not covered here)
         gd, gdir, gsd = num(r.get("graze_line_dist_km")), str(r.get("graze_line_dir") or ""), str(r.get("graze_line_side") or "")
@@ -1586,11 +1644,20 @@ def html_row_moon(e):
     illum, wax = num(r.get("moon_illum_pct")), str(r.get("moon_waxing")).lower() == "true"
     dur = e.get("contact_dur")
     d_ts = parse_utc(r["d_utc"]).timestamp() if r.get("d_utc") else e["when"].timestamp()
-    tools = map_cell(dict(e, fav=True, label="Solar eclipse" if sun else f"Moon · {name}"))                       # (favorites for Moon events: later)
+    tools = map_cell(dict(e, fav=True, label="Solar eclipse" if sun else f"Transit of {name}" if transit else
+                          "Lunar eclipse" if lecl else f"Moon · {name}"))                       # (favorites for Moon events: later)
     pbtn = ""
     for ph in ("D", "R"):                                     # the contact previews (moonpreview.py)
         pv = str(r.get(f"{ph.lower()}_preview") or "").strip()
-        if pv and sun:
+        if pv and lecl:
+            pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{urllib.parse.quote(pv.replace(os.sep, "/"))}" '
+                     f'data-wide="1" data-t="{esc("Lunar eclipse · " + (r.get("max_utc") or "")[:10] + " · " + site_nm)}" '
+                     f'title="The Earth\'s shadow and the Moon at each contact">Shadow</button> ')
+        elif pv and transit:
+            pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{urllib.parse.quote(pv.replace(os.sep, "/"))}" '
+                     f'data-wide="1" data-t="{esc("Transit of " + name + " · " + (r.get("max_utc") or "")[:10] + " · " + site_nm)}" '
+                     f'title="The planet\'s path across the Sun with the contacts">Track</button> ')
+        elif pv and sun:
             pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{urllib.parse.quote(pv.replace(os.sep, "/"))}" '
                      f'data-wide="1" data-t="{esc("Solar eclipse · " + (r.get("max_utc") or "")[:10] + " · " + site_nm)}" '
                      f'title="The Sun at each contact and at the maximum, the covered part over time">Phases</button> ')
@@ -1601,7 +1668,8 @@ def html_row_moon(e):
                      f'title="{"Disappearance" if ph == "D" else "Reappearance"}: the sky and the limb at the contact, '
                      f'with a magnifier of the limb at true scale">{ph}</button> ')
     ref_utc = str(r.get("d_utc") or r.get("best_utc") or "").strip()
-    if not e.get("pkey") and ref_utc:                         # no map yet: made on request (GUI only: MOONMAP_JS)
+    earth = str(r.get("scope") or "") == "earth"              # anywhere on Earth: no on-request tools (they need a site)
+    if not e.get("pkey") and ref_utc and not transit and not lecl and not earth:   # no map yet: made on request (GUI only: MOONMAP_JS)
         pbtn += (f'<button class="mkmap" type="button" hidden data-api="map" data-star="{esc(name)}" data-site="{esc(site_nm)}" '
                  f'data-d="{esc(ref_utc)}" title="Make the world visibility map of this event (about 5 s), then '
                  f'open it">Map…</button> ')
@@ -1614,7 +1682,7 @@ def html_row_moon(e):
         if e.get("gkey"):
             pbtn += (f'<button class="mapbtn" type="button" data-k="{esc(e["gkey"])}" data-t="{esc(name + " · graze" + (" from " + gsite if gsite else ""))}" '
                      f'title="The graze limit lines near the site">Graze map</button> ')
-    elif ref_utc and not body and (str(r.get("graze")).lower() == "true" or (num(r.get("limb_dist_km")) or 99) < 20.0):
+    elif ref_utc and not body and not earth and (str(r.get("graze")).lower() == "true" or (num(r.get("limb_dist_km")) or 99) < 20.0):
         pbtn += (f'<button class="mkmap" type="button" hidden data-api="graze" data-star="{esc(name)}" data-site="{esc(site_nm)}" '
                  f'data-d="{esc(ref_utc)}" title="Analyse the graze near the site: the limit lines and who sees '
                  f'which disappearances and reappearances across them (about 20 s)">Graze…</button> ')
@@ -1630,13 +1698,34 @@ def html_row_moon(e):
                  f'<button class="mkmap" type="button" hidden data-api="beads" data-lab="↻" data-star="{esc(name)}" '
                  f'data-site="{esc(site_nm)}" data-d="{esc(ref_utc)}" title="Rebuild the Baily\'s beads picture (after a '
                  f'change of the site\'s telescope in the Site tab, or of the limb data)">↻</button> ')
-    elif sun and ref_utc and str(r.get("body_event") or "") in ("total", "annular") and r.get("c2_utc"):
+    elif sun and ref_utc and not earth and str(r.get("body_event") or "") in ("total", "annular") and r.get("c2_utc"):
         pbtn += (f'<button class="mkmap" type="button" hidden data-api="beads" data-star="{esc(name)}" data-site="{esc(site_nm)}" '
                  f'data-d="{esc(ref_utc)}" title="Simulate Baily\'s beads at this site on the real lunar limb (LOLA), with '
                  f'the real C2/C3 and exposure suggestions for the site\'s telescope (about 10-30 s)">Beads…</button> ')
     if pbtn:
         tools = tools.replace('<td class="tools">', '<td class="tools">' + pbtn, 1)
-    if sun:
+    if lecl:
+        src, kind, mx = "", str(r.get("lecl_type") or ""), str(r.get("max_utc") or "")
+        um, tot, seen_l = num(r.get("lecl_umag")), num(r.get("lecl_total_s")), num(r.get("lecl_seen"))
+        tip = (f"Lunar eclipse ({kind}): greatest {mx} UTC, umbral magnitude {fmt(um, 3)}, penumbral "
+               f"{fmt(num(r.get('lecl_pmag')), 3)}; U2 {str(r.get('lecl_u2_utc') or '—')[11:19]}, U3 "
+               f"{str(r.get('lecl_u3_utc') or '—')[11:19]}; Moon at greatest {fmt(num(r.get('lecl_max_alt')), 0)}° up")
+        name_mark = (f' <span class="badge kind">{esc(kind)}</span><br><span class="sub">greatest '
+                     f'{esc(contact_text(mx))}, umbral mag {fmt(um, 2)}'
+                     + (f'<br>totality {int(tot) // 60} min' if tot else "")
+                     + (f'<br>{100 * seen_l:.0f}% with the Moon up' if seen_l is not None and seen_l < 0.999 else "")
+                     + '</span>')
+    elif transit:
+        src, sep, top = "", num(r.get("transit_sep_arcsec")), num(r.get("transit_top_alt"))
+        seen_t, mx = num(r.get("transit_seen")), str(r.get("max_utc") or "")
+        tip = (f"Transit of {name}: greatest {mx} UTC at the site, {fmt(sep, 0)}″ from the Sun's centre (Sun's radius "
+               f"{fmt(num(r.get('transit_sun_arcsec')), 0)}″); disk {fmt(num(r.get('body_diam_arcsec')), 1)}″. Never look "
+               f"at the Sun without a certified solar filter")
+        name_mark = (f' <span class="badge kind">{"transit" if r.get("body_event") == "transit" else "grazing transit"}</span>'
+                     f'<br><span class="sub">greatest {esc(contact_text(mx))}, {fmt(sep, 0)}″ from the centre'
+                     + (f'<br>{100 * seen_t:.0f}% with the Sun up' if seen_t is not None and seen_t < 0.999 else "")
+                     + (f', Sun up to {top:.0f}°' if top is not None else "") + '</span>')
+    elif sun:
         src, kind = "", str(r.get("body_event") or "")
         cen, mx = num(r.get("eclipse_central_s")), str(r.get("max_utc") or "")
         tip = (f"Solar eclipse, {kind} at this site: maximum {mx} UTC, Sun {fmt(num(r.get('eclipse_max_alt')), 0)}° up, "
@@ -1663,7 +1752,7 @@ def html_row_moon(e):
     wax_t = "+" if wax else minus
     kept = str(r.get("kept")).lower() == "true"
     keep_btn = ""
-    if ref_utc:                                               # ☆/★: keep it through fresh lists (GUI: MOONMAP_JS)
+    if ref_utc and not transit and not earth:                 # ☆/★: keep it through fresh lists (GUI: MOONMAP_JS)
         keep_btn = (f'<button class="keepbtn{" on" if kept else ""}" type="button" disabled data-star="{esc(name)}" data-site="{esc(site_nm)}" '
                     f'data-d="{esc(ref_utc)}" title="{"Kept: stays in the list when a run starts a fresh one; click to "
                     "unstar" if kept else "Keep this event: it stays in the list when a run starts a fresh one"}">'
@@ -1675,11 +1764,11 @@ def html_row_moon(e):
         + f'<td data-s="{d_ts:.2f}" title="date of the disappearance (UT)">{esc(e["when"].strftime("%Y-%b-%d"))}</td>'
         f'{contact("D")}{contact("R")}'
         f'<td class="num" data-s="{s(dur)}">{dur_t}</td>'
-        f'<td class="num mag" data-s="{s(e["mag"])}">{dash if sun else fmt(e["mag"]) + star_mark(e) + twilight_mark(e)}</td>'
+        f'<td class="num mag" data-s="{s(e["mag"])}">{dash if sun or transit or lecl else fmt(e["mag"]) + star_mark(e) + twilight_mark(e)}</td>'
         f'{alt_cell(e, esc("azimuth " + fmt(e["az"], 0) + "°" if e["az"] is not None else ""))}'
         f'<td class="num" data-s="{s(e.get("sun"), 1)}">{fmt(e.get("sun"), 0)}°</td>'
-        f'<td class="num" data-s="{s(illum, 1)}" title="{"waxing" if wax else "waning"}">'
-        f'{fmt(illum, 0)}% {wax_t}</td>'
+        + (f'<td class="num">{dash}</td>' if transit else
+           f'<td class="num" data-s="{s(illum, 1)}" title="{"waxing" if wax else "waning"}">{fmt(illum, 0)}% {wax_t}</td>') +
         f'{tools}</tr>')
 
 
@@ -2224,7 +2313,7 @@ def to_html(events, meta):
                 'at the observers\' sites (median, s; each on hover), else the archive\'s fitted centre">Obs \u2212 pred</th>')
         body = "".join(html_row_observed(e) for e in events)
     elif meta.get("layout") == "moon":                             # lunar occultations: D and R at the site
-        head = ('<th data-k>Star</th>'
+        head = (f'<th data-k>{"Planet" if meta.get("transits") else "Star"}</th>'
                 + '<th data-k title="Site the event was computed for; Map…, Graze… and ☆ act on this site\'s row">Site</th>' +
                 f'<th class="{on("date").strip()}" data-k title="Date of the disappearance, UT">Date</th>'
                 '<th data-k title="Disappearance (D): time UT, limb (dark/bright), position angle PA and cusp angle CA '
@@ -2457,16 +2546,18 @@ def main(argv=None):
         observer = f"site {run['site']['name']}"
     layout = a.layout if a.layout != "auto" else ("bodies" if events and all(e.get("body") for e in events)
                                                      else "asteroids")
-    if run and run.get("kind") == "moon" or events and all(e["tid"] == "L:Moon" for e in events):
+    if run and run.get("kind") in ("moon", "transit") or events and all(e["tid"] == "L:Moon" for e in events):
         layout = "moon"
     if run and run.get("kind") == "observed":
         layout = "observed"
         observer = "observed events (Occult archive)"
     a.title = a.title or ("Observed asteroid occultations (IOTA / Occult archive)" if layout == "observed" else
                           "PySyzygos planet and moon occultations" if layout == "bodies" else
+                          "PySyzygos transits of the Sun" if (run or {}).get("kind") == "transit" else
+                          "PySyzygos lunar occultations, anywhere on Earth" if layout == "moon" and (run or {}).get("scope") == "earth" else
                           "PySyzygos lunar occultations" if layout == "moon"
                           else "PySyzygos asteroid occultation events")
-    meta = dict(title=a.title, layout=layout, span=span, sort=a.sort, sql=sql_note, info=header_info(run, lat, lon), observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
+    meta = dict(title=a.title, layout=layout, transits=(run or {}).get("kind") == "transit", span=span, sort=a.sort, sql=sql_note, info=header_info(run, lat, lon), observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
                 paths=paths, tiles=a.tile_url, obs=[lat, lon] if lat is not None and lon is not None else None,
                 site_name=((run or {}).get("site") or {}).get("name", ""),
                 equipment=(run or {}).get("site") or {},

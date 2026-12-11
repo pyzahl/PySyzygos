@@ -25,14 +25,19 @@ def panel(pg):
         with ui.row().classes("w-full items-center gap-3 px-3 py-2 rounded bg-orange-100 border border-orange-300"):
             ui.label("Experimental").classes("font-semibold text-orange-800")
             ui.label("Work in progress. With the lunar limb profile installed (System "
-                     "tab) the times follow the real limb (checked against IOTA's predictions: ~0.3 s); without it "
-                     "the limb is a smooth sphere (~2 s), as always for planets and their moons. Results and layout "
+                     "tab) the times follow the real limb (checked against IOTA's predictions: ~0.3 s), for planets "
+                     "and their moons too; without it the limb is a smooth sphere (~2 s). Results and layout "
                      "may still change.").classes("text-sm text-orange-800")
-        ui.label("Lunar occultations of stars, and of planets and their moons, and solar eclipses at the selected site: when each star disappears behind the Moon's limb "
+        ui.label("Lunar occultations of stars, and of planets and their moons, solar and lunar eclipses at the selected site: when each star disappears behind the Moon's limb "
                  "(D) and reappears (R).").classes("text-sm text-slate-600")
         with ui.row().classes("items-end gap-4"):
             pg.m_start = ui.input("Start (UTC date)", value=today_utc()).props("type=date").classes("w-36")
-            pg.m_days = ui.number("Days", value=st.get("moon_days", 30), min=1, max=400, step=1).classes("w-24")
+            pg.m_days = ui.number("Days", value=st.get("moon_days", 30), min=1, max=36525, step=1).classes("w-24").tooltip(
+                "Up to 100 years (36525 days). Stars take about 2.5 minutes per year with the exact limb (30 s "
+                "without), planets about 10 s per year, eclipses a few seconds; each world map 5-15 s more (30 years "
+                "of planets and eclipses: about 12 minutes). Limited by the Earth orientation data (1962 to "
+                "2126 with the long-term file); beyond a year ahead the clock times rest on the forecast of the Earth's "
+                "rotation (a note in the report's Warnings)")
             pg.m_gmax = ui.number("Dark limb: star G ≤", value=st.get("moon_gmax", lunar.DEFAULTS["moon_gmax"]),
                                   min=0, max=16, step=0.5).classes("w-40").tooltip(
                 "Faintest star (Gaia G) listed at the Moon's dark limb")
@@ -54,11 +59,16 @@ def panel(pg):
             pg.m_planets = ui.checkbox("Planets and their moons", value=st.get("moon_planets", True)).tooltip(
                 "Also occultations of the planets and their larger moons. They are disks: C1 first touch, C2 fully "
                 "hidden, C3 first light, C4 last touch. The magnitude limits are the stars'; Venus and Jupiter are "
-                "also listed by day. Smooth limb for now: times good to a few seconds")
+                "also listed by day. With the exact limb ticked the disk's edges meet the real limb (the RASC Handbook's "
+                "center times within ~0.1 s median); else the smooth limb, a few seconds")
             pg.m_eclipses = ui.checkbox("Solar eclipses", value=st.get("moon_eclipses", True)).tooltip(
                 "Also solar eclipses with any part above the site's horizon: contacts, maximum, covered part of the Sun; "
                 "the map shows the path of totality or annularity. The altitude and Sun limits of the Site tab do not "
                 "apply. Never look at the Sun without a certified solar filter")
+            pg.m_leclipses = ui.checkbox("Lunar eclipses", value=st.get("moon_leclipses", True)).tooltip(
+                "Also lunar eclipses with any part while the Moon is above the site's horizon: P1/P4 penumbra, U1/U4 "
+                "umbra, U2/U3 totality, magnitudes (the shadow after Danjon, as NASA's canon); Shadow shows the "
+                "Moon's path through the shadow, the map where the Moon is up")
             pg.m_fresh = ui.checkbox("Start a fresh list", value=st.get("moon_fresh", True)).tooltip(
                 "On: the run's events replace the list, except the starred (★ kept) ones, which stay until you "
                 "unstar them. Off: the events are added to the list")
@@ -67,12 +77,18 @@ def panel(pg):
                 "predictions). Off: a smooth limb, faster for long windows (a year: ~30 s instead of ~2.5 min), "
                 "times ~2 s less certain, no graze marks")
         pg.m_limits = ui.label().classes("text-xs text-slate-500")
+        with ui.row().classes("items-center gap-3"):
+            pg.m_scope = ui.toggle({"site": "At the site", "earth": "Anywhere on Earth"},
+                                   value=st.get("moon_scope", "site"),
+                                   on_change=lambda e: (save_ui_state(moon_scope=e.value), pg.m_scope_changed())
+                                   ).props("dense no-caps")
+            pg.m_scope_note = ui.label().classes("text-xs text-slate-500")
         with ui.row():
             ui.button("Run", on_click=lambda: pg.run_moon()).props("color=primary")
             ui.button("Stop", on_click=lambda: stop_process(pg.log)).props(
                 "outline color=negative").classes("pyo-stop-proc")
             ui.button("Rebuild report", on_click=lambda: pg.build_moon_report()).props("outline")
-            ui.link("Open in a new tab", f"/out/{lunar.HTML}", new_tab=True).classes("self-center")
+            pg.m_link = ui.link("Open in a new tab", f"/out/{lunar.HTML}", new_tab=True).classes("self-center")
             ui.button("CSV", on_click=lambda: pg.moon_csv()).props("outline dense").tooltip(
                 f"Download the Moon results list ({lunar.CSV}: every column)")
         ui.label("Stars from the local Gaia catalog and, for the brightest ones Gaia lacks or measures poorly "
@@ -88,7 +104,8 @@ def handlers(pg):
         save_ui_state(moon_days=pg.m_days.value, moon_gmax=pg.m_gmax.value, moon_bright_gmax=pg.m_bgmax.value,
                       moon_fresh=bool(pg.m_fresh.value), moon_profile=bool(pg.m_profile.value),
                       moon_map_gmax=pg.m_mapg.value, moon_grazes=bool(pg.m_grazes.value), moon_planets=bool(pg.m_planets.value),
-                      moon_stars=bool(pg.m_stars.value), moon_eclipses=bool(pg.m_eclipses.value))
+                      moon_stars=bool(pg.m_stars.value), moon_eclipses=bool(pg.m_eclipses.value),
+                      moon_leclipses=bool(pg.m_leclipses.value))
         moon_limits()
     pg.moon_remember = moon_remember
 
@@ -101,8 +118,8 @@ def handlers(pg):
     pg.moon_limits = moon_limits
 
     async def run_moon():
-        if not (pg.m_stars.value or pg.m_planets.value or pg.m_eclipses.value):
-            ui.notify("Tick Stars, Planets and their moons, or Solar eclipses", type="warning")
+        if not (pg.m_stars.value or pg.m_planets.value or pg.m_eclipses.value or pg.m_leclipses.value):
+            ui.notify("Tick Stars, Planets and their moons, Solar eclipses or Lunar eclipses", type="warning")
             return
         if pg.m_stars.value and not pg.catalog_ok():
             return
@@ -117,12 +134,16 @@ def handlers(pg):
             args.append("--planets")
         if pg.m_eclipses.value:
             args.append("--eclipses")
+        if pg.m_leclipses.value:
+            args.append("--lunar-eclipses")
         if not pg.m_stars.value:
             args.append("--no-stars")
         if pg.m_mapg.value is not None:
             args += ["--map-gmax", str(float(pg.m_mapg.value))]
         if pg.m_fresh.value:
             args.append("--fresh")
+        if pg.m_scope.value == "earth":
+            args.append("--earth")
 
         async def done(rc):
             if rc == 0:
@@ -131,29 +152,51 @@ def handlers(pg):
                           env_catalog=pg.cat_sel.value)
     pg.run_moon = run_moon
 
+    def m_files():
+        """(csv, html) of the chosen scope's list."""
+        return (lunar.CSV_EARTH, lunar.HTML_EARTH) if pg.m_scope.value == "earth" else (lunar.CSV, lunar.HTML)
+
     async def build_moon_report(rc=0):
-        if not os.path.isfile(os.path.join(ROOT, lunar.CSV)) and not os.path.isfile(
-                os.path.join(ROOT, lunar.CSV.replace(".csv", ".runs.jsonl"))):
-            ui.notify("No Moon search yet", type="warning")
+        csv_f, html_f = m_files()
+        if not os.path.isfile(os.path.join(ROOT, csv_f)) and not os.path.isfile(
+                os.path.join(ROOT, csv_f.replace(".csv", ".runs.jsonl"))):
+            ui.notify("No Moon search " + ("anywhere on Earth " if csv_f != lunar.CSV else "") + "yet", type="warning")
             return
-        await run_process(PYSYZYGOS + ["report", lunar.CSV, "-o", lunar.HTML, "--layout", "moon"], pg.log)
-        pg.m_frame.props(f"src=/out/{lunar.HTML}?t={int(time.time())}")
+        await run_process(PYSYZYGOS + ["report", csv_f, "-o", html_f, "--layout", "moon"], pg.log)
+        pg.m_frame.props(f"src=/out/{html_f}?t={int(time.time())}")
     pg.build_moon_report = build_moon_report
 
+    def m_scope_changed():
+        """At the site / anywhere on Earth: the note, the list's report in the frame."""
+        earth = pg.m_scope.value == "earth"
+        pg.m_scope_note.text = ("every event seen somewhere on Earth, each at its own point (where it is central; lunar "
+                                "eclipses: the Moon overhead), no altitude or Sun limits; its own list. Keep the star "
+                                "limits low (G 4-6): there are hundreds of fainter ones a day" if earth else
+                                "events the selected site can observe (its limits)")
+        csv_f, html_f = m_files()
+        pg.m_link.props(f"href=/out/{html_f}")
+        pg.m_grazes.set_enabled(not earth)
+        if os.path.isfile(os.path.join(ROOT, html_f)):
+            pg.m_frame.props(f"src=/out/{html_f}?t={int(time.time())}")
+        else:
+            pg.m_frame.props("src=about:blank")
+    pg.m_scope_changed = m_scope_changed
+
     def moon_csv():
-        path = os.path.join(ROOT, lunar.CSV)
+        csv_f, _ = m_files()
+        path = os.path.join(ROOT, csv_f)
         if not os.path.isfile(path):
             ui.notify("No Moon events yet", type="warning")
             return
-        ui.download(path, f"moon_{today_utc()}.csv")
+        ui.download(path, f"moon{'_earth' if csv_f != lunar.CSV else ''}_{today_utc()}.csv")
     pg.moon_csv = moon_csv
 
 
 def connect(pg):
     """Remember the choices; the last report in the frame."""
-    for el in (pg.m_days, pg.m_gmax, pg.m_bgmax, pg.m_fresh, pg.m_profile, pg.m_mapg, pg.m_grazes, pg.m_planets, pg.m_stars, pg.m_eclipses):
+    for el in (pg.m_days, pg.m_gmax, pg.m_bgmax, pg.m_fresh, pg.m_profile, pg.m_mapg, pg.m_grazes, pg.m_planets, pg.m_stars, pg.m_eclipses,
+               pg.m_leclipses):
         el.on_value_change(pg.moon_remember)
     pg.sel.on_value_change(lambda e: pg.moon_limits())
     pg.moon_limits()
-    if os.path.isfile(os.path.join(ROOT, lunar.HTML)):
-        pg.m_frame.props(f"src=/out/{lunar.HTML}?t={int(time.time())}")
+    pg.m_scope_changed()

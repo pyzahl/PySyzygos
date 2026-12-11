@@ -23,6 +23,40 @@ Earth, with D and R at the event's center-line point. Use it to check an event a
 moon of Jupiter occulting a star over the Americas). Its results are a list of their own; the switch shows that
 list's report.
 
+\subsection{Transits of the Sun}
+\label{sec:transits}
+\gui{Transits of the Sun (Mercury, Venus)}, at the bottom of \tab{Planets \& Moons}, is a daytime search: Mercury or Venus
+crossing the Sun as a small black dot, seen with a solar telescope. They are rare (Mercury about 13 times a century, in May
+or November; Venus next in 2117), so search decades: \gui{Start (UTC date)}, \gui{Years}, then \gui{Search transits}
+(seconds). \gui{At the site} lists those with the Sun above your horizon for part of the time (\gui{Also not seen from the
+site}: all); \gui{Anywhere on Earth} lists every transit, described where the Sun is overhead at greatest transit.
+
+Each row gives C1 (the planet touches the Sun's edge) and C2 (fully on the disk), C3 and C4 (leaving it), with P and V
+of the contact on the Sun's edge (from its north and from its top), the greatest transit and how far from the Sun's
+center it passes, and the Sun's altitude. Hovering a contact also gives the geocentric time of published tables (the
+times at your site differ by up to a few minutes). \gui{Track} draws the planet's path across the Sun at true size, north
+up and east left, with hour marks and the contacts; \gui{Map} shows where all of it and where part of it is seen. Against
+NASA's transit catalogs by F.~Espenak (2004--2039) all contacts are within the printed minutes, and the closest
+approaches agree to 0.1$''$ (\file{VERIFICATION.md}, section~9). The results are a list of their own
+(\file{transits\_log.csv}), replaced at each search.
+
+How it is computed (math slides, TR.1--TR.4): the same two-disk solver as for the planets behind the Moon, with the planet
+in front of the Sun (the method of J.~Meeus' \emph{Transits}, Willmann-Bell 1989, solved numerically on JPL's DE440):
+contacts where the separation of the centers equals the sum or the difference of the angular radii; the Sun's radius is
+the setting \key{sun\_radius\_arcsec} at 1\,AU.
+
+\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=\linewidth]{transit_track}}
+  \caption{\gui{Track} of the transit of Mercury of 2032 Nov 13 from the made-up Sardinien site: C1 with the Sun 5° up,
+    4\,h\,26\,min across the Sun.}
+  \label{fig:transit}
+\end{figure}
+
+\begin{caution}[Never look at the Sun without a filter]
+  A transit is watched through a certified solar filter in front of the optics, or by projection. Mercury is too small
+  to see without a telescope.
+\end{caution}
+
 \section{Anywhere on Earth}
 \label{sec:earth}
 \tab{Search} \then \gui{Anywhere on Earth} finds every event of the listed targets whose shadow touches the Earth,

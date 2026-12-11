@@ -13,8 +13,9 @@ The inner phase: the target hidden (rho_moon > rho_target: planets, a total sola
 (annular eclipse). No C2/C3: a partial event. A target at rest with no size gives the star solver's D and R exactly
 (sin(sep) |M| = R; tests/test_moonbodies.py).
 
-The limb is the smooth one of lunar.py (LIMB_RADIUS_KM), targets are spheres of their equatorial radius: the real
-limb, flattening, phases and rings are later steps (MOON.md). Not corrected: the Sun's light deflection of the target
+The limb: the smooth one of lunar.py (LIMB_RADIUS_KM), then, with the LOLA profile installed, `on_limb` moves the four
+contacts to the real limb (mountains and valleys at the event's libration). Targets are spheres of their equatorial
+radius: flattening, phases and rings are later steps (MOON.md). Not corrected: the Sun's light deflection of the target
 relative to the Moon (some 10 mas at small elongations: < 0.1 s).
 
 Import-safe: SPICE is passed in.
@@ -51,16 +52,17 @@ def ang_radius(r_km, v):
 
 
 # Math: MB.1 (slide MB): separation and angular radii of the two disks, seen from the site.
-def state(obs, target, r_km, et, moon_km=lunar.LIMB_RADIUS_KM):
-    """(sep, rho_moon, rho_target) in rad at et. target: a SPICE name."""
-    M, T = obs.target(lunar.MOON, et), obs.target(target, et)
+def state(obs, target, r_km, et, moon_km=lunar.LIMB_RADIUS_KM, front=lunar.MOON):
+    """(sep, rho_moon, rho_target) in rad at et. target: a SPICE name; front: the body in front (transit.py: a planet
+    before the Sun; moon_km then its radius)."""
+    M, T = obs.target(front, et), obs.target(target, et)
     return separation(M, T), ang_radius(moon_km, M), ang_radius(r_km, T)
 
 
-def closest(obs, target, et_guess, half_s):
+def closest(obs, target, et_guess, half_s, front=lunar.MOON):
     """(et, separation rad) of the closest approach near et_guess."""
     from scipy.optimize import minimize_scalar
-    f = lambda x: separation(obs.target(lunar.MOON, et_guess + x), obs.target(target, et_guess + x))
+    f = lambda x: separation(obs.target(front, et_guess + x), obs.target(target, et_guess + x))
     res = minimize_scalar(f, bounds=(-half_s, half_s), method="bounded", options={"xatol": 1e-3})
     return et_guess + float(res.x), float(res.fun)
 
@@ -82,30 +84,31 @@ def _crossings(g, et_ca, step_s=300.0, max_s=6 * 3600.0):
 
 
 # Math: MB.2, MB.3 (slide MB): the four contacts and the type.
-def solve(obs, target, r_km, et_guess, half_s, moon_km=lunar.LIMB_RADIUS_KM, inner_km=None):
+def solve(obs, target, r_km, et_guess, half_s, moon_km=lunar.LIMB_RADIUS_KM, inner_km=None, front=lunar.MOON,
+          max_s=6 * 3600.0):
     """(inner_km: another lunar radius for C2 and C3, eclipse.py.) The contacts near et_guess: dict(et_ca, sep, rho_moon, rho_target, type, c1..c4, mid_d, mid_r) or None (no
     touch). type: 'total' (hidden), 'annular' (the Moon inside the target's disk) or 'partial' (c2 = c3 = None);
     mid_d/mid_r: the centre's disappearance and reappearance (None if it stays uncovered)."""
-    et_ca, _ = closest(obs, target, et_guess, half_s)
-    st = lambda t: state(obs, target, r_km, t, moon_km)
+    et_ca, _ = closest(obs, target, et_guess, half_s, front)
+    st = lambda t: state(obs, target, r_km, t, moon_km, front)
 
     def outer(t):
         s, m, r = st(t)
         return s - (m + r)
 
     def inner(t):
-        s, m, r = state(obs, target, r_km, t, inner_km or moon_km)
+        s, m, r = state(obs, target, r_km, t, inner_km or moon_km, front)
         return s - abs(m - r)
 
     def centre(t):
         s, m, _ = st(t)
         return s - m
-    o = _crossings(outer, et_ca)
+    o = _crossings(outer, et_ca, max_s=max_s)
     if o is None:
         return None
-    i, c = _crossings(inner, et_ca), _crossings(centre, et_ca)
+    i, c = _crossings(inner, et_ca, max_s=max_s), _crossings(centre, et_ca, max_s=max_s)
     s, m, r = st(et_ca)
-    m_in = state(obs, target, r_km, et_ca, inner_km or moon_km)[1]
+    m_in = state(obs, target, r_km, et_ca, inner_km or moon_km, front)[1]
     return dict(et_ca=et_ca, sep=s, rho_moon=m, rho_target=r, rho_inner=m_in,
                 type="partial" if i is None else "total" if m_in >= r else "annular",
                 c1=o[0], c4=o[1], c2=i[0] if i else None, c3=i[1] if i else None,
@@ -123,6 +126,89 @@ def coverage(sep, m, r):
     b = math.acos(max(-1.0, min(1.0, (sep * sep + m * m - r * r) / (2 * sep * m))))
     area = r * r * (a - math.sin(2 * a) / 2) + m * m * (b - math.sin(2 * b) / 2)
     return area / (math.pi * r * r)
+
+
+# ----------------------------------------------------------------------------------------------- the real limb
+LIMB_SPAN_S = 40.0           # a real contact is looked for this far from the smooth one (then up to 3 x as far)
+
+
+def disk_geometry(obs, target, r_km, et):
+    """(c (east, north) km, rho km): the target's centre from the Moon's and its radius, both at the Moon's distance (in
+    the plane through the Moon's centre perpendicular to the line of sight)."""
+    M, T = obs.target(lunar.MOON, et), obs.target(target, et)
+    s, dm = lunar.unit(M), float(np.linalg.norm(M))
+    n, e = lunar.sky_axes(M)
+    u = lunar.unit(T)
+    k = dm / float(u @ s)
+    return np.array([float(u @ e) * k, float(u @ n) * k]), dm * math.tan(ang_radius(r_km, T))
+
+
+# Math: MB.6 (slide MB): the disk's near and far edge along the rays from the Moon's centre.
+def disk_edges(c, rho, pa_deg):
+    """(near, far) km from the Moon's centre where the ray at each position angle enters and leaves the disk; NaN
+    where it misses the disk."""
+    p = np.radians(pa_deg)
+    ue, un = np.sin(p), np.cos(p)
+    along = c[0] * ue + c[1] * un
+    across = c[0] * un - c[1] * ue
+    q = rho * rho - across * across
+    w = np.where(q >= 0, np.sqrt(np.maximum(q, 0.0)), np.nan)
+    return along - w, along + w
+
+
+# Math: MB.7 (slide MB): the four contacts on the LOLA limb profile.
+def on_limb(spice, obs, target, r_km, sol, heights):
+    """The contacts of `solve` (smooth limb) moved to the real limb (LOLA heights at the event's libration):
+    C1 when the first ray's near edge touches the profile (min(near - R_L) = 0), C2 when the last far edge goes behind
+    it (max(far - R_L) = 0), C3 and C4 the other way round, the centre when |c| = R_L there. A new dict: the times
+    replaced (where a crossing is found; else the smooth one stays), 'smooth' the old ones, 'limb_h' the limb's height
+    above 1737.4 km where C1 and C4 touch."""
+    from scipy.optimize import brentq
+    from pysyzygos import limb
+    step = 0.5 / heights.sources[0].ppd
+    out = dict(sol, smooth={k: sol[k] for k in ("c1", "c2", "c3", "c4", "mid_d", "mid_r")}, limb_h={})
+
+    def prof_at(et):
+        c, rho = disk_geometry(obs, target, r_km, et)
+        pa_c = math.degrees(math.atan2(c[0], c[1]))
+        half = math.degrees(math.asin(min(1.0, rho / max(float(np.linalg.norm(c)), rho)))) + 3.0
+        pa = np.arange(pa_c - half, pa_c + half, step)
+        R = limb.orientation(spice, obs, et)
+        return pa, limb.profile(heights, R, lunar.unit(obs.target(lunar.MOON, et)), pa)[0]
+
+    def f_for(key, pa, prof):
+        def f(t):
+            c, rho = disk_geometry(obs, target, r_km, t)
+            if key in ("mid_d", "mid_r"):
+                return float(np.linalg.norm(c)) - float(np.interp(math.degrees(math.atan2(c[0], c[1])), pa, prof))
+            near, far = disk_edges(c, rho, pa)
+            return float(np.nanmin(near - prof)) if key in ("c1", "c4") else float(np.nanmax(far - prof))
+        return f
+    for key in ("c1", "c2", "c3", "c4", "mid_d", "mid_r"):
+        t_s = sol[key]
+        if t_s is None:
+            continue
+        pa, prof = prof_at(t_s)
+        f = f_for(key, pa, prof)
+        going_in = key in ("c1", "c2", "mid_d")          # the value falls through 0 (into the Moon) or rises out of it
+        found = None
+        for span in (LIMB_SPAN_S, 3 * LIMB_SPAN_S):
+            ts = t_s + np.arange(-span, span + 1e-9, 1.0)
+            v = np.array([f(x) for x in ts])
+            idx = [i for i in range(len(ts) - 1) if np.isfinite(v[i]) and np.isfinite(v[i + 1])
+                   and ((v[i] > 0 >= v[i + 1]) if going_in else (v[i] <= 0 < v[i + 1]))]
+            if idx:
+                i = min(idx, key=lambda i: abs(ts[i] - t_s))
+                found = brentq(f, ts[i], ts[i + 1], xtol=1e-3)
+                break
+        if found is not None:
+            out[key] = found
+            if key in ("c1", "c4"):                      # where it touches: the limb's height there
+                c, rho = disk_geometry(obs, target, r_km, found)
+                near, _ = disk_edges(c, rho, pa)
+                j = int(np.nanargmin(near - prof))
+                out["limb_h"][key] = float(prof[j]) - limb.R0_KM
+    return out
 
 
 # ----------------------------------------------------------------------------------------------- targets
@@ -257,6 +343,8 @@ def event(obs, spice, target, name, sname, r_km, sol, limits, position="JPL"):
                       r_km=r_km, coverage=coverage(sol["sep"], sol["rho_moon"], sol["rho_target"]),
                       max_utc=utc(sol["et_ca"]),
                       **{k: (sol[k], utc(sol[k])) for k in ("c1", "c2", "c3", "c4", "mid_d", "mid_r")})
+    if sol.get("smooth"):                                # (on_limb: the smooth limb's times, for comparison)
+        ev["body"]["smooth_utc"] = {k: utc(v) for k, v in sol["smooth"].items() if v is not None}
     for tag, k, k2 in (("D", "c1", "c2"), ("R", "c4", "c3")):
         c = contact(obs, spice, sol[k], sname)
         c["visible"] = visible(g, c, limits)
@@ -272,7 +360,7 @@ def set_place(ev, obs, sname):
     ev["ra"], ev["dec"] = math.degrees(math.atan2(u[1], u[0])) % 360.0, math.degrees(math.asin(u[2]))
 
 
-def search(spice, obs, et0, et1, limits, cache_dir, folder=".", log=print, keep_all=False, warnings=None):
+def search(spice, obs, et0, et1, limits, cache_dir, folder=".", log=print, keep_all=False, warnings=None, heights=None):
     """Occultations of planets and their moons by the Moon for obs in [et0, et1]: events like lunar.search's, sorted
     by C1. warnings: a list that gets the fallbacks (a planet's centre from its system's barycentre, moons left out)."""
     from pysyzygos import bodies
@@ -313,7 +401,13 @@ def search(spice, obs, et0, et1, limits, cache_dir, folder=".", log=print, keep_
                 sol = solve(obs, sname, r_km, float(grid[int(np.argmin(a))]), 1.5 * NEAR_STEP_S)
                 if sol is None or sol["c4"] < et0 or sol["c1"] > et1:
                     continue
+                if heights is not None:                  # the contacts on the LOLA limb profile
+                    sol = on_limb(spice, obs, sname, r_km, sol, heights)
                 ev = event(obs, spice, target, name, sname, r_km, sol, limits)
+                if heights is not None:
+                    ev["profile"] = heights.name
+                    for tag, k in (("D", "c1"), ("R", "c4")):
+                        ev[tag]["limb_h_km"] = sol["limb_h"].get(k)
                 if target.startswith("M:") and planet_name:
                     for tag in ("D", "R"):
                         why = hidden_by_planet(obs, spice, sname, planet_name, r_planet, ev[tag]["et"])
@@ -341,4 +435,5 @@ def record_fields(ev):
     return dict(body=b["target"], body_event=b["type"], body_diam_arcsec=round(b["diam_arcsec"], 2),
                 body_coverage=round(b["coverage"], 4), max_utc=b["max_utc"],
                 **{f"{k}_utc": b[k][1] for k in ("c1", "c2", "c3", "c4", "mid_d", "mid_r")},
-                d_hidden=ev["D"].get("hidden", ""), r_hidden=ev["R"].get("hidden", ""))
+                d_hidden=ev["D"].get("hidden", ""), r_hidden=ev["R"].get("hidden", ""),
+                **{f"{k}_smooth_utc": v for k, v in (b.get("smooth_utc") or {}).items()})

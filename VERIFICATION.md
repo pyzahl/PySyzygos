@@ -3,7 +3,7 @@
 How PySyzygos's predictions were checked: against OccultWatcher Cloud (OWC) search results and Occult's (occult.exe)
 event plots, against its own older code paths, with independent geometry, and, for solar eclipses, against NASA's
 predictions. What is computed and how: `ABOUT.md`;
-open items: `ABOUT.md`, Part 6. Updated 2026-12-09 (version 1.9.0: sections 7 and 8). The observing sites are named Test site 1, 2, 3
+open items: `ABOUT.md`, Part 6. Updated 2026-12-11 (version 1.9.1: section 9; 1.9.0: sections 7 and 8). The observing sites are named Test site 1, 2, 3
 (real sites, not named here).
 
 Contents:
@@ -21,6 +21,7 @@ Contents:
 - [6. What the differences mean](#6-what-the-differences-mean)
 - [7. Solar eclipses: against NASA's predictions](#7-solar-eclipses-against-nasas-predictions)
 - [8. The brightest stars: Leona and Betelgeuse](#8-the-brightest-stars-leona-and-betelgeuse)
+- [9. Transits, lunar eclipses and planets on the real limb](#9-transits-lunar-eclipses-and-planets-on-the-real-limb)
 
 ---
 
@@ -1038,3 +1039,53 @@ those of a point.
 
 Pre-screens built before do not contain these stars, so the pick looks for the asteroids that can pass one with two-body
 orbits first. Against integrated orbits, 3,000 made-up stars, three windows up to two years ahead: 0 of 7,463 passes missed.
+
+## 9. Transits, lunar eclipses and planets on the real limb
+
+Checked 2026-12-11 (version 1.9.1). The NASA catalogs are by F. Espenak (and J. Meeus), eclipse.gsfc.nasa.gov.
+
+### 9.1 Transits of Mercury and Venus
+
+`docs/verification/transit_check.py`: geocentric contacts against NASA's transit catalogs, which print times to the
+minute and the closest approach to 0.1".
+
+| Transit | C1 | C2 | greatest | C3 | C4 | closest |
+|---|---|---|---|---|---|---|
+| Venus 2004 Jun 8 | 05:13:34 (05:13) | 05:32:51 (05:33) | 08:19:45 (08:20) | 11:06:38 (11:07) | 11:25:55 (11:26) | 626.9" (626.9) |
+| Venus 2012 Jun 5/6 | 22:09:42 (22:09) | 22:27:30 (22:27) | 01:29:37 (01:29) | 04:31:43 (04:32) | 04:49:31 (04:49) | 554.4" (554.4) |
+| Mercury 2019 Nov 11 | 12:35:27 (12:35) | 12:37:09 (12:37) | 15:19:48 (15:20) | 18:02:33 (18:02) | 18:04:14 (18:04) | 75.9" (75.9) |
+| Mercury 2032 Nov 13 | 06:40:59 (06:41) | 06:43:04 (06:43) | 08:54:04 (08:54) | 11:05:07 (11:05) | 11:07:11 (11:07) | 572.1" (572.1) |
+| Mercury 2039 Nov 7 | 07:17:54 (07:17) | 07:21:07 (07:21) | 08:46:40 (08:46) | 10:12:15 (10:12) | 10:15:28 (10:15) | 822.3" (822.3) |
+
+NASA's in parentheses. 2032 and 2039 are shifted to the catalog's predicted ΔT (Espenak & Meeus' polynomial: 79 and 84 s,
+we use today's TT - UTC, 69.184 s; see 7.4). All closest approaches agree to 0.1"; all contacts are within a minute of the
+printed one, and all of 2004-2032 within its rounding. Mercury 2039 passes near the Sun's edge (822" of 968"), where C1
+moves fastest with any change of geometry: C1 and greatest about 10-40 s after the catalog's. A search of 2026-2126 anywhere
+on Earth finds the 13 Mercury transits of the published list and Venus 2117 and 2125.
+
+### 9.2 Lunar eclipses
+
+`docs/verification/lunar_eclipse_check.py`: ten eclipses 2021-2029 (total, partial, penumbral) against NASA's Five
+Millennium Catalog of Lunar Eclipses (greatest eclipse in TD, magnitudes, durations of the phases).
+
+| Places of Sun and Moon | shadow | greatest eclipse | umbral magnitude | durations (P1-P4, U1-U4, U2-U3) |
+|---|---|---|---|---|
+| apparent (used) | Danjon, 1.01 pi_moon (used) | within 1.1 s | within 0.0002 | within 0.1 min |
+| apparent | Danjon with 0.998340 pi_moon | within 1.1 s | -0.0031 for all | |
+| astrometric | Danjon with 0.998340 pi_moon | 67-91 s late | -0.0007 to -0.0054 | |
+| astrometric | Chauvenet, x 1.02 | 67-91 s late | | penumbral phase 3-5 min longer |
+
+Two conventions matter: apparent places of Sun and Moon (the shadow's axis points away from the Sun as seen, aberration
+included), and Danjon's shadow from the Earth's equatorial radius (1.01 pi_moon, without the 0.998340 factor of
+Chauvenet's rule).
+
+### 9.3 Planets and their moons on the real limb
+
+`owc_refs/lunar_rasc2026/planets.py` (with the profile): the 112 planet and moon events of the RASC Observer's Handbook 2026
+(IOTA, Occult 4) at its 18 stations. The Handbook gives the disk's center:
+
+| Limb | median | SD | Jupiter | Io | Ganymede | Venus | Mercury |
+|---|---|---|---|---|---|---|---|
+| smooth sphere | +1.6 s | 3.6 s | +1.6 | +3.0 | +2.6 | +0.1 | -2.0 |
+| LOLA profile (used when installed) | +0.1 s | 2.6 s | -0.1 | +0.1 | +0.9 | -0.7 | -0.9 |
+
