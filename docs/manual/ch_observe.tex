@@ -87,7 +87,10 @@ PyStarLight then writes its result next to the movie:
 \subsection{Example: (709) Fringilla, 2025-01-16}\label{sec:pslexample}
 A walk through a real analysis: Carsten Ziolek's recording of (709) Fringilla occulting UCAC4 644-038283
 (DVTI camera on a C-14 with a 0.4$\times$ reducer, 75\,ms exposures, 799 frames, ADV file). The star turned out to
-be a double star: the light curve shows two disappearances and two reappearances.
+be a double star: the light curve shows two disappearances and two reappearances. The figures are those of
+PyStarLight's own user manual (\file{docs/manual/pystarlight\_manual.pdf} in PyStarLight), which explains every
+part of the window and of the results in its chapters ``Analyzing a recording'' and ``The results''; this section
+keeps to the way from the recording to the report.
 
 \begin{enumerate}
   \item \textbf{Open the recording.} In the PyStarLight folder:
@@ -97,6 +100,13 @@ be a double star: the light curve shows two disappearances and two reappearances
     On Windows, use \menu{Start menu} \then \menu{PyStarLight} \then \menu{Analyze}, or open the file with it. The
     window shows the first frame (Figure~\ref{fig:pslopen}):
     \begin{itemize}
+      \item \textbf{The toolbar} at the top (or bottom) edge is matplotlib's: home, back and forward, pan
+        (\faIcon{arrows-alt}), zoom (\faSearch, key \key{o}), save. While pan or zoom is switched on, clicks do not place
+        apertures: click the icon again to switch it off. The end of the toolbar shows the pixel, RA and Dec under the
+        mouse.
+      \item \textbf{The display levels} below the image are logarithmic and reach up to the brightest star; the
+        upper level is also given as a G magnitude (here G\,13.8). \gui{Auto} sets them, \gui{per frame} redoes it
+        for every frame.
       \item \textbf{Plate solution.} PyStarLight loads \file{<movie>.wcs.fit}, or solves the field offline (ASTAP
         or astrometry.net's solve-field). The compass and the names of the brightest stars appear.
       \item \textbf{Star field.} When it is empty, PyStarLight fills in the target the recording names: here
@@ -125,8 +135,9 @@ be a double star: the light curve shows two disappearances and two reappearances
     \end{itemize}
   \item \textbf{The light curve:} \file{<movie>-summary-mag.png} (Figure~\ref{fig:pslsummary}). The target (red)
     on the Gaia scale of the reference stars, the step fit with each level, and a close-up of every step. Two
-    steps down and two up: both stars of the double star were covered. PyOTE on PyMovie's light curve, as
-    submitted for this event, agrees within 8\,ms, well inside 1$\sigma$:
+    steps down and two up: both stars of the double star were covered. The steps are numbered D1, D2, R1, R2 in
+    time order, colored by the star they are given to. PyOTE on PyMovie's light curve, as submitted for this event,
+    agrees within 8\,ms, well inside 1$\sigma$:
 
     \begin{center}\small
     \begin{tabular}{lll}
@@ -134,45 +145,53 @@ be a double star: the light curve shows two disappearances and two reappearances
        & \textbf{PyStarLight step fit (1$\sigma$)} & \textbf{PyOTE (submitted)} \\
       \midrule
       D1 & 17:54:59.760 $\pm$ 0.018\,s & 17:54:59.752 \\
-      D2 & 17:55:03.386 $\pm$ 0.021\,s & 17:55:03.386 \\
-      R1 & 17:55:06.157 $\pm$ 0.025\,s & 17:55:06.149 \\
+      D2 & 17:55:03.386 $\pm$ 0.020\,s & 17:55:03.386 \\
+      R1 & 17:55:06.157 $\pm$ 0.024\,s & 17:55:06.149 \\
       R2 & 17:55:09.906 $\pm$ 0.023\,s & 17:55:09.900 \\
       \bottomrule
     \end{tabular}
     \end{center}
   \item \textbf{The diffraction fit:} \file{<movie>-diffraction.png} (Figure~\ref{fig:psldiffraction}). With
     \gui{diffr: auto} it runs when diffraction matters or the event is a double star. Distance and shadow speed
-    come from JPL Horizons. Each edge's time moves by at most 7\,ms against the step fit.
+    come from JPL Horizons. Each edge's time moves by at most 6\,ms against the step fit, and its error (from 100
+    Monte-Carlo trials) shrinks to 13--15\,ms.
     \begin{itemize}
       \item The two stars give 48\,\% and 52\,\% of the light. With shares that close, one chord cannot say which
-        reappearance belongs to which disappearance: D1--R1 with D2--R2 (87 and 89\,km) fits as well as the
-        nested D1--R2 with D2--R1 (138.5 and 37.8\,km).
+        reappearance belongs to which disappearance: D1--R1 with D2--R2 (87 and 89\,km) fits almost as well as the
+        nested D1--R2 with D2--R1 (138.5 and 37.8\,km). PyStarLight takes the more likely one (63\,\% against
+        37\,\%, the last line of Figure~\ref{fig:pslsummary}).
       \item The figure says so (\emph{pairing AMBIGUOUS}). Other stations' chords decide, in \tab{Chords}.
     \end{itemize}
   \item \textbf{Send the result: \gui{Send}} (key \key{e}). The report goes to the Observation Manager (Step~2).
-    \file{<movie>.report.json} lists both events, the outer pair D1--R2 (10.146\,s) first and the inner pair
-    D2--R1 (2.771\,s) second, each with \texttt{secondStar: false}: which events belong to the second star is
-    set in the Report form (Step~3).
+    \file{<movie>.report.json} lists both events in PyStarLight's pairing: D1--R1 (6.397\,s) first, D2--R2
+    (6.520\,s) second with \texttt{secondStar: true}. Since the pairing is ambiguous, check it in the Report form
+    (Step~3).
 \end{enumerate}
 
-\shot{psl_open}{PyStarLight after opening the Fringilla recording: the plate solution (compass, the brightest stars'
-names) and the target from the recording's \file{OBJNAME}, put into the empty \gui{star} field and marked
-\textbf{T}.}{fig:pslopen}
+\shot{psl_open}{PyStarLight after opening the Fringilla recording. Top: the toolbar (home, back, forward, pan, zoom,
+save), then the \gui{star} field (filled from the recording's \file{OBJNAME}), \gui{Set target}, \gui{Auto ap},
+\gui{T-solve}, \gui{Stack}, and at the right the run options \gui{phot}, \gui{tgt phot}, \gui{1-event}, \gui{diffr}. On the
+image: the compass and the named brightest stars of the plate solution, the target marked \textbf{T}. Right: the key list,
+the aperture box size, \gui{Center all}, \gui{Fit frame} and the two zoom views. Bottom: the logarithmic display levels
+(the upper one also as G\,13.8), gamma, the frame slider and the buttons.}{fig:pslopen}
 
-\shot{psl_auto}{After \gui{Auto ap}: the target aperture (red) on the marked star, five reference stars (yellow),
-and the zoom views of the target and the first reference.}{fig:pslauto}
+\shot{psl_auto}{After \gui{Auto ap}: the target (red) on the marked star and five references (yellow) spread over the
+field, each labeled with its catalog name, G and measured magnitude m; the zoom views show the target and the first
+reference.}{fig:pslauto}
 
-\shot{psl_result}{After \gui{Run}, at frame 400 inside the event: the target has faded (zoom view 1); the status
+\shot{psl_result}{After \gui{Run} (here with three references placed by hand and \gui{diffr: on}, as in PyStarLight's
+manual), at frame 400 inside the event: the target has faded (zoom view 1, with its fitted FWHM and SNR); the status
 line lists the files written.}{fig:pslresult}
 
 \shot{psl_summary_mag}{\file{<movie>-summary-mag.png}: the field with the apertures, every star's light curve in
-magnitudes, the target with the step fit (two D, two R: a double star), the target's drift, a close-up of each
-step with its time and 1$\sigma$, and under the figure the step fit's D and R in full: UTC, 1$\sigma$,
-drop or rise in \% and mag, the new level, DNR. All time axes are mid-exposure.}{fig:pslsummary}
+magnitudes, the target with the step fit (two D, two R: a double star; the steps numbered D1, D2, R1, R2 and colored
+by star), the target's drift, a close-up of each step with its time and 1$\sigma$, and under the figure the step fit's
+D and R in full: UTC, 1$\sigma$, drop or rise in \% and mag, the new level, DNR, then the stars' pairing with its
+probability and each star's share of the light. All time axes are mid-exposure.}{fig:pslsummary}
 
 \shot{psl_diffraction}{\file{<movie>-diffraction.png}: the step fit (dashed) against the diffraction fit (blue)
-for both stars, with the differences per edge, the two components' light shares and chords, and the ambiguous
-pairing.}{fig:psldiffraction}
+for both stars, with the differences per edge, each edge's error from 100 Monte-Carlo trials, the Fresnel scale,
+the two components' light shares and chords, and the ambiguous pairing.}{fig:psldiffraction}
 
 \section{Step 2: the result reaches the Observation Manager}
 There are three ways, and the first one needs nothing from you:
@@ -280,9 +299,10 @@ Fringilla's way from Section~\ref{sec:pslexample} to the report:
     until the next start.
   \item \textbf{Step 3.} \gui{Open the report form}.
     \begin{itemize}
-      \item D, R and their accuracy come from the outer pair, the first event: 17:54:59.760 and 17:55:09.906.
-      \item The inner pair is listed under \gui{More events} as two lines, \texttt{D 17:55:03.386 0.021} and
-        \texttt{R 17:55:06.157 0.025}. Change their codes to \texttt{d} and \texttt{r}: the second star.
+      \item D, R and their accuracy come from the first star's pair: 17:54:59.760 and 17:55:06.157.
+      \item The second star's pair is listed under \gui{More events}, already coded for the second star:
+        \texttt{d 17:55:03.386 0.02} and \texttt{r 17:55:09.906 0.023}. If other stations' chords show the nested
+        pairing, swap the two reappearance times (R 17:55:09.906, r 17:55:06.157).
       \item Check the fields that are not from the recording or the analysis, then \gui{Check prediction} and
         \gui{Save}.
     \end{itemize}

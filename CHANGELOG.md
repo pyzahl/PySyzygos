@@ -36,6 +36,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   transits).
 - User manual: lunar eclipses, anywhere on Earth and transits of the Sun, with figures (a transit's Track, a lunar
   eclipse's Shadow), pointers to the math slides and the literature.
+- User manual, PyStarLight example: new screenshots of the analysis window (with its toolbar, the Stack button, the
+  logarithmic levels with the G magnitude) and of the results (steps numbered D1, D2, R1, R2; the stars' pairing), the
+  same scenes as PyStarLight's own manual, which the chapter now points to; the Report form step follows PyStarLight's
+  second-star events.
 
 ## [1.9.1] "Beyond Horizons" - 2026-12-10
 
