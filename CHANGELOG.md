@@ -6,7 +6,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.9.1] "Beyond Horizons" - 2026-12-10
+
 ### Added
+- User manual: a chapter on the Moon tab (stars, grazes, planets, solar eclipses, Baily's beads, keeping events,
+  accuracy).
 - Moon: Baily's beads of a total or annular solar eclipse at the site (`beads.py`; report button "Beads…", about 5-10 s;
   needs the lunar limb): the real C2 and C3 on the LOLA limb (Luxor 2027: totality 2.3 s shorter than on the smooth limb),
   simulated frames from 15 s before C2 to 15 s after C3, the limb with the Sun's edge, how long the beads last, and
@@ -1927,6 +1931,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.9.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.9.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.5]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.8.4]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main

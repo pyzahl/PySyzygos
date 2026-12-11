@@ -680,7 +680,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `near_asteroids` (two-body, pass_margin_deg) then run_screen. prescreen meta/SHARE_KEYS bright (partials from before go on without).
   lunar.star_list uses its choice and positions. report star_label, `big_star_mark`. Checks: docs/verification/bright_star_check.py,
   leona_betelgeuse.py; VERIFICATION 8. tests/test_brightstars.py (tests with made-up catalogs: PYSYZYGOS_BRIGHT=0).
-- `pysyzygos/lunar.py` (1.9.0, 2026-12-07, Moon tab phase 1; all Moon docs in `MOON.md` until it is complete, then README/manual/slides): `pysyzygos moon --start
+- `pysyzygos/lunar.py` (1.9.0, 2026-12-07, Moon tab phase 1; Moon docs: `MOON.md` (details, checks), manual chapter ch_moon (2026-12-10), slides section; README still to do): `pysyzygos moon --start
   --days [--site --gmax --bright-gmax --all --csv]`. Import-safe (spice and catalog passed in). `SiteObserver`
   (WGS84 site; pos, target(name, et) = spkcpo 'CN' from the site, alt_az): the observer is an object so phase 4
   (observers in space) is another class. Scan: `track` (Moon from the observer every STEP_S 600 s) ->
@@ -1257,7 +1257,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
 - `docs/manual/` (2026-11-29, tracked; user's request): the user manual, LaTeX (LuaLaTeX, plex-otf IBM Plex + IBM
   Plex Math, tcolorbox boxes tip/note/caution/weadvise, \gui{label} = exact GUI label, \tab{}, \cmd{}, \key{}),
   `pysyzygos_manual.tex` + one `ch_*.tex` per chapter (intro, install, firstrun, site, pick, search, results, review,
-  paths, more, reference), `Makefile` (version.tex from version.py, latexmk -lualatex); PDF not in git (like
+  paths, observe, moon (2026-12-10: Moon tab, grazes, planets, eclipses, beads; figures moon_preview/eclipse_phases/
+  eclipse_beads.pdf rendered from our SVGs with rsvg-convert -f pdf, made-up Sardinien site and Luxor), more, reference), `Makefile` (version.tex from version.py, latexmk -lualatex); PDF not in git (like
   docs/math). Keep GUI labels and defaults in step with the gui_*.py files. Pick chapter's top-N advice uses the
   real numbers of a 20-day pick log (2026-11-29, 998 events).
   Appendix (ch_reference, 2026-12-04, user: "add and maintain a full docu about the settings"): every setting of

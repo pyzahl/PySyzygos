@@ -147,7 +147,7 @@ preview_style = "photo"      # star look: "photo" (Gaia BP-RP colours, Moffat co
 default_sigma3_km = 10.0
 bright_stars = True         # the brightest stars, which Gaia lacks or measures poorly, from Hipparcos/USNO (brightstars.py)
 
-## Moon: lunar occultations of stars (pysyzygos moon, the Moon tab; experimental, totals only: no limb profile yet)
+## Moon: lunar occultations of stars and planets, grazes, solar eclipses (pysyzygos moon, the Moon tab)
 moon_gmax = 10.0            # faintest star (Gaia G) at the Moon's dark limb
 moon_bright_gmax = 6.0      # faintest star at the bright limb (the sunlit limb's glare)
 moon_min_alt = None         # lowest Moon altitude (deg); None: the site's min_alt
