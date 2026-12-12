@@ -225,6 +225,8 @@ solar eclipses.
   \key{default\_sigma3\_km} & 10.0 & path uncertainty (3$\sigma$, km) used when none can be found \\
   \key{bright\_stars} & True & also the brightest stars, which Gaia lacks or measures poorly, with positions from Hipparcos and
     the US Naval Observatory \\
+  \key{pick\_bright\_pass} & False & a pick with a pre-screen built without those stars: a second pass for them over all
+    asteroids the pre-screen left out (about 2 minutes for 20 days; \tab{Pick} \gui{Bright-star pass}) \\
   \key{force\_cleanup} & False & True: delete and download the base SPICE kernels again at the next search start \\
   \bottomrule
 \end{longtable}

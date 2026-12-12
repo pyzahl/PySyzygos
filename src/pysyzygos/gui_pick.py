@@ -43,6 +43,12 @@ def panel(pg):
                 "are as loose), only its asteroids are screened: the same events, much faster; else all. "
                 "all: every asteroid, for any place and time (slower, no pre-screen needed). "
                 "Or one pre-screen by name (listed if it fits)")
+            pg.p_bright = ui.checkbox("Bright-star pass", value=bool(load_ui_state().get("pick_bright", False))).tooltip(
+                "With a pre-screen built without the brightest stars (Aldebaran, Antares, Regulus, ... from "
+                "Hipparcos/USNO, which Gaia lacks or measures poorly): a second pass for them over all asteroids the "
+                "pre-screen left out. Rare events; about 2 minutes for a 20-day pick. A full screen ('all') and "
+                "newer pre-screens include them anyway")
+            pg.p_bright.on_value_change(lambda e: save_ui_state(pick_bright=bool(e.value)))
         pg.p_mag_note = ui.label().classes("text-xs text-slate-500")
         # asteroid groups by JPL's orbit class: ticked = screened (picks.GROUPS); remembered (gui_state pick_groups);
         # first start: all but the main belt (user's choice 2026-11-21: a fast pick of the rarer groups; the CLI pick
@@ -484,6 +490,7 @@ def handlers(pg):
             args += ["--cam-limit", f"{float(pg.p_mag.value):g}"]
         if pg.p_pre.value != "all":
             args += ["--prescreen", pg.p_pre.value]                # "auto" or a file
+        args += ["--bright-pass"] if pg.p_bright.value else ["--no-bright-pass"]
         sel = selection_args()
         if sel is None:
             return

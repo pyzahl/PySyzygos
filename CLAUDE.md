@@ -676,7 +676,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   error, kind 1 against UBAD; doubles Gaia resolves left out), positions at the release's epoch. StarCatalog(bright=): added in
   near_path, corridor_stars, cone (source_id -HIP, kind 6 KIND_HIP), replaced ids left out; frame/rows stay Gaia's. Switch config
   bright_stars / env PYSYZYGOS_BRIGHT (0, 1, 'only' = the add-on alone, pick's second step). search: record star '' + star_hip,
-  star_release 'Hipparcos/USNO', star_diam_mas/_km (end), no pmcheck. pick `bright_events` when the pre-screen's meta has no `bright`:
+  star_release 'Hipparcos/USNO', star_diam_mas/_km (end), no pmcheck. pick `bright_events` when the pre-screen's meta has no `bright` AND `a.bright_pass` (2026-12-12: optional, off; config pick_bright_pass, --bright-pass, GUI Pick `pg.p_bright`, gui_state pick_bright; ~2 min for 20 d):
   `near_asteroids` (two-body, pass_margin_deg) then run_screen. prescreen meta/SHARE_KEYS bright (partials from before go on without).
   lunar.star_list uses its choice and positions. report star_label, `big_star_mark`. Checks: docs/verification/bright_star_check.py,
   leona_betelgeuse.py; VERIFICATION 8. tests/test_brightstars.py (tests with made-up catalogs: PYSYZYGOS_BRIGHT=0).

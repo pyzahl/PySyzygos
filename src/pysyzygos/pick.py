@@ -325,6 +325,11 @@ def main(argv=None):
     ap.add_argument("--min-alt", type=float, help="minimum star altitude, deg (default: the site's min_alt; a site "
                     "with a horizon: its lowest point, the horizon line decides; config horizon_limit)")
     ap.add_argument("--no-horizon", action="store_true", help="ignore the site's horizon (the site's min_alt only)")
+    ap.add_argument("--bright-pass", dest="bright_pass", action="store_true", default=bool(c("pick_bright_pass", False)),
+                    help="with a pre-screen built without the brightest stars (Hipparcos/USNO add-on): a second pass "
+                         "for them over all asteroids the pre-screen left out (~2 min for 20 days; config "
+                         "pick_bright_pass)")
+    ap.add_argument("--no-bright-pass", dest="bright_pass", action="store_false")
     ap.add_argument("--max-sun-alt", type=float, default=c("sun", 0.0), help="Sun must be below this, deg")
     ap.add_argument("--min-drop", type=float, default=c("min_drop", 0.1), help="smallest useful magnitude drop")
     ap.add_argument("--cam-limit", type=float, default=c("cam_limit", 15.0), help="faintest star, G (bright-star index)")
@@ -519,8 +524,11 @@ def main(argv=None):
     t0 = time.time()
     ev = run_screen(rows, et0, et1, opt, (a.catalog, a.cam_limit, a.lat, a.lon, a.ele), a.workers, mp_start=a.mp_start)
     print(f"screened in {time.time() - t0:.0f} s: {len(ev)} events", file=sys.stderr)
-    if not with_bright:
+    if not with_bright and a.bright_pass:
         ev += bright_events(spice, all_rows, rows, et0, et1, opt, a)
+    elif not with_bright:
+        print("brightest stars (not in this pre-screen): second pass off (--bright-pass, Pick tab checkbox)",
+              file=sys.stderr, flush=True)
     T["screen"] = time.time()
     N["events"] = len(ev)
 

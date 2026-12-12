@@ -146,6 +146,8 @@ preview_seeing_arcsec = 2.0 # halo size of each star in the magnifier: overlappi
 preview_style = "photo"      # star look: "photo" (Gaia BP-RP colours, Moffat core + halo, spikes on the brightest, after ESA's DR4 renderings) or "classic" (white dots)
 default_sigma3_km = 10.0
 bright_stars = True         # the brightest stars, which Gaia lacks or measures poorly, from Hipparcos/USNO (brightstars.py)
+pick_bright_pass = False    # pick with a pre-screen built without those stars: a second pass for them (all asteroids
+                            # the pre-screen left out; ~2 min for 20 days; the GUI's Pick tab checkbox)
 
 ## Moon: lunar occultations of stars and planets, grazes, solar eclipses (pysyzygos moon, the Moon tab)
 moon_gmax = 10.0            # faintest star (Gaia G) at the Moon's dark limb

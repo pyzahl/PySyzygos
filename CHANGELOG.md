@@ -6,6 +6,48 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.9.3] "Beyond Horizons" - 2026-12-12
+
+### Added
+- Verification: the total solar eclipse of 1999 August 11 against the 1,469 places of NASA's bulletin (RP 1398), all
+  contacts within an RMS of 0.15-0.19 s (`docs/verification/eclipse_1999_check.py`, VERIFICATION.md 7.5); the 2004
+  Venus transit timed at a site against our contacts (VERIFICATION.md 9.1). Manual preface: a photo of that transit.
+- Asteroid satellites from Gaia DR4: its 718 satellite candidates (astrometric wobble; `data/gaia_dr4_satellites.json`,
+  `python -m pysyzygos.binaries dr4`): "+moon?" where the noise probability is at most 1 % (396 asteroids; only 8 of the
+  718 were in our list), the satellite zone on the map from Gaia's model (separation x radius) where no measured orbit
+  is known, the details (windows, period, amplitude, separation, size ratio) in the hover and the favorites panel.
+  Best source first: Johnston's orbits, occultation sightings, then Gaia. The chord plot and "Predict each body" keep
+  to the confirmed systems.
+- Exoplanet host stars: an event star hosting a Gaia DR4 exoplanet candidate shows "planet?" ("planet" when confirmed
+  or a known system) after its magnitude (`exohosts.py`, `data/gaia_dr4_exoplanet_hosts.npy`: 9,450 hosts with their DR4
+  positions, false positives left out; matched by position and G, DR3 and DR4 catalogs; record exo_host/exo_text at
+  the end, filter "planet host", SQL column exo_host, CSV, favorites "Planet host"). A note only.
+- Binary stars of Gaia DR4 catalogs (`nssorbits.py`, `pysyzygos catalog nss`, also the last step of a DR4 build): the
+  7.6 % of stars with non-single-star solutions get their light center's orbit applied (3.1 M astrometric orbits of a
+  G 16 catalog; at 2027 61 % applicable, offsets median 0.4 mas, up to ~4 mas) and, for accelerations (2.3 M), a
+  position uncertainty instead of an extrapolation (median 6 mas at 2027): extrapolating DR3's accelerations past
+  their data made predictions worse (VERIFICATION.md 10.1, `docs/verification/nss_acceleration_check.py`). Record
+  field star_nss (end); a DR4 catalog without the file gets a Warnings note. Built in 4 min, 2.9 GB peak.
+
+### Changed
+- Pick: the second pass for the brightest stars (Hipparcos/USNO add-on) with a pre-screen built without them is now an
+  option, off by default (Pick tab "Bright-star pass", `--bright-pass`, config `pick_bright_pass`): it cost ~2 minutes
+  for a 20-day pick, mostly for no events; the log says when it is skipped. A full screen includes those stars anyway.
+- Documentation brought up to date: the README has a section "The Moon, eclipses and transits" (with the Moon tab in
+  Quick start, the tools table and the commands), MOON.md describes what is built and what is not modelled instead of a
+  plan, ABOUT.md Part 6 lists the corrections and known limitations, Part 7 keeps the design notes; no "planned" or
+  "not yet" items left for work that is done (Observation Manager, server mode, PyPI page, observation interface,
+  VERIFICATION.md). The Moon tab's "Experimental" banner is gone; its accuracy note moved to the tab's info line.
+- The reach is a distance in the fundamental plane (unchanged); a note says so at the site's Reach field (tooltip), in
+  the manual's reach section, the README's site keys and sites_example.py: on the ground it covers about
+  reach / sin(star altitude) (200 km: up to ~690 km at 20 deg), so no event is lost for low stars, but check the shown
+  (ground) distance before driving.
+- Sizes from the best source (`search.get_asteroid_size`, slide SZ): occultation shape-model diameters and profiles
+  (quality 3+) first, then SBDB, then Occult's diameter compilation (add-on), then H with SBDB's albedo, with Gaia DR4's
+  taxonomy (`gaiasso.py`, `data/gaia_dr4_sso.npy`: 33 clusters calibrated by measured albedos; sizes from H improve
+  from a median factor 1.40 to 1.19), else 0.14; Gaia's elongation b/a widens the size range. Favorites: a "Gaia DR4"
+  line (elongation, taxonomy).
+
 ## [1.9.2] "Beyond Horizons" - 2026-12-11
 
 ### Added
@@ -40,39 +82,6 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   logarithmic levels with the G magnitude) and of the results (steps numbered D1, D2, R1, R2; the stars' pairing), the
   same scenes as PyStarLight's own manual, which the chapter now points to; the Report form step follows PyStarLight's
   second-star events.
-- Verification: the total solar eclipse of 1999 August 11 against the 1,469 places of NASA's bulletin (RP 1398), all
-  contacts within an RMS of 0.15-0.19 s (`docs/verification/eclipse_1999_check.py`, VERIFICATION.md 7.5); the 2004
-  Venus transit timed at a site against our contacts (VERIFICATION.md 9.1). Manual preface: a photo of that transit.
-- Documentation brought up to date: the README has a section "The Moon, eclipses and transits" (with the Moon tab in
-  Quick start, the tools table and the commands), MOON.md describes what is built and what is not modelled instead of a
-  plan, ABOUT.md Part 6 lists the corrections and known limitations, Part 7 keeps the design notes; no "planned" or
-  "not yet" items left for work that is done (Observation Manager, server mode, PyPI page, observation interface,
-  VERIFICATION.md). The Moon tab's "Experimental" banner is gone; its accuracy note moved to the tab's info line.
-- The reach is a distance in the fundamental plane (unchanged); a note says so at the site's Reach field (tooltip), in
-  the manual's reach section, the README's site keys and sites_example.py: on the ground it covers about
-  reach / sin(star altitude) (200 km: up to ~690 km at 20 deg), so no event is lost for low stars, but check the shown
-  (ground) distance before driving.
-- Asteroid satellites from Gaia DR4: its 718 satellite candidates (astrometric wobble; `data/gaia_dr4_satellites.json`,
-  `python -m pysyzygos.binaries dr4`): "+moon?" where the noise probability is at most 1 % (396 asteroids; only 8 of the
-  718 were in our list), the satellite zone on the map from Gaia's model (separation x radius) where no measured orbit
-  is known, the details (windows, period, amplitude, separation, size ratio) in the hover and the favorites panel.
-  Best source first: Johnston's orbits, occultation sightings, then Gaia. The chord plot and "Predict each body" keep
-  to the confirmed systems.
-- Exoplanet host stars: an event star hosting a Gaia DR4 exoplanet candidate shows "planet?" ("planet" when confirmed
-  or a known system) after its magnitude (`exohosts.py`, `data/gaia_dr4_exoplanet_hosts.npy`: 9,450 hosts with their DR4
-  positions, false positives left out; matched by position and G, DR3 and DR4 catalogs; record exo_host/exo_text at
-  the end, filter "planet host", SQL column exo_host, CSV, favorites "Planet host"). A note only.
-- Binary stars of Gaia DR4 catalogs (`nssorbits.py`, `pysyzygos catalog nss`, also the last step of a DR4 build): the
-  7.6 % of stars with non-single-star solutions get their light center's orbit applied (3.1 M astrometric orbits of a
-  G 16 catalog; at 2027 61 % applicable, offsets median 0.4 mas, up to ~4 mas) and, for accelerations (2.3 M), a
-  position uncertainty instead of an extrapolation (median 6 mas at 2027): extrapolating DR3's accelerations past
-  their data made predictions worse (VERIFICATION.md 10.1, `docs/verification/nss_acceleration_check.py`). Record
-  field star_nss (end); a DR4 catalog without the file gets a Warnings note. Built in 4 min, 2.9 GB peak.
-- Sizes from the best source (`search.get_asteroid_size`, slide SZ): occultation shape-model diameters and profiles
-  (quality 3+) first, then SBDB, then Occult's diameter compilation (add-on), then H with SBDB's albedo, with Gaia DR4's
-  taxonomy (`gaiasso.py`, `data/gaia_dr4_sso.npy`: 33 clusters calibrated by measured albedos; sizes from H improve
-  from a median factor 1.40 to 1.19), else 0.14; Gaia's elongation b/a widens the size range. Favorites: a "Gaia DR4"
-  line (elongation, taxonomy).
 
 ## [1.9.1] "Beyond Horizons" - 2026-12-10
 
@@ -1999,6 +2008,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.9.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.9.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.9.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
 [1.9.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
