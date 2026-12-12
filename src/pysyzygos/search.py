@@ -2369,7 +2369,9 @@ if __name__ == "__main__":
         if not nssorbits.installed(config.gaia_local_dir):         # binary-star orbits not built for this catalog
             WARNINGS["nss_missing"] = (f"{config.gaia_local_dir}: no binary-star orbits (nss.npy): stars with Gaia DR4 "
                                        f"orbit or acceleration solutions (~8 %) are taken as single stars; build them "
-                                       f"with 'pysyzygos catalog nss --dir {config.gaia_local_dir}'")
+                                       f"with 'pysyzygos catalog nss --dir {config.gaia_local_dir}' (needs the package "
+                                       f"pyarrow: 'uv sync --extra dr4' in a clone, 'pip install pysyzygos[dr4]' "
+                                       f"otherwise)")
             print("  " + WARNINGS["nss_missing"])
     if mag_min > local.gmax:                                      # (a GUI or config limit beyond the catalog)
         print(f"Star limit G {mag_min:g} is fainter than the catalog: using G {local.gmax:g}")

@@ -39,6 +39,8 @@ REF_EPOCH = 2017.5
 MERGE_GAP = 256 * 1024                 # column chunks closer than this are fetched in one request
 RETRIES = 6
 TIMEOUT_S = 120
+RANGE_DEADLINE_S = 180                 # one range request in all: a trickling connection is dropped and retried
+                                       # (requests' timeout only limits each wait between bytes; 2026-12-12: a build hung)
 STATS = {"requests": 0, "bytes": 0}    # this process: range requests and bytes fetched
 
 
@@ -91,14 +93,26 @@ def _range(url, a, b, get=None):
     last = None
     for k in range(RETRIES):
         try:
-            r = requests.get(url, headers={"Range": f"bytes={a}-{b}"}, timeout=TIMEOUT_S)
-            if r.status_code == 206 and len(r.content) == b - a + 1:
+            t_end = time.time() + RANGE_DEADLINE_S
+            with requests.get(url, headers={"Range": f"bytes={a}-{b}", "Accept-Encoding": "identity"},
+                              timeout=(30, TIMEOUT_S), stream=True) as r:
+                buf = bytearray()
+                while len(buf) < b - a + 1:                      # read1: what has arrived (never waits for a full
+                    part = r.raw.read1(1 << 16)                  # chunk), so the deadline is checked as bytes come
+                    if not part:
+                        break
+                    buf += part
+                    if time.time() > t_end:
+                        raise TimeoutError(f"no complete answer within {RANGE_DEADLINE_S} s")
+            if r.status_code == 206 and len(buf) == b - a + 1:
                 STATS["requests"] += 1
-                STATS["bytes"] += len(r.content)
-                return r.content
-            last = f"HTTP {r.status_code}, {len(r.content)} of {b - a + 1} bytes"
+                STATS["bytes"] += len(buf)
+                return bytes(buf)
+            last = f"HTTP {r.status_code}, {len(buf)} of {b - a + 1} bytes"
         except Exception as e:                       # network: retried
             last = str(e)[:160]
+        if k < RETRIES - 1:
+            print(f"\n   retry {k + 1}/{RETRIES - 1} {url.rsplit('/', 1)[-1]}: {last}", file=sys.stderr, flush=True)
         time.sleep(min(60, 2 * 2 ** k))
     raise RuntimeError(f"{url} bytes {a}-{b}: {last}")
 

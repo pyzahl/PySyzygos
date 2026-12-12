@@ -163,13 +163,14 @@ def describe(source_id, jyear):
 def build_dr4(d, log=print, get=None, fetch_list=None, threads=4):
     """Fetch the NSS parameters of the catalog's FLAG_NSS stars from ESA's DR4 files (only the needed columns, file
     by file) and write nss_ids.npy, nss.npy, nss.json in the catalog folder. Returns (accelerations, orbits)."""
-    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     from pysyzygos import starcat, starcat_dr4 as D4, urls as U
     try:
         import pyarrow  # noqa: F401  (ESA's DR4 files are Parquet)
     except ImportError:
-        raise RuntimeError("reading Gaia DR4's files needs the package pyarrow: 'uv sync --extra dr4' "
-                           "(or '.venv/bin/python -m pip install pyarrow'), then run this again") from None
+        raise RuntimeError("reading Gaia DR4's files needs the package pyarrow: 'uv sync --extra dr4' in a git "
+                           "clone, 'uv tool install --with pyarrow pysyzygos' or 'pip install \"pysyzygos[dr4]\"' "
+                           "for a release install; then run this again") from None
     core = np.load(os.path.join(d, "core.npy"), mmap_mode="r")
     want = []
     for i in range(0, len(core), 8_000_000):                      # blocks: never the whole column at once
@@ -221,7 +222,8 @@ def build_dr4(d, log=print, get=None, fetch_list=None, threads=4):
             return conv(match(D4.read_columns(base + n_, z_, cols, get=get).to_pandas()))
         done, nfound = 0, 0
         with ThreadPoolExecutor(threads) as ex:
-            for got in ex.map(one, files):
+            for fut in as_completed([ex.submit(one, f) for f in files]):   # progress as files finish (any order)
+                got = fut.result()
                 done += 1
                 parts[kind].append(got)
                 nfound += len(got[0])

@@ -25,6 +25,10 @@ Release (GitHub, Zenodo, PyPI, Windows setup): everything since v1.8.2, the entr
   predictions and the lunar occultation archive (VERIFICATION.md 7-10). User manual: chapter on the Moon tab.
 - `pysyzygos catalog nss` without the package pyarrow now says to install it (`uv sync --extra dr4`) instead of
   ending with a traceback.
+- Downloads that hung on a trickling connection: ESA's DR4 range requests (catalog build, `catalog nss`) and the UCAC
+  zone files now give up after a deadline for the whole request (180 s / 600 s) and retry, with a log line; the
+  progress of `catalog nss` counts files as they finish. (A connection sending a byte now and then never reached the
+  read timeout, and closing it from a timer did not interrupt the read.)
 
 ## [1.9.3] "Beyond Horizons" - 2026-12-12
 

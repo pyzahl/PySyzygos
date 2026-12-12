@@ -1187,8 +1187,9 @@ header's catalog selector ("DR4 experimental"). What is different:
   acceleration separately. Astrometric orbits are applied (the light center's offset at the event, while the period is
   known well enough for the date); accelerations are not extrapolated (tested: it makes predictions worse,
   VERIFICATION.md 10) but widen the star's position uncertainty. Built with the catalog, or for an existing one:
-  `pysyzygos catalog nss --dir gaia_dr4_g16` (about 1 GB fetched from ESA, ~15 min); without it a search notes it in
-  the Warnings line.
+  `pysyzygos catalog nss --dir gaia_dr4_g16` (about 1 GB fetched from ESA, a few minutes; needs the package pyarrow:
+  `uv sync --extra dr4` in a clone, `pip install "pysyzygos[dr4]"` for a release install); without it a search
+  notes it in the Warnings line.
 - **High-RUWE stars' uncertainty** comes from DR4's own position and proper-motion errors, scaled by the square root
   of the RUWE, at most 1 arcsecond (DR3 stars: the old rule, also at most 1 arcsecond).
 - **Duplicate twins, marked "twin?"**: DR4 lists some companions of bright stars twice, a plausible entry and, 0.3-0.5

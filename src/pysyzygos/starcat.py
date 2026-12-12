@@ -755,26 +755,27 @@ ZONE_DEADLINE_S = 600                                          # one UCAC4 zone 
 
 def _download(url, timeout=60, deadline=ZONE_DEADLINE_S):
     """The bytes at url, with a limit on the WHOLE download: a server that sends a few bytes now and then never trips
-    the read timeout (found 2026-10-17: a zone file stuck at 9.9 MB for 20 hours), so a timer closes the connection
-    after deadline seconds and the read fails (the caller retries)."""
-    import threading, requests
-    r = requests.get(url, timeout=timeout, stream=True)
-    timer = threading.Timer(deadline, r.close)
-    timer.daemon = True
-    timer.start()
+    the read timeout (found 2026-10-17: a zone file stuck at 9.9 MB for 20 hours). The body is read with read1 (what
+    has arrived, never waiting for a full chunk) and the deadline checked after each read (2026-12-12: closing the
+    connection from a timer thread did not interrupt a blocked read); the caller retries."""
+    import requests
+    t_end = time.time() + deadline
+    r = requests.get(url, timeout=timeout, stream=True, headers={"Accept-Encoding": "identity"})
     try:
         r.raise_for_status()
         buf = bytearray()
-        for chunk in r.iter_content(1 << 16):
-            buf += chunk
-        if timer.finished.is_set():
-            raise TimeoutError(f"{url}: not complete after {deadline} s")
+        while True:
+            part = r.raw.read1(1 << 16)
+            if not part:
+                break
+            buf += part
+            if time.time() > t_end:
+                raise TimeoutError(f"{url}: not complete after {deadline} s")
         n = int(r.headers.get("Content-Length") or len(buf))
         if len(buf) != n:
             raise IOError(f"{url}: {len(buf)} of {n} bytes")
         return bytes(buf)
     finally:
-        timer.cancel()
         r.close()
 
 
