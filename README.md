@@ -6,7 +6,7 @@
 > An occultation is one: for a few seconds the observer, the asteroid and the star stand in one line. Up to version
 > 0.18 the project was called PyOccult.
 
-Python Occultation Searcher by PyZahl (C) 2026, version 1.10.1 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
+Python Occultation Searcher by PyZahl (C) 2026, version 1.10.2 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
 The version and its code name (it changes at major milestones) are kept in `pysyzygos/version.py`; the GUI header and
 its **About** box show both, the report and `--version` of every tool show the version. What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). How the predictions were verified: [VERIFICATION.md](VERIFICATION.md).
@@ -269,7 +269,8 @@ catalogs, results) stays in the PySyzygos folder, see "Your data folder" below.
 
 *Optional: faster picks with Numba.* The pick's site test on a whole-Earth pre-screen has a compiled version
 (Numba), about 10x faster (a 20-day pick on the 70-day pre-screen: 46 s -> 4 s), and the screens' candidate scan
-(the pick's screen step and pre-screen builds, ~2x). Install it once with
+(the pick's screen step ~2x; pre-screen builds gain the more the longer the window, as the scan grows with its square:
+a 70-day whole-Earth build took 3 h 46 min instead of 24 h on the same server, a 10-day one gains little). Install it once with
 `uv sync --extra fast` (or `pip install "pysyzygos[fast]"`); updates keep it. Without it PySyzygos uses the same NumPy
 code as before; the results are identical (tested event for event). The first run compiles it (a few seconds, cached
 in `.numba_cache`). Config `numba` (or env `PYSYZYGOS_NUMBA`): `auto` (default), `off`, or `verify` (runs both and

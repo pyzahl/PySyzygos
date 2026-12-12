@@ -999,6 +999,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   it (uv sync --extra fast / pip -e .[fast] when numba is importable). Called from prescreen.site_numbers only;
   shadowtrack.py unchanged. Measured: 46.2 s -> 3.7 s (cached), verify: no differences. tests/test_fastkernels.py
   (SPICE stand-in; without numba: fallback only).
+  Builds (measured 2026-12-12): the scan grows ~ window^2, so 70-day builds gain most: server 24 h 16 min (1.6.0) -> 3 h 46 min, 14 workers, no swap; A/B 762 Trojans x 70 d: Numba 98 s vs NumPy 319 s screening, same events; 10 d: no gain.
   find_candidates (same day): `FK.find_candidates` (screen.py and prescreen build; corridor_candidates of the
   search unchanged) = the original's S and margin_c, `scan_minima` (per star, two passes: count, fill) -> pairs put in
   the original order (lexsort: star block block_cells/20, sample block block_cells/stars, star, j) -> the original

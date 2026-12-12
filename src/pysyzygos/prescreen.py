@@ -455,8 +455,10 @@ def build(start, days, region, cam_limit=16.0, hmax=17.0, min_drop=0.1, reach_km
         L.open_index(catalog, L.index_gmax(cam_limit))              # build missing indexes here, once
     supplement = bool(L.use_supplement() and L.has_supplement(catalog))
     name = name or ("global" if region is None else "region") + (f"-{PK.selection_tag(sel)}" if PK.restricted(sel) else "")
-    out = out or os.path.join(DIR, f"{name}__{start}_{days:g}d_G{cam_limit:g}" + (".global.npy" if region is None
-                                                                                  else ".db"))
+    tag = f"__{start}_{days:g}d_G{cam_limit:g}"
+    stem = name if name.endswith(tag) or name.endswith(tag[2:]) and name.startswith(("global", "region")) else name + tag
+    out = out or os.path.join(DIR, stem + (".global.npy" if region is None else ".db"))   # a --name holding the window
+    # tag already (global__2026-12-12_70d_G16) is not doubled (2026-12-12: global__..._G16__2026-12-12_70d_G16)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     partial = out + ".partial"
     settings = dict(_settings(start, days, region, cam_limit, hmax, min_drop, reach_km, max_sun_alt, min_alt, catalog),

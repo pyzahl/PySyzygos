@@ -6,6 +6,18 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.10.2] "Beyond Horizons" - 2026-12-12
+
+### Fixed
+- Pre-screen build `--name` holding the window already (`global__2026-12-12_70d_G16`): the window was appended once
+  more (`global__2026-12-12_70d_G16__2026-12-12_70d_G16`); now the name is kept as given.
+
+### Documentation
+- Numba and pre-screen builds, measured: the 70-day whole-Earth build on the build server took 3 h 46 min against
+  24 h 16 min in November (PySyzygos 1.6.0, before Numba; same 14 workers, no swap in either run), the screening
+  86,415 s -> 12,594 s. A/B on one machine (762 Trojans, 70 days, 2 workers): Numba 1 min 38 s, NumPy 5 min 19 s, the same
+  5,971 events; over 10 days the difference is small (the candidate scan grows with the square of the window).
+
 ## [1.10.1] "Beyond Horizons" - 2026-12-12
 
 ### Added
@@ -2050,6 +2062,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.10.2]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.1]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
 [1.9.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
