@@ -870,6 +870,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   pm, MATCH_DMAG 1), `fields` -> record exo_host ('planet?'/'planet'), exo_text (end, search finish after star_twin);
   report exo_mark (span.sexo in star_mark), filter flag exo, db.HITS exo_host, exports star_mag, favorites "Planet host".
   test_patch ns needs exohosts. tests/test_exohosts.py.
+  System tab: DR4 catalogs show the nss state; `pg.cat_nss` button runs `catalog nss` (pyarrow check first).
 - `pysyzygos/nssorbits.py` (2026-12-11, user: "investigate ... and apply correction"): DR4 catalogs' non-single stars
   (FLAG_NSS, 5.86 M of 77.4 M at G 16): catalog files nss_ids.npy (sorted, in memory) + nss.npy (DT, memmap) + nss.json,
   `build_dr4` (column ranges of NssAccelerationAstro + NssTwoBodyOrbit via starcat_dr4.read_columns; vectorized
@@ -1014,6 +1015,12 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   from pg.shown_keys(pg.frame) (event keys 'target|utc', filter + order; binary bodies 617+P -> 617) -> clipboard
   (navigator.clipboard in secure contexts, else textarea + execCommand: server mode over http) or pg.s_targets +
   s_use_file False + Search tab.
+- GUI progress (2026-12-12, user: "make sure users can see some kind of progress"): run_process reads raw chunks;
+  '\r' segments -> `log.progress(text)` (FastLog: replaces the previous progress line, in the buffer or in the
+  browser via data-prog), a bare '\n' after them keeps the last state as a line (also in the run log); a normal line
+  after a progress line replaces it only when it is that line's end (push(replace=True)); heartbeat task: no output
+  for HEARTBEAT_S 30 -> progress "... still running (N min, no new output for S s; Stop ends it)". Log objects
+  without progress()/replace (ui.log) fall back to push. Tools: print '\r...' with end="" for progress.
 - GUI log boxes = `gui_common.FastLog` (2026-12-03): never ui.log for run output (NiceGUI 3.17's ui.log = a Label
   element per line, and remove(0) past max_lines re-sends all children: a search's output blocked tab switching).
   FastLog: <pre> + deque buffer, ui.timer FLUSH_S 0.25 -> one run_javascript append (trim to max_lines, follow the end

@@ -490,6 +490,26 @@ def handlers(pg):
                         cb.tooltip("This catalog was built from ESA's files: a part comes only with a new build "
                                    "(pysyzygos catalog build writes all parts)")
                     cb.on_value_change(lambda e, g=g: pg.cat_part(d, g, e.value))
+                if not starcat.is_dr3(d):                   # DR4: the binary stars' orbits (nssorbits, 2026-12-12)
+                    from pysyzygos import nssorbits
+                    with ui.row().classes("items-center gap-3"):
+                        if nssorbits.installed(d):
+                            try:
+                                m = json.load(open(nssorbits.paths(d)[2]))
+                                txt = (f"binary-star orbits: {m.get('orbits', 0) + m.get('orbits_poor', 0):,} orbits, "
+                                       f"{m.get('accelerations', 0):,} accelerations (built {str(m.get('when', ''))[:10]})")
+                            except (OSError, ValueError):
+                                txt = "binary-star orbits: built"
+                            ui.label(txt).classes("text-sm text-slate-700")
+                        else:
+                            ui.label("binary-star orbits: not built. About 8 % of the stars have Gaia DR4 orbit or "
+                                     "acceleration solutions; without them they are taken as single stars (a note in "
+                                     "the report's Warnings).").classes("text-sm text-amber-800")
+                            ui.button("Build binary-star orbits", on_click=lambda: pg.cat_nss(pg.cat_sel.value)).props(
+                                "color=primary dense").tooltip(
+                                "Fetches the orbits and accelerations of this catalog's binary stars from ESA's DR4 "
+                                "files (only the needed columns, about 1 GB; a few minutes, longer on a slow link; "
+                                "the log shows the progress). Needs the package pyarrow.")
             else:
                 st = pg.gaia_local.status(d)
                 ui.label(f"{pg.cat_sel.value}: G \u2264 {st.get('gmax', 0):g}, {st['gb']:.1f} GB, the old format (before "
@@ -1267,6 +1287,22 @@ def handlers(pg):
         pg.cat_refresh()
         await pg.sys_info_refresh()
     pg.cat_update = cat_update
+
+    async def cat_nss(name):
+        """Build a DR4 catalog's binary-star orbits (pysyzygos catalog nss): progress in the log (files, MB, time)."""
+        try:
+            import pyarrow  # noqa: F401
+        except ImportError:
+            ui.notify("This needs the package pyarrow: uv sync --extra dr4 (git clone) or pip install "
+                      "\"pysyzygos[dr4]\" (release install), then restart PySyzygos", type="warning", multi_line=True,
+                      timeout=0, close_button=True)
+            return
+        ui.notify("Building the binary-star orbits: see the log for the progress (a few minutes)")
+        rc = await run_process(PYSYZYGOS + ["catalog", "nss", "--dir", name], pg.log)
+        ui.notify("Binary-star orbits built" if rc == 0 else "Not finished (see the log); run it again",
+                  type="positive" if rc == 0 else "warning")
+        pg.cat_refresh()
+    pg.cat_nss = cat_nss
 
     def cat_upgrade_ask(name, parts, delete_old):
         """What the upgrade will do (source, time, disk), then run it."""

@@ -171,11 +171,20 @@ async def run_process(args, log, env_site=None, on_done=None, env_catalog=None, 
     if star_info is not None:
         env["PYSYZYGOS_STAR_INFO"] = "auto" if star_info else "off"
     env["PYSYZYGOS_T0"] = repr(time.time())               # this run's start (not the GUI's: start-up times)
-    def push(text):
+    def push(text, replace=False):
         # the page can be gone (browser closed, reloaded or stalled past the reconnect timeout): keep going without it,
         # and keep reading the output, or the process blocks on a full pipe and stays "in progress" forever
         try:
-            log.push(text)
+            log.push(text, replace=replace)
+        except (RuntimeError, TypeError):
+            try:
+                log.push(text)
+            except RuntimeError:
+                pass
+
+    def progress(text):                                      # a '\r' update or the heartbeat: replaces itself
+        try:
+            (log.progress if hasattr(log, "progress") else log.push)(text)
         except RuntimeError:
             pass
 
@@ -201,8 +210,11 @@ async def run_process(args, log, env_site=None, on_done=None, env_catalog=None, 
     # not shown in the log) wait forever (found 2026-10-17 with "Install the new catalog")
     setattr(Job, slot, proc)
     from pysyzygos import steps as STP
-    async for line in proc.stdout:
-        text = line.decode(errors="replace").rstrip()
+    last_out = [time.time()]
+    shown_prog = [False]                                     # the log's last line is a progress line
+    last_prog = [""]                                         # its text (a tool's last '\r' state)
+
+    def line_done(text):
         keep(text)
         summary = STP.parse(text)
         if summary is not None:                              # the step summary: shown as a table, not as JSON
@@ -212,8 +224,44 @@ async def run_process(args, log, env_site=None, on_done=None, env_catalog=None, 
                     HOOKS["steps"](summary)
                 except RuntimeError:
                     pass
-            continue
-        push(text)
+            return
+        push(text, replace=shown_prog[0])                    # a '\r' line's final state takes its place
+        shown_prog[0] = False
+
+    async def heartbeat():                                   # no output for a while: say the job is alive
+        while proc.returncode is None:
+            await asyncio.sleep(HEARTBEAT_S)
+            quiet = time.time() - last_out[0]
+            if proc.returncode is None and quiet >= HEARTBEAT_S:
+                progress(f"   ... still running ({(time.time() - t0) / 60:.1f} min in all, no new output for "
+                         f"{quiet:.0f} s; Stop ends it)")
+                shown_prog[0], last_prog[0] = True, ""
+    hb = asyncio.create_task(heartbeat())
+    pending = ""
+    while True:                                              # raw reads: a tool's '\r' progress shows at once
+        chunk = await proc.stdout.read(65536)
+        if not chunk:
+            break
+        last_out[0] = time.time()
+        pending += chunk.decode(errors="replace")
+        while True:
+            i_n, i_r = pending.find("\n"), pending.find("\r")
+            if i_n < 0 and i_r < 0:
+                break
+            if i_r >= 0 and (i_n < 0 or i_r < i_n):          # '\r': the text so far is a progress state
+                seg, pending = pending[:i_r], pending[i_r + 1:]
+                if seg.strip():
+                    progress(seg.rstrip())
+                    shown_prog[0], last_prog[0] = True, seg.rstrip()
+                continue
+            seg, pending = pending[:i_n], pending[i_n + 1:]
+            if seg.strip() or not shown_prog[0]:
+                line_done(seg.rstrip())
+            else:                                            # '\r ...' then a bare '\n': its last state stays as a line
+                line_done(last_prog[0])
+    if pending.strip():
+        line_done(pending.rstrip())
+    hb.cancel()
     rc = await proc.wait()
     # stopped on purpose (Stop, quit, restart): say so; its exit code (-15 = SIGTERM, or the run's own code when it
     # handles the signal, as pre-screen builds do) looked like a failure
@@ -229,6 +277,9 @@ async def run_process(args, log, env_site=None, on_done=None, env_catalog=None, 
         except RuntimeError:                                     # page gone: results stay in their files (picks/, ...)
             pass
     return rc
+
+
+HEARTBEAT_S = 30                                             # run_process: a "still running" line after this quiet
 
 
 def stop_process(log, slot="proc", why="Stop button"):
@@ -260,7 +311,9 @@ class FastLog:
     full, re-sends its whole list of children on every new line (NiceGUI 3.17): a search's thousands of lines kept
     the server and the browser so busy that tab clicks waited until the run ended (2026-12-03). Here: one <pre>;
     pushed lines are collected and appended by one JavaScript call every FLUSH_S, the oldest trimmed in the browser
-    beyond max_lines; it scrolls along only when it was at the bottom (reading further up stays put)."""
+    beyond max_lines; it scrolls along only when it was at the bottom (reading further up stays put).
+    progress(text): a line that replaces itself (a tool's '\r' updates, the heartbeat), so a long step shows it is alive
+    (2026-12-12, user: "make sure users can see some kind of progress")."""
     FLUSH_S = 0.25
 
     def __init__(self, max_lines=3000):
@@ -276,9 +329,22 @@ class FastLog:
         self.el.classes(*a, **kw)
         return self
 
-    def push(self, line, **_):
-        for t in (str(line).splitlines() or [""]):
-            self.buf.append(t)
+    def push(self, line, replace=False, **_):
+        """Normal lines; replace=True: the first of them takes the place of a progress line just before (its end)."""
+        for i, t in enumerate(str(line).splitlines() or [""]):
+            if i == 0 and replace and self.buf and self.buf[-1][1]:
+                self.buf.pop()
+                self.buf.append((t, False, True))
+            else:
+                self.buf.append((t, False, replace and i == 0))
+
+    def progress(self, text):
+        """A progress line: replaces the previous progress line (also one already shown)."""
+        if self.buf and self.buf[-1][1]:
+            self.buf.pop()
+            self.buf.append((str(text), True, True))
+        else:
+            self.buf.append((str(text), True, True))
 
     def _js(self, body):
         try:
@@ -289,17 +355,18 @@ class FastLog:
     def _flush(self):
         if not self.buf:
             return
-        text = "\n".join(self.buf) + "\n"
+        items = [[t, bool(p), bool(r)] for t, p, r in self.buf]   # text, is progress, replaces a shown progress line
         self.buf.clear()
-        self._js("const end = e.scrollTop + e.clientHeight >= e.scrollHeight - 24; "
-                 f"e.textContent += {json.dumps(text)}; "
-                 f"const L = e.textContent.split('\\n'); if (L.length > {self.max_lines + 1}) "
-                 f"e.textContent = L.slice(-{self.max_lines + 1}).join('\\n'); "
-                 "if (end) e.scrollTop = e.scrollHeight;")
+        self._js("const end = e.scrollTop + e.clientHeight >= e.scrollHeight - 24; let s = e.textContent; "
+                 f"for (const [t, p, r] of {json.dumps(items)}) {{ "
+                 "if (r && e.dataset.prog === '1') { const i = s.lastIndexOf('\\n', s.length - 2); s = s.slice(0, i + 1); } "
+                 "s += t + '\\n'; e.dataset.prog = p ? '1' : ''; } "
+                 f"const L = s.split('\\n'); if (L.length > {self.max_lines + 1}) s = L.slice(-{self.max_lines + 1}).join('\\n'); "
+                 "e.textContent = s; if (end) e.scrollTop = e.scrollHeight;")
 
     def clear(self):
         self.buf.clear()
-        self._js("e.textContent = '';")
+        self._js("e.textContent = ''; e.dataset.prog = '';")
 
 
 def tab_name(v):

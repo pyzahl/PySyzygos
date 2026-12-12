@@ -29,6 +29,12 @@ Release (GitHub, Zenodo, PyPI, Windows setup): everything since v1.8.2, the entr
   zone files now give up after a deadline for the whole request (180 s / 600 s) and retry, with a log line; the
   progress of `catalog nss` counts files as they finish. (A connection sending a byte now and then never reached the
   read timeout, and closing it from a timer did not interrupt the read.)
+- GUI log: a long step shows that it is alive. A tool's progress line (the ones that update themselves, e.g. "files
+  200/1788") now appears at once and is updated in place (before, the GUI showed it only when the line was
+  finished, minutes later); when a job prints nothing for 30 s, a line says it is still running, for how long, and
+  that Stop ends it. `catalog nss` reports every 3 s with MB fetched, elapsed time and an estimate of the rest.
+- System tab, DR4 catalogs: a "binary-star orbits" line (built, with the counts, or not built) and a button "Build
+  binary-star orbits" (runs `catalog nss`, progress in the log; says when pyarrow is missing).
 
 ## [1.9.3] "Beyond Horizons" - 2026-12-12
 

@@ -216,6 +216,9 @@ def build_dr4(d, log=print, get=None, fetch_list=None, threads=4):
                                   ("NssTwoBodyOrbit", ORB_COLUMNS, KIND_ORBIT, orb_rows)):
         base = U.URL_GAIA_DR4_NSS + tab + "/"
         files = D4.list_files_at(base, fetch_list(base + "_data_file_sizes.txt") if fetch_list else None)
+        log(f"   {tab}: {len(files)} files from ESA ({sum(z for _, z in files) / 1e9:.2f} GB; only the needed columns "
+            f"are fetched)")
+        t_tab, t_last = time.time(), 0.0
 
         def one(job):
             n_, z_ = job
@@ -227,8 +230,13 @@ def build_dr4(d, log=print, get=None, fetch_list=None, threads=4):
                 done += 1
                 parts[kind].append(got)
                 nfound += len(got[0])
-                if done % 100 == 0 or done == len(files):
-                    log(f"\r   {tab}: files {done}/{len(files)}, {nfound:,} stars found", end="")
+                if time.time() - t_last >= 3 or done == len(files):      # every 3 s: visibly alive on slow links
+                    t_last = time.time()
+                    el = t_last - t_tab
+                    eta = el / done * (len(files) - done)
+                    log(f"\r   {tab}: files {done}/{len(files)}, {nfound:,} stars found, "
+                        f"{D4.STATS['bytes'] / 1e6:,.0f} MB fetched, {el / 60:.1f} min"
+                        + (f", ~{eta / 60:.0f} min to go" if done < len(files) else ""), end="")
         log("")
     cat = lambda k, i: np.concatenate([p[i] for p in parts[k]]) if parts[k] else (np.zeros(0, np.int64) if i == 0 else np.zeros(0, DT))
     sid = np.concatenate([cat(KIND_ORBIT, 0), cat(KIND_ACCEL, 0)])
