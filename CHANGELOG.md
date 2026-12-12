@@ -23,6 +23,8 @@ Release (GitHub, Zenodo, PyPI, Windows setup): everything since v1.8.2, the entr
 - Several sites per event in one results list, Planets & Moons anywhere on Earth, the "twin?" mark of DR4 duplicates.
 - Checked against NASA's eclipse and transit catalogs, NASA's 1999 eclipse bulletin (1,469 places), IOTA's lunar
   predictions and the lunar occultation archive (VERIFICATION.md 7-10). User manual: chapter on the Moon tab.
+- `pysyzygos catalog nss` without the package pyarrow now says to install it (`uv sync --extra dr4`) instead of
+  ending with a traceback.
 
 ## [1.9.3] "Beyond Horizons" - 2026-12-12
 

@@ -2133,7 +2133,10 @@ def main(argv=None):
         if is_dr3(a.dir):
             sys.exit("catalog nss: Gaia DR4 catalogs only (DR3 keeps the single-star astrometry)")
         from pysyzygos import nssorbits
-        n_acc, n_orb = nssorbits.build_dr4(a.dir, log=functools.partial(print, flush=True))
+        try:
+            n_acc, n_orb = nssorbits.build_dr4(a.dir, log=functools.partial(print, flush=True))
+        except RuntimeError as e:
+            sys.exit(f"catalog nss: {e}")
         print(f"{a.dir}: {n_orb:,} orbits, {n_acc:,} accelerations -> nss.npy")
     elif a.cmd == "fetch" and a.release != "dr3":                 # a catalog listed on the mirror (catalog publish)
         e = choose_published(published(), a.release, a.gmax)

@@ -165,6 +165,11 @@ def build_dr4(d, log=print, get=None, fetch_list=None, threads=4):
     by file) and write nss_ids.npy, nss.npy, nss.json in the catalog folder. Returns (accelerations, orbits)."""
     from concurrent.futures import ThreadPoolExecutor
     from pysyzygos import starcat, starcat_dr4 as D4, urls as U
+    try:
+        import pyarrow  # noqa: F401  (ESA's DR4 files are Parquet)
+    except ImportError:
+        raise RuntimeError("reading Gaia DR4's files needs the package pyarrow: 'uv sync --extra dr4' "
+                           "(or '.venv/bin/python -m pip install pyarrow'), then run this again") from None
     core = np.load(os.path.join(d, "core.npy"), mmap_mode="r")
     want = []
     for i in range(0, len(core), 8_000_000):                      # blocks: never the whole column at once
