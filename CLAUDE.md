@@ -1129,6 +1129,14 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   Files" folder (server date unknown -> listed by check_updates). Favorites panel `f_ocd` (summary + star_text),
   sysinfo `occult_data`, cleanup DOWNLOADS. Reference only; not used by the predictions yet. Redistribution not
   agreed: never ship these files in data/. tests/test_occultdata.py.
+- Update channel 'main' (1.10.1, 2026-12-12, user: the Update button follows the install type): selfupdate
+  install_kind 'main' = direct_url.json url matching MAIN_ARCHIVE (GitHub archive/<commit>.zip; uv writes exactly that,
+  checked) -> `main_ref`; `main_status` (main_head: URL_GITHUB_MAIN_HEAD + URL_VERSION_RAW; main_commits: URL_GITHUB_COMPARE),
+  `update_main` (Windows setup: `_setup_window(... -Channel main)`; else `install_command(main_spec(commit))` = uv tool
+  install --force --reinstall / pipx install --force / pip --force-reinstall, extras kept); `pysyzygos update --channel
+  main|release`. windows/setup.ps1 -Channel ('' keeps channel.txt; release default), installed.txt
+  'release:<v>'/'main:<sha>', Main-Head via the GitHub API, Install-Package $want $commit (archive URL, --reinstall).
+  GUI upd_check branch kind 'main'. tests/test_selfupdate.py. Not yet tested on Windows (VM off): do before 1.11.0.
 - `pysyzygos/selfupdate.py` (2026-10-23, `pysyzygos update [--check]`, System tab top line): `repo_dir()` = the
   checkout the code runs from (.git); `status()` = git fetch, rev-list ahead/behind vs @{u}, dirty tracked files
   (porcelain, untracked ignored), commits, remote version.py and `changelog_head` (entries above this version) via

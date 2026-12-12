@@ -6,6 +6,30 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.10.1] "Beyond Horizons" - 2026-12-12
+
+### Added
+- Update channels for installed copies (`selfupdate.py`, Windows setup): the developer version without git, the
+  newest commit of GitHub's main, installed from GitHub's archive of that commit (`PySyzygos-Setup.cmd -Channel main`,
+  or `pysyzygos update --channel main`; back: `--channel release`). The System tab's Update button follows the install:
+  a git clone pulls, a PyPI install upgrades to the newest release, a main install reinstalls the newest commit of
+  main (the Windows setup in its own window; else uv tool / pipx / pip, keeping the extras), with the commits since
+  the installed one listed. The Windows setup remembers the channel (channel.txt) and the installed commit.
+
+### Fixed
+- `pysyzygos catalog nss` without the package pyarrow now says to install it (`uv sync --extra dr4`) instead of
+  ending with a traceback.
+- Downloads that hung on a trickling connection: ESA's DR4 range requests (catalog build, `catalog nss`) and the UCAC
+  zone files now give up after a deadline for the whole request (180 s / 600 s) and retry, with a log line; the
+  progress of `catalog nss` counts files as they finish. (A connection sending a byte now and then never reached the
+  read timeout, and closing it from a timer did not interrupt the read.)
+- GUI log: a long step shows that it is alive. A tool's progress line (the ones that update themselves, e.g. "files
+  200/1788") now appears at once and is updated in place (before, the GUI showed it only when the line was
+  finished, minutes later); when a job prints nothing for 30 s, a line says it is still running, for how long, and
+  that Stop ends it. `catalog nss` reports every 3 s with MB fetched, elapsed time and an estimate of the rest.
+- System tab, DR4 catalogs: a "binary-star orbits" line (built, with the counts, or not built) and a button "Build
+  binary-star orbits" (runs `catalog nss`, progress in the log; says when pyarrow is missing).
+
 ## [1.10.0] "Beyond Horizons" - 2026-12-12
 
 Release (GitHub, Zenodo, PyPI, Windows setup): everything since v1.8.2, the entries 1.8.3 to 1.9.3 below. Highlights:
@@ -23,18 +47,6 @@ Release (GitHub, Zenodo, PyPI, Windows setup): everything since v1.8.2, the entr
 - Several sites per event in one results list, Planets & Moons anywhere on Earth, the "twin?" mark of DR4 duplicates.
 - Checked against NASA's eclipse and transit catalogs, NASA's 1999 eclipse bulletin (1,469 places), IOTA's lunar
   predictions and the lunar occultation archive (VERIFICATION.md 7-10). User manual: chapter on the Moon tab.
-- `pysyzygos catalog nss` without the package pyarrow now says to install it (`uv sync --extra dr4`) instead of
-  ending with a traceback.
-- Downloads that hung on a trickling connection: ESA's DR4 range requests (catalog build, `catalog nss`) and the UCAC
-  zone files now give up after a deadline for the whole request (180 s / 600 s) and retry, with a log line; the
-  progress of `catalog nss` counts files as they finish. (A connection sending a byte now and then never reached the
-  read timeout, and closing it from a timer did not interrupt the read.)
-- GUI log: a long step shows that it is alive. A tool's progress line (the ones that update themselves, e.g. "files
-  200/1788") now appears at once and is updated in place (before, the GUI showed it only when the line was
-  finished, minutes later); when a job prints nothing for 30 s, a line says it is still running, for how long, and
-  that Stop ends it. `catalog nss` reports every 3 s with MB fetched, elapsed time and an estimate of the rest.
-- System tab, DR4 catalogs: a "binary-star orbits" line (built, with the counts, or not built) and a button "Build
-  binary-star orbits" (runs `catalog nss`, progress in the log; says when pyarrow is missing).
 
 ## [1.9.3] "Beyond Horizons" - 2026-12-12
 
@@ -2038,6 +2050,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.10.1]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
 [1.9.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
 [1.9.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0

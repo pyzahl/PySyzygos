@@ -1094,7 +1094,7 @@ def handlers(pg):
         pg.upd_info.text = "checking for updates ..."
         s = await run.io_bound(selfupdate.status)
         rel = s.get("release") or {}
-        pg.upd_rel.set_visibility(bool(rel.get("url")) and s.get("kind") != "pypi"
+        pg.upd_rel.set_visibility(bool(rel.get("url")) and s.get("kind") not in ("pypi", "main")
                                   and (s.get("kind") == "zip" or s.get("release_newer")))
         pg.upd_git.set_visibility(s.get("kind") == "zip")
         if rel.get("url"):
@@ -1113,6 +1113,16 @@ def handlers(pg):
                 pg.upd_info.classes(replace="text-sm text-amber-700")
             else:
                 pg.upd_info.text = (s.get("reason") or "up to date") + " \u00b7 installed from PyPI (x.y.0 releases)"
+                pg.upd_info.classes(replace="text-sm text-slate-600")
+        elif s.get("kind") == "main":
+            h = s.get("main") or {}
+            if s.get("possible"):
+                pg.upd_info.text = (f"newer developer version on GitHub: main {str(h.get('commit', ''))[:7]} "
+                                    f"(version {h.get('version', '?')}, {h.get('date', '')}): Update installs it")
+                pg.upd_info.classes(replace="text-sm text-amber-700")
+            else:
+                pg.upd_info.text = ((s.get("reason") or "up to date") + " \u00b7 the developer version (GitHub's "
+                                    "main, without git); back to the releases: pysyzygos update --channel release")
                 pg.upd_info.classes(replace="text-sm text-slate-600")
         elif s.get("kind") == "zip":
             pg.upd_info.text = ((f"release {rel.get('tag')} available: download it" if s.get("release_newer") else

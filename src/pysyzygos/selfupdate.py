@@ -8,6 +8,10 @@ How it was installed (install_kind):
     pypi  `pip install pysyzygos`, `uv tool install pysyzygos` or `pipx install pysyzygos`: the newest version on PyPI
           (only the x.y.0 releases go there, with their Zenodo DOI) against this one; the update runs the same tool
           (`uv tool upgrade`, `pipx upgrade`, else `<python> -m pip install -U`, or `uv pip` where the venv has no pip).
+    main  installed from GitHub's archive of a commit of main (Windows setup -Channel main, or `uv tool install
+          "pysyzygos @ https://github.com/pyzahl/PySyzygos/archive/<commit>.zip"`): the developer version without git;
+          the newest commit of main against this one, the update reinstalls that commit (the Windows setup in its own
+          window, else uv tool / pip). Switch with `pysyzygos update --channel main|release`.
     zip   an unpacked source folder without .git (GitHub's "Download ZIP" or a release archive): the newest GitHub
           release with its link; no update in place (switch the folder to git, or install from PyPI).
 
@@ -53,9 +57,19 @@ def _direct_url():
         return {}
 
 
+MAIN_ARCHIVE = re.compile(r"github\.com/pyzahl/PySyzygos/archive/(?:refs/heads/)?([0-9A-Za-z._-]+?)\.(?:zip|tar\.gz)$")
+
+
+def main_ref(du=None):
+    """The commit (or 'main') of an install from GitHub's archive (direct_url.json's url), else None."""
+    du = _direct_url() if du is None else du
+    m = MAIN_ARCHIVE.search(str((du or {}).get("url", "")))
+    return m.group(1) if m else None
+
+
 def install_kind():
-    """'git' (a clone), 'pypi' (installed from PyPI: pip, uv tool, pipx) or 'zip' (a source folder without git, or
-    anything else installed from a local folder or file)."""
+    """'git' (a clone), 'pypi' (installed from PyPI: pip, uv tool, pipx), 'main' (from GitHub's archive of a commit of
+    main) or 'zip' (a source folder without git, or anything else installed from a local folder or file)."""
     if repo_dir():
         return "git"
     if source_dir():                                               # a source folder (ZIP; uv run / pip -e there)
@@ -63,6 +77,8 @@ def install_kind():
     du = _direct_url()
     if du == {}:                                                   # from an index; no local folder or file
         return "pypi"
+    if main_ref(du):
+        return "main"
     return "zip"
 
 
@@ -95,6 +111,89 @@ def upgrade_command(prefix=None):
     if importlib.util.find_spec("pip") is None and shutil.which("uv"):
         return [shutil.which("uv"), "pip", "install", "--python", sys.executable, "-U", DIST]
     return [sys.executable, "-m", "pip", "install", "-U", DIST]
+
+
+def _extras():
+    """The optional extras installed now ('fast': Numba, 'dr4': pyarrow), kept by an update."""
+    import importlib.util
+    return [x for x, mod in (("fast", "numba"), ("dr4", "pyarrow")) if importlib.util.find_spec(mod) is not None]
+
+
+def main_spec(commit, extras=None):
+    """'pysyzygos[dr4] @ https://github.com/pyzahl/PySyzygos/archive/<commit>.zip'."""
+    ex = _extras() if extras is None else extras
+    return f"{DIST}{'[' + ','.join(ex) + ']' if ex else ''} @ {U.URL_GITHUB_ARCHIVE}{commit}.zip"
+
+
+def install_command(spec, prefix=None):
+    """The command that (re)installs spec in the way this install was made (uv tool, pipx, pip; as upgrade_command)."""
+    prefix = os.path.normcase(os.path.abspath(prefix or sys.prefix))
+    parts = prefix.replace("\\", "/").split("/")
+    if "uv" in parts and "tools" in parts and shutil.which("uv"):
+        return [shutil.which("uv"), "tool", "install", "--force", "--reinstall", spec]
+    if "pipx" in parts and shutil.which("pipx"):
+        return [shutil.which("pipx"), "install", "--force", spec]
+    import importlib.util
+    if importlib.util.find_spec("pip") is None and shutil.which("uv"):
+        return [shutil.which("uv"), "pip", "install", "--python", sys.executable, "--reinstall", spec]
+    return [sys.executable, "-m", "pip", "install", "--force-reinstall", spec]
+
+
+def main_head(timeout=15):
+    """dict(commit, date, subject, version) of the newest commit of main on GitHub, or None (offline)."""
+    from pysyzygos import net
+    try:
+        with net.urlopen(U.URL_GITHUB_MAIN_HEAD, timeout=timeout) as r:
+            d = json.load(r)
+        out = dict(commit=d["sha"], date=str(d.get("commit", {}).get("committer", {}).get("date", ""))[:10],
+                   subject=str(d.get("commit", {}).get("message", "")).splitlines()[0][:120] if d.get("commit") else "")
+        with net.urlopen(U.URL_VERSION_RAW, timeout=timeout) as r:
+            m = re.search(r'__version__\s*=\s*"([^"]+)"', r.read().decode("utf-8", "replace"))
+        out["version"] = m.group(1) if m else ""
+        return out
+    except Exception:
+        return None
+
+
+def main_commits(old, new, timeout=15):
+    """[(short hash, subject)] of the commits from old to new (GitHub compare), newest first; [] if unknown."""
+    from pysyzygos import net
+    try:
+        with net.urlopen(f"{U.URL_GITHUB_COMPARE}{old}...{new}", timeout=timeout) as r:
+            d = json.load(r)
+        return [(c["sha"][:7], str(c["commit"]["message"]).splitlines()[0][:120]) for c in d.get("commits", [])][::-1][:50]
+    except Exception:
+        return []
+
+
+def main_status(s, fetch=True, head=None, commits=None):
+    """status() for an install from main's archive: the newest commit of main against the installed one."""
+    ref = main_ref() or ""
+    s.update(kind="main", commit=ref)
+    s["command"] = ("Start menu -> PySyzygos -> Update PySyzygos" if windows_setup() else "")
+    h = head if head is not None else (main_head() if fetch else None)
+    s["main"] = h
+    if not h:
+        s.update(possible=False, behind=0, reason="no answer from GitHub (offline?)")
+        return s
+    same = bool(ref) and h["commit"].startswith(ref) if len(ref) >= 7 else False
+    if same:
+        s.update(possible=False, behind=0, remote_version=h["version"],
+                 reason=f"up to date (main {h['commit'][:7]}, {h['date']})")
+        return s
+    cs = commits if commits is not None else (main_commits(ref, h["commit"]) if fetch and len(ref) >= 7 else [])
+    s.update(possible=True, behind=len(cs) or 1, commits=cs, remote_version=h["version"], reason="")
+    if not s["command"]:
+        s["command"] = " ".join(os.path.basename(c) if i == 0 else c
+                                for i, c in enumerate(install_command(main_spec(h["commit"]))))
+    if fetch:
+        from pysyzygos import net
+        try:
+            with net.urlopen(U.URL_CHANGELOG_RAW, timeout=15) as r:
+                s["changelog"] = changelog_head(r.read().decode("utf-8", "replace"))
+        except Exception:
+            pass
+    return s
 
 
 def latest_pypi(timeout=15):
@@ -175,6 +274,8 @@ def status(fetch=True, repo=None, release=True):
     kind = "git" if repo else install_kind()
     if kind == "pypi":
         return pypi_status(s, fetch=fetch)
+    if kind == "main":
+        return main_status(s, fetch=fetch)
     rel = latest_release() if release else None
     s.update(release=rel, release_newer=bool(rel and version_tuple(rel["tag"]) > version_tuple(__version__)))
     if repo is None:
@@ -242,6 +343,50 @@ def pypi_status(s, fetch=True, latest=None):
     return s
 
 
+def _setup_window(setup, extra, popen=subprocess.Popen):
+    """Start the Windows setup's update in its own console (it ends PySyzygos, updates, starts it again)."""
+    ps = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "WindowsPowerShell", "v1.0",
+                      "powershell.exe")
+    popen([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", setup, "-Force", "-Restart", "-Pause"] + extra,
+          creationflags=0x00000010)                 # CREATE_NEW_CONSOLE: its own window, outlives this process
+
+
+def update_main(log=print, run=subprocess.run, popen=subprocess.Popen, channel=None):
+    """Reinstall the newest commit of main (or switch: channel 'main' from a PyPI install, 'release' back to PyPI).
+    Returns 0 on success."""
+    setup = windows_setup()
+    if channel == "release":
+        if setup:
+            _setup_window(setup, ["-Channel", "release"], popen)
+            log("update: the setup's window installs the newest release from PyPI and starts PySyzygos again")
+            return 0
+        cmd = install_command(DIST + ("[" + ",".join(_extras()) + "]" if _extras() else ""))
+        log("update: back to the releases (PyPI): " + " ".join(cmd))
+    else:
+        h = main_head()
+        if not h:
+            log("update: no answer from GitHub (offline?)")
+            return 1
+        ref = main_ref() or ""
+        if channel is None and len(ref) >= 7 and h["commit"].startswith(ref):
+            log(f"update: nothing to do: up to date (main {h['commit'][:7]})")
+            return 0
+        if setup:
+            _setup_window(setup, ["-Channel", "main"], popen)
+            log(f"update: the setup's window installs main {h['commit'][:7]} (version {h['version']}) and starts "
+                "PySyzygos again (the page reconnects by itself)")
+            return 0
+        cmd = install_command(main_spec(h["commit"]))
+        log(f"update: PySyzygos {__version__} -> main {h['commit'][:7]} (version {h['version']}): " + " ".join(cmd))
+    p = run(cmd, capture_output=True, text=True)
+    log((p.stdout or "")[-3000:] + (p.stderr or "")[-3000:])
+    if p.returncode != 0:
+        log("update: the install failed (see above); the installed version is unchanged")
+        return 1
+    log("update: done. Restart PySyzygos to use it (header: power button, Restart).")
+    return 0
+
+
 def update_pypi(log=print, run=subprocess.run, popen=subprocess.Popen):
     """Upgrade a PyPI install with the tool that made it. Returns 0 on success."""
     s = status(fetch=True)
@@ -250,10 +395,7 @@ def update_pypi(log=print, run=subprocess.run, popen=subprocess.Popen):
         return 0 if s.get("pypi") else 1
     setup = windows_setup()
     if setup:                                       # Windows setup: its update window ends PySyzygos, updates, restarts
-        ps = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "WindowsPowerShell", "v1.0",
-                          "powershell.exe")
-        popen([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", setup, "-Force", "-Restart", "-Pause"],
-              creationflags=0x00000010)             # CREATE_NEW_CONSOLE: its own window, outlives this process
+        _setup_window(setup, [], popen)
         log(f"update: PySyzygos {__version__} -> {s['remote_version']}: the setup's update window ends PySyzygos, "
             "installs the new version and starts it again (the page reconnects by itself)")
         return 0
@@ -273,6 +415,8 @@ def update(log=print, repo=None, deps=True):
     repo = repo or repo_dir()
     if repo is None and install_kind() == "pypi":
         return update_pypi(log)
+    if repo is None and install_kind() == "main":
+        return update_main(log)
     s = status(fetch=True, repo=repo, release=False)
     if s["kind"] != "git" or not s.get("possible"):
         log(f"update: not possible: {s.get('reason')}")
@@ -310,7 +454,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="pysyzygos update", description=__doc__.splitlines()[0])
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
     ap.add_argument("--check", action="store_true", help="only say what is available")
+    ap.add_argument("--channel", choices=["main", "release"], help="switch an installed (not git) PySyzygos: main = "
+                    "the newest commit of GitHub's main (the developer version, without git), release = PyPI's "
+                    "x.y.0 releases; the Update button then keeps it")
     a = ap.parse_args(argv)
+    if a.channel:
+        if repo_dir() or install_kind() == "zip":
+            sys.exit("update --channel: for installed copies (PyPI, Windows setup, main); a git clone follows its "
+                     "branch (git pull), a source folder: switch it to git")
+        return update_main(lambda *x: print(*x, flush=True), channel=a.channel)
     if a.check:
         s = status()
         print(json.dumps({k: v for k, v in s.items() if k != "changelog"}, indent=1))

@@ -39,6 +39,10 @@ URL_CHANGELOG_RAW = "https://raw.githubusercontent.com/pyzahl/PySyzygos/main/CHA
 URL_PYPI_JSON = "https://pypi.org/pypi/pysyzygos/json"                                       # selfupdate: newest on PyPI
 URL_PYPI_PAGE = "https://pypi.org/project/pysyzygos/"                                         # + <version>/
 URL_GITHUB_REPO = "https://github.com/pyzahl/PySyzygos"                                       # clone / developer version
+URL_GITHUB_ARCHIVE = "https://github.com/pyzahl/PySyzygos/archive/"                            # + <commit>.zip: the developer version without git (selfupdate 'main', Windows setup -Channel main)
+URL_GITHUB_MAIN_HEAD = "https://api.github.com/repos/pyzahl/PySyzygos/commits/main"            # selfupdate: the newest commit of main
+URL_GITHUB_COMPARE = "https://api.github.com/repos/pyzahl/PySyzygos/compare/"                  # + <old>...<new>: the commits between
+URL_VERSION_RAW = "https://raw.githubusercontent.com/pyzahl/PySyzygos/main/src/pysyzygos/version.py"   # selfupdate: main's version
 URL_MANUAL_PDF = "https://github.com/pyzahl/PySyzygos/releases/latest/download/pysyzygos_manual.pdf"  # gui About box
 URL_ZENODO_CATALOG_RECORD = "https://zenodo.org/api/records/23113337"           # concept record: newest version
 # mirrors of the ready-made catalog archives (starcat.fetch; the same file names, checked against the SHA-256 stored

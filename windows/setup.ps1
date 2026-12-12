@@ -15,6 +15,8 @@ What it does:
 
   PySyzygos-Setup.cmd                    install or update to the newest version on PyPI
   PySyzygos-Setup.cmd -Version 1.6.0     a given version
+  PySyzygos-Setup.cmd -Channel main      the developer version: the newest commit of GitHub's main (no git needed);
+                                         remembered, so Update keeps it; -Channel release: back to PyPI's releases
   PySyzygos-Setup.cmd -Uninstall         remove the program (keeps your data folder and its settings)
   PySyzygos-Setup.cmd -Uninstall -Purge  also remove the data-folder setting (the data folder itself stays)
   -Wheel X.whl                           install a local build (tests); -NoDesktop no desktop icon
@@ -26,6 +28,7 @@ param(
     [switch]$Uninstall,
     [switch]$Purge,
     [string]$Version = 'latest',
+    [ValidateSet('', 'release', 'main')][string]$Channel = '',
     [string]$Wheel = '',
     [switch]$NoDesktop,
     [switch]$NoSetup,
@@ -52,6 +55,9 @@ $DefaultData = Join-Path $env:USERPROFILE 'PySyzygos'
 $StartDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'PySyzygos'
 $DesktopDir = [Environment]::GetFolderPath('Desktop')
 $PsExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$ChannelFile = Join-Path $App 'channel.txt'          # 'release' or 'main' (Update keeps it)
+$RefFile = Join-Path $App 'installed.txt'            # what is installed: 'release:<version>' or 'main:<commit>'
+$Repo = 'pyzahl/PySyzygos'
 
 $env:UV_TOOL_DIR = $Tools
 $env:UV_TOOL_BIN_DIR = $Bin
@@ -168,6 +174,34 @@ function Installed-Version {
     return ''
 }
 
+function Get-Channel {
+    if ($Channel) { return $Channel }
+    if (Test-Path $ChannelFile) {
+        $c = (Get-Content $ChannelFile -Raw).Trim()
+        if ($c -eq 'main') { return 'main' }
+    }
+    return 'release'
+}
+
+function Installed-Ref {
+    if (Test-Path $RefFile) { return (Get-Content $RefFile -Raw).Trim() }
+    return ''
+}
+
+function Main-Head {
+    # the newest commit of main and its version (GitHub; no git needed)
+    try {
+        $c = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits/main" -UseBasicParsing `
+             -Headers @{ 'User-Agent' = 'PySyzygos-setup' }
+        $v = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/$Repo/$($c.sha)/src/pysyzygos/version.py" `
+             -UseBasicParsing -Headers @{ 'User-Agent' = 'PySyzygos-setup' }
+        $ver = if ([string]$v -match '__version__\s*=\s*"([^"]+)"') { $Matches[1] } else { '?' }
+        return @{ commit = [string]$c.sha; version = $ver }
+    } catch {
+        Fail "cannot reach GitHub (github.com): $($_.Exception.Message)"
+    }
+}
+
 function Latest-Version {
     if ($Wheel) { return 'local' }
     if ($Version -ne 'latest') { return $Version.TrimStart('v') }
@@ -180,12 +214,17 @@ function Latest-Version {
     }
 }
 
-function Install-Package([string]$want) {
+function Install-Package([string]$want, [string]$commit = '') {
     Step "PySyzygos $want (Python and the packages; the first time takes a few minutes)"
-    $spec = if ($Wheel) { "$Pkg @ $(([Uri](Resolve-Path $Wheel).Path).AbsoluteUri)" } else { "$Pkg==$want" }
-    # --refresh-package: uv's cached PyPI listing may predate a version published since the last install
+    $spec = if ($Wheel) { "$Pkg @ $(([Uri](Resolve-Path $Wheel).Path).AbsoluteUri)" }
+            elseif ($commit) { "$Pkg @ https://github.com/$Repo/archive/$commit.zip" }
+            else { "$Pkg==$want" }
+    # --refresh-package: uv's cached PyPI listing may predate a version published since the last install;
+    # --reinstall for main: always the files of that commit
     $uvArgs = @('tool', 'install', '--force', '--refresh-package', $Pkg, '--python-preference', 'only-managed',
-                '--python', '3.12', $spec)
+                '--python', '3.12')
+    if ($commit) { $uvArgs += '--reinstall' }
+    $uvArgs += $spec
     # uv's hint that its folder is not on PATH is left out: the setup keeps it private on purpose
     Invoke-Native { & $Uv @uvArgs 2>&1 | ForEach-Object { "$_" } |
                     Where-Object { $_ -notmatch 'is not on your PATH|uv tool update-shell|^\s*`?\$env:PATH' } |
@@ -311,14 +350,28 @@ if ($Uninstall) {
 New-Item -ItemType Directory -Force -Path $App | Out-Null
 Get-Uv
 $before = Installed-Version
-$want = Latest-Version
-if ($before -and $want -ne 'local' -and $before -eq $want) {
-    Step "PySyzygos $before is the newest version: nothing to install"
+$chan = Get-Channel
+$had = Installed-Ref
+if ($chan -eq 'main' -and -not $Wheel) {
+    $h = Main-Head
+    $want = "$($h.version) (developer version: main $($h.commit.Substring(0, 7)))"
+    $ref = "main:$($h.commit)"
+    $commit = $h.commit
 } else {
-    if ($before) { Say "   installed: $before, new: $want" }
-    Ensure-Closed 'the setup'
-    Install-Package $want
+    $want = Latest-Version
+    $ref = "release:$want"
+    $commit = ''
 }
+$same = if ($chan -eq 'main') { $had -eq $ref } else { $before -and $want -ne 'local' -and $before -eq $want -and $had -notlike 'main:*' }
+if ($same) {
+    Step "PySyzygos $want is the newest: nothing to install"
+} else {
+    if ($before) { Say "   installed: $before $(if ($had -like 'main:*') { '(developer version)' }), new: $want" }
+    Ensure-Closed 'the setup'
+    Install-Package $want $commit
+    Set-Content -Path $RefFile -Value $ref -Encoding ASCII
+}
+Set-Content -Path $ChannelFile -Value $chan -Encoding ASCII
 Install-Shortcuts
 
 $ready = Data-Ready

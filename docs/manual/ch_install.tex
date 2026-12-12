@@ -16,6 +16,9 @@ and an internet connection for the first runs. Later, a search can run without a
   git clone + uv & everyone who can use a terminal; the developer version & one click, \gui{Update} in
     \tab{System} \\
   PyPI (\cmd{uv tool install pysyzygos}) & releases only (1.6.0 and later) & \cmd{uv tool upgrade pysyzygos} \\
+  the developer version without git (\cmd{-Channel main} for the Windows setup file, or
+    \cmd{pysyzygos update -{}-channel main}) & testers: every fix between releases, installed like a release &
+    \gui{Update} in \tab{System}: the newest commit of GitHub's main \\
   ZIP download & no git available & by hand (switching to git later keeps your data) \\
   \bottomrule
 \end{tabularx}
@@ -25,7 +28,9 @@ Download \file{PySyzygos-Setup.cmd} from the latest GitHub release and double-cl
 of \emph{uv} and Python in your user folder, without administrator rights and without changing your PATH. It then
 installs PySyzygos, adds Start menu entries (PySyzygos, Observation Manager, Data setup, Check installation,
 Update, Uninstall) and a desktop icon, and starts the data setup. Closing the PySyzygos console window stops the
-program. Uninstalling keeps your data folder.
+program. Uninstalling keeps your data folder. \gui{Update} installs the newest release; to follow the developer
+version instead, run the setup file once with \cmd{-Channel main} (\cmd{-Channel release} goes back): \gui{Update} then
+installs the newest commit of GitHub's main.
 
 \subsection{Linux and macOS (and Windows by hand): git and uv}
 \begin{enumerate}

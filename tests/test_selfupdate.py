@@ -104,6 +104,42 @@ try:
     assert S.pypi_status(dict(), fetch=False, latest=None)["command"].startswith("Start menu")
     S.windows_setup = ws
     S.status = st_orig
+    # 'main': installed from GitHub's archive of a commit of main (the developer version without git)
+    S.repo_dir, S.source_dir = (lambda: None), (lambda: None)
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    S._direct_url = lambda: {"url": f"https://github.com/pyzahl/PySyzygos/archive/{sha}.zip", "archive_info": {}}
+    assert S.install_kind() == "main" and S.main_ref() == sha
+    assert S.main_ref({"url": "https://github.com/pyzahl/PySyzygos/archive/refs/heads/main.zip"}) == "main"
+    assert S.main_ref({"url": "file:///tmp/x.whl"}) is None
+    S.windows_setup = lambda *a, **k: None
+    head = dict(commit=sha, date="2026-12-12", subject="x", version="99.1.0")
+    st = S.main_status(dict(), fetch=False, head=head)
+    assert st["kind"] == "main" and not st["possible"] and st["reason"].startswith("up to date"), st
+    new = dict(head, commit="fedcba9876543210fedcba9876543210fedcba98", version="99.1.1")
+    st = S.main_status(dict(), fetch=False, head=new, commits=[("fedcba9", "a fix"), ("aaaaaaa", "another")])
+    assert st["possible"] and st["behind"] == 2 and st["remote_version"] == "99.1.1" and "fedcba98" in st["command"], st
+    assert S.main_spec("abc", extras=["dr4"]) == "pysyzygos[dr4] @ https://github.com/pyzahl/PySyzygos/archive/abc.zip"
+    S.shutil.which = lambda n: f"/bin/{n}"
+    assert S.install_command("X @ u", "/home/u/.local/share/uv/tools/pysyzygos")[1:] == ["tool", "install", "--force",
+                                                                                         "--reinstall", "X @ u"]
+    S.shutil.which = which
+    # update: a newer commit -> reinstall it (uv/pip), or the Windows setup with -Channel main; up to date -> nothing
+    mh = S.main_head
+    S.main_head = lambda timeout=15: new
+    ran = []
+    assert S.update_main(log=lambda *a: None, run=lambda cmd, **k: ran.append(cmd) or P()) == 0
+    assert ran and ran[0][-1].endswith("fedcba9876543210fedcba9876543210fedcba98.zip"), ran
+    S.main_head = lambda timeout=15: head
+    assert S.update_main(log=lambda *a: None, run=lambda cmd, **k: 1 / 0) == 0          # up to date: nothing run
+    S.windows_setup = lambda *a, **k: "C:\\setup.ps1"
+    S.main_head = lambda timeout=15: new
+    started = []
+    assert S.update_main(log=lambda *a: None, run=lambda cmd, **k: 1 / 0, popen=lambda cmd, **k: started.append(cmd)) == 0
+    assert started[0][-2:] == ["-Channel", "main"], started
+    started = []                                                    # back to the releases
+    assert S.update_main(log=lambda *a: None, run=lambda cmd, **k: 1 / 0, popen=lambda cmd, **k: started.append(cmd),
+                         channel="release") == 0 and started[0][-2:] == ["-Channel", "release"]
+    S.main_head, S.windows_setup = mh, ws
 finally:
     S.repo_dir, S.source_dir, S._direct_url = orig
 print("SELFUPDATE TESTS PASSED")

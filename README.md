@@ -6,7 +6,7 @@
 > An occultation is one: for a few seconds the observer, the asteroid and the star stand in one line. Up to version
 > 0.18 the project was called PyOccult.
 
-Python Occultation Searcher by PyZahl (C) 2026, version 1.10.0 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
+Python Occultation Searcher by PyZahl (C) 2026, version 1.10.1 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
 The version and its code name (it changes at major milestones) are kept in `pysyzygos/version.py`; the GUI header and
 its **About** box show both, the report and `--version` of every tool show the version. What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). How the predictions were verified: [VERIFICATION.md](VERIFICATION.md).
@@ -201,6 +201,9 @@ you can read in Notepad).
 - **Update:** Start menu → *Update PySyzygos*, or run the setup file again; it installs the newest release from
   PyPI. The System tab's **Update** button does the same (it opens the setup's window,
   which closes PySyzygos, updates it and starts it again).
+- **The developer version** (fixes between releases, for testers): run `PySyzygos-Setup.cmd -Channel main` once (or
+  `pysyzygos update --channel main` in the PySyzygos command prompt). It installs the newest commit of GitHub's main,
+  no git needed; from then on Update keeps doing so. `-Channel release` goes back to the releases.
 - **Uninstall:** Start menu → *Uninstall PySyzygos*. Your data folder stays (sites, settings, catalog, results);
   delete it by hand if you no longer need it.
 
@@ -221,17 +224,18 @@ The setup gets the releases (PyPI). For the developer version with every patch, 
 > `~/.bashrc`: `alias pysyzygos=~/PySyzygos/.venv/bin/pysyzygos` (with your folder), or with uv
 > `alias pysyzygos='uv run --project ~/PySyzygos pysyzygos'`, which also works from any folder.
 
-## Releases or the developer version: three ways
+## Releases or the developer version: the ways to install
 
 | | What you get | Install | Update |
 |---|---|---|---|
 | **PyPI** (from 1.6.0 on) | the releases (x.y.0, each with its Zenodo DOI) | `uv tool install pysyzygos` (recommended: uv brings its own Python) or `pipx install pysyzygos` (or `pip install pysyzygos` in a venv), then `pysyzygos setup` | `pysyzygos update` or the System tab's **Update**: runs `uv tool upgrade` / `pipx upgrade` / `pip install -U`, whichever made the install |
 | **git clone** (below) | the developer version: every fix as soon as it is committed | `git clone`, then `uv run pysyzygos` | System tab **Update** or `pysyzygos update` (`git pull --ff-only`, the packages with it) |
+| **main, without git** (testers) | the developer version, as a clone gets it, but installed like a release | Windows: `PySyzygos-Setup.cmd -Channel main`; elsewhere: `pysyzygos update --channel main` from a PyPI install (or `uv tool install "pysyzygos @ https://github.com/pyzahl/PySyzygos/archive/main.zip"`) | System tab **Update** or `pysyzygos update`: reinstalls the newest commit of main (the commits since yours are listed); back to the releases: `--channel release` (Windows: `-Channel release`) |
 | ZIP from GitHub (least suggested) | the version of the day you downloaded | unpack, then `uv run pysyzygos` | by hand only: a new ZIP; better [switch it to git](#installed-from-the-zip-switch-to-git) or install from PyPI |
 
 `uv tool` and `pipx` give PySyzygos its own environment and put the `pysyzygos` command on your PATH; plain `pip
 install` into the system Python is refused on many current systems ("externally-managed-environment"). The System
-tab says which of the three it is and what is newer. A PyPI install keeps your data in its own data
+tab says which kind of install it is and what is newer. A PyPI install keeps your data in its own data
 folder (`~/PySyzygos` unless setup is told otherwise), so moving from PyPI to a clone or back keeps everything: point
 the new install at the same folder (`pysyzygos setup --home <folder>`). On Windows, close PySyzygos before an update
 from a terminal if the upgrade cannot replace `pysyzygos.exe`.
