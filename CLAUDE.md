@@ -42,6 +42,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   v1.8.2 (2026-12-03): a special intermediate release for Gaia DR4 (user's decision; patch versions are normally
   not released): tag, Zenodo, PyPI, Windows setup and both PDFs like an x.y.0; CHANGELOG [1.8.1] and [1.8.2] both
   compare v1.8.0...v1.8.2 (1.8.1 was not released on its own).
+  v1.10.1 (2026-12-12): published to PyPI by hand, out of release (user's decision: Windows setup and PyPI installs
+  get the post-release fixes): `gh workflow run pypi.yml --ref main -f target=pypi`, no tag, no GitHub release, no
+  Zenodo DOI; CHANGELOG [1.10.1] compares v1.10.0...main. PyPI's project JSON is cached for minutes (the version's own
+  /pypi/pysyzygos/<v>/json shows it at once).
   v1.5.0 was never tagged: v1.5.1 (2026-10-30) is the release after v1.4.0 and carries 1.5.0 (CHANGELOG
   [1.5.0] links the compare v1.4.0...v1.5.1).
   Before each 1.x.0 release (user, 2026-12-03): bring docs/manual and README (+ GETTING_STARTED, OBSERVATION-MANAGER,
