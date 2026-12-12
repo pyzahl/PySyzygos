@@ -6,7 +6,7 @@
 > An occultation is one: for a few seconds the observer, the asteroid and the star stand in one line. Up to version
 > 0.18 the project was called PyOccult.
 
-Python Occultation Searcher by PyZahl (C) 2026, version 1.9.3 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
+Python Occultation Searcher by PyZahl (C) 2026, version 1.10.0 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
 The version and its code name (it changes at major milestones) are kept in `pysyzygos/version.py`; the GUI header and
 its **About** box show both, the report and `--version` of every tool show the version. What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). How the predictions were verified: [VERIFICATION.md](VERIFICATION.md).
@@ -60,7 +60,7 @@ a local web interface to plan and run all tasks for easy event exploration. New 
 - [Searching anywhere on Earth](#searching-anywhere-on-earth)
 - [Report: event list, maps and previews](#report-event-list-maps-and-previews)
 - [GUI step by step, with screenshots](GETTING_STARTED.md) (Getting started: from the install to a first prediction)
-- [User manual (PDF, v1.8.2)](https://github.com/pyzahl/PySyzygos/releases/download/v1.8.2/pysyzygos_manual.pdf): the workflow and every option, filter and export (LaTeX source in [docs/manual](docs/manual): `make` there)
+- [User manual (PDF, v1.10.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.10.0/pysyzygos_manual.pdf): the workflow and every option, filter and export (LaTeX source in [docs/manual](docs/manual): `make` there)
 - [Server mode](SERVER_MODE.md) (the GUI from the observatory computer or a phone; the favorites API for programs)
 - [Contributing](#contributing)
 - [License](#license)
@@ -1150,6 +1150,12 @@ download; another limit is rebuilt from ESA's files.
 **Other catalog sources.** The search does not care where a catalog comes from: any folder with the files described at
 the top of `pysyzygos/starcat.py` (catalog.json, offsets, core, fast movers, optional parts) is found and can be
 selected. A converter for another source only has to write that layout (the Gaia DR4 build below is one).
+
+**The brightest stars.** Gaia lacks Aldebaran, Antares, Regulus, Pollux and others, and measures some bright stars
+poorly; PySyzygos adds them from Hipparcos and USNO (`brightstars.py`, shipped; config `bright_stars`), marked
+"Hipparcos/USNO" with their size where they are disks (Betelgeuse 43 mas). The search and full picks use them; a
+pick with a pre-screen built before them (2026-12-09) skips them unless **Bright-star pass** is ticked in the Pick
+tab (`--bright-pass`, config `pick_bright_pass`; about 2 minutes for 20 days, rare events).
 
 ### Gaia DR4 catalogs (experimental)
 

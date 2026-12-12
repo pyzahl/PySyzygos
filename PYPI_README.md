@@ -6,7 +6,7 @@
 
 **Stellar occultations by asteroids, planets and moons: precise predictions for your own observing site, and the
 whole shadow path on the Earth; and the Moon, eclipses and transits too.** PySyzygos finds the events your telescope can catch and computes each one to
-scientific precision: JPL orbits (or Lucky Star's NIMA for TNOs), a local Gaia DR3 star catalog with full
+scientific precision: JPL orbits (or Lucky Star's NIMA for TNOs), a local Gaia star catalog (DR3, or DR4) with full
 astrometric corrections, the exact geometry in a fundamental plane through your site. For every event it also traces
 the full path on the Earth (center line, limits, uncertainty band), and it can search anywhere on Earth.
 

@@ -11,18 +11,23 @@ authors:
     alias: pyzahl
 license: GPL-3.0-or-later
 doi: 10.5281/zenodo.23149371
-version: "1.9.3"
+version: "1.10.0"
 repository-code: "https://github.com/pyzahl/PySyzygos"
 abstract: >-
   Occultation predictor in Python (called PyOccult up to version 0.18; syzygos, Greek
   "yoked together": observer, asteroid and star in one line): finds asteroid occultations of Gaia DR3 stars for an observer site (JPL Horizons orbits, NAIF SPICE,
-  a local magnitude-limited Gaia catalog), with an all-asteroid target pick, shadow paths
-  with 1- and 3-sigma limits, event previews and a local web interface; also occultations
-  by planets and their moons with disappearance and reappearance times. Validated against
-  Occult Watcher Cloud and Occult as independent references.
+  a local magnitude-limited Gaia catalog, DR3 or DR4), with an all-asteroid target pick, shadow
+  paths with 1- and 3-sigma limits, event previews and a local web interface; also occultations
+  by planets and their moons, lunar occultations and grazes on the real lunar limb (LRO LOLA),
+  solar and lunar eclipses, and transits of Mercury and Venus. Validated against Occult Watcher
+  Cloud and Occult as independent references, against the IOTA occultation archive, and against
+  NASA's eclipse and transit predictions.
 keywords:
   - asteroid occultation
   - Gaia DR3
+  - Gaia DR4
+  - lunar occultation
+  - solar eclipse
   - SPICE
   - IOTA
   - occultation prediction

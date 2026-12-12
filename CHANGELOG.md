@@ -6,6 +6,24 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.10.0] "Beyond Horizons" - 2026-12-12
+
+Release (GitHub, Zenodo, PyPI, Windows setup): everything since v1.8.2, the entries 1.8.3 to 1.9.3 below. Highlights:
+
+- **The Moon** (new Moon tab): lunar occultations of stars (Gaia and Hipparcos, so Aldebaran, Antares, Regulus,
+  Spica too) on the real lunar limb (LRO LOLA heights), grazes with limit lines, profile diagrams and maps, the
+  planets and their moons behind the Moon (four contacts), solar eclipses (contacts, phases, world map with the
+  path, Baily's beads with exposure times), lunar eclipses; at the site or anywhere on Earth, windows up to 100 years.
+- **Transits of Mercury and Venus** (Planets & Moons tab).
+- **Gaia DR4** additions: satellite candidates of asteroids ("+moon?"), exoplanet host stars ("planet?"), the motion
+  of binary stars (orbits applied, accelerations as uncertainty), asteroid types and shapes for better sizes.
+- **Sizes from the best source**: occultations first, then the infrared surveys, then H with a measured or Gaia-based
+  albedo.
+- **The brightest stars** for asteroid occultations (Hipparcos/USNO for the stars Gaia lacks).
+- Several sites per event in one results list, Planets & Moons anywhere on Earth, the "twin?" mark of DR4 duplicates.
+- Checked against NASA's eclipse and transit catalogs, NASA's 1999 eclipse bulletin (1,469 places), IOTA's lunar
+  predictions and the lunar occultation archive (VERIFICATION.md 7-10). User manual: chapter on the Moon tab.
+
 ## [1.9.3] "Beyond Horizons" - 2026-12-12
 
 ### Added
@@ -2008,13 +2026,14 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
-[1.9.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
-[1.9.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
-[1.9.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
-[1.9.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
-[1.8.5]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
-[1.8.4]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
-[1.8.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.10.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
+[1.9.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
+[1.9.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
+[1.9.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
+[1.9.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
+[1.8.5]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
+[1.8.4]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
+[1.8.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
 [1.8.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2
 [1.8.1]: https://github.com/pyzahl/PySyzygos/compare/v1.8.0...v1.8.2
 [1.8.0]: https://github.com/pyzahl/PySyzygos/compare/v1.7.0...v1.8.0

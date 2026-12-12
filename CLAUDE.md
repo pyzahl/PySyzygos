@@ -49,7 +49,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (throwaway GUI + made-up Sardinien site, never real sites or paths; example events: Didymos 2026-04-16).
   Each 1.x.0 GitHub release also carries docs/math/pysyzygos_math.pdf as an asset (`make` in docs/math: formula
   check + build; the PDF is not in git, decided 2026-10-20: a committed PDF goes stale).
-  With each such release update the PDF links at the top of ABOUT.md (tag in the URL and the link text; now v1.8.2: the math
+  With each such release update the PDF links at the top of ABOUT.md (tag in the URL and the link text; now v1.10.0: the math
   slides and, since 1.8.0, the user manual docs/manual/pysyzygos_manual.pdf, also linked in the README's contents; both
   attached to the release).
   GitHub releases (tag -> Zenodo DOI) only for 1.x.0 (user's rule, 2026-10-19: not too often); patch versions
