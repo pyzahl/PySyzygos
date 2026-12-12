@@ -219,6 +219,10 @@ the path automatically against a path listing exported from Occult.
 
 **That's it.** Next time: `uv run pysyzygos`, and run a new pick when your window has passed.
 
+**More to explore:** the **Planets & Moons** tab (occultations by planets and their moons, and transits of Mercury and
+Venus) and the **Moon** tab (lunar occultations and grazes, solar and lunar eclipses) need no pick: choose a window
+and run. See the README, "Planets and moons" and "The Moon, eclipses and transits".
+
 
 ---
 

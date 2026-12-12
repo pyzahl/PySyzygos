@@ -11,8 +11,10 @@ The version and its code name (it changes at major milestones) are kept in `pysy
 its **About** box show both, the report and `--version` of every tool show the version. What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). How the predictions were verified: [VERIFICATION.md](VERIFICATION.md).
 
-Experimental occultation search tool for asteroids, planets and their moons, built with Python, Astropy, SpiceyPy and
-NiceGUI: a local web interface to plan and run all tasks for easy event exploration. New here? Start with the
+An occultation prediction and verification tool, mainly for asteroid occultations of Gaia stars, that also covers
+the other occultation-type events of the Solar System: occultations by planets and their moons, lunar occultations and
+grazes, solar and lunar eclipses, and transits of Mercury and Venus. Built with Python, Astropy, SpiceyPy and NiceGUI:
+a local web interface to plan and run all tasks for easy event exploration. New here? Start with the
 [Quick start](#quick-start).
 
 ## Contents
@@ -51,6 +53,7 @@ NiceGUI: a local web interface to plan and run all tasks for easy event explorat
 - [Observation reports (separate GUI)](#observation-reports-separate-gui)
 - [Observation Manager](OBSERVATION-MANAGER.md) (observation reports; PyStarLight's video analysis imported directly; chord plots)
 - [Planets and moons](#planets-and-moons)
+- [The Moon, eclipses and transits](#the-moon-eclipses-and-transits)
 - [Double and variable stars (WDS, AAVSO VSX)](#double-and-variable-stars-wds-aavso-vsx)
 - [Occult data (optional add-on)](#occult-data-optional-add-on)
   - [Observed events in the Results tab, and our predictions checked against them](#observed-events-in-the-results-tab-and-our-predictions-checked-against-them)
@@ -102,6 +105,8 @@ everything: `pysyzygos` (the web interface) or `pysyzygos <command>`, e.g. `pysy
 |---|---|
 | `pysyzygos/search.py` | the search: finds star occultations by your targets (asteroids, planets, moons) for your site; stores them in the results database `pysyzygos.db` and writes the current list as `hits_log.csv` |
 | `pysyzygos/bodies.py` | planets and moons as targets (`P:Jupiter`, `M:Io`, ...): the satellite table, ephemeris kernels from Horizons or NAIF, sizes and brightness |
+| `pysyzygos/lunar.py` | the Moon tab (`pysyzygos moon`): lunar occultations of stars at the site, with `limb.py` (the LOLA limb profile), `graze.py` (graze limits), `moonbodies.py` (planets behind the Moon), `eclipse.py` and `beads.py` (solar eclipses, Baily's beads), `lunareclipse.py` (lunar eclipses), `moonearth.py` (anywhere on Earth), `moonpreview.py` and `moonmap.py` (pictures and maps) |
+| `pysyzygos/transit.py` | transits of Mercury and Venus across the Sun (`pysyzygos transits`; Planets & Moons tab) |
 | `pysyzygos/db.py` | the results database (`pysyzygos.db`, SQLite): runs, events, contact times, favorites |
 | `pysyzygos/exports.py` | the CSV downloads of the GUI tables, with the columns of `csv_exports.py` |
 | `pysyzygos_config.py` | your run configuration (window, targets, limits, output), in the PySyzygos folder; created from `pysyzygos/templates/pysyzygos_config.py` |
@@ -124,7 +129,7 @@ everything: `pysyzygos` (the web interface) or `pysyzygos <command>`, e.g. `pysy
 | `pysyzygos/owc_check.py` | regression check against an OWC search result you paste into `owc_reference.txt` (private) |
 | supporting modules | `pysyzygos/corridor.py` (star corridor), `pysyzygos/screen.py` + `pysyzygos/orbits.py` (pick tool engine), `pysyzygos/preview.py` (event preview image), `pysyzygos/globe.py` (whole-Earth plot), `pysyzygos/doubles.py` (close and double stars), `pysyzygos/binaries.py` (asteroid satellites), `pysyzygos/occultations.py` (earlier occultations), `pysyzygos/sbdb.py` (asteroid size cache), `pysyzygos/cameras.py` (sensor list), `pysyzygos/kernels.py` (kernel download), `pysyzygos/geo.py` (place and IP lookup), `pysyzygos/runner.py` (runs with per-run settings) |
 
-See [ABOUT.md](ABOUT.md) for the computations, data sources and open points, and
+See [ABOUT.md](ABOUT.md) for the computations, data sources and known limitations, and
 [VERIFICATION.md](VERIFICATION.md) for how the predictions were checked against OccultWatcher Cloud and Occult
 (same stars, times within a few seconds) and the differences found. The computation step by step, as slides with
 numbered formulas (each cited in the code that implements it, `# Math: FP.2`): [docs/math](docs/math) (LaTeX
@@ -159,7 +164,9 @@ everything, guides you through the data setup and opens PySyzygos in your browse
    * **Site**: your position (map, place name or MPC observatory code) and your telescope and camera.
    * **Pick**: choose a window and **Run pick**: all asteroids are screened for events at your site (a few
      minutes; saved and reused for that window).
-   * **Planets & Moons** (optional): tick planets and moons and run; no pick needed.
+   * **Planets & Moons** (optional): tick planets and moons and run; no pick needed. Transits of Mercury and Venus
+     are searched here too.
+   * **Moon** (optional): lunar occultations of stars and planets, grazes, solar and lunar eclipses.
    * **Search**: **Run search**: exact predictions for the picked asteroids, with maps and previews.
    * **Results**: the event list with Map, Preview, Globe and KML, KStars and Stellarium pointing, and ☆ to keep an
      event.
@@ -168,7 +175,7 @@ everything, guides you through the data setup and opens PySyzygos in your browse
    installs new dependencies by itself).
 
 The rest of this README goes into detail: installing with pip, the data folder, sites, the catalog, the pick, the
-GUI, planets and moons, and the report.
+GUI, planets and moons, the Moon and eclipses, and the report.
 
 # Install
 
@@ -451,7 +458,7 @@ The star catalog holds all Gaia DR3 stars to a magnitude limit (G <= 16 by defau
 |---|---|---|---|
 | core | 2.4 GB | positions, parallaxes, proper motions, G, flags (incl. the high-RUWE and 2-parameter stars, marked) | yes |
 | quality | 1.6 GB | Gaia's RUWE, errors and correlations, double-star flags: the star's error ellipse and double-star hints without network | recommended (default) |
-| extras | 0.8 GB | BP/RP magnitudes (colour), radial velocity, Teff: for a star-size model later | optional |
+| extras | 0.8 GB | BP/RP magnitudes (the stars' colors in the previews), radial velocity, Teff | optional |
 
 It can be installed two ways, with the same result:
 
@@ -766,6 +773,8 @@ commands" at the top of Install). The site is
 | choose | `pysyzygos pick --start 2026-10-01 --days 20` | screen all asteroids for events at the site; writes `pick_events.csv`, `targets.py` and the saved pick in `picks/` |
 | predict | `pysyzygos search` | exact search for the targets (the saved pick of the site covering the window, else `targets.py`); adds the events to the current results list in `pysyzygos.db`, writes it as `hits_log.csv`, and `maps/` |
 | present | `pysyzygos report hits_log.csv` | HTML event list with maps and previews (`hits_report.html`) |
+| Moon | `pysyzygos moon --start 2027-01-01 --days 30 --planets --eclipses --lunar-eclipses` | lunar occultations, grazes (`--grazes`), planets behind the Moon, solar and lunar eclipses at the site (`--earth`: anywhere on Earth); report `moon_report.html` |
+| transits | `pysyzygos transits --years 50` | transits of Mercury and Venus at the site (`--earth`: all of them) |
 | planets | `pysyzygos run search '{"targets": ["P:Jupiter", "M:Io"], "results_list": "bodies", "hits_output_cvs_file": "bodies_log.csv"}'` then `pysyzygos report bodies_log.csv -o bodies_report.html --layout bodies` | planets and moons as the Planets & Moons tab runs them |
 | point | `pysyzygos stellarium <ra> <dec> <utc> [fov]`, `pysyzygos kstars ...` | point Stellarium or KStars at a position and time |
 | check | `pysyzygos owc-check --ref owc_reference.txt` | rerun an OWC search result you saved as text and compare event by event (`--sea-level`: compute at elevation 0, as OWC online does) |
@@ -1087,8 +1096,8 @@ stars, positions within 0.0001 mas, the same events to 1 ms). The parts:
   non-single-star code and multi-peak fraction. With it the search gives each event the star's error ellipse and
   Gaia's double-star hints at once, also without network, and asks the Gaia archive only about neighbours fainter
   than the catalog (stars at least 5 mag brighter than the catalog limit are not asked at all).
-* **extras** (10 bytes, 0.8 GB): BP and RP magnitudes, radial velocity, Teff: not used yet (a star-size model is
-  planned).
+* **extras** (10 bytes, 0.8 GB): BP and RP magnitudes (the stars' colors in the previews), radial velocity (used for
+  Gaia DR4 catalogs), Teff.
 * **xref** (12 bytes): the star's UCAC4, Tycho-2 and Hipparcos numbers, so results and favorites name a star as
   Occult and OccultWatcher do ("UCAC4 573-029535"), with the Gaia DR3 number and the others in the hover text.
   Built here when no ready-made archive is available: `pysyzygos catalog xref` (UCAC4's 900 zone files, ~9 GB,
@@ -1143,8 +1152,8 @@ selected. A converter for another source only has to write that layout (the Gaia
 
 ### Gaia DR4 catalogs (experimental)
 
-> **EXPERIMENTAL, to be tested.** Gaia DR4 was released on 2026-12-02. PySyzygos can build and use a DR4 catalog
-> next to the DR3 ones; compare its events with a DR3 catalog's before relying on them.
+> **Experimental.** Gaia DR4 was released on 2026-12-02. PySyzygos can build and use a DR4 catalog next to the DR3
+> ones; compare its events with a DR3 catalog's before relying on them.
 
 **Download it ready-made** (G 16, from the project's mirror, about 3.9 GB with all parts): System tab, Star catalog,
 **Check online** under "Ready-made catalogs": the Gaia DR4 line shows the parts and sizes; choose the parts and
@@ -1605,6 +1614,7 @@ pysyzygos --port 8090 --no-browser
   selected one's events appear in a sortable table, with the target asteroids marked. **Use for search** sets the
   search window to that pick's window. **Reload** rereads the list (e.g. after a pick on the command line).
 * **Planets & Moons**: see "Planets and moons" below.
+* **Moon**: see "The Moon, eclipses and transits" below.
 * **Search**: window, targets (the saved pick of the selected site that covers the window, or typed in), **Star G
   limit** (default from the site's telescope, capped at the catalog), minimum drop, maps and previews, the astrometric corrections (stellar parallax, light deflection; both on by default),
   then **Run search**. A line says which saved pick the search will use, or that none
@@ -1732,7 +1742,35 @@ pysyzygos.bodies` lists them).
   limit). Saturn's rings and the planets' atmospheres are not modelled (the shadow is the planet's disk).
 * Offline kernels (`--planet-kernels`): Jupiter `jup365.bsp`, Saturn `sat441.bsp`, Neptune `nep097.bsp`, Pluto
   `plu060.bsp`, Mars `mar099.bsp`; Uranus only via Horizons (NAIF splits it per moon, up to 2 GB each).
-* Coming: Earth's Moon; later solar eclipses (contacts C1-C4).
+* Earth's Moon, eclipses and transits: next section.
+
+## The Moon, eclipses and transits
+
+The GUI tab **Moon** (after Planets & Moons) predicts what the Moon covers, at the selected site or **anywhere on
+Earth**, in a list of its own (`moon_log.csv`, `moon_report.html`; anywhere on Earth: `moon_earth_log.csv`):
+
+* **Stars**: the disappearance (D) and reappearance (R) of each star at the Moon's limb, with position and cusp
+  angles, bright or dark limb, the Moon's phase and altitude. Stars from the local Gaia catalog and, for the
+  brightest ones Gaia lacks or measures poorly (Aldebaran, Spica, Antares, Regulus, ...), from Hipparcos (System tab).
+  With the **lunar limb profile** installed (System tab: LRO LOLA heights, 0.53 GB) the times follow the real limb.
+  Against IOTA's predictions in the RASC Observer's Handbook 2026: all 593 events of its 18 stations found, and on the
+  profile the times agree to a median of 0.3 s (spread 1.7 s).
+* **Grazes**: the graze limit line, a profile diagram of the star's track over the lunar mountains, a map; with
+  **Grazes within the site's reach**, also grazes whose limit passes near the site.
+* **Planets and their moons** behind the Moon: the four contacts of the disk on the limb profile.
+* **Solar eclipses**: C1-C4, magnitude, coverage, the phases as pictures, a world map with the central path, and on
+  request Baily's beads on the LOLA limb with exposure times for the site's telescope.
+* **Lunar eclipses**: the penumbral and umbral contacts, magnitudes, the Moon's path through the shadow, where it is
+  seen.
+
+Each event has a preview (the Moon or the Sun at the contact, with the star's track), and the brightest a map.
+Windows of up to 100 years are allowed (planets and eclipses: a few seconds per year; stars with the exact limb about
+2.5 minutes per year). **Transits of Mercury and Venus** are in the **Planets & Moons** tab (expansion "Transits of
+the Sun"): the four contacts at the site or the Earth's center, a picture of the track across the Sun and a world map
+of where it is seen. Command line: `pysyzygos moon ...` and `pysyzygos transits ...` (see "The core command-line
+tools"). Details, conventions and every check: [MOON.md](MOON.md), the user manual's chapter on the Moon tab, and
+VERIFICATION.md sections 7 and 9 (against NASA's eclipse and transit catalogs, NASA's 1999 eclipse bulletin at 1,469
+places, IOTA's lunar predictions and the lunar occultation archive).
 
 ## Double and variable stars (WDS, AAVSO VSX)
 
@@ -1850,6 +1888,10 @@ The map pin lies on the center line (within a few meters): like every path line,
 own light time, which is up to 21 ms shorter than the Earth center's where the shadow falls; the asteroid moves
 ~0.3-0.5 km in that time (see ABOUT.md, "Asteroid as the observer sees it"). Up to 1.4.0 the pin used the Earth
 center's light time and lay ~0.3 km beside the center line.
+
+The same switch, **At the site / Anywhere on Earth**, is in the Planets & Moons tab (also for the transits) and in the
+Moon tab: there each event is described at the point where it is central (the star or planet in line with the Moon's
+center, the Sun overhead at a transit's greatest moment, the Moon overhead at a lunar eclipse's).
 
 ## Report: event list, maps and previews
 

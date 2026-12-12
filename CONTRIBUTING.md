@@ -44,8 +44,8 @@ listed in `src/pysyzygos/__main__.py` (`COMMANDS`): a new tool gets a module wit
 run in the data folder (`pysyzygos.home.HOME`: the project folder in a checkout), so data paths stay relative.
 
 - `README.md`: what the tools do and how to use them.
-- `ABOUT.md`: how the predictions are computed, the data sources, the validation and the open items (Part 6 is a
-  good list of things to work on).
+- `ABOUT.md`: how the predictions are computed, the data sources, the validation and the known limitations (Part 6:
+  a good start for things to improve).
 - `CLAUDE.md`: the project notes: what each file does, the conventions that matter (coordinate frames, SPICE
   rules, cache handling, test stand-ins) and the current status. Read it even if you do not use Claude Code: it is
   the shortest complete map of the project.

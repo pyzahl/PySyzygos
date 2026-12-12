@@ -5,7 +5,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23149371.svg)](https://doi.org/10.5281/zenodo.23149371)
 
 **Stellar occultations by asteroids, planets and moons: precise predictions for your own observing site, and the
-whole shadow path on the Earth.** PySyzygos finds the events your telescope can catch and computes each one to
+whole shadow path on the Earth; and the Moon, eclipses and transits too.** PySyzygos finds the events your telescope can catch and computes each one to
 scientific precision: JPL orbits (or Lucky Star's NIMA for TNOs), a local Gaia DR3 star catalog with full
 astrometric corrections, the exact geometry in a fundamental plane through your site. For every event it also traces
 the full path on the Earth (center line, limits, uncertainty band), and it can search anywhere on Earth.
@@ -37,6 +37,9 @@ summary for PyPI.
 - **Results and favorites**: a filterable table, maps (KML for Google Earth), star-field previews, a globe view,
   KStars / Stellarium pointing, known satellites, double and variable stars (WDS, AAVSO VSX), cloud forecast,
   OccultWatcher Cloud feeds, an SQL filter.
+- **The Moon, eclipses and transits**: lunar occultations of stars (Gaia and Hipparcos) and planets on the real
+  LOLA limb profile, grazes with limit lines and profile diagrams, solar eclipses with maps and Baily's beads, lunar
+  eclipses, transits of Mercury and Venus; at your site or anywhere on Earth.
 - **Observations**: IOTA report forms, chord plots of observed events, the IOTA observation archive with our
   predictions checked against 27,000 observed chords.
 - Validated against Occult and OccultWatcher: see

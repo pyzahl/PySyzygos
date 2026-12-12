@@ -42,17 +42,16 @@ during an occultation. Up to version 0.18 it was called PyOccult.
   - [3.5 Speed and output](#35-speed-and-output)
   - [3.6 Saved picks: pysyzygos/picks.py](#36-saved-picks-pysyzygospickspy)
   - [3.7 Pre-screens: pysyzygos/prescreen.py, pysyzygos/shadowtrack.py (0.16.0)](#37-pre-screens-pysyzygosprescreenpy-pysyzygosshadowtrackpy-0160)
-  - [3.8 Notes: where a prediction's time goes, and a live search engine](#38-notes-where-a-predictions-time-goes-and-a-live-search-engine)
+  - [3.8 Notes: where a prediction's time goes](#38-notes-where-a-predictions-time-goes)
 - [Part 4: Data sources](#part-4-data-sources)
   - [4.1 Sizes: what Horizons/SBDB has, and what occultations measured](#41-sizes-what-horizonssbdb-has-and-what-occultations-measured)
   - [4.2 Asteroid satellites](#42-asteroid-satellites)
 - [Part 5: Validation](#part-5-validation) (summary; all checks in [VERIFICATION.md](VERIFICATION.md))
-- [Part 6: Open items](#part-6-open-items)
+- [Part 6: Corrections and known limitations](#part-6-corrections-and-known-limitations)
   - [Gravitational light deflection and stellar parallax (built in 0.10.0, 2026-10-04)](#gravitational-light-deflection-and-stellar-parallax-built-in-0100-2026-10-04)
-- [Part 7: Future plans](#part-7-future-plans)
-  - [Major solar-system bodies as targets (planets and moons built in 0.14.0; Earth's Moon open)](#major-solar-system-bodies-as-targets-planets-and-moons-built-in-0140-earths-moon-open)
-  - [PySyzygos as a web service (far future; noted 2026-10-22)](#pysyzygos-as-a-web-service-far-future-noted-2026-10-22)
-- [Supplemental: related tools (notes for later)](#supplemental-related-tools-notes-for-later)
+- [Part 7: Design notes](#part-7-design-notes)
+  - [Major solar-system bodies as targets (design of 2026-10-08; planets and moons 0.14.0, the Moon 1.9.0)](#major-solar-system-bodies-as-targets-design-of-2026-10-08-planets-and-moons-0140-the-moon-190)
+- [Supplemental: related tools](#supplemental-related-tools)
 
 ---
 
@@ -718,7 +717,7 @@ elements as blobs, plus the done asteroid numbers and the settings); a rerun wit
 different format version is refused. A global build's chunks become one time-sorted file through memory maps, then
 the index is computed in worker processes.
 
-### 3.8 Notes: where a prediction's time goes, and a live search engine
+### 3.8 Notes: where a prediction's time goes
 
 Measured 2026-10-10 on the author's desktop (8 cores, 4 workers; a solid but not new machine), one site, H < 17:
 
@@ -753,32 +752,23 @@ pre-screen's asteroids from it would bring a pick to ~4-5 s.
 
 So a complete 7-day prediction for a site takes about 30 s once a pre-screen exists, of which the actual
 calculation (site test on the stored paths, exact screen of a few hundred asteroids, exact solves of the few
-candidates) is only a few seconds. The rest is preparation that a permanently running service would have done
-already:
+candidates) is only a few seconds. The rest is preparation done again in each run:
 
 1. **Process start-up, twice** (pick and search are separate runs): imports, SPICE kernels, config, opening the local
-   Gaia catalog and the results database, ~5 s each. *Live:* one resident process with the kernels loaded and the
-   catalog, the pre-screen and its index memory-mapped: 0 s. (Even locally, a combined pick + search run would save
-   one start-up.)
+   Gaia catalog and the results database, ~5 s each.
 2. **The SBDB list of all asteroids** (465k rows from the JSON cache) read in every pick, although a pre-screen
-   already names the few hundred that matter. *Live:* kept in memory (or as a NumPy table), refreshed daily.
-3. **The site-independent screen**: done by the pre-screen. *Live:* rolling builds (e.g. nightly for the coming
-   weeks, ~1 GB per month), shared by all users; with new orbits the affected asteroids could be rebuilt alone.
-4. **Site test** on the stored shadow paths: seconds with the index (14-26 % of the events tested). *Live:* the same,
-   in memory; a finer index (a box per track segment instead of per track) would cut it further.
-5. **Asteroid data for the search**: per target the JPL Horizons orbit file (network, the first time) and the size
-   from SBDB. *Live:* a shared, prefetched orbit cache for the asteroids with events in the pre-screen's bright part,
-   or the integrated SBDB orbits (good to ~0.01", 3.1) for the list and Horizons only for the final prediction of an
-   event someone opens.
-6. **Maps, previews and globes**: ~0.3 s per event, made for every event up front. *Live:* made on demand, when an
-   event is opened.
-7. **Online Gaia double-star check**: already asynchronous, after the search (not in the times above).
+   already names the few hundred that matter.
+3. **The site-independent screen**: done once per window by the pre-screen (shared builds, see 3.7).
+4. **Site test** on the stored shadow paths: seconds with the index (14-26 % of the events tested; with Numba ~10x
+   faster).
+5. **Asteroid data for the search**: per target the JPL Horizons orbit file (network, the first time; cached for
+   `orbit_max_age_days`) and the size from SBDB.
+6. **Maps, previews and globes**: ~0.3 s per event, made for every event up front.
+7. **Online Gaia double-star check**: asynchronous, after the search (not in the times above).
 
-A live engine would thus answer "events at this site in the next weeks" in about a second or two: a resident process
-holding the global shadow elements and index, the asteroid list and the orbits, testing the site against the stored
-paths, solving the surviving candidates exactly, and drawing maps only for the events looked at. That is about the
-setup of OccultWatcher Cloud, whose server keeps its predictions ready; locally, the pre-screen gives the same split of
-"once per window" and "per site" work.
+A server that keeps all of this loaded (as OccultWatcher Cloud's does) answers in a second or two; PySyzygos runs each
+step as its own process on the user's computer, and the pre-screen gives the same split of "once per window" and
+"per site" work.
 
 ---
 
@@ -824,8 +814,7 @@ Reliable measured sizes (codes 3-4, size not assumed) exist for 343 asteroids, m
 archive improves the large asteroids, while the small typical targets (a few km) mostly have no measured size, or
 only astrometry. PySyzygos ships a compact extract (`pysyzygos/occultations.py`, `data/occultations_pds.json`, 387 kB:
 per asteroid the number of events and years, quality counts, the best measured profile and the shape-model diameter;
-no chords, no observer data) and shows it as a reference line with the size in the favorites panel. Using it as a
-size source (before NEOWISE) is a possible next step; Occult's own archive (D. Herald) is newer than the PDS version.
+no chords, no observer data) and shows it as a reference line with the size in the favorites panel. It is not used as a size source (NEOWISE and SBDB come first); Occult's own archive (D. Herald) is newer than the PDS version.
 
 ### 4.2 Asteroid satellites
 
@@ -877,48 +866,31 @@ All checks, with their numbers and the discussion of the differences, are in
 
 ---
 
-## Part 6: Open items
+## Part 6: Corrections and known limitations
 
-- **Close and double stars** (since 2026-10-06 partly handled, `pysyzygos/doubles.py`): every event checks the local
-  catalog for neighbours within `companion_radius_arcsec` (4") that are at most 5 mag fainter; their light stays in
-  the camera image when the star is covered, so the drop is recomputed with it (`mag_drop_blended`), and noted with
-  a warning sign in the report when it is at least 0.1 mag smaller. With `gaia_online_check` (default on) one query
-  per run to the Gaia DR3 archive adds what the local catalog lacks: Gaia's hints that the star itself is double
-  (`non_single_star`, `ipd_frac_multi_peak` > 2 %, `duplicated_source`, `ruwe`) and neighbours it leaves out (fainter
-  than its limit, or RUWE >= 1.4). Still open, in order of value:
-  1. Known doubles: match the event stars with the occultation-discovered doubles of the PDS archive
-     (`DoubleStars` table; 76 discoveries before 2020, 61 closer than 50 mas) and the Washington Double Star Catalog.
-  2. Events on stars the local catalogs leave out: Gaia 2-parameter sources (position only, no parallax or proper
-     motion) and poorly measured stars (RUWE >= 1.4, often unresolved doubles). OWC lists them. Seen in the OWC set of
-     Oct 8-11 2026: 2 of 50 events, both on 2-parameter stars of G 11.6 and 12.0 (VERIFICATION.md, 1.5), and an
-     observed event of (86288) 1999 UC45 on 2026-09-30 (target RUWE 1.65). **Addressed by the supplement (2.4,
-     2026-10-10; since 1.3.0 part of the catalog), with proper motions from UCAC5/UCAC4 and the star's position
-     error in the path uncertainty (`star_sigma_mas`)**.
-  3. Step events: for a known pair, the two shadows (offset by separation x distance) and the drop of each step.
-
-- **218001**: OWC lists a 1.56 mag drop and 0.51 s, PySyzygos 12.97 mag and 0.25 s. The duration difference is the
-  diameter (OWC 3.56 km, PySyzygos 1.77 km from H). The drop is unexplained; hypothesis (unverified): the 5.6 mag star's
-  angular diameter is comparable to the shadow, making the event partial. Idea: Gaia `radius_gspphot` and
-  `distance_gspphot` (angle in mas ~ 9.305 R / d_pc), a partial-coverage drop, and a flag when the star is larger than
-  about 30 % of the shadow.
-- **Stellar parallax**: applied since 0.10.0 together with the light deflection (see below); an early, unused
-  `geocentric_star_dir` in pysyzygos/search.py did the same (superseded by `pysyzygos.astrometry.parallax_dir`,
-  removed in 1.3.3).
+- **Close and double stars** (`pysyzygos/doubles.py`, `pysyzygos/starinfo.py`): every event checks the local catalog
+  for neighbours within `companion_radius_arcsec` (4") that are at most 5 mag fainter; their light stays in the camera
+  image when the star is covered, so the drop is recomputed with it (`mag_drop_blended`), marked when it is at least
+  0.1 mag smaller. With `gaia_online_check` (default on) one query per run to the Gaia DR3 archive adds Gaia's hints that
+  the star itself is double (`non_single_star`, `ipd_frac_multi_peak` > 2 %, `duplicated_source`, `ruwe`) and
+  neighbours the local catalog leaves out. Known pairs and variables come from the WDS and AAVSO VSX (badges in the
+  report). Stars Gaia measures poorly (2-parameter, RUWE >= 1.4) are in the catalog, with UCAC5/UCAC4 proper motions and
+  the star's position error in the path uncertainty (`star_sigma_mas`). Not predicted: the companion's own shadow and
+  the step it makes.
+- **The star's angular diameter** is not in the drop or the duration (very bright stars are only marked, e.g.
+  Betelgeuse 43 mas). Case: 218001, OWC 1.56 mag drop and 0.51 s, PySyzygos 12.97 mag and 0.25 s; the duration is the
+  diameter (OWC 3.56 km, PySyzygos 1.77 km from H), the drop unexplained (hypothesis, unverified: the 5.6 mag star's
+  disk is comparable to the shadow, making the event partial).
+- **Path uncertainty:** across the track from the Horizons error ellipse (quantity 37, projected across the shadow's
+  motion; since 1.5.4 for the sigma lines, the chance and the reach). Horizons gives the ellipse to 0.01" only, coarse for
+  well-known orbits (~10 km at 1.4 AU); a value that rounds to 0.00 falls back to the default.
+- **The pick screen** has no astrometric corrections (parallax, deflection): its ~2 km screening accuracy hides them;
+  the search applies them.
+- **Report map**: OpenStreetMap tiles need the page served by a web server (a `file://` page sends no Referer, so the
+  tiles are refused); `--tile-url` selects another tile server.
 - **`star_test`'s `observable` text column**: `if not observable(...)` tests a tuple (always true), so the text never
-  says "no". Harmless today, because `handle_star` rejects unobservable events with `observable(...)[0]`.
-- **Path uncertainty (sigma)** (the ellipse is now logged and drawn, 0.14.x: `ellipses.py`, favorites panel; the error
-  across the track is shown there, e.g. 52 km instead of the RSS-based 80 km for 369152, 0.9 instead of 2.7 km for
-  101716; still to do: use it for the sigma lines and the chance): use the part of the Horizons error ellipse across the track (quantity 37: `SMAA_3sigma`,
-  `SMIA_3sigma`, `Theta_3sigma`, projected onto the direction across the shadow's motion) instead of the RSS value, which
-  overstates the path width whenever the long axis lies along the track. Also: Horizons gives these values to 0.01"
-  only, which is coarse for well-known orbits (0.01" is ~10 km at 1.4 AU), and a value that rounds to 0.00 falls back to
-  the 10 km default. Then compare with OWC event by event; the OWC orbit uncertainty comes from another source, so an
-  exact match is not expected.
-- **Verified 2026-10-03**: the Horizons column is `RSS_3sigma` (matched by `path_sigma3_km`), and the Earth-PCK body
-  id 3000 gives the coverage message at start-up.
-- **Report**: the map uses OpenStreetMap tiles, which need the page served by a web server (a `file://` page sends no
-  Referer, so the tiles are refused); `--tile-url` selects another tile server.
-- **Ideas**: `m_before` / `m_during` columns in the log; process-level parallelism by target in `pysyzygos/search.py`.
+  says "no". Harmless, because `handle_star` rejects unobservable events with `observable(...)[0]`.
+- **Server mode** serves one user per process (SERVER_MODE.md, "Limits").
 
 ### Gravitational light deflection and stellar parallax (built in 0.10.0, 2026-10-04)
 
@@ -1005,7 +977,7 @@ applied as star minus asteroid since the asteroid (SPICE 'CN') stays undeflected
 map, preview) uses the corrected direction; `star_ra`/`star_dec` in the log are that direction, and the log columns
 `corr_parallax_mas`, `corr_deflection_mas` give the size of each correction. Switches in pysyzygos_config.py:
 `star_parallax`, `light_deflection` (both default on); the run summary records them and the report header shows them.
-Not yet in the pick screen (its ~2 km screening accuracy hides them).
+Not in the pick screen (its ~2 km screening accuracy hides them).
 
 Checks: `tests/test_astrometry.py` (4.07 mas at elongation 90 deg, 1.75" at the solar limb, the differences star
 minus asteroid of the table above, Jupiter 6.36 mas at 1', parallax size and direction, switches off = unchanged);
@@ -1025,12 +997,13 @@ and every path moved by the predicted amount; Occult's star positions now agree 
 
 ---
 
-## Part 7: Future plans
+## Part 7: Design notes
 
-### Major solar-system bodies as targets (planets and moons built in 0.14.0; Earth's Moon open)
+### Major solar-system bodies as targets (design of 2026-10-08; planets and moons 0.14.0, the Moon 1.9.0)
 
-Can the Moon, the planets and the major moons be targets, as an option? Partly: the Moon is close to straightforward,
-planets and their moons are doable but each needs a few real additions.
+The design notes from before the planets and moons were built, kept for the reasoning behind them. What was built:
+planets and moons in 0.14.0 (README, "Planets and moons"; VERIFICATION.md section 4), Earth's Moon with its own solver,
+limb profile, grazes and eclipses in 1.9.0-1.9.2 (MOON.md).
 
 **What already fits.** The solver is the standard fundamental-plane method, which works for any occulting body: a star,
 a body position from SPICE and a radius. The corridor scan, the local Gaia catalog, the visibility checks, metrics,
@@ -1055,20 +1028,12 @@ no SBDB size: radii from the kernels, brightness from a table). The hit log mark
 can show planet events with or apart from asteroid events. Order: Moon first, then the Jupiter system, then the
 rest.
 
-**Suggested order.**
-1. The Moon as an optional target: about half a day; no new data; many events to cross-check against Occult.
-2. Planets and major moons by name: optional kernel downloads in setup, ellipsoid limbs, a brightness table; a day or
-   two, with clear caveats about rings, atmospheres and glare.
-
-The pick tool would not need to change: there are only a handful of major bodies, so they would simply be listed as
-targets.
-
 **Status (0.14.0, 2026-10-08): planets and moons are built** (`pysyzygos/bodies.py`; usage in README, "Planets and
 moons"; checks in VERIFICATION.md, section 4): Mars to Neptune, Pluto and 91 of their 458 known moons, a GUI tab
 with groups per system, D/R contact times, a results list and report layout of their own, previews with the
-system's disks. Of the items below, 1-5, 7 and 8 are done (the preview without phase and glare halo); open are 6
+system's disks. Of the items below, 1-5, 7 and 8 are done (the preview without phase and glare halo); not modelled is 6
 (the limb ellipse: the limb is a circle of the equatorial radius, so a graze near a pole of Jupiter or Saturn may be
-a miss; rings not modelled) and the Moon (`L:Moon`: bright limb, daylight, its 30' disk). One change to the plan:
+a miss; rings not modelled). The Moon got its own solver (MOON.md). One change to the design:
 the positions come from JPL Horizons (the same ephemeris as NAIF's satellite kernels), written into a small type 13
 kernel per search window (~1 m); NAIF's kernels are an optional download (`pysyzygos setup --planet-kernels`).
 
@@ -1116,39 +1081,12 @@ from the `L:`/`P:`/`M:` prefix) has to change, most important first:
 Hit log: a `target_kind` column (asteroid, planet, moon, moon_earth) so the report can list planet events with or
 apart from asteroid events. The OWC check, the pick tool and the saved picks stay asteroid-only.
 
-### PySyzygos as a web service (far future; noted 2026-10-22)
-
-The GUI is already a web application (NiceGUI serves it; every run is its own process), but it is made for one user
-on their own computer: it listens on 127.0.0.1 only, because it starts programs and trusts whoever uses it. Running it
-for several people on a dedicated (virtual) machine is possible; the points to solve, for web-service experts:
-
-1. **Users and their data.** Everything personal is per data folder today (sites, favorites, the results database,
-   `gui_state.json`): the simplest path is one data folder per user, with the large read-only data shared by all (star
-   catalog, kernels, pre-screens). A few settings are global per server today and must become per user (the job
-   slots, the "+ high-RUWE stars" switch, the KStars/Stellarium location option). Login in front of the app: a
-   reverse proxy for HTTPS (nginx, Caddy) with a login service (e.g. oauth2-proxy, Authelia, Keycloak), or NiceGUI's
-   own authentication.
-2. **Jobs and resources.** A search or pick takes seconds to minutes of CPU, and the GUI runs one main job at a time:
-   a service needs a job queue with per-user limits. JPL Horizons and SBDB limits then apply to the whole server, so
-   the orbit and size caches matter more; the "live search engine" idea (one resident process with the catalog,
-   pre-screen and orbits loaded; section 3.8) fits a service well.
-3. **Hardening.** The `/api/...` routes trust the local user: no login, and some change data through simple GET
-   requests (favorites, filter sets), open to cross-site request forgery on a public server. Uploads (horizon photos,
-   Occult listings) need size and type limits; the System tab (catalog updates, cache, offline copies) becomes admin
-   only. Already sound: the SQL filter (read-only connection, one expression, 10 s limit) and the way runs are started
-   (argument lists, no shell).
-4. **Features tied to the local machine.** The KStars and Stellarium buttons drive programs on the same computer as
-   the server; for a service the user's browser would have to talk to the user's own Stellarium (its Remote Control
-   interface) directly. Offline copies and the data-folder handling are local concepts too.
-5. **Licenses and terms.** GPL code: fine for a free service. Gaia data: CC BY-NC 3.0 IGO (a non-commercial service is
-   fine). JPL's API usage terms to be checked then.
-
 ---
 
-## Supplemental: related tools (notes for later)
+## Supplemental: related tools
 
-Pointed out by a tester (2026-10-11); kept here for later work. These are references to compare with and to learn
-from, not code bases PySyzygos is built on. If one is ever used as a library, it is
+Pointed out by a tester (2026-10-11). These are references to compare with and to learn from, not code bases
+PySyzygos is built on. If one is ever used as a library, it is
 credited in the README, the GUI's About box and CITATION.cff.
 
 **SORA, Stellar Occultation Reduction and Analysis** (Gomes-Júnior, Morgado, Benedetti-Rossi, Boufleur, Rommel,
@@ -1158,13 +1096,8 @@ https://sora.readthedocs.io/latest/modules.html). An open-source Python library 
 also predict events for observers in space (e.g. JWST near the Sun-Earth L2 point). Widely used and actively
 developed. Its focus complements PySyzygos's: SORA studies chosen objects in depth (prediction, light-curve fitting,
 chords, limb and ellipse fits, astrometry), PySyzygos screens all asteroids for the events at an observer's site
-(bulk pick, pre-screens, planning GUI). Possible uses:
-1. **A third independent validation reference** (besides OWC and Occult): predict the same events with SORA (e.g.
-   (86288) 1999 UC45 on 2026-09-30 and some OWC reference sets), compare time, centre line and path width, and add the
-   results to VERIFICATION.md. SORA would run in a separate environment, so PySyzygos's dependencies stay as they are.
-2. **Analysis after an event** (open item "observation data per favorite": result, D/R times, chords): export a
-   favorite's prediction and the observers' timings in a form SORA reads, or use SORA optionally where it is
-   installed, instead of writing chord and shape fitting from scratch. Check its license and API before that.
+(bulk pick, pre-screens, planning GUI). It is an independent reference to compare predictions with; PySyzygos'
+own chord fits (`chords.py`, the Observation Manager) were written without it and checked against Occult's archive.
 
 **Marc Buie's IDL library** (https://www2.boulder.swri.edu/~buie/idl/): an extensive, long-standing collection of
 occultation and astrometry routines in IDL. IDL is commercial (licence on request from NV5 Geospatial Software,

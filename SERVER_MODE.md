@@ -5,7 +5,7 @@ Normally PySyzygos runs on your own computer and only that computer can open it 
 picks, and you use it from any browser on your network: the observatory computer, a phone, a tablet. Other
 programs, such as a camera or mount app, can read your favorites from it to point the telescope.
 
-It is meant for **one user** for now: everyone who logs in shares the same sites, results and favorites. The local
+It is meant for **one user**: everyone who logs in shares the same sites, results and favorites. The local
 mode (`pysyzygos`, 127.0.0.1) is unchanged.
 
 Contents:
@@ -18,7 +18,7 @@ Contents:
 - [7. Phones and tablets](#7-phones-and-tablets)
 - [8. Behind a proxy that has its own login](#8-behind-a-proxy-that-has-its-own-login)
 - [9. Security notes](#9-security-notes)
-- [10. Not yet](#10-not-yet)
+- [10. Limits](#10-limits)
 
 ## 1. Password, then start
 
@@ -189,7 +189,7 @@ proxy decides who gets in.
 - Tokens are random 256-bit values, stored as SHA-256 hashes; they are shown once when made.
 - Everything that can start programs (search, pick, setup, update) needs the login; tokens cannot.
 
-## 10. Not yet
+## 10. Limits
 
-Several users with their own sites and results (one PySyzygos process per user behind a small front end), a job
-queue shared between users, a layout for phones.
+Server mode serves one user: one set of sites, results and favorites, one job at a time. Several users would each need
+their own PySyzygos process (and data folder) behind a front end. The pages are the desktop layout (section 7).

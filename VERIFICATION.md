@@ -3,7 +3,7 @@
 How PySyzygos's predictions were checked: against OccultWatcher Cloud (OWC) search results and Occult's (occult.exe)
 event plots, against its own older code paths, with independent geometry, and, for solar eclipses, against NASA's
 predictions. What is computed and how: `ABOUT.md`;
-open items: `ABOUT.md`, Part 6. Updated 2026-12-11 (version 1.9.2: section 9.1 observed 2004 contacts; 1.9.1: section 9; 1.9.0: sections 7 and 8). The observing sites are named Test site 1, 2, 3
+known limitations: `ABOUT.md`, Part 6. Updated 2026-12-11 (version 1.9.2: section 7.5 eclipse 1999, 9.1 observed 2004 contacts; 1.9.1: section 9; 1.9.0: sections 7 and 8). The observing sites are named Test site 1, 2, 3
 (real sites, not named here).
 
 Contents:
@@ -389,12 +389,12 @@ Occult's printed place by 1.9 mas from ours; it agrees to 0.3 mas.
   3 deg star altitude on one side of the Earth to 3 deg on the other. That covers the shadow geometry, the projection
   onto the Earth, the ellipsoid and the time scales. The offset is about Occult's 1-sigma path uncertainty
   (0.9 x 0.2 mas) and PySyzygos's (path 1 sigma 0.69 km).
-- **Where the 1 mas comes from (open).** Not the star: Occult's printed place equals ours to 0.3 mas. Most likely the
+- **Where the 1 mas comes from (at this point).** Not the star: Occult's printed place equals ours to 0.3 mas. Most likely the
   asteroid's position: Occult reports "JPL#1016+Ephem", which suggests that it propagates JPL's orbital elements
   itself, while PySyzygos takes JPL Horizons' own ephemeris of the solution (an SPK file). For Phaethon (perihelion
   0.14 AU, where general relativity and the solution's non-gravitational terms matter) 1 mas between two
-  propagations is plausible. To be checked with Occult's geocentric position of Phaethon at one instant, or the
-  event's elements, and with a second event of a main-belt asteroid in a different geometry.
+  propagations is plausible. Resolved by the updates below (2026-10-15 to 2026-10-17: the asteroid's own deflection,
+  Gaia's proper-motion bias, the light time from each observer).
 - **Earth rotation (indication).** The fitted rotation equals UT1 -147 to -202 ms (formal error 13-14 ms; the
   formal errors are optimistic, as rounding residuals are correlated). UT1 - UTC on 2019-07-29 was -162 ms (IERS
   Bulletin B). So Occult's Earth rotation for this past date appears to differ from the measured one by about
@@ -417,7 +417,7 @@ time span is centred on the time at the observer's site, here near the end of th
 were cut. Fixed after this comparison: the span is now centred on the shadow axis's closest approach to the Earth's
 centre, and the path runs 11:03:44-11:21:17 (Occult 11:03:40-11:21:22; the ends are within one sample step, about
 9 s here). And the whole-Earth view failed for a search window ending soon after the event (it asks for the
-asteroid's position a day later): to fix.
+asteroid's position a day later): fixed in 1.2.0 (a shorter step there).
 
 **Update 2026-10-15: two corrections found with Occult's numbers.** Occult's deflection dialog for this event
 (Steve Preston; "Relativistic offset from Sun's gravity", distance to the asteroid 0.95190 AU, solar elongation
@@ -450,10 +450,10 @@ The same comparison after the corrections (all 732 points; across: star above 20
 | asteroid deflection corrected | -0.61, -0.07 | +0.22 to +0.52 (mean +0.42) | +0.001 to +0.035 | 70 m |
 | and Gaia proper-motion bias | **-0.50, -0.12** | **+0.17 to +0.47 (mean +0.37)** | **-0.004 to +0.027** | 70 m |
 
-Open: the remaining 0.5 mas (0.34 km east-west), and the Earth-rotation term of the fit, unchanged at UT1 -202 ms
-(it cannot come from the star). Occult applies UT1 - UTC from IERS data (Steve Preston), so it is not UTC for UT1;
+Left at this point: the remaining 0.5 mas (0.34 km east-west), and the Earth-rotation term of the fit, unchanged at
+UT1 -202 ms (it cannot come from the star). Occult applies UT1 - UTC from IERS data (Steve Preston), so it is not UTC for UT1;
 PySyzygos's Earth orientation agrees with astropy/IERS to 0.2 m here (section 4); it was the light-time error
-found next (update 2026-10-16 below), which the fit took up as a rotation. Also open: Occult's printed
+found next (update 2026-10-16 below), which the fit took up as a rotation. Also left then: Occult's printed
 "astrometric" star place includes parallax and deflection (Steve Preston), but it agrees with neither Gaia +
 parallax + the star's full deflection (+1.5 / -0.7 mas off, beyond its rounding of about 0.6 mas) nor the other
 combinations as well as with Gaia + the asteroid-relative deflection without parallax (+0.2 / -0.3 mas). A
@@ -528,8 +528,8 @@ against the shadow's motion (direction -0.60, +0.80 in the plane), so it is a pu
 | 1.1.0 (deflection, proper-motion bias) | -0.50, -0.12 | +0.17 to +0.47 | -0.004 to +0.027 | 70 m |
 | light time from each observer | **+0.10, -0.14** | **-0.03 to +0.03** | **-0.021 to +0.007** | **42 m** |
 
-(Across ranges with the star above 20 deg for the first two rows, all points for the last.) Open: the 11 ms along the
-track.
+(Across ranges with the star above 20 deg for the first two rows, all points for the last.) The 11 ms along the
+track: explained on 2026-10-17 (below, Occult's light time to the fundamental plane).
 
 **What the listing can resolve.** Occult's listing gives positions to whole arcseconds: 1" is 31 m in latitude and
 about 23-28 m in longitude at these latitudes, so a single point carries up to ±15 m of rounding, 8-9 m rms per
@@ -681,7 +681,7 @@ shown (77 mas apart). The x, y at the closest approach differ by 0.05 km across 
   Three given times lie on the computed tracks (the 2019 Phaethon test site in Utah/Arizona at 11:19:35 matches
   ~11:20, where that event was observed). **The Phaethon 2021-10-03 "17:30 UT" does not fit**: no other Gaia star down
   to G 17 lies within 14" of Phaethon then, and with the only candidate the shadow left the Earth at 17:12 (closest
-  approach 16:59): the given time is probably rounded or wrong (to be checked at its source). The 2019 Phaethon path
+  approach 16:59): the given time is probably rounded or wrong (not checked at its source). The 2019 Phaethon path
   was later compared point by point with Occult's (section 3). This is a consistency
   check (corridor search, exact solver, WGS84 ground track, star corrections agree for very close objects); an
   absolute check needs the observers' positions and timings (open).
@@ -870,9 +870,9 @@ light time from each observer all fixed or added; sections 3 and 4).
   (+5 ms, 0.05 km) is within the orbit difference (#1016 / #1018). **With this, nothing unexplained remains
   between the two programs for this path.** Ruled out so far: the orbit (osculating elements vs SPK: 8 mm), the Besselian elements' hourly cubic
   interpolation (emulated: < 1 m), the Earth orientation (0.2 m against astropy/IERS), the star (Occult's printed place
-  equals ours to its rounding; ours equals the Gaia archive's propagation to 0.002 mas). Open: how Occult reads its
-  Horizons positions (Horizons' ephemerides for observers leave out light deflection and are printed rounded) and the
-  details of its elements.
+  equals ours to its rounding; ours equals the Gaia archive's propagation to 0.002 mas). Not examined: how Occult reads
+  its Horizons positions (Horizons' ephemerides for observers leave out light deflection and are printed rounded) and
+  the details of its elements.
 - **Phaethon is a hard case** for this kind of comparison (Paolo Tanga): an asteroid with non-gravitational forces in
   its orbit solution (possibly variable along the orbit) and close approaches to the Earth is more sensitive to the
   details of the propagation. The next comparisons use well-observed main-belt asteroids without non-gravitational
@@ -996,6 +996,25 @@ real height (434 m) place 1 has every contact 0.3 to 0.5 s after EclipseWise's: 
 Example, timeanddate.com's durations at its own city coordinates (sea level) against ours: Luxor 2027 6:22 against 6:21.1,
 Dallas 2024 3:52 against 3:50.4, San Antonio 2023 (annular) 4:21 against 4:24.0. Their radii are not published; the Moon's
 mean radius (1737.4 km) for C2 and C3 would bring all three within 1.5 s.
+
+### 7.5 1999 Aug 11: 1,469 places of NASA's bulletin
+
+NASA Reference Publication 1398 (F. Espenak and J. Anderson, 1997), tables 9-36: local circumstances for 1,469 places in
+North America, Europe, Africa and Asia, each contact to 0.1 s. The bulletin used JPL DE200, the same two lunar radii as
+PySyzygos (k = 0.2725076 outside, 0.272281 inside) and Delta T = 64.6 s. Compared at the same TD, the places moved by
+the difference to the measured Delta T (63.68 s), elevations as listed. Script:
+`docs/verification/eclipse_1999_check.py` (reads the PDF's text, pdftotext -layout).
+
+| Contact | places | ours - NASA, median | RMS | 95 % within | largest |
+|---|---|---|---|---|---|
+| C1 | 1408 | -0.13 s | 0.15 s | 0.24 s | 0.41 s |
+| C2 | 325 | -0.14 s | 0.19 s | 0.30 s | 1.20 s |
+| C3 | 325 | -0.12 s | 0.18 s | 0.30 s | 0.82 s |
+| C4 | 1294 | -0.11 s | 0.15 s | 0.24 s | 0.46 s |
+| totality | 325 | +0.00 s | 0.22 s | 0.40 s | 2.02 s |
+
+A common 0.1 s offset (DE200 against DE440, or the Delta T estimate) and the table's rounding; the largest differences
+are places near the limits (Slobozia, Linz, Mosul), where C2 and C3 move fastest with any change of geometry.
 
 ---
 

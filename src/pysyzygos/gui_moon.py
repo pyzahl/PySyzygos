@@ -1,5 +1,5 @@
-"""gui_moon.py - Moon tab: lunar occultations of stars at the site (lunar.py, experimental: no limb profile yet),
-their own results list ('moon') and report.
+"""gui_moon.py - Moon tab: lunar occultations of stars, planets and their moons, solar and lunar eclipses (lunar.py
+and its helpers), at the site or anywhere on Earth; their own results lists ('moon', 'moon_earth') and report.
 
 Part of the GUI (gui.py builds the page): panel(pg) adds the tab's controls, handlers(pg) its functions, connect(pg)
 the first fill; pg holds the page's elements and functions shared between the tabs. The tab's choices are kept in
@@ -21,13 +21,6 @@ def panel(pg):
     """The Moon tab's controls (inside its ui.tab_panel)."""
     st = load_ui_state()
     with ui.tab_panel(pg.t_moon):
-        # temporary (1.9.0): remove when the Moon work is complete (limb profile, grazes, planets)
-        with ui.row().classes("w-full items-center gap-3 px-3 py-2 rounded bg-orange-100 border border-orange-300"):
-            ui.label("Experimental").classes("font-semibold text-orange-800")
-            ui.label("Work in progress. With the lunar limb profile installed (System "
-                     "tab) the times follow the real limb (checked against IOTA's predictions: ~0.3 s), for planets "
-                     "and their moons too; without it the limb is a smooth sphere (~2 s). Results and layout "
-                     "may still change.").classes("text-sm text-orange-800")
         ui.label("Lunar occultations of stars, and of planets and their moons, solar and lunar eclipses at the selected site: when each star disappears behind the Moon's limb "
                  "(D) and reappears (R).").classes("text-sm text-slate-600")
         with ui.row().classes("items-end gap-4"):
@@ -92,7 +85,9 @@ def panel(pg):
             ui.button("CSV", on_click=lambda: pg.moon_csv()).props("outline dense").tooltip(
                 f"Download the Moon results list ({lunar.CSV}: every column)")
         ui.label("Stars from the local Gaia catalog and, for the brightest ones Gaia lacks or measures poorly "
-                 "(Aldebaran, Spica, Antares, Regulus, ...), from Hipparcos (System tab). The Moon from JPL DE440. "
+                 "(Aldebaran, Spica, Antares, Regulus, ...), from Hipparcos (System tab). The Moon from JPL DE440. With "
+                 "the lunar limb profile installed (System tab) the times follow the real limb (against IOTA's "
+                 "predictions: ~0.3 s), for planets and their moons too; without it the limb is a smooth sphere (~2 s). "
                  f"The results are their own list ({lunar.CSV}).").classes("text-xs text-slate-500")
         with resizable_box("moon", 60):
             pg.m_frame = ui.element("iframe").style("width: 100%; height: 100%; border: 0; display: block")

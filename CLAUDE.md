@@ -680,7 +680,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `near_asteroids` (two-body, pass_margin_deg) then run_screen. prescreen meta/SHARE_KEYS bright (partials from before go on without).
   lunar.star_list uses its choice and positions. report star_label, `big_star_mark`. Checks: docs/verification/bright_star_check.py,
   leona_betelgeuse.py; VERIFICATION 8. tests/test_brightstars.py (tests with made-up catalogs: PYSYZYGOS_BRIGHT=0).
-- `pysyzygos/lunar.py` (1.9.0, 2026-12-07, Moon tab phase 1; Moon docs: `MOON.md` (details, checks), manual chapter ch_moon (2026-12-10), slides section; README still to do): `pysyzygos moon --start
+- `pysyzygos/lunar.py` (1.9.0, 2026-12-07, Moon tab phase 1; Moon docs: `MOON.md` (details, checks), manual chapter ch_moon (2026-12-10), slides section; README section "The Moon, eclipses and transits" (2026-12-11)): `pysyzygos moon --start
   --days [--site --gmax --bright-gmax --all --csv]`. Import-safe (spice and catalog passed in). `SiteObserver`
   (WGS84 site; pos, target(name, et) = spkcpo 'CN' from the site, alt_az): the observer is an object so phase 4
   (observers in space) is another class. Scan: `track` (Moon from the observer every STEP_S 600 s) ->
@@ -775,7 +775,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   newest match. CLI --keep/--unkeep. Moon report: Site column always (to_html's site_col excludes moon), graze
   titles "from <site>"; buttons carry data-site -> API site= -> CLI --event-site -> `_find_event(..., site=)`
   (the same event at two sites: the row's own site; its run summary gives the position).
-- `pysyzygos/moonbodies.py` (2026-12-09; steps A + B of the plan in MOON.md Open items, C-F open): planets and their moons
+- `pysyzygos/moonbodies.py` (2026-12-09; MOON.md "What it covers" / "Not modelled"): planets and their moons
   behind the Moon, a solver beside lunar.py's (untouched): both bodies from the site at every time, sep against rho =
   asin(R/dist): C1/C4 rho_m + rho_t, C2/C3 |rho_m - rho_t|, centre rho_m (`solve`: type total/annular/partial, c1..c4,
   mid_d/mid_r; works for "SUN" too, not listed yet). `scan` (geocentric, hourly, de440 names; BARY) -> `approaches` at
@@ -1454,7 +1454,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
 ## Ideas not built yet
 - Bright stars (brightstars.py, built 2026-12-09), open: star angular diameter in the drop and duration (Betelgeuse 43 mas;
   now only marked, DIAMETER_MAS); orbits of Sirius, Procyon, alpha Cen (ORBITS: 1" error).
-- Moon, longer term (details in MOON.md, Plan and Open items): the planets' shapes on the limb (step C part 2), the real
+- Moon (MOON.md, "Not modelled"): the planets' shapes on the limb (step C part 2), the real
   limb for eclipses in the list itself, Jupiter's moons' mutual events (PHEMU, a season around 2027?), later observers in
   space.
 - Python version catch-ups (to-do 2026-11-07): `.python-version` pins 3.12 here and in PyStarLight (a fresh clone
@@ -1492,7 +1492,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   set of checksums: rev2 removed 2026-10-19; catalog_v2.1 = 1.3.2 epoch-pm core/quality + xref; never replace files in place, a release
   checks the SHA-256s built into it). Still to add:
   GitHub Releases or another permanent host; replace the BNL one when it goes.
-- Live search engine (ABOUT.md 3.8, timings of 2026-10-10): resident process with kernels, catalog, global
+- Live search engine (timings in ABOUT.md 3.8, 2026-10-10; the idea itself is only here): resident process with kernels, catalog, global
   pre-screen + index, SBDB list and orbits in memory; site test + exact solves in ~1-2 s; maps on demand; rolling
   nightly pre-screen builds. Locally: one combined pick + search run (saves a ~5 s start-up), SBDB rows only for
   the pre-screen's asteroids, per-segment index boxes.

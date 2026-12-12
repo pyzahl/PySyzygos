@@ -108,8 +108,8 @@ To cross-check with the form's requirements:
 Decided 2026-11-30. The report file is the asteroid occultation report JSON that Tangra 4 writes, defined by
 H. Pavlov at http://www.hristopavlov.net/json-report-format.html (Markdown for programs:
 http://www.hristopavlov.net/json-report-format.md). The spec invites other programs to write it, and IOTA Hub
-accepts it as an observation's `report` file. Any program that measures an occultation (PyStarLight first, others
-later) writes this file and sends it to the Observation Manager (section 3); no program-specific layout is needed.
+accepts it as an observation's `report` file. Any program that measures an occultation (PyStarLight, or any
+other) writes this file and sends it to the Observation Manager (section 3); no program-specific layout is needed.
 
 Who fills what:
 
@@ -128,8 +128,8 @@ Who fills what:
   may therefore be incomplete in `reportData`; the Observation Manager fills the rest, marks each value's origin
   (recording, analysis, prediction, entered), and refuses an upload while a required member is missing.
 - **The prediction**: our first choice is `prediction.source` `"PySyzygos"`, which is not in the spec's closed list
-  (OccultWatcherCloudMyEvents, OccultWatcherCloudSearch, OccultLocal, Pasted) yet; we ask for it to be added. Until
-  then `source` is left out, `owcEventId` is set when the OccultWatcher Cloud check found the event (also a cross
+  (OccultWatcherCloudMyEvents, OccultWatcherCloudSearch, OccultLocal, Pasted); we asked for it to be added. So
+  `source` is left out, `owcEventId` is set when the OccultWatcher Cloud check found the event (also a cross
   check of our prediction), and our own member says where the prediction came from:
   `"pysyzygos": {"version": "...", "favorite": "<favorite key>", "predictedUtc": "...", "orbit": "JPL#..."}`.
 - **Never** copy a `reportData` value into `optionalData` (the spec's rule); own members only in `optionalData`.
@@ -160,7 +160,7 @@ POST /api/obs/v1/analysis    body: the event.json (application/json, up to 20 MB
   the search GUI's login (`pysyzygos gui --set-password`) and give the camera tool a token:
   `pysyzygos gui --new-token PyStarLight` (shown once). The program sends `Authorization: Bearer <token>`; that token
   can only use `/api/obs/v1/` (not the pages). See SERVER_MODE.md for HTTPS and access from outside.
-- **Planned (2026-11-30, section 2c): the report.** `POST /api/obs/v1/report` as `multipart/form-data`: part
+- **The report (section 2c):** `POST /api/obs/v1/report` as `multipart/form-data`: part
   `report` = the Tangra JSON report (application/json), parts `lightcurve` (.csv), `log` (.txt) and any number of
   `attachment` parts (plots). Same authorization as `analysis`. Answer as for `analysis`, plus `missing` (the
   required `reportData` members still empty after completing from the favorite). Any program may send it; the
@@ -182,5 +182,6 @@ PySyzygos' own lines under EXTRA_FIELDS (switch "PySyzygos extra fields"): `Tele
 `PersonalEquationSec`, `GaiaDR3`, `MoreEvents`, and `DataFrom` (which fields came from the recording, the analysis,
 the prediction, or were edited by hand).
 
-Open: the submission itself, and the forms of the other IOTA regions (North America, Australia / New Zealand,
-...), which may ask for other fields or layouts.
+The submission goes to IOTA Hub: the Observation Manager uploads the completed report as a draft, and the user
+submits it there with **Submit to IOTA Hub** (the key in its System tab). Report forms of the other IOTA regions are
+not written.

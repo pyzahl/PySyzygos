@@ -40,6 +40,14 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   logarithmic levels with the G magnitude) and of the results (steps numbered D1, D2, R1, R2; the stars' pairing), the
   same scenes as PyStarLight's own manual, which the chapter now points to; the Report form step follows PyStarLight's
   second-star events.
+- Verification: the total solar eclipse of 1999 August 11 against the 1,469 places of NASA's bulletin (RP 1398), all
+  contacts within an RMS of 0.15-0.19 s (`docs/verification/eclipse_1999_check.py`, VERIFICATION.md 7.5); the 2004
+  Venus transit timed at a site against our contacts (VERIFICATION.md 9.1). Manual preface: a photo of that transit.
+- Documentation brought up to date: the README has a section "The Moon, eclipses and transits" (with the Moon tab in
+  Quick start, the tools table and the commands), MOON.md describes what is built and what is not modelled instead of a
+  plan, ABOUT.md Part 6 lists the corrections and known limitations, Part 7 keeps the design notes; no "planned" or
+  "not yet" items left for work that is done (Observation Manager, server mode, PyPI page, observation interface,
+  VERIFICATION.md). The Moon tab's "Experimental" banner is gone; its accuracy note moved to the tab's info line.
 
 ## [1.9.1] "Beyond Horizons" - 2026-12-10
 

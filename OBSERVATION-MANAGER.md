@@ -11,8 +11,9 @@ uv run pysyzygos gui-observation          # http://127.0.0.1:8081 (the search GU
 
 Or from the search GUI: Favorites tab, **Observations** (starts it in the background if needed and opens it).
 
-Early version: lists, the archive of observed events, the report form, the imports, the IOTA-ES report text and the
-chord plot of an event. Still to come: the submission itself, the forms of the other IOTA regions, observer profiles.
+What it does: lists of observed events, the archive of observed events, the report form with your report defaults,
+the imports (PyStarLight, IOTA-ES text), the IOTA-ES report text, the Tangra JSON report and its upload to IOTA Hub,
+and the chord plot of an event. Report forms of the other IOTA regions are not written.
 
 ## Contents
 
@@ -157,7 +158,7 @@ Menoetius observed 84 km from its own prediction; Patroclus, predicted ~190 km e
 station on its path (the archive's "Unseen primary"). A station with only a D or only an R
 (the recording began or ended inside the event) is a one-sided chord: a single point of the outline, in the fit.
 Planets and moons of the archive (e.g. Ganymede 2025-10-14) are fitted at their known size, as Occult does; comets
-and Venus are not supported yet.
+and Venus are not supported.
 
 The **Chords** tab shows:
 
