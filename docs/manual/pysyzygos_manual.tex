@@ -61,6 +61,7 @@
 \setlist[enumerate]{label=\textsf{\textbf{\color{accent}\arabic*.}}}
 \setlist[itemize]{label=\textcolor{accent}{\textbullet}}
 \usepackage{graphicx}
+\usepackage{wrapfig}
 \graphicspath{{../../src/pysyzygos/}{figures/}}
 \usepackage{caption}
 \captionsetup{font={small,sf},labelfont={bf,color=accent},justification=raggedright,singlelinecheck=false}
@@ -141,16 +142,40 @@
 
 \chapter*{Preface}
 
+\begin{wrapfigure}{r}{0.36\linewidth}
+  \vspace{-2ex}
+  \centering
+  \includegraphics[width=\linewidth]{venus_transit_2004}
+  \caption*{\footnotesize The transit of Venus on 2004 June 8 at Rüschlikon, Switzerland, through a 1000\,mm Maksutov on a video monitor, at
+  13:08 CEST, just after Venus began to leave the Sun's disk (third contact 13:04:15 CEST, computed with PySyzygos).}
+  %NOTE: camera clock 13:08:12 (imga0053.jpg); the dot's center 0.4 Venus radii inside the limb gives 13:10 +- 2 min
+  %CEST, so the clock was right to about 2 min. The camera shows the Sun upside down.
+  \vspace{-1ex}
+\end{wrapfigure}
 My interest in astronomy was kicked off in July 1994, in my first semesters of physics at the University of
-Hannover, Germany, when comet Shoemaker--Levy~9 hit Jupiter. A year later I built my own telescope, a 150\,mm Schiefspiegler, revived in 2016 after a long sleep. A few years ago I watched my first asteroid occultation live at a
-friend's observatory: a star simply switched off for a moment. I had no equipment for occultations then, and no way to
+Hannover, Germany, when comet Shoemaker--Levy~9 hit Jupiter. A year later I built my own telescope, a 150\,mm
+``Schiefspiegler'' (in English a Kutter, after its inventor Anton Kutter), a reflector with tilted mirrors and no
+central obstruction, designed for high magnification:
+for the planets and the Moon. And for lunar occultations: long before I knew that asteroids could occult stars, I
+tried once or twice to time a lunar occultation with a radio time signal and a voice recorder. The predictions came
+from a friend, on a printout, for estimated coordinates nearby; there was no GPS, no internet, no Gaia, no Horizons,
+no OccultWatcher, no Occult. Interesting as it was, I never reported the timings nor followed up on the details, and
+for a long time my interest in astronomy lay dormant. On 2004 June 8 I set up that Kutter 150 with a solar filter
+on the rooftop of my workplace in Switzerland to watch the transit of Venus, and beside it a 1000\,mm Maksutov with a
+video camera, to record it and show it live. My
+contact timings went to ESO's VT-2004 campaign, where the timings of all its observers together gave the astronomical unit;
+mine alone came within 1{,}150\,km of it (0.0008\,\%), and they agree with PySyzygos' contact times today to within 21
+seconds (VERIFICATION.md, section~9.1).
+
+Much later, in 2016 and by then in the US, the telescope and my interest woke up again. A few years ago I watched my
+first asteroid occultation live at a friend's observatory: a star simply switched off for a moment. I had no equipment for occultations then, and no way to
 predict them myself; I could only take the ready-made predictions as they came.
 
 PySyzygos started as a challenge to myself: can I predict occultations of stars by asteroids from scratch, in Python?
 The first script, on 2026 September 28, did one thing: it solved the closest approach of an asteroid's shadow at
 \emph{one} observer, in a plane facing the star, leaving the most demanding parts of the computation to
 established libraries such as Astropy and SpiceyPy. That is still the heart of the program. Coming from physics rather
-than from the traditional astronomy community, I started from scratch. The prediction itself is a fairly simple
+than from the traditional astronomy community, I took my own route. The prediction itself is a fairly simple
 problem of vector algebra, and the coordinates follow from comparing the asteroid's direction with that of many
 stars: the observer's telescope at a given site is carried from the rotating, ``wobbly'' Earth into the fixed celestial
 frame anchored to distant quasars (the ICRS), where all the stars live anyway. This is one of the differences from
@@ -170,7 +195,7 @@ from JPL's Horizons and Small-Body Database, the stars from Gaia DR3. And everyt
 as numbered formulas, cited where they are implemented, and checked: against Occult and OccultWatcher, the established
 tools that remain the reference, and against thousands of observed chords of the occultation archive.
 
-PySyzygos was planned and built by a scientist working with a state-of-the-art AI coding agent, Claude Code. I set the goals, the design and the
+I planned and built PySyzygos as a scientist working with a state-of-the-art AI coding agent, Claude Code. I set the goals, the design and the
 conventions, and decided what was right; the agent wrote most of the code, the tests and the first drafts of the
 documentation, and hunted down the sources of differences. Code written
 this fast must be checked harder, not less, which is why verification runs through the whole project.

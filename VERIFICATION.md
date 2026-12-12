@@ -3,7 +3,7 @@
 How PySyzygos's predictions were checked: against OccultWatcher Cloud (OWC) search results and Occult's (occult.exe)
 event plots, against its own older code paths, with independent geometry, and, for solar eclipses, against NASA's
 predictions. What is computed and how: `ABOUT.md`;
-open items: `ABOUT.md`, Part 6. Updated 2026-12-11 (version 1.9.1: section 9; 1.9.0: sections 7 and 8). The observing sites are named Test site 1, 2, 3
+open items: `ABOUT.md`, Part 6. Updated 2026-12-11 (version 1.9.2: section 9.1 observed 2004 contacts; 1.9.1: section 9; 1.9.0: sections 7 and 8). The observing sites are named Test site 1, 2, 3
 (real sites, not named here).
 
 Contents:
@@ -1062,6 +1062,22 @@ we use today's TT - UTC, 69.184 s; see 7.4). All closest approaches agree to 0.1
 printed one, and all of 2004-2032 within its rounding. Mercury 2039 passes near the Sun's edge (822" of 968"), where C1
 moves fastest with any change of geometry: C1 and greatest about 10-40 s after the catalog's. A search of 2026-2126 anywhere
 on Earth finds the 13 Mercury transits of the published list and Venus 2117 and 2125.
+
+Observed contacts at a site: one observer's visual timings of the 2004 Venus transit (Test site 4, Switzerland;
+150 mm reflector, filtered direct view; sent to ESO's VT-2004 campaign) against the topocentric contacts:
+
+| Contact | observed (UTC) | PySyzygos | observed - ours |
+|---|---|---|---|
+| C1 | 05:20:20 | 05:20:08.3 | +11.7 s |
+| C2 | 05:39:26 | 05:39:46.7 | -20.7 s |
+| C3 | 11:04:05 | 11:04:15.7 | -10.7 s |
+| C4 | 11:23:35 | 11:23:32.1 | +2.9 s |
+
+All within 21 s. The observer's own page of 2004 gave DCF77 times with reading errors of +-2 s for C2 and C3
+(C1 07:20:30 CEST -20/+0 s, submitted as 05:20:20 UT; C4 -2/+5 s), so the 11-21 s of C2 and C3 are the judgement of
+the contact moment, not the clock: C1 late (the notch shows only once Venus is a little on the disk), C3 early (the
+black drop forms before the true contact), C2 early (no simple explanation; the video, which might tell, is lost). The observer's photo of the monitor (camera clock 13:08:12 CEST)
+shows Venus' center 0.4 radii inside the limb, 13:10 CEST by our track: the clock was right to about 2 min.
 
 ### 9.2 Lunar eclipses
 
