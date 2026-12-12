@@ -10,15 +10,29 @@ data/binaries.json, a compact extract of two NASA PDS Small Bodies Node archives
   * Small Bodies Occultations V4.0 (Herald, Dunham et al.), doi:10.26033/ehqs-jp27: satellites seen in occultations
     (date, separation in mas, position angle, size).
 
+data/gaia_dr4_satellites.json, candidates from Gaia DR4 (ESA/Gaia/DPAC, 2026; Performance verification tables
+astrometric_satellite_detections and astrometric_satellite_phys_model): asteroids whose light center wobbles as a
+satellite would make it, per observation window the wobble period (hours), amplitude (mas), signal-to-noise and the
+probability of a noise-only detection, and a physical model (separation in primary radii, size ratio satellite/primary,
+each for two possible intervals; pole). Candidates, not confirmed: "+moon?" only when the noise probability is at most
+DR4_P_MAX (1 %), the satellite zone from the model where no measured orbit is known.
+
+Best source first: Johnston's satellites (measured orbits), then satellites seen in occultations, then Gaia DR4.
+
 Refresh (maintainers, then commit the JSON):
     python -m pysyzygos.binaries build <binary compilation zip or folder> <occultations zip or folder>
+    python -m pysyzygos.binaries dr4 <AstrometricSatelliteDetections.parquet> <AstrometricSatellitePhysModel.parquet>
+      (from URL_GAIA_DR4_SATELLITES; needs pyarrow, the optional extra dr4)
 """
 from pysyzygos.version import __version__
 from pysyzygos import urls as U
 import csv, io, json, os, re, sys, zipfile
 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "binaries.json")
+DR4_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "gaia_dr4_satellites.json")
+DR4_P_MAX = 1.0                     # % : the largest noise-only probability for a "+moon?" flag and a zone
 _DATA = None
+_DR4 = None
 
 
 def _files(src, want):
@@ -107,6 +121,110 @@ def build(compilation_src, occultations_src, out=FILE):
     return len(systems)
 
 
+def _r(x, nd=3):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if v != v else round(v, nd)                      # NaN -> None
+
+
+def build_dr4(detections, phys, out=DR4_FILE):
+    """Write the compact JSON of Gaia DR4's satellite candidates from the two Parquet tables. Returns the number of
+    asteroids."""
+    import pyarrow.parquet as pq
+    det = pq.read_table(detections).to_pylist()
+    mod = pq.read_table(phys).to_pylist()
+    systems = {}
+    for d in det:
+        s = systems.setdefault(str(int(d["number_mp"])), dict(r_km=_r(d["radius"], 2), r_err_km=_r(d["radius_error"], 2),
+                                                             windows=[], models=[]))
+        s["windows"].append([_r(d["wobble_period"]), _r(d["wobble_period_error"]), _r(d["wobble_amplitude"]),
+                             _r(d["wobble_amplitude_error"]), _r(d["wobble_snr"], 2), _r(d["p_value"]),
+                             _r(d["average_gaia_distance"]), _r(d["average_g_mag"], 2)])
+    for m in mod:
+        s = systems.setdefault(str(int(m["number_mp"])), dict(r_km=None, r_err_km=None, windows=[], models=[]))
+        s["models"].append([_r(m[k]) for k in ("rel_separation1", "rel_separation1_error", "rel_separation2",
+                                               "rel_separation2_error", "k1", "k1error", "k2", "k2error",
+                                               "pole_long", "pole_lat", "weight")])
+    data = dict(meta=dict(source="Gaia DR4 (ESA/Gaia/DPAC, 2026), Performance verification: "
+                          "astrometric_satellite_detections, astrometric_satellite_phys_model", url=U.URL_GAIA_DR4_SATELLITES,
+                          windows="period_h, period_err_h, amplitude_mas, amplitude_err_mas, snr, p_noise_percent, "
+                          "distance_au, g_mag", models="rel_sep1, err, rel_sep2, err, k1, err, k2, err (separation in "
+                          "primary radii, size ratio satellite/primary), pole_lon, pole_lat (ecliptic), weight",
+                          systems=len(systems)), systems=systems)
+    tmp = out + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, separators=(",", ":"))
+    os.replace(tmp, out)
+    return len(systems)
+
+
+def load_dr4(path=DR4_FILE):
+    global _DR4
+    if _DR4 is None:
+        try:
+            with open(path, encoding="utf-8") as f:
+                _DR4 = json.load(f)
+        except (OSError, ValueError):
+            _DR4 = dict(meta={}, systems={})
+    return _DR4
+
+
+def dr4(number):
+    """Gaia DR4's satellite candidate entry of an asteroid number ({r_km, windows, models}), or None."""
+    return load_dr4()["systems"].get(str(number).strip())
+
+
+def dr4_p(e):
+    """The smallest noise-only probability (%) of a DR4 entry's windows, None without windows."""
+    ps = [w[5] for w in (e or {}).get("windows", []) if w[5] is not None]
+    return min(ps) if ps else None
+
+
+def dr4_strong(number):
+    """The DR4 entry if its best window's noise-only probability is at most DR4_P_MAX, else None."""
+    e = dr4(number)
+    p = dr4_p(e)
+    return e if p is not None and p <= DR4_P_MAX else None
+
+
+def dr4_zone_km(e):
+    """Satellite distance plus radius from DR4's model (the larger of its two intervals; km), or None."""
+    r, best = (e or {}).get("r_km"), None
+    if not r:
+        return None
+    for m in e.get("models", []):
+        for sep, k in ((m[0], m[4]), (m[2], m[6])):
+            if sep and k is not None:
+                w = r * (sep + k)
+                best = w if best is None else max(best, w)
+    return best
+
+
+def dr4_text(e):
+    """'Gaia DR4 candidate (astrometric wobble): 2 windows, period 13.6 h, 5.7 mas, SNR 6.6, noise 0.0 %;
+    satellite ~4.8 primary radii (~1040 km) out, size ratio 0.14 or 0.93' or ''."""
+    if not e:
+        return ""
+    ws = sorted(e.get("windows", []), key=lambda w: (w[5] if w[5] is not None else 1e9))
+    p = dr4_p(e)
+    out = "Gaia DR4 candidate (astrometric wobble"
+    out += ", weak signal)" if p is None or p > DR4_P_MAX else ")"
+    if ws:
+        w = ws[0]
+        out += (f": {len(ws)} window{'s' if len(ws) > 1 else ''}, best: period {w[0]:g} h, amplitude {w[2]:g} mas, "
+                f"SNR {w[4]:g}, noise probability {w[5]:g} %")
+    r = e.get("r_km")
+    for m in e.get("models", [])[:1]:
+        if m[0] and r:
+            seps = " or ".join(f"{s:g}" for s in (m[0], m[2]) if s)
+            ks = " or ".join(f"{k:g}" for k in (m[4], m[6]) if k is not None)
+            out += (f"; satellite {seps} primary radii out (~{r * m[0]:.0f}-{r * (m[2] or m[0]):.0f} km for R {r:g} km), "
+                    f"size ratio {ks}")
+    return out
+
+
 def load(path=FILE):
     global _DATA
     if _DATA is None:
@@ -125,13 +243,15 @@ def lookup(number):
 
 def zone_km(number):
     """Half-width added to the primary's shadow for the satellite zone: the largest known distance plus that
-    satellite's radius (km), or None (no satellite with a known distance)."""
+    satellite's radius (km); without a measured orbit Gaia DR4's model of a flagged candidate; else None."""
     s = lookup(number)
     best = None
     for c in (s or {}).get("sats", []):
         if c.get("a_km"):
             w = c["a_km"] + (c.get("d2_km") or 0.0) / 2.0
             best = w if best is None else max(best, w)
+    if best is None:
+        best = dr4_zone_km(dr4_strong(number))
     return best
 
 
@@ -139,7 +259,7 @@ def short(number):
     """'+moon' / '+2 moons' for the asteroid label, '+moon?' if only reported in occultations, '' if none known."""
     s = lookup(number)
     if not s:
-        return ""
+        return "+moon?" if dr4_strong(number) else ""            # a Gaia DR4 candidate (astrometric wobble)
     if not s["sats"]:
         return "+moon?"                                           # only reported in occultations, not confirmed
     return "+moon" if len(s["sats"]) == 1 else f"+{len(s['sats'])} moons"
@@ -147,10 +267,11 @@ def short(number):
 
 def text(number):
     """'Satellites: Linus D 28 km, 1099 km from the primary, period 3.60 d (Johnston 2019); seen in occultations:
-    2021-10-02 at 32 mas' or '' if none known."""
+    2021-10-02 at 32 mas' (+ Gaia DR4's candidate line) or '' if none known."""
     s = lookup(number)
+    g = dr4_text(dr4(number))
     if not s:
-        return ""
+        return g
     parts = []
     for c in s["sats"]:
         name = re.sub(r"^(I|II|III|IV|V|VI)\s+", "", c["companion"]).strip()
@@ -165,12 +286,16 @@ def text(number):
         seen = [f"{o['date']} at {o['sep_mas']:g} mas" + (f" ({o['satellite']})" if o["satellite"] else "")
                 for o in sorted(s["occ"], key=lambda o: o["date"])]
         out += "; seen in occultations: " + ", ".join(seen)
-    return out
+    return out + (f"; {g}" if g else "")
 
 
 def main():
-    if len(sys.argv) < 4 or sys.argv[1] != "build":
+    if len(sys.argv) < 4 or sys.argv[1] not in ("build", "dr4"):
         sys.exit(__doc__)
+    if sys.argv[1] == "dr4":
+        n = build_dr4(sys.argv[2], sys.argv[3])
+        print(f"{n} asteroids -> {DR4_FILE}")
+        return 0
     n = build(sys.argv[2], sys.argv[3])
     print(f"{n} systems -> {FILE}")
 

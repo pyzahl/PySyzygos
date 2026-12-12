@@ -416,7 +416,7 @@ def build(kind, what, log=print, folder=None):
         place_stations(spice, name, np.asarray(z), axes, st, et_ref)
         if not body and ev["target"].isdigit():     # a binary: where JPL predicts each of its bodies
             from pysyzygos import binaries
-            if ev.get("sat") or binaries.short(ev["target"]):
+            if ev.get("sat") or binaries.lookup(ev["target"]):    # confirmed ones (not DR4 candidates)
                 try:
                     ev["components"] = component_offsets(spice, name, int(ev["target"]), et_ref, axes, tmp, log)
                 except Exception as ex:

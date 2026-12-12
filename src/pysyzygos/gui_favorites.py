@@ -507,7 +507,7 @@ def handlers(pg):
         pg.f_viz.text = "\n".join(D_.vizier_text(e.get("vizier")))
         from pysyzygos import binaries, components
         tid = str(e["record"].get("target_id", "")).strip()
-        pg.f_bin_row.set_visibility(bool(tid.isdigit() and binaries.short(tid)))
+        pg.f_bin_row.set_visibility(bool(tid.isdigit() and binaries.lookup(tid)))   # not DR4 candidates
         pg.f_bin.content = components.markdown(e["binary"]) if e.get("binary") else ""
         pg.f_added.text = favorites.prediction_text(e)
         pg.f_status.value, pg.f_note.value = e.get("status", "planned"), e.get("note", "")

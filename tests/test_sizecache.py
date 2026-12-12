@@ -31,6 +31,11 @@ ns = dict(U=__import__('pysyzygos.urls', fromlist=['urls']), np=np, re=re, json=
           run_note=lambda kind, item: NOTES.append((kind, item)))   # search's run warnings (stale size data)
 NOTES = []
 exec(code, ns)
+# the archive and Gaia data are controlled here (the shipped extracts know real asteroids such as 19 Fortuna)
+from pysyzygos import occultations as _occ, gaiasso as _gs, occultdata as _od
+_occ._DATA = dict(meta={}, asteroids={})
+_gs._DATA = np.zeros(0, _gs.DT)
+_od.diameter = lambda number, base=None: None
 
 s = ns['get_asteroid_size']("19"); print(s)
 assert abs(s['r_km'] - 112.5) < 1e-9 and s['H'] == 7.3 and "NEOWISE" in s['source'] and calls == ["19"]
@@ -76,4 +81,32 @@ assert pysyzygos_sbdb.entry_from_api(dict(object=dict(fullname="x")))["phys"]["_
 # known (even empty): used from the cache; an entry from before the orbit class is fetched once more
 pysyzygos_sbdb.put({"9": dict(api, fetched=time.time() + 100)}, cache_dir)            # newer per-object entry
 assert pysyzygos_sbdb.put({"9": bulk}, cache_dir) == 0 and pysyzygos_sbdb.get("9", cache_dir)[0]["source"] == "sbdb.api"
+ns['SIZE_OVERRIDES'].pop("19", None)                          # (overrides come first, tested above)
+# best source first: occultation shape-model diameter > occultation profile (q >= 3) > SBDB > H + Gaia albedo
+_occ._DATA = dict(meta={}, asteroids={
+    "19": dict(shape_dia=dict(d=200.0, u=4.0, events=6, models=["DAMIT 1"]), best=None),
+    "5": dict(best=dict(date="2020-01-01", q=3, major=120.0, minor=100.0, major_u=2.0, minor_u=2.0)),
+    "9": dict(best=dict(date="2020-01-01", q=2, major=300.0, minor=290.0))})        # q 2: limits only, not used
+ns['get_asteroid_size'].cache_clear()
+o = ns['get_asteroid_size']("19"); assert o['r_km'] == 100.0 and "shape-model" in o['source'] and o['H'] == 7.3, o
+o = ns['get_asteroid_size']("5")
+assert abs(o['r_km'] - (120.0 * 100.0) ** 0.5 / 2) < 1e-9 and o['r_min_km'] <= 50.0 and o['r_max_km'] >= 60.0, o
+assert "occultation profile" in o['source']
+assert "SBDB diameter" in ns['get_asteroid_size']("9")['source']
+# H only: Gaia's taxonomy albedo, and its shape widens the range
+_occ._DATA = dict(meta={}, asteroids={})
+pysyzygos_sbdb.put({"11": pysyzygos_sbdb.entry_from_bulk(dict(full_name="11 Parthenope", diameter="", diameter_sigma="",
+                                                               extent="", H="10.0", G="", albedo="", **{"class": "MBA"}),
+                                                          fetched=time.time())}, cache_dir)
+_gs._DATA = np.array([(11, 9, 0.6, 0.07, 0.05, 0.10, 0.5, 0.4, 7.0, 10.0, 20.0)], dtype=_gs.DT)
+ns['get_asteroid_size'].cache_clear()
+g = ns['get_asteroid_size']("11")
+Dp = lambda p: 1329.0 / np.sqrt(p) * 10 ** (-10.0 / 5)
+assert abs(g['r_km'] - Dp(0.07) / 2) < 1e-6 and "Gaia DR4 taxonomy cluster 9" in g['source'], g
+a_, b_, c_ = _gs.semi_axes(g['r_km'], 0.5)
+assert abs(a_ * b_ * c_ - g['r_km'] ** 3) < 1e-6 * g['r_km'] ** 3                 # same volume
+assert abs(g['r_max_km'] - max(Dp(0.05) / 2, a_)) < 1e-6 and abs(g['r_min_km'] - min(Dp(0.10) / 2, b_)) < 1e-6, g
+_gs._DATA = np.array([(11, 9, 0.6, 0.07, 0.05, 0.10, 0.2, 0.1, 7.0, 10.0, 20.0)], dtype=_gs.DT)   # b/a 0.2: not used
+ns['get_asteroid_size'].cache_clear()
+assert "elongation" not in ns['get_asteroid_size']("11")['source']
 print("SIZE CACHE TESTS PASSED")

@@ -565,6 +565,7 @@ def build_event(r, lat, lon, kml_dir, out_dir):
                 sflag=(r.get("star_flag") or "").strip(), star_sigma=num(r.get("star_sigma_km")),
                 pm_alts=(r.get("star_pm_alts") or "").strip(), pm_check=(r.get("star_pm_check") or "").strip(),
                 twin=(r.get("star_twin") or "").strip(),
+                exo=(r.get("exo_host") or "").strip(), exo_text=(r.get("exo_text") or "").strip(),
                 wds=(r.get("wds") or "").strip(), wds_sep=num(r.get("wds_sep_arcsec")),
                 var=(r.get("var") or "").strip(), var_type=(r.get("var_type") or "").strip(),
                 var_amp=num(r.get("var_amp_mag")), sinfo=(r.get("star_info") or "").strip(),
@@ -738,6 +739,7 @@ span.swds,span.svar,span.srel{font-size:.78em;border-radius:3px;padding:0 .25em;
 span.swds{color:#6a4c93;border:1px solid #b9a6d6}
 span.srel{color:#1d4ed8;border:1px solid #93c5fd}
 span.svar{color:#00796b;border:1px solid #80cbc4}
+span.sexo{font-size:.78em;border-radius:3px;padding:0 .25em;margin-left:.2em;cursor:help;white-space:nowrap;color:#9a3412;border:1px solid #fdba74}
 span.sflag{color:#b26a00;font-size:85%;cursor:help;white-space:nowrap}
 span.twi{color:#8a6d00;font-size:85%;cursor:help;white-space:nowrap}
 span.swarn2{color:#92400e;background:#fde68a;font-weight:600;font-size:85%;padding:0 4px;border-radius:3px;cursor:help;white-space:nowrap}
@@ -1408,7 +1410,18 @@ def star_mark(e):
     """After the star magnitude: a red '⚠ star ±150 km' when the star's position is too uncertain for this path
     (2-parameter star without a proper motion, ...), else the small '⚑ RUWE 1.65' for a supplement star; empty for a
     main-catalog star. Plus pm_check_mark when the proper-motion check was not done."""
-    return _star_mark(e) + release_mark(e) + pm_check_mark(e) + twin_mark(e) + star_info_mark(e)
+    return _star_mark(e) + release_mark(e) + pm_check_mark(e) + twin_mark(e) + star_info_mark(e) + exo_mark(e)
+
+
+def exo_mark(e):
+    """'planet?' (a Gaia DR4 exoplanet candidate host) or 'planet' (confirmed or a known planetary system) after the
+    star's magnitude (exohosts.py); '' otherwise."""
+    t = e.get("exo") or ""
+    if not t:
+        return ""
+    tip = ((e.get("exo_text") or "Gaia DR4 exoplanet host") + ". A note only: the prediction is unchanged. A star "
+           "with an astrometric orbit wobbles (its light center moves by up to a few mas).")
+    return f' <span class="sexo" title="{esc(tip)}">{esc(t)}</span>'
 
 
 def twin_mark(e):
@@ -2019,7 +2032,7 @@ def info_html(info):
 # GUI (/api/filters, gui_state.json) when it serves the page, else in the browser (localStorage). The current filter
 # of each page is remembered in the browser and applied again when the page loads.
 FILTER_FLAGS = (("sup", "⚑ supplement star"), ("unc", "uncertain star"), ("dbl", "⚠ close/double star"),
-                ("wds", "WDS pair"), ("var", "variable star"), ("twin", "DR4 twin?"),
+                ("wds", "WDS pair"), ("var", "variable star"), ("twin", "DR4 twin?"), ("exo", "planet host"),
                 ("twi", "☼ twilight"), ("hz", "⛰ horizon"), ("est", "size est."))
 
 
@@ -2045,7 +2058,7 @@ def filter_attrs(e):
     from pysyzygos import binaries
     flags = [k for k, ok in (
         ("sup", bool(e.get("sflag"))), ("unc", bool(star_uncertain(e) or star_noted(e))), ("dbl", bool(e.get("dhint"))),
-        ("wds", bool(e.get("wds"))), ("var", bool(e.get("var"))), ("twin", bool(e.get("twin"))),
+        ("wds", bool(e.get("wds"))), ("var", bool(e.get("var"))), ("twin", bool(e.get("twin"))), ("exo", bool(e.get("exo"))),
         ("twi", bool(twilight_text(e.get("sun")))), ("hz", (e.get("hz") or ("",))[0] in ("behind", "near")),
         ("est", not e.get("body") and size_estimated(e)),
         ("moon", not e.get("body") and bool(binaries.short(e["tid"]))),

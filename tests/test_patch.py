@@ -31,6 +31,10 @@ from pysyzygos import bodies as pysyzygos_bodies
 ns.update(db=pysyzygos_db, bodies=pysyzygos_bodies)             # asteroid targets here: bodies.* answers 'not a body'
 from pysyzygos import gaia_local as pysyzygos_gaia_local
 ns.update(gaia_local=pysyzygos_gaia_local)
+from pysyzygos import exohosts as pysyzygos_exohosts                       # DR4 exoplanet host note (shipped data)
+ns.update(exohosts=pysyzygos_exohosts)
+from pysyzygos import nssorbits as pysyzygos_nssorbits                     # DR4 binary-star orbits (off here)
+ns.update(nssorbits=pysyzygos_nssorbits)
 from pysyzygos import components as _components
 ns.update(components=_components)        # a binary's bodies (components.py)                       # star_flag for supplement stars
 ns['spice'] = types.SimpleNamespace(et2utc=lambda et, f, p: "ET:%r" % float(et))

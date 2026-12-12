@@ -22,6 +22,7 @@ Contents:
 - [7. Solar eclipses: against NASA's predictions](#7-solar-eclipses-against-nasas-predictions)
 - [8. The brightest stars: Leona and Betelgeuse](#8-the-brightest-stars-leona-and-betelgeuse)
 - [9. Transits, lunar eclipses and planets on the real limb](#9-transits-lunar-eclipses-and-planets-on-the-real-limb)
+- [10. Gaia DR4 additions: binary-star motion, sizes, satellites](#10-gaia-dr4-additions-binary-star-motion-sizes-satellites)
 
 ---
 
@@ -1123,4 +1124,56 @@ Chauvenet's rule).
 |---|---|---|---|---|---|---|---|
 | smooth sphere | +1.6 s | 3.6 s | +1.6 | +3.0 | +2.6 | +0.1 | -2.0 |
 | LOLA profile (used when installed) | +0.1 s | 2.6 s | -0.1 | +0.1 | +0.9 | -0.7 | -0.9 |
+
+---
+
+## 10. Gaia DR4 additions: binary-star motion, sizes, satellites
+
+Checked 2026-12-11 (version 1.9.2).
+
+### 10.1 Extrapolating a star's acceleration does not help
+
+7.6 % of the stars of a DR4 G 16 catalog (5.86 M of 77.4 M) have non-single-star solutions: DR4 gives their barycentric
+motion, and the acceleration or orbit separately. Extrapolated to 2027 the acceleration and jerk terms reach a median
+of ~20 mas (6.7 mas acceleration, 15 mas jerk), but the jerk's own uncertainty is already 4.5 mas there. Test of the
+idea on Gaia's previous release: DR3's acceleration solutions (data to 2017.4) carried to 2017.5 and compared with the
+proper motion DR4 measured for the same stars (data to 2020.2); 24,000 stars, G < 13
+(`docs/verification/nss_acceleration_check.py`); median differences from DR4's velocity:
+
+| DR4 solution for the star | DR3 type | stars | DR3 velocity | + acceleration | + jerk | acceleration better in |
+|---|---|---|---|---|---|---|
+| single star | Acceleration7 | 2,578 | 1.46 mas/yr | 1.46 | 1.46 | 52 % |
+| single star | Acceleration9 | 733 | 1.64 | 3.86 | 8.48 | 20 % |
+| two-body orbit | Acceleration7 | 10,091 | 0.86 | 2.51 | 2.51 | 4 % |
+| two-body orbit | Acceleration9 | 7,254 | 1.01 | 3.72 | 8.88 | 8 % |
+
+Even 1.5 years past its data the acceleration made the prediction worse for most stars, the jerk much worse: most of
+these stars turned out to be orbits of a few years. So PySyzygos does not extrapolate accelerations; the star's
+position uncertainty grows instead (1/2 |a| tau^2, `nssorbits.py`, slide NS). Astrometric orbits (periodic, they do
+not run away) are applied while the period is known well enough for the date.
+
+### 10.2 Sizes: occultations and Gaia's taxonomy
+
+Occultation diameters against SBDB's for the asteroids with both (Occult's archive of 2026-10-09): the shape-model
+diameters scaled by occultations 1.001 (16-84 %: 0.91-1.11, 193 asteroids), the best profiles of quality 3 and up
+1.005 (0.89-1.12, 271): no bias, ~10 % scatter; the occultation value is the direct measurement and now comes first.
+
+Gaia DR4's spectral taxonomy (33 data-driven clusters) calibrated by the measured albedos of the members, an
+asteroid's albedo the membership-weighted mixture (`gaiasso.py`, SZ.2). On the 59,151 asteroids that have both a
+Gaia class and a measured albedo:
+
+| | diameter error, median factor | 90 % | measured albedo inside the range | range (half width, factor) |
+|---|---|---|---|---|
+| p = 0.14 (0.05-0.30), before | 1.40 | 1.75 | 73.0 % | 2.45 |
+| Gaia taxonomy (+-1 sigma) | **1.19** | **1.54** | **82.1 %** | **2.06** |
+
+41,365 asteroids have a Gaia class but no measured albedo: their sizes from H improve accordingly. Gaia's shape
+solutions: only b/a is used (c/a below 0.3 for 17 % of the accepted solutions; Ceres 0.12; spin periods carry an
+undocumented sign: Ceres -12.0 h against 9.07 h).
+
+### 10.3 Satellite candidates
+
+Gaia DR4's astrometric satellite candidates (718 asteroids, 8 of them in Johnston's list): where both exist the
+separations agree in scale, (1770) Schlesinger 42 km (Johnston) against 55-64 km (Gaia's model), (31450)
+Stevepreston 39 against 60-71 km; (4337) Arecibo, a satellite found in occultations in 2021, is a Gaia candidate too.
 

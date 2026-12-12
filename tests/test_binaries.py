@@ -43,4 +43,19 @@ t = B.text(22)
 assert t.startswith("Satellites (Johnston 2019): Linus D 28 km, 1099 km from the primary, period 3.60 d"), t
 assert "seen in occultations: 2006-11-07 at 246 mas ((22) 1 = Linus)" in t, t
 assert "not confirmed" in B.text(6) and B.text(5) == ""
+# Gaia DR4 candidates (data/gaia_dr4_satellites.json layout): flag and zone only for a noise probability <= 1 %
+import json
+dr4 = os.path.join(d, "dr4.json")
+json.dump(dict(meta={}, systems={
+    "10": dict(r_km=200.0, r_err_km=5.0, windows=[[13.6, 0.07, 5.7, 0.3, 6.6, 0.0, 2.7, 11.2]],
+               models=[[4.0, 0.5, 5.0, 0.7, 0.15, 0.02, 0.9, 0.02, 307.0, -29.0, 1]]),
+    "30": dict(r_km=44.0, r_err_km=1.0, windows=[[13.5, 0.08, 3.7, 0.3, 3.8, 1.6, 1.3, 11.0]], models=[]),
+    "22": dict(r_km=83.0, r_err_km=1.0, windows=[[20.0, 0.1, 1.0, 0.2, 2.0, 0.1, 2.5, 10.0]], models=[])}), open(dr4, "w"))
+B._DR4 = None
+B.load_dr4(dr4)
+assert B.short(10) == "+moon?" and B.short(30) == "" and B.short(22) == "+moon"         # confirmed ones keep theirs
+assert abs(B.zone_km(10) - 200.0 * (5.0 + 0.9)) < 1e-9 and B.zone_km(30) is None
+assert B.zone_km(22) == 1099.0 + 14.0                                                    # measured orbit first
+assert B.text(10).startswith("Gaia DR4 candidate (astrometric wobble): 1 window") and "size ratio 0.15 or 0.9" in B.text(10)
+assert "weak signal" in B.text(30) and "Gaia DR4 candidate" in B.text(22) and B.lookup(10) is None
 print("BINARY TESTS PASSED")

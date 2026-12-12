@@ -93,6 +93,7 @@ def event_shown(e):
            else "")                                                  # report.release_mark
         + (" pm ?" if e.get("pm_check") else "")                    # proper-motion check not done (report.pm_check_mark)
         + (" twin?" if e.get("twin") else "")                       # DR4 duplicate detection? (report.twin_mark)
+        + (f" {e['exo']}" if e.get("exo") else "")                  # exoplanet host (report.exo_mark)
         + (" WDS" if e.get("wds") else "") + (" var" if e.get("var") else "")   # report.star_info_mark
         + (f" {R.twilight_text(e.get('sun'))}" if R.twilight_text(e.get("sun")) else ""),
         sun_alt=None if e.get("sun") is None else round(e["sun"], 1),

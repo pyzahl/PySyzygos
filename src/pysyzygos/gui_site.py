@@ -109,6 +109,13 @@ def panel(pg):
                                     pg.fields[key] = ui.number("Min. (°)", value=default, step=step).classes("w-20")
                             elif key in LIMIT_KEYS:
                                 pg.fields[key] = ui.number(label, value=default, step=step)
+                                if key == "reach_km":
+                                    pg.fields[key].tooltip(
+                                        "How far you travel from the site, measured across the shadow path in the "
+                                        "plane facing the star. On the ground that covers more when the star is "
+                                        "low: about reach / sin(altitude), a bit more with the Earth's curvature "
+                                        "(200 km: up to ~270 km on the ground at 50°, ~690 km at 20°). Never fewer events; just check the driving distance on "
+                                        "the map for low events.")
                     pg.derived = ui.label().classes("text-sm font-medium text-amber-900")
                 with ui.expansion("Horizon (optional): trees, buildings, hills").classes("w-full") as hz_exp:
                     ui.label("Load OccultWatcher's UserHorizon.txt (the same file works in both programs) for "

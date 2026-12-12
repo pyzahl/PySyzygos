@@ -14,6 +14,23 @@ distance and period; satellites seen in occultations) of W. R. Johnston's Binary
 PDS 2019, doi:10.26033/bb68-pw96) and the occultations archive above. Rebuilt with
 `python -m pysyzygos.binaries build <compilation zip> <occultations zip>` (`binaries.py`).
 
+`gaia_dr4_satellites.json`: asteroid satellite candidates from Gaia DR4 (ESA/Gaia/DPAC, 2026; Performance verification
+tables astrometric_satellite_detections and astrometric_satellite_phys_model, URL_GAIA_DR4_SATELLITES): per asteroid
+number the radius Gaia assumed, each observation window's wobble (period h, amplitude mas, signal-to-noise, noise-only
+probability %, distance, G) and the physical models (separation in primary radii and size ratio for two intervals,
+pole). Rebuilt with `python -m pysyzygos.binaries dr4 <detections.parquet> <phys_model.parquet>` (needs pyarrow).
+
+`gaia_dr4_exoplanet_hosts.npy`: the host stars of Gaia DR4's exoplanet candidates (gaia_exoplanet_candidates, Gaia
+Collaboration and Sozzetti 2026; ESA/Gaia/DPAC) with their DR4 position, proper motion (epoch 2017.5) and G from
+gaia_source, sorted by RA; candidates marked as false positives left out (9,450 of 9,595). Rebuilt with
+`python -m pysyzygos.exohosts build` (Gaia archive, `exohosts.QUERY`).
+
+`gaia_dr4_sso.npy` + `gaia_dr4_sso.json`: Gaia DR4's asteroid data (sso_source, ESA/Gaia/DPAC 2026; URL_GAIA_DR4_SSO)
+per numbered asteroid: the taxonomy cluster and its membership probability, an albedo estimate (the mixture of the
+clusters, each calibrated by the SBDB albedos of its members; the cluster table in the .json) with a +-1 sigma range,
+and from Gaia's accepted shape solutions b/a (c/a, spin and pole stored, not used). Rebuilt with
+`python -m pysyzygos.gaiasso build <SsoSource folder> <SBDB list cache>` (`gaiasso.py`; needs pyarrow).
+
 `egm96_30min.npy`: the geoid's height above the WGS84 ellipsoid (EGM96, NGA, public domain), a 0.5 deg grid (361 x 720
 from 90 N and 0 E, int16 centimetres) sampled from GeographicLib's EGM96 15-minute grid (egm96-15.pgm,
 `URL_EGM96_GEOID`); bilinear interpolation: 0.12 m rms, at most 3 m against the 15-minute grid. Used to turn site

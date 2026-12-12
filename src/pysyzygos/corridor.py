@@ -279,7 +279,15 @@ def propagate_exact(df, utc_time, pm_bias=True, rv=True):
     new = sc.apply_space_motion(new_obstime=t)
     out = df.copy()
     tag = t.datetime.strftime("%Y%m%d")
-    out[f"ra_{tag}"], out[f"dec_{tag}"] = new.ra.deg, new.dec.deg
+    ra, dec = new.ra.deg, new.dec.deg
+    if "source_id" in df:                                         # DR4 binary stars: the photocenter's orbit
+        from pysyzygos import nssorbits                           # (nss.npy of the catalog; nothing elsewhere)
+        if nssorbits.active():
+            jy = 2000.0 + (t.tt.jd - 2451545.0) / 365.25
+            dra, ddec = nssorbits.offset(df["source_id"].to_numpy(), jy)
+            ra = ra + dra / 3.6e6 / np.cos(np.radians(dec))
+            dec = dec + ddec / 3.6e6
+    out[f"ra_{tag}"], out[f"dec_{tag}"] = ra, dec
     return out
 
 

@@ -108,7 +108,7 @@ finishes steps a busy server held up.
 
 \subsection{Gaia DR4 catalogs (experimental)}
 \label{sec:dr4}
-\begin{caution}[Experimental --- to be tested]
+\begin{caution}[Experimental]
   Gaia DR4 was released on 2 December 2026. PySyzygos can build and use a DR4 catalog next to the DR3 ones. Compare
   its events with a DR3 catalog's before relying on them.
 \end{caution}
@@ -132,6 +132,11 @@ the catalog in the header's \gui{Catalog} list, where it is marked ``DR4 experim
     DR4's main table, is fixed during the build from DR4's non-single-star tables.
   \item \textbf{Memory}: the build uses as many downloads at once as the free memory allows (about 0.4 GB each) and
     starts no new file while less than 2 GB is free.
+  \item \textbf{Binary stars} (7.6\,\% of a G 16 catalog): DR4 gives their barycentric motion and the orbit or the
+    acceleration separately. Orbits are applied (the light center's offset at the event, while the period is known
+    well enough); accelerations are not extrapolated, which tested worse, but widen the star's position uncertainty.
+    Built with the catalog; for one built or downloaded before: \cmd{pysyzygos catalog nss -{}-dir gaia\_dr4\_g16}
+    (about 1\,GB from ESA). Without it, the report's Warnings line says so.
   \item \textbf{High-RUWE stars}: their position uncertainty comes from DR4's own position and proper-motion errors,
     scaled by the square root of the RUWE, and is at most 1 arcsecond.
   \item \textbf{Duplicate twins}, marked \gui{twin?} after the magnitude: DR4 lists some companions of bright stars

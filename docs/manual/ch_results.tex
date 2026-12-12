@@ -45,9 +45,12 @@ run's statistics, the saved pick the targets came from, the Earth orientation da
 \begin{tabularx}{\linewidth}{@{}l L@{}}
   \toprule
   \textbf{*} after the name & size estimated from H with an assumed albedo: diameter, duration and shadow width
-    are uncertain by a factor of about 1.7 \\
+    are uncertain by a factor of about 1.7. The size comes from the best source known: occultations (shape models,
+    profiles), then the infrared surveys (SBDB), then H with the albedo of SBDB or of the asteroid's Gaia DR4
+    spectral type; hover the duration or open the favorite for the source \\
   \textbf{+moon} & a known satellite; for some binaries each body is its own event, marked \emph{primary} or
-    \emph{satellite} \\
+    \emph{satellite}. \textbf{+moon?}: reported in an occultation but not confirmed, or a Gaia DR4 candidate (the
+    asteroid's light center wobbles as a satellite would make it); hover for the details \\
   \textbf{in 1$\sigma$} & your site is outside the shadow, but within the path's uncertainty band \\
   \twimark\ $-8$° & twilight: the Sun is above $-12$° at the event \\
   \hzmark\ yellow / red & the star is behind your horizon (kept only with a negative margin or a fixed limit) / close
@@ -56,6 +59,8 @@ run's statistics, the saved pick the targets came from, the Earth orientation da
   \dblmark & a close or double star changes the drop; hover for the companions \\
   \textbf{WDS 1.2''} & a known double in the Washington Double Star Catalog: the closest pair's separation \\
   \textbf{var 0.8} & a known variable in AAVSO's VSX: its amplitude \\
+  \textbf{planet?} / \textbf{planet} & the star hosts an exoplanet candidate / a confirmed or known planetary system
+    (Gaia DR4); a note only \\
   \textbf{pm ?} & the proper-motion check of a two-parameter star could not be made \\
   red / amber star badge & the star's own position uncertainty exceeds the shadow radius / half of it \\
   \bottomrule
@@ -90,9 +95,9 @@ Open \gui{Filter} above the table. It filters at once and says ``showing n of m'
   class & a group (NEO, main belt, Jupiter Trojans, ...) or one JPL orbit class \\
   site & one site of the list, with its number of events, or all (a list can hold several sites, e.g.\ from
     \tab{Automation}) \\
-  \gui{hide:} & supplement stars, uncertain stars, close/double stars, WDS pairs, variable stars, twilight,
+  \gui{hide:} & supplement stars, uncertain stars, close/double stars, WDS pairs, variable stars, planet hosts, twilight,
     horizon, estimated sizes \\
-  \gui{only:} & \gui{+moon}: asteroids with a known satellite \\
+  \gui{only:} & \gui{+moon}: asteroids with a known or candidate satellite \\
   \bottomrule
 \end{tabularx}
 

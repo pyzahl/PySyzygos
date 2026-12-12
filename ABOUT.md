@@ -786,7 +786,8 @@ step as its own process on the user's computer, and the pre-screen gives the sam
 | Stars | Gaia DR3 bulk files, `cdn.gea.esac.esa.int/Gaia/gdr3/gaia_source/` | local catalog |
 | Stars, ready-made | Zenodo [doi:10.5281/zenodo.23113337](https://doi.org/10.5281/zenodo.23113337) (G <= 16) | local catalog without the build |
 | Path uncertainty | Horizons observer table, RSS 3-sigma position | 3-sigma map lines |
-| Asteroid satellites | W. R. Johnston, Binary Minor Planets Compilation V3.0 (NASA PDS 2019, [doi:10.26033/bb68-pw96](https://doi.org/10.26033/bb68-pw96)) plus satellites seen in occultations (archive below); extract `pysyzygos/data/binaries.json` | "+moon" in the tables, satellite line in the favorites panel, satellite zone on the maps |
+| Asteroid satellites | W. R. Johnston, Binary Minor Planets Compilation V3.0 (NASA PDS 2019, [doi:10.26033/bb68-pw96](https://doi.org/10.26033/bb68-pw96)) plus satellites seen in occultations (archive below); extract `pysyzygos/data/binaries.json`; Gaia DR4 candidates (astrometric wobble, ESA/Gaia/DPAC), `pysyzygos/data/gaia_dr4_satellites.json` | "+moon" / "+moon?" in the tables, satellite line in the favorites panel, satellite zone on the maps |
+| Exoplanet host stars | Gaia DR4 gaia_exoplanet_candidates (Gaia Collaboration and Sozzetti 2026) with the hosts' DR4 positions; `pysyzygos/data/gaia_dr4_exoplanet_hosts.npy` (9,450 hosts, false positives left out) | "planet?" / "planet" after the star's magnitude (matched by position and G, both catalog releases); a note only |
 | Earlier occultations | NASA PDS Small Bodies Node, "Small Bodies Occultations" V4.0 (Herald, Dunham et al., [doi:10.26033/ehqs-jp27](https://doi.org/10.26033/ehqs-jp27)), extract shipped as `pysyzygos/data/occultations_pds.json` | reference line in the favorites panel (not used for the prediction) |
 | Map | Leaflet 1.9.4 (cdnjs); OpenStreetMap tiles (`--tile-url` for others) | report |
 | Reference | Occult / OWC search results, pasted as text into `owc_reference.txt` (private, not in git) | validation |
@@ -814,7 +815,17 @@ Reliable measured sizes (codes 3-4, size not assumed) exist for 343 asteroids, m
 archive improves the large asteroids, while the small typical targets (a few km) mostly have no measured size, or
 only astrometry. PySyzygos ships a compact extract (`pysyzygos/occultations.py`, `data/occultations_pds.json`, 387 kB:
 per asteroid the number of events and years, quality counts, the best measured profile and the shape-model diameter;
-no chords, no observer data) and shows it as a reference line with the size in the favorites panel. It is not used as a size source (NEOWISE and SBDB come first); Occult's own archive (D. Herald) is newer than the PDS version.
+no chords, no observer data); Occult's own archive (D. Herald, the occultdata add-on) is newer and used instead when
+installed.
+
+**The size used, best source first** (2026-12-11, `search.get_asteroid_size`, slide SZ): your `SIZE_OVERRIDES`; the
+occultation archive's shape-model diameter, else its best profile of quality 3 or better (the equivalent diameter
+sqrt(a b) of the fitted ellipse, the range b ... a); SBDB's diameter (infrared surveys, radar); Occult's diameter
+compilation (add-on); else from H with SBDB's albedo, with **Gaia DR4's taxonomy** (`gaiasso.py`: 33 data-driven
+spectral clusters, each calibrated by the measured albedos of its members, an asteroid's estimate the
+membership-weighted mixture), else 0.14. Gaia DR4's elongation b/a (accepted photometric inversions) widens the size
+range for every source. Occultation and SBDB diameters agree without bias (~10 % scatter); Gaia's taxonomy improves
+sizes from H from a median factor 1.40 to 1.19 (VERIFICATION.md 10.2).
 
 ### 4.2 Asteroid satellites
 
@@ -831,6 +842,17 @@ Johnston's list) after the asteroid in the Results and Favorites tables, a "Sate
 and on the event maps (KML, report map, globe plot) a dotted **satellite zone** at the primary's shadow edge plus
 the largest known moon distance plus its radius: a satellite's own shadow passes somewhere inside it. Moons found
 after 2019 are not in the extract (Johnston's Archive has them).
+
+**Gaia DR4 candidates** (2026-12-11, `data/gaia_dr4_satellites.json`, 143 kB): Gaia DR4's performance-verification
+tables astrometric_satellite_detections and astrometric_satellite_phys_model list 718 asteroids whose light center
+wobbles as a satellite would make it (per observation window of up to 10 days: period in hours, amplitude in mas,
+signal-to-noise, the probability of a noise-only detection) with a physical model (separation in primary radii and
+the size ratio, each for two possible intervals; the radius Gaia assumed). Only 8 of them are in the list above. They
+are candidates: "+moon?" only where the noise probability is at most 1 % (396 asteroids), the satellite zone from the
+model (radius x (separation + size ratio), the larger interval) only where no measured orbit is known; the
+favorites panel lists the weaker ones too. Best source first: Johnston's orbits, then occultation sightings, then
+Gaia. Where both exist they agree in scale: (1770) Schlesinger 42 km (Johnston) against 55-64 km (Gaia), (31450)
+Stevepreston 39 against 60-71 km; (4337) Arecibo, found in occultations in 2021, is a Gaia candidate too.
 
 **Each body of a binary** (`pysyzygos/components.py`, 2026-11-04). JPL's orbit of a binary asteroid is the system's,
 a point between the bodies, where no body need be ((617) Patroclus and Menoetius are ~690 km apart). For a few
@@ -884,6 +906,8 @@ All checks, with their numbers and the discussion of the differences, are in
 - **Path uncertainty:** across the track from the Horizons error ellipse (quantity 37, projected across the shadow's
   motion; since 1.5.4 for the sigma lines, the chance and the reach). Horizons gives the ellipse to 0.01" only, coarse for
   well-known orbits (~10 km at 1.4 AU); a value that rounds to 0.00 falls back to the default.
+- **Binary stars** (Gaia DR4 catalogs): astrometric orbits are applied, accelerations are not extrapolated (they
+  widen the star's uncertainty instead: VERIFICATION.md 10.1). DR3 catalogs keep DR3's single-star astrometry.
 - **The pick screen** has no astrometric corrections (parallax, deflection): its ~2 km screening accuracy hides them;
   the search applies them.
 - **Report map**: OpenStreetMap tiles need the page served by a web server (a `file://` page sends no Referer, so the

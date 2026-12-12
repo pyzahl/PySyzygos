@@ -1058,7 +1058,8 @@ def event_info(entry):
                                         else "< 1.4 (local catalog)")),
              ("Proper motion", pm_text(r)),
              *([("Other estimates", alts_text(r))] if (r.get("star_pm_alts") or "").strip() else []),
-             ("Close/double", double_text(entry) or "not checked yet")]
+             ("Close/double", double_text(entry) or "not checked yet"),
+             *([("Planet host", str(r.get("exo_text") or r.get("exo_host")))] if (r.get("exo_host") or "").strip() else [])]
     dist = f("dist_au")
     mas = (2 * rad / (dist * 1.495978707e8) * 206264806.2) if rad and dist else None
     rng = (f" (range {2 * f('r_min_km'):.1f} to {2 * f('r_max_km'):.1f})" if f("r_min_km") is not None and f("r_max_km") is not None
@@ -1078,8 +1079,11 @@ def event_info(entry):
         if k in ph:
             obj.append((label, str(ph[k][0])))
     if not body:
+        from pysyzygos import gaiasso
+        gtxt = gaiasso.text(r.get("target_id", "")) if str(r.get("target_id", "")).strip().isdigit() else ""
         obj += [("Shape, rotation", shape_text(entry) or "not known"),
-                ("Satellites", binaries.text(r.get("target_id", "")) or "none known (Johnston 2019)")]
+                *([("Gaia DR4", gtxt)] if gtxt else []),
+                ("Satellites", binaries.text(r.get("target_id", "")) or "none known (Johnston 2019, Gaia DR4)")]
     return [("Prediction", pred), ("Event", ev), ("Star", star), ("Object", obj)]
 
 

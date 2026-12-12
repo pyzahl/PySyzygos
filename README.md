@@ -774,6 +774,7 @@ commands" at the top of Install). The site is
 | predict | `pysyzygos search` | exact search for the targets (the saved pick of the site covering the window, else `targets.py`); adds the events to the current results list in `pysyzygos.db`, writes it as `hits_log.csv`, and `maps/` |
 | present | `pysyzygos report hits_log.csv` | HTML event list with maps and previews (`hits_report.html`) |
 | Moon | `pysyzygos moon --start 2027-01-01 --days 30 --planets --eclipses --lunar-eclipses` | lunar occultations, grazes (`--grazes`), planets behind the Moon, solar and lunar eclipses at the site (`--earth`: anywhere on Earth); report `moon_report.html` |
+| binary stars | `pysyzygos catalog nss --dir gaia_dr4_g16` | Gaia DR4 catalogs: the binary-star orbits and accelerations (VERIFICATION.md 10) |
 | transits | `pysyzygos transits --years 50` | transits of Mercury and Venus at the site (`--earth`: all of them) |
 | planets | `pysyzygos run search '{"targets": ["P:Jupiter", "M:Io"], "results_list": "bodies", "hits_output_cvs_file": "bodies_log.csv"}'` then `pysyzygos report bodies_log.csv -o bodies_report.html --layout bodies` | planets and moons as the Planets & Moons tab runs them |
 | point | `pysyzygos stellarium <ra> <dec> <utc> [fov]`, `pysyzygos kstars ...` | point Stellarium or KStars at a position and time |
@@ -939,7 +940,7 @@ can also describe its view and its equipment; keys it leaves out take the defaul
 | `min_alt` | 10 | lowest usable star altitude, deg (trees, houses, haze) |
 | `ele_ref`, `geoid_m` | `"msl"`, filled in | `ele` is above mean sea level (maps, Open-Meteo, most GPS displays); the computation needs the height above the WGS84 ellipsoid and adds `geoid_m`, the geoid's height there (EGM96, -107 to +85 m), which the GUI fills in when a site is saved and `pysyzygos setup --geoid` for all sites. `ele_ref="ellipsoid"` for a height already above the ellipsoid (MPC observatory codes, GPS set to ellipsoid height): `geoid_m` 0. A site h metres off in height moves the path by h / tan(star altitude) relative to it |
 | `max_sun_alt` | 0 | the Sun must be below this, deg. Events with the Sun above -12 deg (twilight) are marked next to the star magnitude, e.g. "☼ −8°": only bright stars are seen then. Set -12 or lower to leave twilight out (faint stars, small telescopes) |
-| `reach_km` | `max_shadow_dist` | how far you can travel from this site, km |
+| `reach_km` | `max_shadow_dist` | how far you can travel from this site, km; measured across the shadow path in the plane facing the star, so on the ground it covers more for low stars (about reach / sin(altitude): 200 km covers up to ~690 km at 20°); no event is lost, check the shown (ground) distance before driving |
 | `reach_sigma` | 1 | where the reach counts from: the path's n-sigma limit (n = 0..3; 0 = the shadow's edge, as before 1.5.4). An event is kept if the site is within r + n σ + reach of the center line, for every target (σ across the track; outside the main belt each asteroid's own σ from the σ table, `pysyzygos sigmas build` or the System tab, so nothing there is cut; the main belt: a fixed 200 mas, ABOUT 2.7.1). The path's uncertainty is often larger than the shadow and the reach: a Horizons sample of numbered asteroids (2026-11-15) gave 3 σ > 50 km for ~90 % of the main-belt asteroids below 50 km (median 241 km), for all NEOs and Trojans sampled, and thousands of km for TNOs ((612533) 2002 XV93 on 2026-11-11: shadow 406 km, 1 σ 3,038 km). The results keep the distance from the center line; the shadow column marks such events "in 1σ" |
 | `aperture_cm` | 25 | telescope aperture, cm |
 | `frames` | 4 | detection frames: video frames the event must cover |
@@ -1176,6 +1177,12 @@ header's catalog selector ("DR4 experimental"). What is different:
   table) is fixed during the build from DR4's non-single-star tables.
 - **Binary-star solutions count as normal stars** (flagged): DR4 gives no RUWE for them; stars ESA marks
   `unreliable_astrometry` count as high-RUWE stars.
+- **Binary-star motion** (7.6 % of a G 16 catalog): DR4 gives these stars' barycentric motion and the orbit or
+  acceleration separately. Astrometric orbits are applied (the light center's offset at the event, while the period is
+  known well enough for the date); accelerations are not extrapolated (tested: it makes predictions worse,
+  VERIFICATION.md 10) but widen the star's position uncertainty. Built with the catalog, or for an existing one:
+  `pysyzygos catalog nss --dir gaia_dr4_g16` (about 1 GB fetched from ESA, ~15 min); without it a search notes it in
+  the Warnings line.
 - **High-RUWE stars' uncertainty** comes from DR4's own position and proper-motion errors, scaled by the square root
   of the RUWE, at most 1 arcsecond (DR3 stars: the old rule, also at most 1 arcsecond).
 - **Duplicate twins, marked "twin?"**: DR4 lists some companions of bright stars twice, a plausible entry and, 0.3-0.5
@@ -1802,6 +1809,10 @@ pysyzygos star-info lookup 47.04221 40.95567 2.1   # one star: RA, Dec (degrees)
 pysyzygos star-info remove vsx
 ```
 
+**Exoplanet hosts:** an event star that hosts a Gaia DR4 exoplanet candidate shows **planet?** after its magnitude
+(**planet** for a confirmed or known planetary system; hover for the candidate's name and how it was found). Offline,
+from a small file shipped with PySyzygos, matched by position and brightness for DR3 and DR4 catalogs. A note only.
+
 ## Occult data (optional add-on)
 
 David Herald maintains asteroid data for his program Occult, and IOTA publishes it for download. PySyzygos can use
@@ -2075,6 +2086,10 @@ DOI 10.1016/j.pss.2017.02.013
   https://doi.org/10.26033/bb68-pw96 ; kept current at Johnston's Archive, "Asteroids with satellites":
   https://www.johnstonsarchive.net/astro/asteroidmoons.html (known moons: "+moon" in the tables, satellite zone on
   the maps).
+
+- [Gaia DR4] Gaia Collaboration (2026), Gaia Data Release 4, ESA/Gaia/DPAC: https://www.cosmos.esa.int/web/gaia/dr4 ;
+  the asteroid satellite candidates (astrometric_satellite_detections, astrometric_satellite_phys_model: "+moon?") and
+  the exoplanet candidate hosts (gaia_exoplanet_candidates, Gaia Collaboration and Sozzetti 2026: "planet?").
 
 - [OpenStreetMap] Map data © OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright
 

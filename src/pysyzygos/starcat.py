@@ -1399,6 +1399,8 @@ class StarCatalog:
         self.release, self.epoch = release_of(self.man), epoch_of(self.man)
         from pysyzygos import corridor
         corridor.set_catalog(self.release, self.epoch)          # every propagation of this process from its epoch
+        from pysyzygos import nssorbits
+        nssorbits.use(d, self.epoch)                              # DR4: binary-star orbits (nss.npy), if built
         self.sup = _use_supplement() if supplement is None else bool(supplement)
         self.offsets = np.load(os.path.join(d, "offsets.npy"))
         self.core = np.load(os.path.join(d, "core.npy"), mmap_mode="r")
@@ -2053,7 +2055,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
     ap.add_argument("cmd", choices=["build", "fetch", "add", "remove", "off", "on", "status", "xmatch", "xref",
-                                    "pm-epoch", "pack", "publish"])
+                                    "pm-epoch", "pack", "publish", "nss"])
     ap.add_argument("group", nargs="?", help="add/remove/off/on: quality or extras (off keeps the files, on uses them "
                                             "again)")
     ap.add_argument("--dir", default=d0 or "gaia_dr3_g16", help="catalog folder (default: config gaia_local_dir)")
@@ -2096,6 +2098,13 @@ def main(argv=None):
                     build_xref_dr4(a.dir)
                 except (RuntimeError, OSError) as e:
                     failed.append(f"star names: {str(e)[:300]}")
+            from pysyzygos import nssorbits
+            if not nssorbits.installed(a.dir):                    # binary-star orbits and accelerations (2026-12-11)
+                print("non-single stars: orbits and accelerations ...", flush=True)
+                try:
+                    nssorbits.build_dr4(a.dir, log=functools.partial(print, flush=True))
+                except (RuntimeError, OSError) as e:
+                    failed.append(f"non-single-star orbits: {str(e)[:300]}")
             dr4_xref, a.xref = a.xref, False                      # not the DR3 name step below
         else:
             dr4_xref = None
@@ -2120,6 +2129,12 @@ def main(argv=None):
                      f"still pending.")
         print(f"catalog build finished: {a.dir}" if is_format2(a.dir) else f"catalog build stopped: {a.dir} (run again "
               f"to resume)", flush=True)
+    elif a.cmd == "nss":                                          # DR4: binary-star orbits / accelerations (nssorbits)
+        if is_dr3(a.dir):
+            sys.exit("catalog nss: Gaia DR4 catalogs only (DR3 keeps the single-star astrometry)")
+        from pysyzygos import nssorbits
+        n_acc, n_orb = nssorbits.build_dr4(a.dir, log=functools.partial(print, flush=True))
+        print(f"{a.dir}: {n_orb:,} orbits, {n_acc:,} accelerations -> nss.npy")
     elif a.cmd == "fetch" and a.release != "dr3":                 # a catalog listed on the mirror (catalog publish)
         e = choose_published(published(), a.release, a.gmax)
         if not e:

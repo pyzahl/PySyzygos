@@ -27,6 +27,8 @@ GAIA_DR3_LISTING_PREFIX = "Gaia/gdr3/gaia_source/"                              
 URL_GAIA_DR4_FILES = "https://cdn.gea.esac.esa.int/Gaia/gdr4/GaiaSource/"     # + data/region=.../*.parquet; _data_file_sizes.txt (starcat_dr4)
 URL_GAIA_DR4_NSS = "https://cdn.gea.esac.esa.int/Gaia/gdr4/Non-single_stars/"  # + NssAccelerationAstro/, NssTwoBodyOrbit/ (starcat_dr4.fix_nss)
 URL_GAIA_DR4_XMATCH = "https://cdn.gea.esac.esa.int/Gaia/gdr4/Cross_match/"  # + Dr3Neighbourhood/ (starcat_dr4.build_xref_dr4)
+URL_GAIA_DR4_SSO = "https://cdn.gea.esac.esa.int/Gaia/gdr4/Solar_system/SsoSource/"  # + data/bin=NN/*.parquet (gaiasso.build)
+URL_GAIA_DR4_SATELLITES = "https://cdn.gea.esac.esa.int/Gaia/gdr4/Performance_verification/"  # + AstrometricSatelliteDetections/, AstrometricSatellitePhysModel/ data/*.parquet (binaries.build_dr4)
 URL_GAIA_TAP_AVAILABILITY = "https://gea.esac.esa.int/tap-server/tap/availability"  # Gaia archive up? (doubles.archive_status)
 
 # --- ready-made local catalogs on Zenodo (gaia_local.py, setup.py)

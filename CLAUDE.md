@@ -858,6 +858,37 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `pg.fav_weather`, errors to fav_log); `info(lat, lon, utc, cache)` linear between hours + strip +-STRIP_H 3 h;
   `symbol` (🌙 <= 20, ⛅ <= 50, 🌥 <= 80, ☁), `level`, `short`, `text`, `strip_html`. report `weather_line(e)` under
   the time in favorites rows (span.wx wx-clear/part/cloudy); panel `pg.f_wx`. tests/test_weather.py.
+- Gaia DR4 satellite candidates (2026-12-11): `binaries.DR4_FILE` data/gaia_dr4_satellites.json (`build_dr4` from the PV
+  Parquet tables, URL_GAIA_DR4_SATELLITES; windows [period_h, err, amp_mas, err, snr, p_noise_%, dist, G], models
+  [rel_sep1, err, rel_sep2, err, k1, err, k2, err, pole]); `dr4`, `dr4_strong` (p <= DR4_P_MAX 1 %), `dr4_zone_km`
+  (R x (sep + k), larger interval), `dr4_text`; short() "+moon?" for strong ones without a Johnston/occ entry, zone_km
+  falls back to DR4, text() appends the DR4 line. chords and gui_favorites use `binaries.lookup` (confirmed only: no
+  Horizons body lookups for candidates); search.py binary_bodies keeps "+moon?" out. tests/test_binaries.py.
+- `pysyzygos/exohosts.py` (2026-12-11, user: "add a note about potential exoplanet hosting star"): data/
+  gaia_dr4_exoplanet_hosts.npy (DT, RA-sorted, 9,450 of 9,595 gaia_exoplanet_candidates; KEEP_COMMENTS ''/REVIEW;
+  `build` from QUERY via astroquery), `match(ra, dec, jyear, g)` (pm from EPOCH 2017.5, MATCH_ARCSEC 1.5 / 3.0 without
+  pm, MATCH_DMAG 1), `fields` -> record exo_host ('planet?'/'planet'), exo_text (end, search finish after star_twin);
+  report exo_mark (span.sexo in star_mark), filter flag exo, db.HITS exo_host, exports star_mag, favorites "Planet host".
+  test_patch ns needs exohosts. tests/test_exohosts.py.
+- `pysyzygos/nssorbits.py` (2026-12-11, user: "investigate ... and apply correction"): DR4 catalogs' non-single stars
+  (FLAG_NSS, 5.86 M of 77.4 M at G 16): catalog files nss_ids.npy (sorted, in memory) + nss.npy (DT, memmap) + nss.json,
+  `build_dr4` (column ranges of NssAccelerationAstro + NssTwoBodyOrbit via starcat_dr4.read_columns; vectorized
+  per file; orbit wins over acceleration; 4 min, 2.9 GB peak), `pysyzygos catalog nss --dir D`, also in a DR4 build
+  after the xref step. Orbits (ORBIT_TYPES, Campbell -> `thiele_innes` NS.1) applied in corridor.propagate_exact
+  (`offset`, NS.2) while phase sigma <= PHASE_MAX 0.5 rad; OrbitalPoorlyConstrained and phase-lost: sigma a0;
+  accelerations NOT extrapolated (VERIFICATION 10.1: DR3 accel 1.5 yr past its data worse for most stars), sigma
+  1/2 |a| tau^2 (NS.3) via search `with_nss_sigma` (reach_for and finish; next to handle_star: test_patch excerpt) ->
+  star_sigma_km; record star_nss (end, `describe`). StarCatalog() calls `nssorbits.use(dir, epoch)`. WARNINGS
+  nss_missing for a DR4 catalog without it. DR3 catalogs: not applied (single-star astrometry). tests/test_nssorbits.py;
+  docs/verification/nss_acceleration_check.py. Slide NS.
+- Sizes (2026-12-11, user: "use the best we can from all sources"): search.get_asteroid_size order SIZE_OVERRIDES >
+  `_occultation_size` (occultations.lookup: shape_dia, else best q >= OCC_MIN_QUALITY 3: sqrt(a b), range b..a) > SBDB
+  diameter > occultdata.diameter (not from_h) > H + SBDB albedo > H + gaiasso.albedo > 0.14; `_shape_range` widens by
+  Gaia b/a for every source. `pysyzygos/gaiasso.py`: data/gaia_dr4_sso.npy (+ .json cluster table) from DR4
+  sso_source (URL_GAIA_DR4_SSO; taxonomy = 33 data-driven clusters, numbers only: calibrated by SBDB albedos of
+  members, membership-weighted log mixture SZ.2, SPREAD 1 sigma: 82 % coverage vs 73 % flat; only b/a used, BA_MIN 0.3:
+  c/a and spin unreliable (Ceres c/a 0.12, spin -12 h)); favorites "Gaia DR4" row. Pick screening sizes unchanged
+  (superset). tests/test_sizecache.py (stand-in archive/Gaia data). VERIFICATION 10.2.
 - `pysyzygos/binaries.py`: known asteroid satellites, `data/binaries.json` from Johnston's PDS compilation V3.0
   (fixed-width `binarytable.tab`, layout read from its PDS4 label) + SAT_* columns of the occultations archive's
   `Asteroid_*.psv` (separation in mas). `short()` "+moon"/"+moon?" (report label, Markdown), `text()` (favorites

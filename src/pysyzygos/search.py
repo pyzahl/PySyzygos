@@ -29,6 +29,8 @@ from pysyzygos.paths import shadow_path, path_sigma3_km, path_error, write_shado
 from pysyzygos import corridor
 from pysyzygos import doubles          # close and double stars at an event
 from pysyzygos import brightstars      # the stars Gaia lacks (Hipparcos/USNO add-on): names, sizes
+from pysyzygos import exohosts         # Gaia DR4 exoplanet candidate hosts: a note at the event star
+from pysyzygos import nssorbits        # Gaia DR4 binary stars: the photocenter orbit, the acceleration's sigma
 from pysyzygos import horizon          # the site's own horizon (OccultWatcher [User Horizon])
 from pysyzygos import db               # results database
 from pysyzygos import bodies           # planets and moons as targets (P:Jupiter, M:Io, ...)
@@ -743,6 +745,7 @@ def reach_for(target_id, row, et):
     s_mas = gaia_local.star_sigma_mas(int(getattr(row, "star_kind", 0) or 0), getattr(row, "ruwe", None),
                                       getattr(row, "pos_err", None), getattr(row, "pm_err", None),
                                       2000.0 + et / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
+    s_mas = with_nss_sigma(s_mas, row, et)
     s_km = (s_mas or 0.0) * rw["dist_km"] * np.pi / 648000000.0
     return float(config.max_shadow_dist) + reach.widening_km(rw["n"], float(np.hypot(rw["ast_sigma1_km"], s_km)),
                                                              reach.cap_for(rw.get("far"), rw.get("group")))
@@ -819,8 +822,55 @@ def sbdb_phys(target_id, timeout=30):
     return entry["phys"]
 
 
+# Sizes, best source first (2026-12-11, user: "use the best we can from all sources"): your SIZE_OVERRIDES; the
+# occultation archive (Occult's add-on when installed, else the PDS extract): the shape-model diameter scaled by
+# occultations, then the best profile of quality 3+ (equivalent diameter of its ellipse); SBDB's diameter (NEOWISE,
+# AKARI, IRAS, ...); Occult's diameter compilation (add-on); H with SBDB's albedo, Gaia DR4's taxonomy albedo
+# (gaiasso.py), else 0.14. Gaia DR4's elongation (b/a) widens the size range for every source.
+OCC_MIN_QUALITY = 3                  # occultation profile: "reliable size" or better
+
+
+def _occultation_size(n):
+    """(D, sigma, r_min, r_max, source) from the occultation archive, or None."""
+    try:
+        from pysyzygos import occultations
+        a = occultations.lookup(n)
+    except Exception:                                             # noqa: BLE001 - reference data only
+        return None
+    if not a:
+        return None
+    sd = a.get("shape_dia") or {}
+    if sd.get("d"):
+        D, u = float(sd["d"]), float(sd.get("u") or 0.05 * float(sd["d"]))
+        models = ", ".join(sd.get("models") or [])
+        return D, u, None, None, (f"occultations: shape-model diameter ({models}, {sd.get('events', 0)} events)"
+                                  if models else f"occultations: shape-model diameter ({sd.get('events', 0)} events)")
+    b = a.get("best") or {}
+    if b.get("major") and b.get("minor") and int(b.get("q") or 0) >= OCC_MIN_QUALITY:
+        M, m = float(b["major"]), float(b["minor"])
+        D = (M * m) ** 0.5
+        u = max(0.5 * ((b.get("major_u") or 0) + (b.get("minor_u") or 0)), 0.05 * D)
+        return D, u, m / 2, M / 2, f"occultation profile {b.get('date', '')}: {M:.1f} x {m:.1f} km (quality {b['q']})"
+    return None
+
+
+def _shape_range(out, n):
+    """Widen r_min/r_max by Gaia DR4's elongation b/a (a prolate body of the nominal radius' volume)."""
+    try:
+        from pysyzygos import gaiasso
+        sh = gaiasso.shape(n)
+    except Exception:                                             # noqa: BLE001
+        sh = None
+    if sh and out["r_km"]:
+        a, b, _ = gaiasso.semi_axes(out["r_km"], sh)
+        out["r_min_km"], out["r_max_km"] = min(out["r_min_km"], b), max(out["r_max_km"], a)
+        out["source"] += f"; range with Gaia DR4 elongation b/a {sh:.2f}"
+    return out
+
+
 @functools.lru_cache(maxsize=None)
-# Math: SZ.1 (slide SZ): the size: curated, else SBDB's diameter, else from H and the albedo (SBDB's or 0.14).
+# Math: SZ.1-SZ.3 (slide SZ): the size: curated, else the occultation archive's, SBDB's diameter, Occult's compilation,
+# else from H and the albedo (SBDB's, Gaia DR4's taxonomy cluster, or 0.14); the range widened by Gaia's shape.
 def get_asteroid_size(target_id, timeout=30):
     """Return dict(r_km, r_min_km, r_max_km, source, H, G), or None if nothing usable."""
     n = str(target_id).strip()
@@ -836,6 +886,13 @@ def get_asteroid_size(target_id, timeout=30):
     if n in SIZE_OVERRIDES:
         r, sg, src = SIZE_OVERRIDES[n]
         return dict(r_km=r, r_min_km=max(r - 3*sg, 0.0), r_max_km=r + 3*sg, source=src, H=H, G=G)
+    occ = _occultation_size(n) if n.isdigit() else None
+    if occ:
+        D, sg, rmin, rmax, src = occ
+        out = dict(r_km=D/2, r_min_km=max((D - 3*sg)/2, 0.0), r_max_km=(D + 3*sg)/2, source=src, H=H, G=G)
+        if rmin:
+            out["r_min_km"], out["r_max_km"] = min(out["r_min_km"], rmin), max(out["r_max_km"], rmax)
+        return _shape_range(out, n)
     if pp is None:
         return None
 
@@ -848,7 +905,18 @@ def get_asteroid_size(target_id, timeout=30):
         if len(ext) >= 2:                      # tri-axial full dimensions -> semi-axes
             out["r_min_km"] = min(out["r_min_km"], min(ext)/2)
             out["r_max_km"] = max(out["r_max_km"], max(ext)/2)
-        return out
+        return _shape_range(out, n)
+    if n.isdigit():
+        try:
+            from pysyzygos import occultdata
+            od = occultdata.diameter(n)
+        except Exception:                                         # noqa: BLE001 - optional add-on
+            od = None
+        if od and od.get("d") and not od.get("from_h"):
+            D, sg = float(od["d"]), float(od.get("u") or 0.15 * float(od["d"]))
+            out = dict(r_km=D/2, r_min_km=max((D - 3*sg)/2, 0.0), r_max_km=(D + 3*sg)/2,
+                       source="Occult diameters (infrared surveys, weighted)", H=H, G=G)
+            return _shape_range(out, n)
 
     if H is None:
         return None                            # no diameter and no H: no size estimate possible
@@ -856,8 +924,20 @@ def get_asteroid_size(target_id, timeout=30):
     Dp = lambda p: 1329.0 / np.sqrt(p) * 10**(-H/5)
     p = num("albedo")
     if p:
-        return dict(r_km=Dp(p)/2, r_min_km=Dp(min(p*1.5, 1))/2, r_max_km=Dp(p/1.5)/2, source="H + SBDB albedo", H=H, G=G)
-    return dict(r_km=Dp(0.14)/2, r_min_km=Dp(0.30)/2, r_max_km=Dp(0.05)/2, source="H only, albedo assumed", H=H, G=G)
+        out = dict(r_km=Dp(p)/2, r_min_km=Dp(min(p*1.5, 1))/2, r_max_km=Dp(p/1.5)/2, source="H + SBDB albedo", H=H, G=G)
+        return _shape_range(out, n)
+    try:
+        from pysyzygos import gaiasso
+        ga = gaiasso.albedo(n) if n.isdigit() else None
+    except Exception:                                             # noqa: BLE001
+        ga = None
+    if ga:
+        p, lo, hi, txt = ga
+        out = dict(r_km=Dp(p)/2, r_min_km=Dp(hi)/2, r_max_km=Dp(lo)/2, source=f"H + albedo {p:.2f} from {txt}",
+                   H=H, G=G)
+        return _shape_range(out, n)
+    out = dict(r_km=Dp(0.14)/2, r_min_km=Dp(0.30)/2, r_max_km=Dp(0.05)/2, source="H only, albedo assumed", H=H, G=G)
+    return _shape_range(out, n)
 
 
 
@@ -1675,6 +1755,21 @@ def other_bodies(target_id, star_dir, et, sigma3):
 
 # Math: ST2 (slide ST2, via astrometry.corrected_star_dir), CA.2 (bracket-edge minima rejected), then
 # OV.1-OV.3 and the path uncertainty for the hit.
+def with_nss_sigma(s_mas, row, et):
+    """The star's position uncertainty (mas) with its non-single-star motion added (nssorbits: an orbit's phase, an
+    acceleration not extrapolated); unchanged where the catalog has none."""
+    sid = getattr(row, "source_id", None)
+    if sid is None or not nssorbits.active():
+        return s_mas
+    extra = float(nssorbits.sigma_mas([int(sid)], 2000.0 + et / 31557600.0)[0])
+    return float(np.hypot(s_mas or 0.0, extra)) if extra > 0 else s_mas
+
+
+def nss_text(row, et):
+    sid = getattr(row, "source_id", None)
+    return nssorbits.describe(int(sid), 2000.0 + et / 31557600.0) if sid is not None and nssorbits.active() else ""
+
+
 def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, bracket_s, r_search, win_lo, win_hi,
                 t_start=None):
     """Refine one candidate star with the exact solver, log it (CSV, KML map) if it is a real, observable hit.
@@ -1797,6 +1892,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         s_mas = gaia_local.star_sigma_mas(star_kind, getattr(row, "ruwe", None), getattr(row, "pos_err", None),
                                           getattr(row, "pm_err", None),
                                           2000.0 + res['best_et'] / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
+        s_mas = with_nss_sigma(s_mas, row, res['best_et'])      # DR4 binary stars: orbit phase / acceleration
         s_km, pm_alts, pm_check = None, [], ""
         twin = ""                                         # DR4: a probable duplicate detection of a companion (marked)
         if not corridor.is_dr3() and LOCAL is not None:
@@ -1931,6 +2027,9 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         record.update(path_sigma_rss_km=round(sigma1_rss, 3))             # the whole ellipse's 1 sigma (end)
         record.update(star_pm_check=pm_check)                             # '' or why the VizieR check failed (end)
         record.update(star_twin=twin)                                     # DR4 duplicate detection? (end; 2026-12-05)
+        record.update(star_nss=nss_text(row, res['best_et']))         # DR4 binary star: orbit applied / sigma (end)
+        record.update(exohosts.fields(record.get("star_ra"), record.get("star_dec"),         # Gaia DR4 exoplanet
+                                      2000.0 + res['best_et'] / 31557600.0, record.get("mag")))   # host? (end; 2026-12-11)
         hip_star = kind_ == gaia_local.KIND_HIP
         record.update(star_release="Hipparcos/USNO" if hip_star else corridor.GAIA_RELEASE,   # 'Gaia DR3' / 'Gaia DR4'
                       star_epoch=corridor.GAIA_EPOCH_YEAR)                                    # (end; 2026-12-02)
@@ -2267,6 +2366,11 @@ if __name__ == "__main__":
                                 + ("; covers only part of the sky" if getattr(local, "man", {}).get("partial_sky")
                                    else ""))
         print("  " + WARNINGS["gaia_dr4"])
+        if not nssorbits.installed(config.gaia_local_dir):         # binary-star orbits not built for this catalog
+            WARNINGS["nss_missing"] = (f"{config.gaia_local_dir}: no binary-star orbits (nss.npy): stars with Gaia DR4 "
+                                       f"orbit or acceleration solutions (~8 %) are taken as single stars; build them "
+                                       f"with 'pysyzygos catalog nss --dir {config.gaia_local_dir}'")
+            print("  " + WARNINGS["nss_missing"])
     if mag_min > local.gmax:                                      # (a GUI or config limit beyond the catalog)
         print(f"Star limit G {mag_min:g} is fainter than the catalog: using G {local.gmax:g}")
         mag_min = local.gmax

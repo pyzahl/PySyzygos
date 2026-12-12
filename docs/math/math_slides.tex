@@ -581,25 +581,65 @@
 
 % the asteroid's size (search.get_asteroid_size): the order of the sources, and the size from H and albedo
 \begin{frame}{The asteroid's size}\slideid{SZ}
-  \footnotesize\tightdisplays
+  \scriptsize\tightdisplays
   \OWN\ The shadow radius $r = D/2$ decides the hit test (CA.2) and the duration (OV.2); its range ($r_{\min}$, $r_{\max}$)
-  widens the search (CO.1). First found wins:
-  \begin{enumerate}\setlength{\itemsep}{0.3ex}
+  widens the search (CO.1). Best source first:
+  \begin{enumerate}\setlength{\itemsep}{0.2ex}
     \item A curated value (\texttt{SIZE\_OVERRIDES}), if set
-    \item \textbf{Measured diameter} from JPL SBDB (IR surveys, occultations, radar: the reference is kept)
-          $D \pm \sigma$ ($\sigma$ missing: 15\,\%); range $D \pm 3\sigma$, widened by a known tri-axial extent
-    \item \textbf{No diameter:} from the absolute magnitude $H$ and the geometric albedo $p$\footnote{P.~Pravec,
-          A.~W.~Harris, Binary asteroid population. 1. Angular momentum content, Icarus 190, 250--259 (2007),
-          appendix A; \href{https://doi.org/10.1016/j.icarus.2007.02.023}{doi:10.1016/j.icarus.2007.02.023}}
+    \item \textbf{Occultations} (IOTA archive: Occult's add-on, else the PDS extract): the shape-model diameter scaled by
+          occultations; else the best profile of quality $\ge 3$: $D = \sqrt{a\,b}$ of its ellipse, range $b$ \ldots\ $a$
+    \item \textbf{Measured diameter} from JPL SBDB (IR surveys, radar) $D \pm \sigma$ ($\sigma$ missing: 15\,\%);
+          range $D \pm 3\sigma$, widened by a tri-axial extent; then Occult's diameter compilation (add-on)
+    \item \textbf{No diameter:} from $H$ and the geometric albedo $p$ (Pravec \& Harris 2007, Icarus 190, 250,
+          \href{https://doi.org/10.1016/j.icarus.2007.02.023}{appendix A})
           \[
             \tcbhighmath{D = \frac{1329\,\mathrm{km}}{\sqrt{p}}\;10^{-H/5}}
             \tag{SZ.1}
           \]
-          SBDB albedo known: range $p \times 1.5$ \ldots\ $p / 1.5$;\quad
-          none: $p = 0.14$ assumed, range $0.30$ \ldots\ $0.05$ (diameter uncertain by a factor $\approx 1.7$:
-          marked \emph{size est.} in the report)
-    \item Neither diameter nor $H$: no size, the asteroid is skipped
+          $p$: SBDB's (range $\times 1.5$ \ldots\ $/1.5$); else Gaia DR4's taxonomy: per cluster $k$ the median
+          $\mu_k$ and spread $s_k$ of $\ln p$ of its members with measured albedos, mixed by the membership $w_k$:
+          \[
+            \tcbhighmath{\ln p = \textstyle\sum_k w_k \mu_k,\quad
+            \sigma^2 = \sum_k w_k (s_k^2 + \mu_k^2) - (\ln p)^2,\quad p \pm 1\sigma}
+            \tag{SZ.2}
+          \]
+          (diameter error 1.19 against 1.40 for $p = 0.14$; 59{,}151 asteroids); else $p = 0.14$, $0.30$\ldots$0.05$
+    \item Every source: Gaia DR4's elongation $b/a$ (accepted inversions, $\ge 0.3$) widens the range: prolate body of
+          the same volume, $a = r\,(b/a)^{-2/3}$, $b = a\,(b/a)$ \eqtag{SZ.3}
   \end{enumerate}
+\end{frame}
+
+\begin{frame}{Non-single stars: the orbit, the acceleration}\slideid{NS}
+  \scriptsize\tightdisplays
+  \OWN\ Gaia DR4 stars with a non-single-star solution (7.6\,\% of a G 16 catalog): \texttt{gaia\_source} gives the
+  barycentric position and proper motion at 2017.5; the rest of the motion is in ESA's NSS tables.
+  \textbf{Astrometric orbit} (Campbell elements $a_0, i, \omega, \Omega, e, P, T$):
+  \[
+    \begin{aligned}
+      A &= a_0(\cos\omega\cos\Omega - \sin\omega\sin\Omega\cos i), &
+      B &= a_0(\cos\omega\sin\Omega + \sin\omega\cos\Omega\cos i),\\
+      F &= -a_0(\sin\omega\cos\Omega + \cos\omega\sin\Omega\cos i), &
+      G &= -a_0(\sin\omega\sin\Omega - \cos\omega\cos\Omega\cos i)
+    \end{aligned}
+    \tag{NS.1}
+  \]
+  \[
+    \tcbhighmath{\begin{gathered}
+      M = \tfrac{2\pi}{P}(t - T),\quad E - e\sin E = M,\quad X = \cos E - e,\quad Y = \sqrt{1-e^2}\,\sin E\\
+      \Delta\alpha^* = B X + G Y,\qquad \Delta\delta = A X + F Y
+    \end{gathered}}
+    \tag{NS.2}
+  \]
+  Applied while the phase is known: $\sigma_M = 2\pi\,|t - T|\,\sigma_P / P^2 \le 0.5$; else not applied.
+  \textbf{Acceleration} $\vec a$: \emph{not} extrapolated (DR3's accelerations carried 1.5\,yr beyond their data made
+  the velocity worse for most stars: VERIFICATION.md 10); the star's uncertainty grows instead:
+  \[
+    \tcbhighmath{\sigma_{\mathrm{acc}} = \tfrac12 |\vec a|\,\tau^2,\quad
+    \sigma_{\mathrm{orbit}} = a_0\,\sigma_M \ \text{(applied) or } a_0 \ \text{(not)},\quad
+    \sigma_\star \leftarrow \sqrt{\sigma_\star^2 + \sigma_{\mathrm{NSS}}^2}}
+    \tag{NS.3}
+  \]
+  $\tau = t - 2017.5$ (years). \texttt{nssorbits.py}; \texttt{corridor.propagate\_exact} adds NS.2, the search NS.3.
 \end{frame}
 
 \begin{frame}{Step 1: the observer in space}\slideid{OB}

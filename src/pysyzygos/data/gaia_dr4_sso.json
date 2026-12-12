@@ -1,0 +1,273 @@
+{
+ "source": "Gaia DR4 (ESA/Gaia/DPAC 2026), sso_source: taxonomic_class(_probabilities), shape, spin, pole",
+ "calibration": "albedo per cluster: SBDB measured albedos of its members (membership-weighted)",
+ "spread": 1.0,
+ "clusters": [
+  {
+   "cls": 1,
+   "members": 12181,
+   "albedo": 0.078,
+   "log_sigma": 0.7263,
+   "p16": 0.051,
+   "p84": 0.218
+  },
+  {
+   "cls": 2,
+   "members": 1146,
+   "albedo": 0.132,
+   "log_sigma": 0.7049,
+   "p16": 0.063,
+   "p84": 0.258
+  },
+  {
+   "cls": 3,
+   "members": 19510,
+   "albedo": 0.268,
+   "log_sigma": 0.3069,
+   "p16": 0.19,
+   "p84": 0.351
+  },
+  {
+   "cls": 4,
+   "members": 10260,
+   "albedo": 0.277,
+   "log_sigma": 0.3162,
+   "p16": 0.195,
+   "p84": 0.367
+  },
+  {
+   "cls": 5,
+   "members": 6339,
+   "albedo": 0.0858,
+   "log_sigma": 0.6175,
+   "p16": 0.057,
+   "p84": 0.196
+  },
+  {
+   "cls": 6,
+   "members": 2755,
+   "albedo": 0.14,
+   "log_sigma": 0.7648,
+   "p16": 0.06,
+   "p84": 0.277
+  },
+  {
+   "cls": 7,
+   "members": 2069,
+   "albedo": 0.076,
+   "log_sigma": 0.6264,
+   "p16": 0.05,
+   "p84": 0.175
+  },
+  {
+   "cls": 8,
+   "members": 2656,
+   "albedo": 0.072,
+   "log_sigma": 0.6561,
+   "p16": 0.049,
+   "p84": 0.182
+  },
+  {
+   "cls": 9,
+   "members": 18346,
+   "albedo": 0.068,
+   "log_sigma": 0.3971,
+   "p16": 0.047,
+   "p84": 0.104
+  },
+  {
+   "cls": 10,
+   "members": 11754,
+   "albedo": 0.074,
+   "log_sigma": 0.6393,
+   "p16": 0.049,
+   "p84": 0.176
+  },
+  {
+   "cls": 11,
+   "members": 17351,
+   "albedo": 0.266,
+   "log_sigma": 0.348,
+   "p16": 0.178,
+   "p84": 0.357
+  },
+  {
+   "cls": 12,
+   "members": 7514,
+   "albedo": 0.206,
+   "log_sigma": 0.6947,
+   "p16": 0.078,
+   "p84": 0.313
+  },
+  {
+   "cls": 13,
+   "members": 10014,
+   "albedo": 0.238,
+   "log_sigma": 0.3976,
+   "p16": 0.149,
+   "p84": 0.33
+  },
+  {
+   "cls": 14,
+   "members": 1470,
+   "albedo": 0.104,
+   "log_sigma": 0.8481,
+   "p16": 0.053,
+   "p84": 0.289
+  },
+  {
+   "cls": 15,
+   "members": 18884,
+   "albedo": 0.147,
+   "log_sigma": 0.7325,
+   "p16": 0.058,
+   "p84": 0.251
+  },
+  {
+   "cls": 16,
+   "members": 4365,
+   "albedo": 0.075,
+   "log_sigma": 0.6321,
+   "p16": 0.05,
+   "p84": 0.177
+  },
+  {
+   "cls": 17,
+   "members": 5282,
+   "albedo": 0.233,
+   "log_sigma": 0.5258,
+   "p16": 0.116,
+   "p84": 0.332
+  },
+  {
+   "cls": 18,
+   "members": 1991,
+   "albedo": 0.109,
+   "log_sigma": 0.7728,
+   "p16": 0.055,
+   "p84": 0.258
+  },
+  {
+   "cls": 19,
+   "members": 3564,
+   "albedo": 0.354,
+   "log_sigma": 0.3265,
+   "p16": 0.241,
+   "p84": 0.463
+  },
+  {
+   "cls": 20,
+   "members": 2111,
+   "albedo": 0.201,
+   "log_sigma": 0.7311,
+   "p16": 0.073,
+   "p84": 0.315
+  },
+  {
+   "cls": 21,
+   "members": 3347,
+   "albedo": 0.197,
+   "log_sigma": 0.8016,
+   "p16": 0.064,
+   "p84": 0.318
+  },
+  {
+   "cls": 22,
+   "members": 4108,
+   "albedo": 0.067,
+   "log_sigma": 0.4252,
+   "p16": 0.047,
+   "p84": 0.11
+  },
+  {
+   "cls": 23,
+   "members": 3745,
+   "albedo": 0.068,
+   "log_sigma": 0.3866,
+   "p16": 0.048,
+   "p84": 0.104
+  },
+  {
+   "cls": 24,
+   "members": 3317,
+   "albedo": 0.069,
+   "log_sigma": 0.5829,
+   "p16": 0.048,
+   "p84": 0.154
+  },
+  {
+   "cls": 25,
+   "members": 2686,
+   "albedo": 0.103,
+   "log_sigma": 0.8322,
+   "p16": 0.053,
+   "p84": 0.28
+  },
+  {
+   "cls": 26,
+   "members": 13360,
+   "albedo": 0.262,
+   "log_sigma": 0.3366,
+   "p16": 0.178,
+   "p84": 0.349
+  },
+  {
+   "cls": 27,
+   "members": 6125,
+   "albedo": 0.228,
+   "log_sigma": 0.5031,
+   "p16": 0.117,
+   "p84": 0.32
+  },
+  {
+   "cls": 28,
+   "members": 19750,
+   "albedo": 0.071,
+   "log_sigma": 0.6738,
+   "p16": 0.046,
+   "p84": 0.177
+  },
+  {
+   "cls": 29,
+   "members": 9655,
+   "albedo": 0.071,
+   "log_sigma": 0.3757,
+   "p16": 0.05,
+   "p84": 0.106
+  },
+  {
+   "cls": 30,
+   "members": 8340,
+   "albedo": 0.198,
+   "log_sigma": 0.845,
+   "p16": 0.062,
+   "p84": 0.336
+  },
+  {
+   "cls": 31,
+   "members": 1344,
+   "albedo": 0.275,
+   "log_sigma": 0.8386,
+   "p16": 0.077,
+   "p84": 0.412
+  },
+  {
+   "cls": 32,
+   "members": 707,
+   "albedo": 0.256,
+   "log_sigma": 0.79,
+   "p16": 0.076,
+   "p84": 0.369
+  },
+  {
+   "cls": 33,
+   "members": 1999,
+   "albedo": 0.338,
+   "log_sigma": 0.3333,
+   "p16": 0.229,
+   "p84": 0.446
+  }
+ ],
+ "rows": 103988,
+ "version": "1.9.2"
+}
