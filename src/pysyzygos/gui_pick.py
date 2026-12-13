@@ -40,7 +40,10 @@ def panel(pg):
                 "How many asteroids (of the best events, by Rank by) the search computes. 400 by default: the 40 used before\n                missed most events near the site (brightest stars first are often far events); the search is cheap per asteroid")
             pg.p_workers = ui.number("Workers", value=max(1, (os.cpu_count() or 2) // 2), min=1, step=1).classes(
                 "w-28")
-            pg.p_sort = ui.select(["mag", "date", "margin", "drop"], value="mag", label="Rank by").classes("w-28")
+            from pysyzygos.picks import SORT_NAMES
+            pg.p_sort = ui.select(dict(SORT_NAMES), value="mag", label="Rank by").classes("w-44").tooltip(
+                "Which asteroids make the target list (the best 'Targets (top)'), each by its best event: brightest "
+                "star, date, observability margin, magnitude drop (largest), longest duration, highest star")
             pg.p_pre = ui.select(dict(PRE_FIXED), value="auto", label="Asteroids").classes("w-80").tooltip(
                 "auto: if a pre-screen fits (its region holds the site, its window this pick's window, its limits "
                 "are as loose), only its asteroids are screened: the same events, much faster; else all. "
@@ -159,10 +162,10 @@ def panel(pg):
             pg.p_saved = ui.select({}, label="Saved picks of this site").classes("w-96")
             ui.button("Use for search", on_click=lambda: pg.use_saved()).props("outline").tooltip(
                 "Set the search window to this pick's window and go to the Search tab")
-            ui.button("Use all", on_click=lambda: pg.use_all()).props("outline").tooltip(
-                "Search every asteroid of this pick, not only its target list (the best 'Top' ones): all asteroids "
-                "with an event in the pick's CSV, in the pick's order, go into the Search tab's target list (the "
-                "saved-pick switch off) with the pick's window. No new pick needed")
+            ui.button("Rebuild target list", on_click=lambda: pg.retarget()).props("outline").tooltip(
+                "A new target list for this saved pick from its events, without picking again: the best 'Targets "
+                "(top)' asteroids ranked by 'Rank by' (above). The line below says how many asteroids the pick has: "
+                "set Targets (top) to that number to search them all. Searches with this pick then use the new list")
             ui.button("Reload", on_click=lambda: pg.load_pick()).props("flat dense")
             ui.button("CSV", on_click=lambda: pg.pick_csv()).props("outline dense").tooltip(
                 "Download the selected pick's events as a CSV table."
@@ -197,7 +200,8 @@ def handlers(pg):
                 with open(p["csv"]) as f:
                     rows = list(csv.DictReader(f))
             rows = [dict(exports.pick_shown(r, p["targets"]), key=f"{r.get('number')}_{r.get('utc')}") for r in rows]
-            pg.pick_info.text = f"{pg.picks.describe(p)}: {len(rows)} events ({p['csv']})"
+            n_ast = len({r.get("number") for r in rows})
+            pg.pick_info.text = f"{pg.picks.describe(p)}: {len(rows)} events of {n_ast} asteroids ({p['csv']})"
             pg.pick_warn.text = pg.picks.warnings_text(p)
             pg.pick_sigma.set_visibility(sigma_needed(p))
             pg.targets_info.text = ("Targets: " + ", ".join(p["targets"][:60]) + (" ..." if len(p["targets"]) > 60 else ""))
@@ -451,26 +455,22 @@ def handlers(pg):
         pg.tabs.value = pg.t_search
     pg.use_saved = use_saved
 
-    def use_all():
-        """Every asteroid of the selected saved pick (its CSV: all events, not only the top N of its targets.py),
-        in the pick's order, into the Search tab's target list with the pick's window."""
+    def retarget():
+        """A new target list for the selected saved pick from its CSV (picks.retarget: Targets (top), Rank by)."""
         p = next((p for p in pg.saved_list if p["py"] == pg.p_saved.value), None)
         if p is None or not os.path.isfile(p["csv"]):
             ui.notify("No saved pick with a CSV selected", type="warning")
             return
-        import csv
-        with open(p["csv"], newline="", encoding="utf-8") as f:
-            numbers = list(dict.fromkeys(str(r.get("number") or "").strip() for r in csv.DictReader(f)))
-        numbers = [n for n in numbers if n]
-        if not numbers:
-            ui.notify("This pick has no events", type="warning")
+        top, sort = int(pg.p_top.value or 400), pg.p_sort.value or "mag"
+        try:
+            n, total = pg.picks.retarget(p["py"], top, sort)
+        except (OSError, ValueError, KeyError, SyntaxError) as ex:
+            ui.notify(f"Target list not rebuilt: {ex}", type="negative")
             return
-        pg.s_start.value, pg.s_days.value, pg.s_use_file.value = p["start"], p["days"], False
-        pg.s_targets.value = ", ".join(numbers)
-        pg.tabs.value = pg.t_search
-        ui.notify(f"{len(numbers)} asteroids of the pick (its target list: {len(p['targets'])}) in the Search tab's "
-                  f"list, window {p['start']} + {p['days']:g} d; then Run search", type="positive", multi_line=True)
-    pg.use_all = use_all
+        pg.load_pick(select=p["py"])
+        ui.notify(f"Target list rebuilt: {n} of the pick's {total} asteroids, ranked by "
+                  f"{pg.picks.SORT_NAMES.get(sort, sort)}; searches with this pick use it", type="positive")
+    pg.retarget = retarget
 
     from pysyzygos import picks
     pg.picks = picks

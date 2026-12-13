@@ -20,8 +20,13 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   1995-2050) is downloaded on first use; mar099.bsp (1600-2600) is used if present. Checked against the transits the
   rovers filmed: Curiosity sols 2350 (Deimos) and 2359, Perseverance sols 397, 1056, 1285 and 1948 all have their
   transit (VERIFICATION 9.4; math slide MA). A year takes ~6 s.
-- Pick tab: "Use all" puts every asteroid of the selected saved pick into the Search tab's target list (all events of
-  its CSV, in the pick's order, with its window), not only the top N of its target list; no new pick needed.
+- Pick tab: "Rebuild target list" makes a new target list for the selected saved pick from its events, without picking
+  again: the best "Targets (top)" asteroids ranked by "Rank by" (pick.py's rules: each asteroid by its best event).
+  The info line now gives the pick's events and asteroids, so the top can be set to all of them. Header and settings
+  of the pick are kept; searches with the pick use the new list. Command line: `pysyzygos picks retarget PY --top N
+  --sort ...`. (Rebuilt with the pick's own settings it gives exactly the original list.)
+- Pick: two more rankings, "longest duration" (`--sort duration`) and "highest star" (`--sort alt`), for the pick and
+  for rebuilding a target list; the Rank by list shows names instead of codes.
 - Reference stations: the landing sites of Perseverance, Curiosity, Zhurong, InSight, Opportunity and Spirit (System
   tab, group "Mars landers and rovers").
 

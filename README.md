@@ -1240,7 +1240,7 @@ site and window.
 pysyzygos pick                          # window from pysyzygos_config.py, site and equipment from sites.py, H < 17
 pysyzygos pick --start 2026-10-01 --days 14 --top 30
 pysyzygos pick --all                    # exhaustive: every numbered asteroid (~900k)
-pysyzygos pick --sort date              # ranking: mag (default, brightest star first), date, margin, drop
+pysyzygos pick --sort date              # ranking: mag (default, brightest star first), date, margin, drop, duration (longest), alt (highest)
 pysyzygos pick --prescreen auto         # screen only the asteroids of a fitting pre-screen (see below), else all
 pysyzygos pick --groups trojan,neo,tno  # only these asteroid groups (next section)
 pysyzygos pick --a-min 3.7 --a-max 4.2  # only a semi-major axis of 3.7-4.2 AU (the Hildas)
@@ -1544,7 +1544,8 @@ a star at most this bright), a single SQL query; one portable file is handy for 
 window, e.g. a pick for Oct 1 + 30 d serves any search from Oct 1 to Oct 31 at that site. It prints which one it
 uses, and the report header names it. Without one it falls back to `targets.py` or the list in `pysyzygos_config.py`
 (`targets_source = "list"` always uses that list). `pysyzygos picks list` shows the saved picks;
-`pysyzygos picks import` saves an existing `targets.py` + `pick_events.csv` (from before saved picks) under
+`pysyzygos picks retarget <pick .py> --top N --sort mag|date|margin|drop|duration|alt` makes a new target list from a saved
+pick's events (GUI: Rebuild target list); `pysyzygos picks import` saves an existing `targets.py` + `pick_events.csv` (from before saved picks) under
 the site and window in its header. In the GUI's Search tab, the Targets box shows the numbers of the pick in use;
 a pick belongs to its site, so to search the same targets at another (nearby) site switch "Targets from the saved
 pick of this site" off: the list stays, can be edited, and is kept when you change the site.
@@ -1634,8 +1635,8 @@ pysyzygos --port 8090 --no-browser
   class and a range"), then **Run pick**; the pick is saved for the selected site and window. **Pre-screens** (below
   Run pick) builds and lists pre-screens, with the same asteroid selection. **Saved picks of this site** lists them (newest window first); the
   selected one's events appear in a sortable table, with the target asteroids marked. **Use for search** sets the
-  search window to that pick's window; **Use all** also puts every asteroid of the pick (not only the top N of its
-  target list) into the Search tab's list. **Reload** rereads the list (e.g. after a pick on the command line).
+  search window to that pick's window. **Rebuild target list** makes a new target list from the pick's events, without
+  picking again: the best "Targets (top)" asteroids by "Rank by" (the line below says how many the pick has). **Reload** rereads the list (e.g. after a pick on the command line).
 * **Planets & Moons**: see "Planets and moons" below.
 * **Moon**: see "The Moon, eclipses and transits" below.
 * **Search**: window, targets (the saved pick of the selected site that covers the window, or typed in), **Star G

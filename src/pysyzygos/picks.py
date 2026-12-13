@@ -8,6 +8,7 @@ pick of its site whose window covers the search window; without one it falls bac
 
     pysyzygos picks list [site]       # saved picks
     pysyzygos picks import            # save the current targets.py + pick_events.csv under their site/window
+    pysyzygos picks retarget PY --top N [--sort mag|date|margin|drop|duration|alt]   # a new target list from the pick's events
 
 Standard library only.
 """
@@ -17,6 +18,13 @@ from datetime import date, timedelta
 
 DIR = "picks"
 HEADER = re.compile(r"^# events (\d{4}-\d\d-\d\d) \+ ([\d.]+) d, site ([^,]+),", re.M)
+
+
+SORT_KEYS = {"mag": ["star_mag", "et"], "date": ["et"], "margin": ["mag_margin"], "drop": ["drop"],   # pick --sort
+             "duration": ["dur_s"], "alt": ["star_alt"]}
+SORT_ASC = {"mag": True, "date": True, "margin": False, "drop": False, "duration": False, "alt": False}
+SORT_NAMES = {"mag": "brightest star", "date": "date", "margin": "observability margin", "drop": "magnitude drop",
+              "duration": "longest duration", "alt": "highest star"}
 
 
 def _safe(site):
@@ -293,15 +301,83 @@ def import_current(targets_py="targets.py", events_csv="pick_events.csv", folder
     print(f"saved {py}" + (f" and {csv}" if os.path.isfile(events_csv) else ""))
 
 
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def ranked(rows, sort="mag"):
+    """The events (CSV rows) in pick.py's order for sort (its SORT_KEYS; missing values last), and the asteroids in
+    that order, each once (its best event)."""
+    keys, asc = SORT_KEYS[sort], SORT_ASC[sort]
+
+    def key(r):
+        out = []
+        for k in keys:
+            v = _num(r.get(k))
+            out.append((v != v, v if asc or v != v else -v))
+        return out
+    rows = sorted(rows, key=key)                          # (stable: ties keep the CSV order, as pandas' sort)
+    best, seen = [], set()
+    for r in rows:
+        n = str(r.get("number") or "").strip()
+        if n and n not in seen:
+            seen.add(n)
+            best.append(r)
+    return rows, best
+
+
+# A new target list from a saved pick's events (GUI Pick tab "Rebuild target list"): no new screening.
+def retarget(py, top, sort="mag"):
+    """Rewrite the saved pick's target list (py) with the best `top` asteroids of its CSV ranked by sort (pick.py's
+    rules: each asteroid by its best event). Header lines and pick_meta are kept; meta top/sort updated, 'retargeted'
+    added. Returns (targets written, asteroids in the pick)."""
+    import csv
+    import datetime as dt
+    with open(os.path.splitext(py)[0] + ".csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    _, best = ranked(rows, sort)
+    chosen = best[:max(1, int(top))]
+    mod = runpy.run_path(py)
+    meta = dict(mod.get("pick_meta") or {})
+    meta.update(top=int(top), sort=sort, retargeted=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"))
+    with open(py, encoding="utf-8") as f:
+        head = [ln for ln in f.read().split("targets = [")[0].splitlines() if ln.startswith("#")
+                and not ln.startswith("# order:")]
+    fmt = lambda r, k, w: f"{_num(r.get(k)):{w}}"
+    out = head + [f"# order: best event first (sorted by {sort}); comment = that event; target list rebuilt from the "
+                  f"pick's {len(best)} asteroids ({len(rows)} events), top {len(chosen)}", "", "targets = ["]
+    for r in chosen:
+        out.append(f"    {str(r['number'])!r},   # {str(r.get('name', ''))[:28]:<28} {str(r.get('utc', ''))[:16]}  "
+                   f"G {fmt(r, 'star_mag', '5.2f')}  drop {fmt(r, 'drop', '5.2f')}  dur {fmt(r, 'dur_s', '4.2f')} s  "
+                   f"miss {fmt(r, 'miss_km', '5.1f')} km")
+    out += ["]", "", "target_names = {"] + [f"    {str(r['number'])!r}: {str(r.get('name', ''))!r}," for r in chosen]
+    out += ["}", "", f"pick_meta = {meta!r}", ""]
+    tmp = py + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(out))
+    os.replace(tmp, py)
+    return len(chosen), len(best)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
-    ap.add_argument("cmd", choices=["list", "import"])
-    ap.add_argument("site", nargs="?")
+    ap.add_argument("cmd", choices=["list", "import", "retarget"])
+    ap.add_argument("site", nargs="?", help="list: a site; retarget: the saved pick's .py")
+    ap.add_argument("--top", type=int, default=400, help="retarget: asteroids in the new target list")
+    ap.add_argument("--sort", choices=sorted(SORT_KEYS), default="mag", help="retarget: ranking")
     a = ap.parse_args()
     from pysyzygos.home import HOME
     os.chdir(HOME)
-    if a.cmd == "import":
+    if a.cmd == "retarget":
+        if not a.site or not os.path.isfile(a.site):
+            ap.error("retarget needs the saved pick's .py (pysyzygos picks list)")
+        n, total = retarget(a.site, a.top, a.sort)
+        print(f"{a.site}: {n} targets of {total} asteroids, ranked by {a.sort}")
+    elif a.cmd == "import":
         import_current()
     else:
         for p in list_for(a.site):

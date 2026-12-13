@@ -36,7 +36,7 @@ missed.
   \gui{All numbered (slow)} & off & ignore the H limit: all numbered asteroids \\
   \gui{Targets (top)} & 400 & how many asteroids the search computes (Section~\ref{sec:top}) \\
   \gui{Workers} & half the CPUs & parallel processes \\
-  \gui{Rank by} & mag & the order of the events, and so which ones are the ``top'' \\
+  \gui{Rank by} & brightest star & the order of the events, and so which ones are the ``top'' \\
   \gui{Asteroids} & auto & a fitting pre-screen, else all asteroids (Section~\ref{sec:prescreen}) \\
   \gui{Bright-star pass} & on & with a pre-screen built without the brightest stars (Hipparcos/USNO: Aldebaran,
     Antares, \ldots): a second pass for them over all asteroids the pre-screen left out; rare events, about 2 minutes
@@ -47,11 +47,14 @@ missed.
 \subsection{Rank by}
 \begin{tabularx}{\linewidth}{@{}l L@{}}
   \toprule
-  \cmd{mag} & brightest star first. These are the easiest events to record, but see the next section. \\
-  \cmd{margin} & the most magnitudes to spare below your equipment's observability limit first: the events
-    \emph{your} telescope and camera record best, whatever the star's brightness. \\
-  \cmd{drop} & the deepest brightness drop first. \\
-  \cmd{date} & in time order, for a plain calendar. \\
+  \gui{brightest star} (\cmd{mag}) & brightest star first. These are the easiest events to record, but see the next
+    section. \\
+  \gui{observability margin} (\cmd{margin}) & the most magnitudes to spare below your equipment's observability limit
+    first: the events \emph{your} telescope and camera record best, whatever the star's brightness. \\
+  \gui{magnitude drop} (\cmd{drop}) & the deepest brightness drop first. \\
+  \gui{longest duration} (\cmd{duration}) & the longest events first (nominal size): more data points per chord. \\
+  \gui{highest star} (\cmd{alt}) & the star highest in the sky first: least air, clear of trees and roofs. \\
+  \gui{date} (\cmd{date}) & in time order, for a plain calendar. \\
   \bottomrule
 \end{tabularx}
 
@@ -215,9 +218,11 @@ fixed allowance, and the pick says so in orange.
   \item The pick is saved per site and window in \file{picks/}. \textbf{Every later search of this site whose window
     lies inside the pick's uses it}, so one pick for a month serves all searches in that month.
   \item \gui{Use for search} sets \tab{Search} to the pick's window and takes you there.
-  \item \gui{Use all} does the same with every asteroid of the pick, not only its target list (the best \gui{Top}):
-    all asteroids with an event, in the pick's order, go into \tab{Search}'s target list. A pick of 934 events with a
-    target list of 400 searches all 926 asteroids this way, without picking again.
+  \item \gui{Rebuild target list} makes a new target list for the selected pick from its events, without picking
+    again: the best \gui{Targets (top)} asteroids, ranked by \gui{Rank by} (each asteroid by its best event). The line
+    under the selector says how many asteroids the pick has: a pick of 934 events of 926 asteroids, kept at 400,
+    searches all 926 after \gui{Targets (top)} 926 and \gui{Rebuild target list}. Searches with the pick use the new
+    list.
   \item \gui{CSV} downloads the events (columns as configured in \file{csv\_exports.py}).
   \item Orange lines are warnings: an older asteroid list, a missing sigma table, an Earth orientation prediction
     used far ahead. They are kept with the pick.

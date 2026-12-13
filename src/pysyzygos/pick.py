@@ -283,8 +283,7 @@ def write_targets(path, best, a):
         f.write(f"\npick_meta = {meta!r}\n")
 
 
-SORT_KEYS = {"mag": ["star_mag", "et"], "date": ["et"], "margin": ["mag_margin"], "drop": ["drop"]}
-SORT_ASC = {"mag": True, "date": True, "margin": False, "drop": False}
+from pysyzygos.picks import SORT_KEYS, SORT_ASC                 # (shared with picks.retarget)
 
 
 def main(argv=None):
