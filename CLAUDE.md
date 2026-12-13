@@ -1058,6 +1058,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   else the table value as is, else NEAR/FAR) + chance (`screen.chance` = paths.site_probability's formula, CA.4, nominal D_km/2);
   pick CSV columns sigma_km, chance (end); SORT_ASC may be a list per key (chance desc, star_mag asc); retarget refuses
   'chance' for older CSVs; Pick table/CSV export column Chance (exports.pick_shown).
+  Defaults (user, same day): Rank by 'chance', Targets (top) 200 (GUI p_sort/p_top, pick --sort/--top, picks retarget).
 - Results tab target buttons (2026-12-03, user: re-run found events with DR3 vs DR4): `pg.res_targets(to_search)`
   from pg.shown_keys(pg.frame) (event keys 'target|utc', filter + order; binary bodies 617+P -> 617) -> clipboard
   (navigator.clipboard in secure contexts, else textarea + execCommand: server mode over http) or pg.s_targets +

@@ -792,7 +792,7 @@ commands" at the top of Install). The site is
 stays as it is), e.g. `pysyzygos run search '{"ct": "2026-10-01T00:00:00", "days": 8, "MAG_MIN": 15}'`; the GUI starts
 every run this way.
 
-Useful options: `pysyzygos pick --hmax 18 --reach 30 --frames 4 --top 400 --workers 4` (see "Pick tool: choose
+Useful options: `pysyzygos pick --hmax 18 --reach 30 --frames 4 --top 300 --workers 4` (see "Pick tool: choose
 targets" below), `pysyzygos pick --reach-sigma 2` (the reach from the path's 2-sigma limit; 0 = from the shadow's
 edge as before 1.5.4; default the site's `reach_sigma`, 1), `pysyzygos picks list` (saved picks), `PYSYZYGOS_CATALOG=gaia_dr3_g16 pysyzygos search`
 (another catalog for one run), `pysyzygos setup --status` (what is installed).
@@ -1240,7 +1240,7 @@ site and window.
 pysyzygos pick                          # window from pysyzygos_config.py, site and equipment from sites.py, H < 17
 pysyzygos pick --start 2026-10-01 --days 14 --top 30
 pysyzygos pick --all                    # exhaustive: every numbered asteroid (~900k)
-pysyzygos pick --sort date              # ranking: mag (default, brightest star first), date, margin, drop, duration (longest), alt (highest), chance (highest)
+pysyzygos pick --sort date              # ranking: chance (default: highest chance at the site), mag (brightest star), date, margin, drop, duration, alt
 pysyzygos pick --prescreen auto         # screen only the asteroids of a fitting pre-screen (see below), else all
 pysyzygos pick --groups trojan,neo,tno  # only these asteroid groups (next section)
 pysyzygos pick --a-min 3.7 --a-max 4.2  # only a semi-major axis of 3.7-4.2 AU (the Hildas)

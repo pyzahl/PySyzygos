@@ -36,12 +36,15 @@ def panel(pg):
                 "take longer). An asteroid with a larger H is never found by the pick, but the search finds it if "
                 "you enter its number")
             pg.p_all = ui.checkbox("All numbered (slow)")
-            pg.p_top = ui.number("Targets (top)", value=400, min=1, step=50).classes("w-28").tooltip(
-                "How many asteroids (of the best events, by Rank by) the search computes. 400 by default: the 40 used before\n                missed most events near the site (brightest stars first are often far events); the search is cheap per asteroid")
+            pg.p_top = ui.number("Targets (top)", value=200, min=1, step=50).classes("w-28").tooltip(
+                "How many asteroids (of the best events, by Rank by) the search computes. 200 by default, ranked by "
+                "highest chance: the events most likely to cover the site come first, so 200 hold nearly all of them "
+                "(400 by brightest star until 1.10.2: bright-star events are often far from the site). The search is "
+                "cheap per asteroid; set it to the pick's number of asteroids to search them all")
             pg.p_workers = ui.number("Workers", value=max(1, (os.cpu_count() or 2) // 2), min=1, step=1).classes(
                 "w-28")
             from pysyzygos.picks import SORT_NAMES
-            pg.p_sort = ui.select(dict(SORT_NAMES), value="mag", label="Rank by").classes("w-44").tooltip(
+            pg.p_sort = ui.select(dict(SORT_NAMES), value="chance", label="Rank by").classes("w-44").tooltip(
                 "Which asteroids make the target list (the best 'Targets (top)'), each by its best event: brightest "
                 "star, date, observability margin, magnitude drop (largest), longest duration, highest star, highest "
                 "chance (the shadow covering the site: the pick's rough estimate from the miss distance, the nominal "
@@ -468,7 +471,7 @@ def handlers(pg):
         if p is None or not os.path.isfile(p["csv"]):
             ui.notify("No saved pick with a CSV selected", type="warning")
             return
-        top, sort = int(pg.p_top.value or 400), pg.p_sort.value or "mag"
+        top, sort = int(pg.p_top.value or 200), pg.p_sort.value or "chance"
         try:
             n, total, added = pg.picks.retarget(p["py"], top, sort, merge=merge)
         except (OSError, ValueError, KeyError, SyntaxError) as ex:

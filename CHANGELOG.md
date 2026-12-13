@@ -41,6 +41,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   tab, group "Mars landers and rovers").
 
 ### Changed
+- Pick: the target list is now ranked by "highest chance" by default, and holds 200 asteroids instead of 400 (GUI
+  Targets (top) / Rank by, `pick --top --sort`): the likely events come first, so fewer targets keep them; add the
+  rare far bright-star events with "Add to target list" (top 20 by brightest star).
 - Pick, search and the Moon search refuse a site on Mars with a message (they need a site on Earth).
 - Moon/transit reports: durations under two minutes in seconds; the transits table's first column is "Body".
 

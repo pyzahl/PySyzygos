@@ -389,8 +389,8 @@ def main():
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
     ap.add_argument("cmd", choices=["list", "import", "retarget"])
     ap.add_argument("site", nargs="?", help="list: a site; retarget: the saved pick's .py")
-    ap.add_argument("--top", type=int, default=400, help="retarget: asteroids in the new target list")
-    ap.add_argument("--sort", choices=sorted(SORT_KEYS), default="mag", help="retarget: ranking")
+    ap.add_argument("--top", type=int, default=200, help="retarget: asteroids in the new target list")
+    ap.add_argument("--sort", choices=sorted(SORT_KEYS), default="chance", help="retarget: ranking")
     ap.add_argument("--add", action="store_true", help="retarget: keep the current list, add the new top ones not in it")
     a = ap.parse_args()
     from pysyzygos.home import HOME
