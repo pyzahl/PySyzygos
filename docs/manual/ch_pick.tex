@@ -215,6 +215,9 @@ fixed allowance, and the pick says so in orange.
   \item The pick is saved per site and window in \file{picks/}. \textbf{Every later search of this site whose window
     lies inside the pick's uses it}, so one pick for a month serves all searches in that month.
   \item \gui{Use for search} sets \tab{Search} to the pick's window and takes you there.
+  \item \gui{Use all} does the same with every asteroid of the pick, not only its target list (the best \gui{Top}):
+    all asteroids with an event, in the pick's order, go into \tab{Search}'s target list. A pick of 934 events with a
+    target list of 400 searches all 926 asteroids this way, without picking again.
   \item \gui{CSV} downloads the events (columns as configured in \file{csv\_exports.py}).
   \item Orange lines are warnings: an older asteroid list, a missing sigma table, an Earth orientation prediction
     used far ahead. They are kept with the pick.

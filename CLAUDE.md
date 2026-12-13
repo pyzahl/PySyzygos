@@ -1043,6 +1043,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
 - report.dedupe (reruns: same tid, star, site_name, within 300 s; the later wins) also compares star_release
   (2026-12-03: a DR4 run added to a DR3 list hid the DR3 rows); `release_mark` (span.srel "DR4" after the magnitude,
   part of star_mark; exports.event_shown star_mag " DR4").
+- Pick tab "Use all" (1.10.3, 2026-12-13, user): `pg.use_all` = every number of the saved pick's CSV (all events; the
+  .py has only the top N), deduped in CSV order -> pg.s_targets, s_use_file False, s_start/s_days = the pick's, Search tab.
 - Results tab target buttons (2026-12-03, user: re-run found events with DR3 vs DR4): `pg.res_targets(to_search)`
   from pg.shown_keys(pg.frame) (event keys 'target|utc', filter + order; binary bodies 617+P -> 617) -> clipboard
   (navigator.clipboard in secure contexts, else textarea + execCommand: server mode over http) or pg.s_targets +

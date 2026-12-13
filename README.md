@@ -1634,7 +1634,8 @@ pysyzygos --port 8090 --no-browser
   class and a range"), then **Run pick**; the pick is saved for the selected site and window. **Pre-screens** (below
   Run pick) builds and lists pre-screens, with the same asteroid selection. **Saved picks of this site** lists them (newest window first); the
   selected one's events appear in a sortable table, with the target asteroids marked. **Use for search** sets the
-  search window to that pick's window. **Reload** rereads the list (e.g. after a pick on the command line).
+  search window to that pick's window; **Use all** also puts every asteroid of the pick (not only the top N of its
+  target list) into the Search tab's list. **Reload** rereads the list (e.g. after a pick on the command line).
 * **Planets & Moons**: see "Planets and moons" below.
 * **Moon**: see "The Moon, eclipses and transits" below.
 * **Search**: window, targets (the saved pick of the selected site that covers the window, or typed in), **Star G

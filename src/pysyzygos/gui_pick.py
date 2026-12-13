@@ -159,6 +159,10 @@ def panel(pg):
             pg.p_saved = ui.select({}, label="Saved picks of this site").classes("w-96")
             ui.button("Use for search", on_click=lambda: pg.use_saved()).props("outline").tooltip(
                 "Set the search window to this pick's window and go to the Search tab")
+            ui.button("Use all", on_click=lambda: pg.use_all()).props("outline").tooltip(
+                "Search every asteroid of this pick, not only its target list (the best 'Top' ones): all asteroids "
+                "with an event in the pick's CSV, in the pick's order, go into the Search tab's target list (the "
+                "saved-pick switch off) with the pick's window. No new pick needed")
             ui.button("Reload", on_click=lambda: pg.load_pick()).props("flat dense")
             ui.button("CSV", on_click=lambda: pg.pick_csv()).props("outline dense").tooltip(
                 "Download the selected pick's events as a CSV table."
@@ -446,6 +450,27 @@ def handlers(pg):
         pg.s_start.value, pg.s_days.value, pg.s_use_file.value = p["start"], p["days"], True
         pg.tabs.value = pg.t_search
     pg.use_saved = use_saved
+
+    def use_all():
+        """Every asteroid of the selected saved pick (its CSV: all events, not only the top N of its targets.py),
+        in the pick's order, into the Search tab's target list with the pick's window."""
+        p = next((p for p in pg.saved_list if p["py"] == pg.p_saved.value), None)
+        if p is None or not os.path.isfile(p["csv"]):
+            ui.notify("No saved pick with a CSV selected", type="warning")
+            return
+        import csv
+        with open(p["csv"], newline="", encoding="utf-8") as f:
+            numbers = list(dict.fromkeys(str(r.get("number") or "").strip() for r in csv.DictReader(f)))
+        numbers = [n for n in numbers if n]
+        if not numbers:
+            ui.notify("This pick has no events", type="warning")
+            return
+        pg.s_start.value, pg.s_days.value, pg.s_use_file.value = p["start"], p["days"], False
+        pg.s_targets.value = ", ".join(numbers)
+        pg.tabs.value = pg.t_search
+        ui.notify(f"{len(numbers)} asteroids of the pick (its target list: {len(p['targets'])}) in the Search tab's "
+                  f"list, window {p['start']} + {p['days']:g} d; then Run search", type="positive", multi_line=True)
+    pg.use_all = use_all
 
     from pysyzygos import picks
     pg.picks = picks
