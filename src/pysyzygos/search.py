@@ -1,3 +1,4 @@
+from pysyzygos.constants import MAS_PER_PI   # (constants.py)
 from pysyzygos.version import __version__
 from pysyzygos import urls as U
 import sys, base64, functools, math, os, re, threading, time
@@ -552,7 +553,7 @@ def _sigma_cache(any_age=False):
     return {k: v for k, v in data.items() if v.get("t", 0) > keep}
 
 
-SIGMA_NEAR_DAYS = 30.0     # a cached Horizons uncertainty of the same target this many days apart stands in
+from pysyzygos.constants import SIGMA_NEAR_DAYS   # (constants.py)
 _SIGMA_TABLE = []          # sigmatable.load(), once
 
 
@@ -689,7 +690,7 @@ def across_sigma_km(target_id, et, perr, star_mas, d_km):
     c = ellipses.add(ellipses.cov(float(perr["smaa_mas"]), float(perr["smia_mas"]), float(perr.get("pa_deg") or 0.0)),
                      ellipses.cov(float(star_mas or 0.0), float(star_mas or 0.0), 0.0))
     x = ellipses.across_track(c, *motion_on_sky(target_id, et))
-    return None if x is None else x * d_km * math.pi / 648000000.0
+    return None if x is None else x * d_km * math.pi / MAS_PER_PI
 
 
 def target_sigma1_km(target_id, et):
@@ -741,8 +742,9 @@ def reach_widening(target_id, size, et0, et1):
     except Exception as ex:                                  # never stops the search: the plain reach then
         print(f"{target_id}: reach from the {n}-sigma limit not used ({str(ex)[:120]})")
         return 0.0
-    star_km = reach.STAR_CAP_MAS * d_km * np.pi / 648000000.0
+    star_km = reach.STAR_CAP_MAS * d_km * np.pi / MAS_PER_PI
     try:                                                     # TNOs, Centaurs: sigma not capped (reach.FAR_AU)
+        from pysyzygos import picks                          # (light module; asteroid groups)
         code = asteroid_class(target_id)[0]
         group = picks.group_of(code) if code else None
     except Exception:
@@ -765,7 +767,7 @@ def reach_for(target_id, row, et):
                                       getattr(row, "pos_err", None), getattr(row, "pm_err", None),
                                       2000.0 + et / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
     s_mas = with_nss_sigma(s_mas, row, et)
-    s_km = (s_mas or 0.0) * rw["dist_km"] * np.pi / 648000000.0
+    s_km = (s_mas or 0.0) * rw["dist_km"] * np.pi / MAS_PER_PI
     return float(config.max_shadow_dist) + reach.widening_km(rw["n"], float(np.hypot(rw["ast_sigma1_km"], s_km)),
                                                              reach.cap_for(rw.get("far"), rw.get("group")))
 
@@ -846,7 +848,7 @@ def sbdb_phys(target_id, timeout=30):
 # occultations, then the best profile of quality 3+ (equivalent diameter of its ellipse); SBDB's diameter (NEOWISE,
 # AKARI, IRAS, ...); Occult's diameter compilation (add-on); H with SBDB's albedo, Gaia DR4's taxonomy albedo
 # (gaiasso.py), else 0.14. Gaia DR4's elongation (b/a) widens the size range for every source.
-OCC_MIN_QUALITY = 3                  # occultation profile: "reliable size" or better
+from pysyzygos.constants import OCC_MIN_QUALITY   # (constants.py)
 
 
 def _occultation_size(n):
@@ -1025,7 +1027,7 @@ def get_asteroid_ra_dec(target_id, utc_time, observer="EARTH", ref_frame="J2000"
 
 
 
-AU_KM = 149597870.7
+from pysyzygos.constants import AU_KM   # (constants.py)
 
 def apparent_mag_HG(et, target, H, G=0.15):
     ast_from_earth, _ = spice.spkpos(target, et, 'J2000', 'LT', CENTER)
@@ -1939,7 +1941,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                 pm_alts, pm_check = [], f"not done ({str(ex)[:80]})"
         if s_mas:
             d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', CENTER)[0]))
-            s_km = s_mas * d_km * np.pi / 648000000.0
+            s_km = s_mas * d_km * np.pi / MAS_PER_PI
             sigma3 = 3.0 * float(np.hypot(ast_sigma1, s_km))
             if not record.get("star_err_smaa_mas"):                # the star's error ellipse (circle) for the favorites
                 record.update(star_err_smaa_mas=s_mas, star_err_smia_mas=s_mas, star_err_pa_deg=0.0)
@@ -2053,7 +2055,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         diam = brightstars.DIAMETER_MAS.get(-int(row.source_id)) if hip_star else None         # a star that is a disk
         if diam:
             d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', CENTER)[0]))
-            record.update(star_diam_mas=diam, star_diam_km=round(diam * d_km * np.pi / 648000000.0, 1))
+            record.update(star_diam_mas=diam, star_diam_km=round(diam * d_km * np.pi / MAS_PER_PI, 1))
         record.update(frames_max=round(screen.frames_max(record["max_duration_s"], row.phot_g_mean_mag,
                                                          record["extinction_mag"], opt), 2))   # detection frames (end)
         print(f"* hit: {record['target_name']} at {record['best_utc'][:19]} UT"

@@ -21,11 +21,12 @@ import numpy as np
 from pysyzygos import lunar, moonbodies as B
 
 TARGET, SUN = "S:Sun", "SUN"
+from pysyzygos.constants import MOON_K_INNER, MOON_K_OUTER
 from pysyzygos.earth import A_KM as EARTH_EQ_KM   # WGS84 equatorial radius, km (earth.py)
-OUTER_KM = 0.272508 * EARTH_EQ_KM                # 1738.09
-INNER_KM = 0.272281 * EARTH_EQ_KM                # 1736.65
-SUN_RADIUS_ARCSEC = 959.63
-SUN_MAG = -26.7
+OUTER_KM = MOON_K_OUTER * EARTH_EQ_KM                # 1738.09
+INNER_KM = MOON_K_INNER * EARTH_EQ_KM                # 1736.65
+from pysyzygos.constants import SUN_RADIUS_ARCSEC   # (constants.py)
+from pysyzygos.constants import SUN_MAG   # (constants.py)
 SAFETY = "Never look at the Sun without a certified solar filter, also in front of optics; only totality itself is safe."
 
 

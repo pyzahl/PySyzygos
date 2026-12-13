@@ -1,6 +1,7 @@
 """The Numba kernels of fastkernels.py (imported only when Numba is installed). Each mirrors a NumPy function of
 shadowtrack.py step by step (same formulas, same order, same float32 places) as a loop over events; the tests
 (tests/test_fastkernels.py) and the verify mode compare them with it."""
+from pysyzygos.constants import KM_PER_DEG   # (constants.py)
 import math
 import numpy as np
 from numba import njit, prange
@@ -36,9 +37,9 @@ def near_site(lat_lo, lat_hi, lon_w, lon_width, sin_lo, sin_hi, rho, sin_min, la
             if g > best or math.isnan(g):
                 best = g
         km = 1.03 * best + 1.0
-        dlat = km / 111.2
+        dlat = km / KM_PER_DEG
         edge = min(abs(lat) + dlat, 89.0)
-        dlon = km / (111.2 * max(math.cos(math.radians(edge)), 0.02))
+        dlon = km / (KM_PER_DEG * max(math.cos(math.radians(edge)), 0.02))
         ok = (lat_lo[i] - dlat <= lat) and (lat_hi[i] + dlat >= lat)
         if not ok:
             continue

@@ -20,10 +20,10 @@ from pysyzygos.version import __version__
 import csv, math, os, tempfile, threading
 import numpy as np
 
-DMAG = 5.0                 # neighbours more than this fainter than the star are ignored (< 1 % of its light)
-MULTI_PEAK = 2             # ipd_frac_multi_peak above this (%): Gaia saw two peaks, likely a close pair
-NOTE_DMAG = 0.1            # a neighbour is noted (double_hint) when it lowers the drop by at least this
-GAIA_EPOCH = 2016.0
+from pysyzygos.constants import DOUBLE_DMAG as DMAG   # (constants.py)
+from pysyzygos.constants import DOUBLE_MULTI_PEAK_PCT as MULTI_PEAK   # (constants.py)
+from pysyzygos.constants import DOUBLE_NOTE_DMAG as NOTE_DMAG   # (constants.py)
+from pysyzygos.constants import GAIA_DR3_EPOCH as GAIA_EPOCH   # (constants.py)
 
 
 def _sep_arcsec(ra1, de1, ra2, de2):

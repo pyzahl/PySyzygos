@@ -32,6 +32,7 @@ Layout of a catalog folder:
                                cannot be joined to another build
 Network only for building and downloads; reading needs numpy (and pandas for DataFrames).
 """
+from pysyzygos.constants import ARCSEC_PER_RAD   # (constants.py)
 from pysyzygos.version import __version__
 from pysyzygos import urls as U
 import argparse, functools, json, math, os, secrets, shutil, subprocess, sys, tempfile, time
@@ -67,8 +68,8 @@ N_CELLS = N_RA * N_DEC
 SCALE = CELL / 2.0 ** 32                                       # deg per position step (0.0002 mas)
 G_MMAG_NONE = 0xFFFF
 CORR_NONE = -128
-HIGH_PM_MAS = 1500.0                                           # as gaia_local (the corridor pm pad)
-RUWE_MAX = 1.4
+from pysyzygos.constants import HIGH_PM_MAS   # (constants.py)
+from pysyzygos.constants import RUWE_MAX   # (constants.py)
 F2_MAX = 65000.0                                               # largest value stored in the float16 parts
 KIND_MAIN, KIND_RUWE, KIND_2P, KIND_2P_UCAC5, KIND_2P_UCAC4, KIND_2P_EPOCH = 0, 1, 2, 3, 4, 5    # as gaia_local
 KINDS_2P_PM = (KIND_2P_UCAC5, KIND_2P_UCAC4, KIND_2P_EPOCH)       # 2-parameter stars with a proper motion (not Gaia's)
@@ -709,8 +710,8 @@ UCAC4_REC = np.dtype([("ra", "<i4"), ("spd", "<i4"), ("magm", "<i2"), ("maga", "
                       ("cu1", "i1"), ("cepra", "<i2"), ("cepdc", "<i2"), ("pmrac", "<i2"), ("pmdc", "<i2"),
                       ("sigpmr", "i1"), ("sigpmd", "i1"), ("rest", "V48")])   # 78 B (UCAC4 readme; sig*: +128 offset)
 UCAC4_ZONES = 900                                               # 0.2 deg zones from the south pole (UCAC4 doc 3i)
-XREF_RADIUS_ARCSEC = 1.0                                        # nearest UCAC4 star at J2000 within this ...
-XREF_DMAG = 1.5                                                 # ... and its aperture magnitude within this of G
+from pysyzygos.constants import XREF_RADIUS_ARCSEC   # (constants.py)
+from pysyzygos.constants import XREF_DMAG   # (constants.py)
 
 
 def ucac4_id(zone, number):
@@ -813,8 +814,8 @@ def ucac4_zone(zone, fetch=None, records=None):
     return a["ra"] / 3.6e6, (a["spd"] - 324000000) / 3.6e6, a["maga"] / 1000.0
 
 
-EPOCH_MIN_YEARS = 8.0                                          # epoch pm only over a longer interval than this
-EPOCH_GAIA_POS_ERR = 2.0                                       # mas, when the catalog has no quality part
+from pysyzygos.constants import EPOCH_PM_MIN_YEARS as EPOCH_MIN_YEARS   # (constants.py)
+from pysyzygos.constants import EPOCH_GAIA_POS_ERR_MAS as EPOCH_GAIA_POS_ERR   # (constants.py)
 EPOCH_METHOD = ("UCAC4 central-epoch position -> Gaia DR3 2016.0 position, used where its error (over the interval) "
                 "is smaller than the UCAC5/UCAC4 one")
 
@@ -984,7 +985,7 @@ def match_ucac4(d, best_d=None, best_u=None, zones=range(1, UCAC4_ZONES + 1), fe
         ok = np.isfinite(dist)
         dmag = np.abs(np.where(ok, mag_u[np.minimum(j, len(mag_u) - 1)], 0) - g)
         ok &= (dmag <= XREF_DMAG) | (np.where(ok, mag_u[np.minimum(j, len(mag_u) - 1)], 20.0) >= 19.999)
-        rr, jj, dd = rows[ok], j[ok], (2 * np.arcsin(dist[ok] / 2) * 206264.806).astype(np.float32)
+        rr, jj, dd = rows[ok], j[ok], (2 * np.arcsin(dist[ok] / 2) * ARCSEC_PER_RAD).astype(np.float32)
         order = np.lexsort((dd, jj))                         # one Gaia star per UCAC4 star: the nearest
         rr, jj, dd = rr[order], jj[order], dd[order]
         first = np.concatenate([[True], jj[1:] != jj[:-1]]) if len(jj) else np.zeros(0, bool)

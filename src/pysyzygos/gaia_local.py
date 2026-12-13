@@ -33,8 +33,8 @@ PREFIX = U.GAIA_DR3_LISTING_PREFIX
 COLS = ["source_id", "ra", "dec", "parallax", "pmra", "pmdec", "phot_g_mean_mag"]
 DTYPE = np.dtype([("source_id", "<i8"), ("ra", "<f8"), ("dec", "<f8"), ("parallax", "<f4"),
                   ("pmra", "<f4"), ("pmdec", "<f4"), ("phot_g_mean_mag", "<f4")])
-HIGH_PM_MAS = 1500.0                                                  # must match the corridor pm pad (pm_pad_mas)
-RUWE_MAX = 1.4
+from pysyzygos.constants import HIGH_PM_MAS   # (constants.py)
+from pysyzygos.constants import RUWE_MAX   # (constants.py)
 # The supplement (<catalog>/supplement/): the stars the main catalog leaves out, flagged: RUWE >= RUWE_MAX (often
 # unresolved doubles: position less certain) and 2-parameter sources (no parallax or proper motion: the position
 # drifts by the unknown motion since 2016). OWC predicts events on both; PySyzygos does with the supplement.
@@ -44,10 +44,8 @@ KIND_2P_UCAC5, KIND_2P_UCAC4 = 3, 4                   # 2-parameter stars with a
 KIND_2P_EPOCH = 5                                     # ... from UCAC4's central-epoch position to Gaia's (starcat.pm_epoch)
 PM_SOURCE = {KIND_2P_UCAC5: "UCAC5", KIND_2P_UCAC4: "UCAC4", KIND_2P_EPOCH: "UCAC4 epoch to Gaia"}
 KIND_HIP = 6                                           # brightstars.py, hipparcos.py: a star not from Gaia
-PM_UNKNOWN_MAS_YR = 10.0                               # 1 sigma per axis of an unknown proper motion (stars G 10-16)
-RUWE_SIGMA_CAP_MAS = 1000.0     # a high-RUWE star's position uncertainty at the event: at most 1 arcsec (2026-12-05:
-                                # DR4 stars with RUWE 300-400, mostly duplicate detections, gave 30-37 arcsec and paths
-                                # +-58,000 km 1 sigma; a Gaia detection is never that far off)
+from pysyzygos.constants import PM_UNKNOWN_MAS_YR   # (constants.py)
+from pysyzygos.constants import RUWE_SIGMA_CAP_MAS   # (constants.py)
 SUPP_DTYPE = np.dtype(DTYPE.descr + [("ruwe", "<f4"), ("ra_error", "<f4"), ("dec_error", "<f4"), ("kind", "u1"),
                                       ("pm_error", "<f4")])  # pm_error: of a cross-matched pm (supplement_pm), mas/yr
 

@@ -21,7 +21,7 @@ PAGES = {"A4": 1448, "square": H}   # page height for the width W: A4 portrait (
 PAGE_MM = {"A4": (210, 297)}
 CX, CY, RPX = 512, 470, 300         # Earth disk centre and radius on the canvas
 from pysyzygos.earth import A_KM, C_KM   # WGS84 ellipsoid (as the shadow paths)
-AU_KM = 1.495978707e8
+from pysyzygos.constants import AU_KM   # (constants.py)
 RAD2MAS = math.degrees(1.0) * 3.6e6
 LINES = (("center", "#111827", 2.4, None), ("edge_plus", "#dc2626", 1.4, None), ("edge_minus", "#dc2626", 1.4, None),
          ("sigma1_plus", "#7c3aed", 1.0, "2 3"), ("sigma1_minus", "#7c3aed", 1.0, "2 3"),

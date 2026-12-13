@@ -23,9 +23,9 @@ import numpy as np
 UCAC5, UCAC4 = "I/340/ucac5", "I/322A/out"
 UCAC5_COLS = "RAgaia,DEgaia,pmRA,e_pmRA,pmDE,e_pmDE,Gmag"
 UCAC4_COLS = "UCAC4,RAJ2000,DEJ2000,e_RAJ2000,e_DEJ2000,EpRA,EpDE,pmRA,e_pmRA,pmDE,e_pmDE,f.mag,a.mag"
-RADIUS_ARCSEC = 3.0
-MATCH_ARCSEC = 1.0                                  # the catalog's position (moved to 2016) within this of Gaia's
-GAIA_EPOCH = 2016.0                                 # DR3's; the catalog in use: _epoch() (corridor.GAIA_EPOCH_YEAR)
+from pysyzygos.constants import PM_CHECK_RADIUS_ARCSEC as RADIUS_ARCSEC   # (constants.py)
+from pysyzygos.constants import PM_CHECK_MATCH_ARCSEC as MATCH_ARCSEC   # (constants.py)
+from pysyzygos.constants import GAIA_DR3_EPOCH as GAIA_EPOCH   # (constants.py)
 
 
 def _epoch():

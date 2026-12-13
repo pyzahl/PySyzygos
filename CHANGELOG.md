@@ -41,6 +41,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   tab, group "Mars landers and rovers").
 
 ### Changed
+- Internal: every physical and astronomical constant, body size, catalog epoch and the searches' default distances,
+  margins and tolerances in one file (`constants.py`, each with its comment); the modules take them from there. All
+  values unchanged (compared bit for bit), except arcseconds per radian, which was written three ways (206265.0,
+  206264.806, 206264806.2 mas) and is now the exact value everywhere (differences ~1e-6 relative: Moon preview
+  pictures, a few size and separation conversions).
 - Internal: one observer for all searches (`observer.py`: a site on a body's surface with the body's ellipsoid,
   WGS84 for the Earth, the IAU ellipsoid for Mars and others, or a body's centre). The asteroid search, the pick's
   screen, the paths, the star corrections, the Moon and transit searches use it instead of six separate classes and

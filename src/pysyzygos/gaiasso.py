@@ -23,7 +23,7 @@ HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 FILE = os.path.join(HERE, "gaia_dr4_sso.npy")
 META = os.path.join(HERE, "gaia_dr4_sso.json")
 MIN_MEMBERS = 20                     # a cluster needs this many members with a measured albedo to be calibrated
-SPREAD = 1.0                         # the albedo range for the size range: mean -+ SPREAD sigma of log(albedo)
+from pysyzygos.constants import SSO_ALBEDO_SPREAD as SPREAD   # (constants.py)
 DT = np.dtype([("number", "<i4"), ("cls", "<i2"), ("pmax", "<f4"), ("alb", "<f4"), ("alb_lo", "<f4"), ("alb_hi", "<f4"),
                ("ba", "<f4"), ("ca", "<f4"), ("spin_h", "<f4"), ("pole_lon", "<f4"), ("pole_lat", "<f4")])
 _DATA = None
@@ -145,7 +145,7 @@ def albedo(number):
             f"Gaia DR4 taxonomy cluster {int(r['cls'])} (p {float(r['pmax']):.2f})")
 
 
-BA_MIN = 0.3                         # b/a below this: not used (a few extreme solutions)
+from pysyzygos.constants import SSO_BA_MIN as BA_MIN   # (constants.py)
 
 
 def shape(number):

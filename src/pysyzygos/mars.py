@@ -32,6 +32,8 @@ import os
 
 import numpy as np
 
+from pysyzygos.constants import C_KM_S
+
 from pysyzygos import lunar, moonbodies as B, urls as U
 from pysyzygos.observer import Site
 
@@ -41,10 +43,10 @@ MOONS = {"M:Phobos": dict(name="Phobos", spice="PHOBOS", naif=401, frame="IAU_PH
 KERNELS = (("mar099.bsp", "1.1 GB"), ("mar099s.bsp", "64 MB"))     # preferred first; the short one is downloaded
 GRID_S = 30.0                    # the annulus test's grid
 FINE_S = 10.0                    # the separation's grid inside the windows the test passes
-PAD_S = 300.0                    # windows widened by this
-ANNULUS_PAD_KM = 150.0           # the annulus: the moon's radial and vertical range over the window + this
-SUN_MIN_ALT = -1.0               # transits with the Sun this far below the horizon at all four contacts are left out
-MAX_S = 1800.0                   # the longest transit (Deimos: ~2 min; Phobos ~30 s)
+from pysyzygos.constants import MARS_PAD_S as PAD_S   # (constants.py)
+from pysyzygos.constants import MARS_ANNULUS_PAD_KM as ANNULUS_PAD_KM   # (constants.py)
+from pysyzygos.constants import MARS_SUN_MIN_ALT as SUN_MIN_ALT   # (constants.py)
+from pysyzygos.constants import MARS_MAX_TRANSIT_S as MAX_S   # (constants.py)
 
 
 def is_mars(site):
@@ -114,7 +116,7 @@ def msd(spice, et):
     return (jd_tt - 2405522.0028779) / 1.0274912517
 
 
-MARS_S = 1.0274912517            # SI seconds per Mars second (a sol = 24 Mars hours = 88,775.244 s)
+from pysyzygos.constants import MARS_SECOND_S as MARS_S   # (constants.py)
 
 
 def mtc_h(spice, et):
@@ -178,7 +180,7 @@ def outline_km(spice, obs, target, et):
     from the site at et (the body's orientation at et - light time)."""
     m = MOONS[target]
     T = obs.target(m["spice"], et)
-    lt = float(np.linalg.norm(T)) / 299792.458
+    lt = float(np.linalg.norm(T)) / C_KM_S
     R = np.asarray(spice.pxform("J2000", m["frame"], float(et) - lt), float)
     a, b, c = ellipsoid(spice, target)
     ell = spice.edlimb(a, b, c, R @ (-T))

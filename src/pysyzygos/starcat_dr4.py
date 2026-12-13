@@ -35,7 +35,7 @@ COLUMNS = ["source_id", "ra", "dec", "parallax", "pmra", "pmdec", "phot_g_mean_m
            "ra_dec_corr", "ra_pmra_corr", "ra_pmdec_corr", "dec_pmra_corr", "dec_pmdec_corr", "pmra_pmdec_corr",
            "ipd_frac_multi_peak", "phot_bp_mean_mag", "phot_rp_mean_mag", "radial_velocity", "radial_velocity_error",
            "teff", "astrometry_origin", "unreliable_astrometry", "ref_epoch"]
-REF_EPOCH = 2017.5
+from pysyzygos.constants import GAIA_DR4_EPOCH as REF_EPOCH   # (constants.py)
 MERGE_GAP = 256 * 1024                 # column chunks closer than this are fetched in one request
 RETRIES = 6
 TIMEOUT_S = 120
@@ -550,10 +550,10 @@ def build_xref_dr4(d, dr3=None, log=print, fetch_list=None, get=None):
 # 0.3-0.5" away, a second one with RUWE 300-400 and impossible astrometry (found 2026-12-05: 3 of 79 events of a
 # search, each next to a G 7-9 star; DR3 had one companion as a 2-parameter star or none). Such an event is kept
 # (the companion is real and may be worth observing) but marked, with the partner named.
-TWIN_RUWE = 100.0          # the event star's RUWE at least this (28,562 of the 77.4 M stars of a G 16 catalog)
-TWIN_SEP_ARCSEC = 1.0      # partner within this
-TWIN_DMAG = 0.6            # partner's G within this
-TWIN_RUWE_RATIO = 5.0      # partner's RUWE at least this many times smaller (or none: a main-catalog star)
+from pysyzygos.constants import TWIN_RUWE   # (constants.py)
+from pysyzygos.constants import TWIN_SEP_ARCSEC   # (constants.py)
+from pysyzygos.constants import TWIN_DMAG   # (constants.py)
+from pysyzygos.constants import TWIN_RUWE_RATIO   # (constants.py)
 
 
 def twin_of(star, neighbors):

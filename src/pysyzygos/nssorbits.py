@@ -18,7 +18,7 @@ from pysyzygos.version import __version__
 import json, math, os, time
 import numpy as np
 
-PHASE_MAX = 0.5                     # rad: the orbit is applied while its phase at the event is known to this
+from pysyzygos.constants import NSS_PHASE_MAX as PHASE_MAX   # (constants.py)
 ORBIT_TYPES = ("Orbital", "OrbitalAlternative", "OrbitalAlternativeValidated", "OrbitalTargetedSearch",
                "OrbitalTargetedSearchValidated", "AstroSpectroSB1", "AstroSpectroSB2")   # + 'OrbitalPoorlyConstrained': sigma only
 KIND_ACCEL, KIND_ORBIT, KIND_ORBIT_POOR = 1, 2, 3

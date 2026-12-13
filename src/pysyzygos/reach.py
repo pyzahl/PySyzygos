@@ -17,22 +17,18 @@ site is from the n-sigma limit.
 Standard library only (numpy inside pick_widening_km, for arrays).
 """
 from pysyzygos.version import __version__
+from pysyzygos.constants import AU_KM, MAS_PER_PI
 
-N_MAX = 3
-CAP_KM = 5000.0              # a 1-sigma uncertainty above this widens the reach by this only (orbits of no use)
-STAR_CAP_MAS = 100.0         # largest star position uncertainty the corridor scan allows for (2-parameter stars)
-FAR_AU = 5.5                 # beyond this (or JPL group TNO / 'other': Centaurs etc.) an asteroid is "far": rare
-                             # (~1,150 events per 40 days worldwide, 0.005 % of a global pre-screen), its path often
-                             # uncertain by more than the Earth (TNOs: 1 sigma 1,300-37,500 km, worst sampled
-                             # ~128,000 km), and a wide strip costs nearly nothing there (100,000 km = 5" at 40 AU):
-FAR_SIGMA_KM = 150000.0      # the pick's and pre-screens' allowance per sigma for far ones; the search: sigma uncapped
+from pysyzygos.constants import REACH_N_MAX as N_MAX   # (constants.py)
+from pysyzygos.constants import REACH_CAP_KM as CAP_KM   # (constants.py)
+from pysyzygos.constants import STAR_CAP_MAS   # (constants.py)
+from pysyzygos.constants import FAR_AU   # (constants.py)
+from pysyzygos.constants import FAR_SIGMA_KM   # (constants.py)
 FAR_GROUPS = ("tno", "other")
-NEAR_SIGMA_KM = 5000.0       # NEOs, Mars-crossers, Trojans without a sigma-table entry: allowance per sigma (the sample's
-                             # largest 1 sigma: NEO 330, Mars-crosser 1,100, Trojan 430 km); with one: 1.5 x its sigma
-TABLE_FACTOR = 1.5           # a sigma-table value (sigmatable.py, refreshed monthly) times this: it grows between queries
+from pysyzygos.constants import NEAR_SIGMA_KM   # (constants.py)
+from pysyzygos.constants import SIGMA_TABLE_FACTOR as TABLE_FACTOR   # (constants.py)
 MAIN = "main"                # the main belt: the one group with a compromise (PICK_SIGMA_MAS, pre-screen edge); ABOUT 2.7.1
-PICK_SIGMA_MAS = 200.0       # the pick has no orbit uncertainties: it allows this (asteroid and star together, 1 sigma)
-                             # as an angle at the asteroid's distance (2002 XV93: 85 mas); the search applies the real one
+from pysyzygos.constants import PICK_SIGMA_MAS   # (constants.py)
 
 
 def n_sigma(value):
@@ -65,7 +61,7 @@ def is_far(a_au=None, group=None, delta_km=None):
     try:
         if a_au is not None and float(a_au) > FAR_AU:
             return True
-        if delta_km is not None and float(delta_km) > FAR_AU * 1.495978707e8:
+        if delta_km is not None and float(delta_km) > FAR_AU * AU_KM:
             return True
     except (TypeError, ValueError):
         pass
@@ -99,16 +95,13 @@ def allowance_km(n, delta_km, group=None, a_au=None, table_sigma1_km=None):
     if n <= 0:
         return 0.0 * d
     if is_main(group, a_au) and not is_far(a_au, group):
-        return n * np.minimum(PICK_SIGMA_MAS * np.pi / 648000000.0 * d, CAP_KM)
+        return n * np.minimum(PICK_SIGMA_MAS * np.pi / MAS_PER_PI * d, CAP_KM)
     if table_sigma1_km is not None and table_sigma1_km == table_sigma1_km and table_sigma1_km > 0:
         return n * TABLE_FACTOR * float(table_sigma1_km) + 0.0 * d
     return n * (FAR_SIGMA_KM if is_far(a_au, group) else NEAR_SIGMA_KM) + 0.0 * d
 
 
-# Typical 1-sigma path uncertainty across the track of numbered main-belt asteroids (mas), by number: medians of
-# Horizons' values in 712 search results (2026-10..12; numbered asteroids are observed longer the lower the number).
-# For the pick's chance ranking only; the pick's reach keeps the safe PICK_SIGMA_MAS.
-MAIN_SIGMA_MAS = ((50000, 3.0), (100000, 5.0), (200000, 15.0), (400000, 43.0), (700000, 60.0), (None, 64.0))
+from pysyzygos.constants import MAIN_SIGMA_MAS   # (constants.py)
 
 
 def main_sigma_mas(number):
@@ -127,7 +120,7 @@ def sigma1_estimate_km(delta_km, group=None, a_au=None, table_sigma1_km=None, nu
     takes Horizons' own."""
     import math
     if is_main(group, a_au) and not is_far(a_au, group):
-        return main_sigma_mas(number) * math.pi / 648000000.0 * float(delta_km)
+        return main_sigma_mas(number) * math.pi / MAS_PER_PI * float(delta_km)
     if table_sigma1_km is not None and table_sigma1_km == table_sigma1_km and table_sigma1_km > 0:
         return float(table_sigma1_km)
     return float(allowance_km(1, delta_km, group, a_au, None))
@@ -142,13 +135,13 @@ def pick_widening_km(n, delta_km, far=False):
         return 0.0 * d
     if far:
         return n * FAR_SIGMA_KM + 0.0 * d
-    return n * np.minimum(PICK_SIGMA_MAS * np.pi / 648000000.0 * d, CAP_KM)
+    return n * np.minimum(PICK_SIGMA_MAS * np.pi / MAS_PER_PI * d, CAP_KM)
 
 
 def delta_max_km(a_au, e):
     """An upper bound of the asteroid's distance from the Earth (aphelion + 1 AU), km: for a pre-screen's events,
     which keep no distance."""
-    return (float(a_au) * (1.0 + float(e)) + 1.0) * 1.495978707e8
+    return (float(a_au) * (1.0 + float(e)) + 1.0) * AU_KM
 
 
 def fields(n, r_km, sigma1_km, min_distance_km, used):

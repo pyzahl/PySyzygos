@@ -14,6 +14,7 @@ Used by gui.py (report star buttons, Favorites tab). Standard library only.
 
     pysyzygos favorites list
 """
+from pysyzygos.constants import AU_KM, MAS_PER_RAD   # (constants.py)
 from pysyzygos.version import __version__
 from pysyzygos import urls as U
 from pysyzygos.sbdb import is_designation
@@ -951,7 +952,7 @@ def error_svg(entry, size=300):
         x = ellipses.across_track(c, mra, mde)
         if x is not None:
             note = f"across track (dashed: motion): 1σ {x:.1f} mas" + (
-                f" = {x / 206264806.2 * dist * 1.495978707e8:.1f} km" if dist else "")
+                f" = {x / MAS_PER_RAD * dist * AU_KM:.1f} km" if dist else "")
     if not ast:
         missing["Target"] = ("planet or moon: no error ellipse (ephemeris error see Path 1σ)"
                              if ":" in str(r.get("target_id", "")) else
@@ -959,7 +960,7 @@ def error_svg(entry, size=300):
     star_at, disk, at_note = None, None, ""
     ox, oy, rad = _f(r.get("offset_east_km")), _f(r.get("offset_north_km")), _f(r.get("r_km"))
     if dist and ox is not None and oy is not None:                # the star seen from the site: -(axis - observer)
-        k = 206264806.2 / (dist * 1.495978707e8)                  # mas per km at the target
+        k = MAS_PER_RAD / (dist * AU_KM)                  # mas per km at the target
         star_at, disk = (-ox * k, -oy * k), (rad * k if rad else None)
         off = math.hypot(ox, oy)
         inside = rad is not None and off < rad
@@ -1061,7 +1062,7 @@ def event_info(entry):
              ("Close/double", double_text(entry) or "not checked yet"),
              *([("Planet host", str(r.get("exo_text") or r.get("exo_host")))] if (r.get("exo_host") or "").strip() else [])]
     dist = f("dist_au")
-    mas = (2 * rad / (dist * 1.495978707e8) * 206264806.2) if rad and dist else None
+    mas = (2 * rad / (dist * AU_KM) * MAS_PER_RAD) if rad and dist else None
     rng = (f" (range {2 * f('r_min_km'):.1f} to {2 * f('r_max_km'):.1f})" if f("r_min_km") is not None and f("r_max_km") is not None
            else "")
     obj = [("Name", (r.get("target_name") or r.get("target_id") or "").strip()),

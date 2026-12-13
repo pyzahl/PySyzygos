@@ -25,8 +25,8 @@ has no state and the tests can use a stand-in. Used by pysyzygos.handle_star.
 from pysyzygos.version import __version__
 import numpy as np
 
-C_KM_S = 299792.458
-PC_KM = 3.0856775814913673e13
+from pysyzygos.constants import C_KM_S   # (constants.py)
+from pysyzygos.constants import PC_KM   # (constants.py)
 RAD2MAS = np.degrees(1.0) * 3.6e6
 # GM, km^3/s^2 (DE440); planets as system barycentres (de440.bsp has them; mas-level deflection is insensitive to it)
 # Bodies by NAME, never by a numeric string: searches make asteroid numbers SPICE names (kernels.body_alias), so

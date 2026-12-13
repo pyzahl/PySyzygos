@@ -24,11 +24,13 @@ import time
 
 import numpy as np
 
+from pysyzygos.constants import C_KM_S
+
 from pysyzygos import urls as U
 from pysyzygos.version import __version__
 
 DIR = "moon"
-R0_KM = 1737.4                         # LOLA's reference sphere
+from pysyzygos.constants import MOON_RADIUS_KM as R0_KM   # (constants.py)
 DMAX_DEG = 6.5                         # depth scanned across the limb: 10.8 km peaks are tangent within 6.4 deg
 KERNELS = ("moon_pa_de440_200625.bpc", "moon_de440_250416.tf")
 FRAME = "MOON_ME"
@@ -148,7 +150,7 @@ def sky_axes(s):
 def orientation(spice, obs, et):
     """J2000 -> MOON_ME rotation at the time the light left the Moon (light time from the observer)."""
     M = obs.target("MOON", et)
-    lt = float(np.linalg.norm(M)) / 299792.458
+    lt = float(np.linalg.norm(M)) / C_KM_S
     return np.asarray(spice.pxform("J2000", FRAME, et - lt), float)
 
 

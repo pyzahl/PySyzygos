@@ -49,7 +49,8 @@ SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'pys
 WANT = {"_sigma_cache", "cached_path_error", "SIGMA_CACHE", "SIGMA_NEAR_DAYS", "_SIGMA_TABLE"}
 tree = ast.parse(open(SRC, encoding="utf-8").read())
 code = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in WANT
-        or isinstance(n, ast.Assign) and any(getattr(t, "id", None) in WANT for t in n.targets)]
+        or isinstance(n, ast.Assign) and any(getattr(t, "id", None) in WANT for t in n.targets)
+        or isinstance(n, ast.ImportFrom) and any((x.asname or x.name) in WANT for x in n.names)]   # (constants.py)
 cache_dir = tempfile.mkdtemp()
 config = types.SimpleNamespace(cache_path=cache_dir, orbit_max_age_days=7)
 DIST = {"2026-11-29": 2.0e8, "2026-12-01": 3.0e8}                 # km: the target's distance on these days

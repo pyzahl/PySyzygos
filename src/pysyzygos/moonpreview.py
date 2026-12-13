@@ -21,7 +21,7 @@ SIZE = 560                    # field, px (as preview.SIZE)
 HEAD = 74                     # header height, px
 ZOOM_PX = 200                 # magnifier box, px
 ZOOM_ARCSEC = 40.0            # its field
-ARC = 206264.806
+from pysyzygos.constants import ARCSEC_PER_RAD as ARC   # (constants.py; was 206264.806)
 BODY_COLORS = {"Mercury": "#c9b8a4", "Venus": "#fff3d0", "Mars": "#e58f5e", "Jupiter": "#ead2a8", "Saturn": "#ecd9a2",
                "Uranus": "#a9e0e6", "Neptune": "#82a8f2"}          # moons: BODY_GREY
 BODY_GREY = "#dcd6c8"

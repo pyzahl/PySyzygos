@@ -16,8 +16,8 @@ from datetime import datetime, timezone
 
 CACHE = "owc_cache.json"
 PAUSE_S = 1.0                     # between requests: gentle on OWC's server
-TIME_TOL_MIN = 10.0               # a match by time only: OWC's central time within this of ours (no Gaia id)
-SEARCH_TOL_MIN = 120.0            # candidates looked at in detail
+from pysyzygos.constants import OWC_TIME_TOL_MIN as TIME_TOL_MIN   # (constants.py)
+from pysyzygos.constants import OWC_SEARCH_TOL_MIN as SEARCH_TOL_MIN   # (constants.py)
 UA = f"PySyzygos/{__version__} (+{__url__})"
 _last = [0.0]
 

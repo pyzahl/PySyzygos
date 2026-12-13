@@ -14,10 +14,10 @@ import math, os, sys
 import numpy as np
 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "gaia_dr4_exoplanet_hosts.npy")
-EPOCH = 2017.5
-MATCH_ARCSEC = 1.5                  # position at the event vs the host moved by its proper motion
-MATCH_ARCSEC_NO_PM = 3.0            # hosts without a DR4 proper motion (NSS solutions: ESA's known issue)
-MATCH_DMAG = 1.0                    # G of the event star vs the host's
+from pysyzygos.constants import GAIA_DR4_EPOCH as EPOCH   # (constants.py)
+from pysyzygos.constants import EXO_MATCH_ARCSEC as MATCH_ARCSEC   # (constants.py)
+from pysyzygos.constants import EXO_MATCH_ARCSEC_NO_PM as MATCH_ARCSEC_NO_PM   # (constants.py)
+from pysyzygos.constants import EXO_MATCH_DMAG as MATCH_DMAG   # (constants.py)
 KEEP_COMMENTS = ("", "REVIEW")      # other comments name a false positive
 QUERY = ("SELECT e.source_id, e.gaia_candidate_id, e.gaia_confirmed_id, e.known_system, e.origin, e.solution_type, "
          "e.comments, g.ra, g.dec, g.pmra, g.pmdec, g.phot_g_mean_mag FROM gaiadr4.gaia_exoplanet_candidates AS e "

@@ -29,12 +29,12 @@ from pysyzygos.version import __version__
 from pysyzygos import urls as U
 
 FOLDER = "star_info"
-WDS_RADIUS = 5.0              # arcsec, primary or companion position vs the star
-VSX_RADIUS = 3.0              # arcsec
-ROLE_MIN = 1.0               # arcsec: the star is called the companion only when the primary is further off
-SEARCH_ARCSEC = 60.0          # local/online cone: primaries up to this far (the star may be a companion)
-VSX_DMAG = 1.5                # the star's G within the variable's range +- this (G, V bands; others 2 x)
-VSX_MAG_MAX = 17.0            # local copy: rows brighter than this at maximum (G 16 catalog + colour margin)
+from pysyzygos.constants import STARINFO_WDS_ARCSEC as WDS_RADIUS   # (constants.py)
+from pysyzygos.constants import STARINFO_VSX_ARCSEC as VSX_RADIUS   # (constants.py)
+from pysyzygos.constants import STARINFO_ROLE_MIN_ARCSEC as ROLE_MIN   # (constants.py)
+from pysyzygos.constants import STARINFO_SEARCH_ARCSEC as SEARCH_ARCSEC   # (constants.py)
+from pysyzygos.constants import STARINFO_VSX_DMAG as VSX_DMAG   # (constants.py)
+from pysyzygos.constants import STARINFO_VSX_MAG_MAX as VSX_MAG_MAX   # (constants.py)
 ONLINE_THREADS = 3
 ONLINE_MAX = 500              # online look-ups per run (more: the local copies)
 ONLINE_TIMEOUT = 30

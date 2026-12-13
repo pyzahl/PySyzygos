@@ -13,13 +13,14 @@ given, compare_<stamp>.md / .csv. The method is that of VERIFICATION.md section 
 against the shadow axis as each point sees it (SPICE spkcpo), with a least-squares fit (constant offset; constant +
 Earth rotation as a check). Both should be computed on the same day: the orbit changes.
 """
+from pysyzygos.constants import AU_KM   # (constants.py)
 from pysyzygos.version import __version__
 import argparse, calendar, glob, json, math, os, re, shutil, subprocess, sys, time
 import numpy as np
 
 DIRNAME = "pathcheck"
-C_KMS = 299792.458
-OMEGA_EARTH = 7.2921150e-5                                  # rad/s
+from pysyzygos.constants import C_KM_S as C_KMS   # (constants.py)
+from pysyzygos.constants import EARTH_OMEGA_RAD_S as OMEGA_EARTH   # (constants.py)
 SAMPLE_FRACTIONS = np.linspace(0.0, 1.0, 11)                # the rows shown in the report: start to end
 ROUNDING_M = 31.0                                           # Occult's listing: whole arcseconds, ~31 m in latitude
 
@@ -251,7 +252,7 @@ def sample_rows(rows):
 
 ARCSEC_M = 30.87          # 1" of latitude on the ground, m (the listing's coordinates are whole arcseconds)
 from pysyzygos.earth import A_KM as R_EARTH_KM   # WGS84, km
-C_KM_S = 299792.458
+from pysyzygos.constants import C_KM_S   # (constants.py)
 
 
 def summary(points):
@@ -812,7 +813,7 @@ def steps(out, folder_key=None):
         sun = np.asarray(spice.spkpos("SUN", et, "J2000", "CN", "EARTH")[0])
         dsun = _shift_mas(A.unit(a), A.unit(A.unit(a) + A.deflect(A.unit(a), -sun, A.unit(a - sun), A.GM[A.SUN])))
         ra_, de_ = _radec(a)
-        L.append(f"| {name} | {_hms(ra_)} {_dms_s(de_)} | {np.linalg.norm(a) / 1.495978707e8:.9f} | {lt:.6f} | "
+        L.append(f"| {name} | {_hms(ra_)} {_dms_s(de_)} | {np.linalg.norm(a) / AU_KM:.9f} | {lt:.6f} | "
                  f"({bary[0]:.3f}, {bary[1]:.3f}, {bary[2]:.3f}) | {np.linalg.norm(bary - e_ - a) * 1000:.3f} | "
                  f"{dsun[0]:+.3f}, {dsun[1]:+.3f} |")
         rows.append((name, et, a))

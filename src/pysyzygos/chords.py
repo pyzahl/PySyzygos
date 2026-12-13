@@ -25,7 +25,7 @@ from pysyzygos.version import __version__
 DIR = os.path.join("observations", "chords")      # in the data folder: <event slug>/chords.json, profile.svg
 FORMAT = 3                                        # chords.json layout; older files are computed again (2: chords
                                                   # of satellites and 2nd stars, 'body'; 3: one-sided chords)
-GROUP_TOL_S = 600.0                               # reports of one event: same asteroid, times within 10 min
+from pysyzygos.constants import EVENT_GROUP_TOL_S as GROUP_TOL_S   # (constants.py)
 RESULTS = {"POSITIVE": "positive", "NEGATIVE": "miss", "CLOUDED OUT": "clouded"}
 DATUM_WGS84 = ("_", "", "*", "WGS84", "unspecified")   # heights + EGM96 geoid (alt_m above sea level)
 MODES = ("auto", "ellipse", "circle", "fixed")

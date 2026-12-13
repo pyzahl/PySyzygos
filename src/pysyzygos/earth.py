@@ -4,7 +4,7 @@ Geodetic longitude, latitude and height (sites, shadow paths) are always convert
 SPICE kernel's Earth radii (pck00010: a = 6378.1366 km, c = 6356.7519 km, the IAU values, each ~0.4 m off WGS84).
 Shadow paths are the points on this ellipsoid's surface (height 0 m), like Occult's default output.
 """
-A_KM = 6378.137                               # WGS84 semi-major axis, km
-F = 1.0 / 298.257223563                       # WGS84 flattening
-C_KM = A_KM * (1.0 - F)                       # semi-minor (polar) axis, 6356.752314 km
+from pysyzygos.constants import WGS84_A_KM as A_KM   # (constants.py)
+from pysyzygos.constants import WGS84_F as F   # (constants.py)
+from pysyzygos.constants import WGS84_C_KM as C_KM   # (constants.py)
 NAME = "WGS84"

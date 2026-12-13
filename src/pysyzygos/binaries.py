@@ -30,7 +30,7 @@ import csv, io, json, os, re, sys, zipfile
 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "binaries.json")
 DR4_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "gaia_dr4_satellites.json")
-DR4_P_MAX = 1.0                     # % : the largest noise-only probability for a "+moon?" flag and a zone
+from pysyzygos.constants import DR4_SAT_P_MAX as DR4_P_MAX   # (constants.py)
 _DATA = None
 _DR4 = None
 

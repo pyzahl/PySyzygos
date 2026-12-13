@@ -40,7 +40,7 @@ from datetime import datetime, timedelta, timezone
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 MOON_ICONS = "🌑🌒🌓🌔🌕🌖🌗🌘"          # moon_age_deg: 0 new, 90 first quarter, 180 full, 270 last quarter
-NEAR_KM = 10.0                            # misses closer than this to the shadow edge get the amber tag
+from pysyzygos.constants import NEAR_EDGE_KM as NEAR_KM   # (constants.py)
 
 
 # ---------------------------------------------------------------- reading the log
@@ -591,7 +591,7 @@ def build_event(r, lat, lon, kml_dir, out_dir):
                 globe=globe, rec=r)
 
 
-GROUP_TOL_S = 600.0                  # results of one event: same target, times within 10 min (sites see it minutes apart)
+from pysyzygos.constants import EVENT_GROUP_TOL_S as GROUP_TOL_S   # (constants.py)
 
 
 def group_events(events, tol=GROUP_TOL_S):
@@ -1388,7 +1388,7 @@ def star_uncertain(e):
     return s if s is not None and s > max(r or 0.0, 1.0) else None
 
 
-TWILIGHT_SUN_ALT = -12.0          # Sun above this at the site (nautical/civil twilight): marked next to the star
+from pysyzygos.constants import TWILIGHT_SUN_ALT   # (constants.py)
 
 
 def twilight_text(sun_alt):

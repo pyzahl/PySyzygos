@@ -75,8 +75,8 @@ def limit_line(spice, s, lons, lat0, et0, radius_km=lunar.MOON_RADIUS_KM, h_km=0
 # IOTA's graze lines are those of the smooth limb of 1738.09 km (k = 0.2725076 x 6378.14 km, Occult): ours with that
 # radius agree to +13 m (median, 136 m MAD) on 1,477 points of their 2026 lines (owc_refs/lunar_rasc2026/grazecheck.py);
 # the diagram's offsets count from that line.
-REF_RADIUS_KM = 1738.09
-EARTH_KM_DEG = 111.2
+from pysyzygos.constants import MOON_SMOOTH_LIMB_KM as REF_RADIUS_KM   # (constants.py)
+from pysyzygos.constants import KM_PER_DEG as EARTH_KM_DEG   # (constants.py)
 
 
 def _move(lat, lon, north_km, east_km):

@@ -28,8 +28,8 @@ PLANETS = {"P:Mercury": dict(name="Mercury", spice="MERCURY", naif=199),
            "P:Venus": dict(name="Venus", spice="VENUS", naif=299)}
 SUN = "SUN"
 SCAN_STEP_S = 43200.0          # geocentric scan of the planet's distance from the Sun (Mercury: ~2 deg per step)
-NEAR_DEG = 0.40                # closest geocentric approaches below this are solved (Sun 0.27 + parallax + disk)
-MAX_S = 10 * 3600.0            # the longest transit (Mercury in May: ~8 h)
+from pysyzygos.constants import TRANSIT_NEAR_DEG as NEAR_DEG   # (constants.py)
+from pysyzygos.constants import TRANSIT_MAX_S as MAX_S   # (constants.py)
 SEEN_STEP_S = 300.0            # the Sun's altitude during the transit is sampled this often
 LIST, CSV, HTML = "transits", "transits_log.csv", "transits_report.html"
 SAFETY = E.SAFETY

@@ -16,13 +16,14 @@ This is the classical idea of Besselian elements (eclipse and occultation geomet
   the star up and the Sun down at that point.
 Both are supersets on purpose (loose margins); the pick then computes every kept asteroid exactly.
 """
+from pysyzygos.constants import KM_PER_DEG   # (constants.py)
 import math
 import numpy as np
 
-OMEGA = 7.2921150e-5                         # Earth's rotation, rad/s (sidereal)
+from pysyzygos.constants import EARTH_OMEGA_RAD_S as OMEGA   # (constants.py)
 from pysyzygos.earth import A_KM as EARTH_R_KM   # WGS84 equatorial radius, km (earth.py)
-TOL_KM = 10.0                                # extra margin of the site test (sampling, site height, geoid)
-TOL_DEG = 1.0                                # extra margin of the star and Sun altitude limits
+from pysyzygos.constants import TRACK_TOL_KM as TOL_KM   # (constants.py)
+from pysyzygos.constants import TRACK_TOL_DEG as TOL_DEG   # (constants.py)
 N_SAMPLES = 81                               # samples along +-half: site test (segment distances: exact enough)
 N_TRACK = 161                                # samples along +-half: ground tracks (vs 1281: none missed, 13 % extra)
 
@@ -34,9 +35,9 @@ DTYPE = np.dtype([("number", "i4"), ("star", "i8"), ("et", "f8"), ("g", "f4"), (
 
 def in_box(lat, lon, box, margin_km):
     """Boolean array: (lat, lon) within the box widened by margin_km (scalar or broadcastable; longitudes wrap)."""
-    dlat = margin_km / 111.2
+    dlat = margin_km / KM_PER_DEG
     ok = (lat >= box["lat_min"] - dlat) & (lat <= box["lat_max"] + dlat)
-    dlon = margin_km / (111.2 * np.maximum(np.cos(np.radians(lat)), 0.02))
+    dlon = margin_km / (KM_PER_DEG * np.maximum(np.cos(np.radians(lat)), 0.02))
     width = (box["lon_max"] - box["lon_min"]) % 360.0 or (360.0 if box["lon_max"] != box["lon_min"] else 0.0)
     rel = (lon - box["lon_min"]) % 360.0                         # 0..360 east of the box's west edge
     return ok & ((rel <= width + dlon) | (rel >= 360.0 - dlon))
@@ -186,7 +187,7 @@ def ground_track(px, py, tau, sdir, fr, r_km, box, reach_km, sin_alt, sin_sun):
 # ---------------------------------------------------------------- the index: a lat/lon box per track
 IDX_DTYPE = np.dtype([("lat_lo", "f4"), ("lat_hi", "f4"), ("lon_w", "f4"), ("lon_width", "f4"),
                       ("sin_lo", "f4"), ("sin_hi", "f4")])                       # star altitude range (sines)
-POLAR_LAT = 80.0                             # a track reaching beyond this latitude gets all longitudes
+from pysyzygos.constants import TRACK_POLAR_LAT as POLAR_LAT   # (constants.py)
 
 
 def track_bounds(t):
@@ -200,10 +201,10 @@ def track_bounds(t):
     out = np.full(c, np.nan, IDX_DTYPE)
     n = ok.sum(axis=1)
     has = n > 0
-    dlat = pad / 111.2
+    dlat = pad / KM_PER_DEG
     out["lat_lo"] = np.where(has, np.where(ok, lat - dlat, 999.0).min(axis=1), np.nan)
     out["lat_hi"] = np.where(has, np.where(ok, lat + dlat, -999.0).max(axis=1), np.nan)
-    dlon = np.where(ok, pad / (111.2 * np.maximum(np.cos(np.radians(lat)), 0.05)), 0.0).max(axis=1)
+    dlon = np.where(ok, pad / (KM_PER_DEG * np.maximum(np.cos(np.radians(lat)), 0.05)), 0.0).max(axis=1)
     L = np.sort(np.where(ok, lon, np.nan), axis=1)                                 # NaN last
     last = np.clip(n - 1, 0, None)
     rows = np.arange(c)
@@ -263,9 +264,9 @@ def near_site(b, ev, lat, lon, reach_km, min_alt):
     reach over its star altitude range (TOL_KM, TOL_DEG margins as the site test)."""
     km = _reach_pad(b, ev["r_km"].astype(float) + ev["err"].astype(float) + reach_km + TOL_KM,
                     math.sin(math.radians(min_alt - TOL_DEG)))
-    dlat = km / 111.2
+    dlat = km / KM_PER_DEG
     edge = np.minimum(np.abs(lat) + dlat, 89.0)
-    dlon = km / (111.2 * np.maximum(np.cos(np.radians(edge)), 0.02))
+    dlon = km / (KM_PER_DEG * np.maximum(np.cos(np.radians(edge)), 0.02))
     ok = (b["lat_lo"] - dlat <= lat) & (b["lat_hi"] + dlat >= lat)
     rel = (lon - b["lon_w"]) % 360.0
     return ok & ((rel <= b["lon_width"] + dlon) | (rel >= 360.0 - dlon))
@@ -275,10 +276,10 @@ def hits_box(b, ev, box, reach_km, min_alt):
     """Index rows b of events ev whose track box, widened like near_site, overlaps the region box."""
     km = _reach_pad(b, ev["r_km"].astype(float) + ev["err"].astype(float) + reach_km + TOL_KM,
                     math.sin(math.radians(min_alt - TOL_DEG)))
-    dlat = km / 111.2
+    dlat = km / KM_PER_DEG
     ok = (b["lat_lo"] - dlat <= box["lat_max"]) & (b["lat_hi"] + dlat >= box["lat_min"])
     edge = np.minimum(np.maximum(np.abs(box["lat_min"]), np.abs(box["lat_max"])) + dlat, 89.0)
-    dlon = km / (111.2 * np.maximum(np.cos(np.radians(edge)), 0.02))
+    dlon = km / (KM_PER_DEG * np.maximum(np.cos(np.radians(edge)), 0.02))
     bwidth = (box["lon_max"] - box["lon_min"]) % 360.0 or 360.0
     w = b["lon_w"] - dlon
     width = b["lon_width"] + 2 * dlon

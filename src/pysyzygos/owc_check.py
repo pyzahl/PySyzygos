@@ -24,8 +24,8 @@ import pandas as pd
 REF = "owc_reference.txt"
 OUT = "owc_check_hits.csv"
 TOL_T, TOL_DROP, TOL_DUR = 10.0, 0.25, 0.10
-WARN_T = 1.5              # Markdown list: a match with a larger time difference is highlighted
-DROP_TOTAL = 5.0          # drops above this are total occultations either way: not compared
+from pysyzygos.constants import OWC_CHECK_WARN_T as WARN_T   # (constants.py)
+from pysyzygos.constants import OWC_CHECK_DROP_TOTAL as DROP_TOTAL   # (constants.py)
 EVENT = re.compile(r"\((\d+)\)\s*([^\t]*)\t\s*(\d{4}-[A-Za-z]{3}-\d{2}),\s*(\d{2}:\d{2}:\d{2})"
                    r"\s*(?:\u263c\s*(-?\d+(?:\.\d+)?)\s*\u00b0?)?"           # twilight events: "\u263c -5\u00b0" = Sun altitude
                    r"\s*\t\s*([\d.]+)\s*\t\s*([\d.]+)\s*\t\s*([\d.]+)\s*\t\s*(\d+)")

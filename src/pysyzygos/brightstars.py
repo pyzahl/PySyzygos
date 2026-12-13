@@ -28,16 +28,17 @@ from pysyzygos import hipparcos as H
 from pysyzygos.version import __version__
 
 KIND_HIP = H.KIND_HIP
-AU_KM = 1.495978707e8
-GMAX = 9.0                           # Hipparcos stars brighter than this are considered
+from pysyzygos.constants import AU_KM   # (constants.py)
+from pysyzygos.constants import BRIGHT_GMAX as GMAX   # (constants.py)
 REF_YEAR = 2027.0                    # errors compared (and growth fitted) for this time
 GROW_YEARS = 10.0
-MATCH_ARCSEC = 3.0                   # the same star in Gaia at its epoch ...
-MATCH_DMAG = 1.2                     # ... and this close in G (Hipparcos' G is an estimate)
-BLEND_ARCSEC, BLEND_DMAG = 6.0, 1.0  # a double Hipparcos saw as one: Gaia's stars together about as bright
+from pysyzygos.constants import BRIGHT_MATCH_ARCSEC as MATCH_ARCSEC   # (constants.py)
+from pysyzygos.constants import BRIGHT_MATCH_DMAG as MATCH_DMAG   # (constants.py)
+from pysyzygos.constants import ARCSEC_PER_RAD
+from pysyzygos.constants import BRIGHT_BLEND_ARCSEC as BLEND_ARCSEC, BRIGHT_BLEND_DMAG as BLEND_DMAG
 SOURCES = {1: "Hipparcos-2", 2: "UBSC", 3: "UBAD"}
 ORBITS = {32349: "Sirius", 37279: "Procyon", 71683: "alpha Cen A", 71681: "alpha Cen B"}
-ORBIT_MAS = 1000.0
+from pysyzygos.constants import BRIGHT_ORBIT_MAS as ORBIT_MAS   # (constants.py)
 DTYPE = np.dtype([("hip", "<i4"), ("ra", "<f8"), ("dec", "<f8"), ("parallax", "<f4"), ("pmra", "<f4"), ("pmdec", "<f4"),
                   ("g", "<f4"), ("vi", "<f4"), ("source", "u1"), ("pos_err", "<f4"), ("pm_err", "<f4"),
                   ("replaces", "<i8")])
@@ -155,11 +156,11 @@ def build(cat, out=None, home=".", log=print):
     rows = np.flatnonzero(g <= GMAX + 3.0)
     gaia = cat.frame(rows, full=True)
     gu, gg = corridor._unit(gaia["ra"].to_numpy(), gaia["dec"].to_numpy()), gaia["phot_g_mean_mag"].to_numpy()
-    near = cKDTree(gu).query_ball_point(corridor._unit(ra, dec), BLEND_ARCSEC / 206265.0)
+    near = cKDTree(gu).query_ball_point(corridor._unit(ra, dec), BLEND_ARCSEC / ARCSEC_PER_RAD)
     out_rows, n = [], dict(missing=0, replaced=0, blend=0)
     for i, (x, (sol, sg)) in enumerate(zip(hip, best)):
         k = int(x["hip"])
-        sep = np.linalg.norm(gu[near[i]] - corridor._unit(ra[i], dec[i]), axis=1) * 206265.0 if near[i] else []
+        sep = np.linalg.norm(gu[near[i]] - corridor._unit(ra[i], dec[i]), axis=1) * ARCSEC_PER_RAD if near[i] else []
         same = [j for j, s in zip(near[i], sep) if s <= MATCH_ARCSEC and abs(gg[j] - x["g"]) <= MATCH_DMAG]
         rep = 0
         real = REAL[sol[0]]
@@ -255,7 +256,7 @@ def pass_margin_deg(years):
     return 0.04 + 0.16 * np.abs(years) ** 3
 
 
-OTHER_FACTOR = 4.0                   # Mars-crossers, Trojans, Centaurs, TNOs: the margin times this
+from pysyzygos.constants import BRIGHT_OTHER_FACTOR as OTHER_FACTOR   # (constants.py)
 
 
 def near_asteroids(spice, rows, et0, et1, stars, step_days=2.0, block=200_000):

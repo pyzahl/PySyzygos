@@ -20,13 +20,14 @@ relative to the Moon (some 10 mas at small elongations: < 0.1 s).
 
 Import-safe: SPICE is passed in.
 """
+from pysyzygos.constants import ARCSEC_PER_RAD   # (constants.py)
 import math
 
 import numpy as np
 
 from pysyzygos import lunar
 
-AU_KM = 1.495978707e8
+from pysyzygos.constants import AU_KM   # (constants.py)
 # de440 has Mercury and Venus themselves, of the others the systems' barycentres (used for the scan; the bodies:
 # bodies.ensure_kernel). Magnitudes: Astronomical Almanac formulas (Meeus, ch. 41) for Mercury and Venus.
 INNER = {"P:Mercury": dict(name="Mercury", spice="MERCURY", naif=199),
@@ -34,11 +35,11 @@ INNER = {"P:Mercury": dict(name="Mercury", spice="MERCURY", naif=199),
 BARY = {"mars": "MARS BARYCENTER", "jupiter": "JUPITER BARYCENTER", "saturn": "SATURN BARYCENTER",
         "uranus": "URANUS BARYCENTER", "neptune": "NEPTUNE BARYCENTER"}
 SCAN_STEP_S = 3600.0         # geocentric scan; the Moon passes ~0.5 deg per step
-SCAN_SEP_DEG = 2.5           # geocentric: parallax (<= 1.03) + disk (0.28) + half a step (0.3) and room for moons
+from pysyzygos.constants import MOON_SCAN_SEP_DEG as SCAN_SEP_DEG   # (constants.py)
 NEAR_S, NEAR_STEP_S = 4 * 3600.0, 300.0        # around a geocentric approach: the site's own closest approaches
-DAYLIGHT_MAG = -1.5          # targets at least this bright are also listed with the Sun up ...
-DAYLIGHT_ELONG_DEG = 15.0    # ... but not this close to it (pointing there is dangerous)
-MIN_MOON_RADIUS_KM = 100.0   # moons of the planets below this are far too faint beside the Moon
+from pysyzygos.constants import DAYLIGHT_MAG   # (constants.py)
+from pysyzygos.constants import DAYLIGHT_ELONG_DEG   # (constants.py)
+from pysyzygos.constants import MIN_MOON_RADIUS_KM   # (constants.py)
 
 
 # ----------------------------------------------------------------------------------------------- the solver
@@ -395,7 +396,7 @@ def search(spice, obs, et0, et1, limits, cache_dir, folder=".", log=print, keep_
                 planet_name, r_planet = sname, r_km
             for et_ca, width in guesses:
                 # a moon's own closest approach: up to (its distance from the planet) / (the Moon's ~0.3"/s) away
-                half = 900.0 + width * 206265.0 / 0.25
+                half = 900.0 + width * ARCSEC_PER_RAD / 0.25
                 grid = np.arange(et_ca - half, et_ca + half + 1, NEAR_STEP_S)
                 a = [separation(obs.target(lunar.MOON, t), obs.target(sname, t)) for t in grid]
                 sol = solve(obs, sname, r_km, float(grid[int(np.argmin(a))]), 1.5 * NEAR_STEP_S)

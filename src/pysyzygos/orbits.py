@@ -15,14 +15,15 @@ Needs spiceypy with an LSK and de440.bsp loaded (call serially: SPICE is not thr
 from pysyzygos.version import __version__
 import numpy as np
 
-AU_KM = 149597870.7
+from pysyzygos.constants import AU_KM   # (constants.py)
 OBLIQ_J2000 = np.radians(84381.448 / 3600.0)           # IAU 1976 obliquity: SBDB ecliptic J2000 -> ICRF/J2000
 # GM in AU^3/day^2 (DE440): Sun, then planet-system barycentres 1..9
-GM_SUN = 2.9591220828411956e-04
+from pysyzygos.constants import C_KM_S
+from pysyzygos.constants import GM_SUN_AU3_DAY2 as GM_SUN   # (constants.py)
 GM_BODIES = {1: 4.9125001948893182e-11, 2: 7.2434523326441187e-10, 3: 8.9970116036316091e-10,
              4: 9.5495488297258119e-11, 5: 2.8253458252257917e-07, 6: 8.4597059933762903e-08,
              7: 1.2920265649682399e-08, 8: 1.5243573478851939e-08, 9: 2.1750964648933581e-12}
-DAY = 86400.0
+from pysyzygos.constants import DAY_S as DAY   # (constants.py)
 
 
 def jd_to_et(jd):
@@ -58,7 +59,7 @@ def _bodies(spice, et):
     return pos, np.array([GM_SUN] + list(GM_BODIES.values()))
 
 
-C_AU_DAY = 299792.458 * DAY / AU_KM                     # speed of light, AU/day
+C_AU_DAY = C_KM_S * DAY / AU_KM                     # speed of light, AU/day
 
 
 # Math: AS.3 (slide AS): the Sun's 1PN (Schwarzschild) acceleration added to the Newtonian sum.
@@ -162,6 +163,6 @@ def astrometric(spice, r_bary, v_bary, et):
     earth = np.asarray(spice.spkpos("EARTH", et, "J2000", "NONE", "0")[0]) / AU_KM      # (T,3)
     g = r_bary - earth[None]
     for _ in range(2):
-        tau = np.linalg.norm(g, axis=-1, keepdims=True) * AU_KM / 299792.458 / DAY   # days
+        tau = np.linalg.norm(g, axis=-1, keepdims=True) * AU_KM / C_KM_S / DAY   # days
         g = r_bary - v_bary * tau - earth[None]
     return g * AU_KM

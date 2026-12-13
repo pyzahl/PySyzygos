@@ -12,7 +12,7 @@ import spiceypy as spice
 from spiceypy.utils.exceptions import NotFoundError
 from xml.sax.saxutils import escape
 
-AU_KM = 149597870.7
+from pysyzygos.constants import AU_KM   # (constants.py)
 
 
 def _surface(surface):
@@ -23,7 +23,7 @@ def _surface(surface):
     return observer.surface(spice, "earth")
 
 
-C_KM_S = 299792.458                     # km/s
+from pysyzygos.constants import C_KM_S   # (constants.py)
 
 
 def plane_basis(star_vector):

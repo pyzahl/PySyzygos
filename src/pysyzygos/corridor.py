@@ -19,8 +19,8 @@ import numpy as np
 import pandas as pd
 
 from pysyzygos.earth import A_KM as EARTH_R_KM   # WGS84 equatorial radius, km (earth.py)
-AU_KM = 149597870.7
-GAIA_EPOCH_YEAR = 2016.0      # reference epoch (Julian year, TCB) of the star catalog in use: set_catalog()
+from pysyzygos.constants import AU_KM   # (constants.py)
+from pysyzygos.constants import GAIA_DR3_EPOCH as GAIA_EPOCH_YEAR   # (constants.py)
 GAIA_RELEASE = "Gaia DR3"     # its Gaia release; DR4 (J2017.5, new source ids) since 2026-12-02, experimental
 DR3 = "Gaia DR3"
 

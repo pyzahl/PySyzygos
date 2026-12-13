@@ -127,10 +127,11 @@ NAIF_KERNELS = {"jupiter": ("jup365.bsp", "1.1 GB"), "saturn": ("sat441.bsp", "6
                 "neptune": ("nep097.bsp", "100 MB"), "pluto": ("plu060.bsp", "129 MB"), "mars": ("mar099.bsp", "1.1 GB")}
 from pysyzygos.astrometry import DEFLECTORS        # light deflection: Sun, Jupiter and Saturn (by name)
 CENTER_NAMES = {10: "SUN", 5: "JUPITER BARYCENTER", 6: "SATURN BARYCENTER"}
-MOON_G = 0.5                                        # H-G slope for moons: a flatter phase curve than asteroids
+from pysyzygos.constants import ARCSEC_PER_RAD, AU_KM
+from pysyzygos.constants import MOON_PHASE_G as MOON_G   # (constants.py)
 LOADED = set()                                      # targets whose kernel is loaded in this process (previews)
 STEP_MIN = 20                                       # Horizons sample step for the kernels
-PAD_DAYS = 2.0                                      # kernel span: search window +/- this
+from pysyzygos.constants import BODY_KERNEL_PAD_DAYS as PAD_DAYS   # (constants.py)
 
 
 def parse(target):
@@ -288,7 +289,7 @@ def magnitude(spice, target, et):
     b = parse(target)
     tgt = np.asarray(spice.spkpos(b["alias"], et, "J2000", "LT", "EARTH")[0])
     sun = np.asarray(spice.spkpos(b["alias"], et, "J2000", "LT", "SUN")[0])
-    au = 1.495978707e8
+    au = AU_KM
     d, r = np.linalg.norm(tgt) / au, np.linalg.norm(sun) / au
     phase = math.degrees(math.acos(float(np.clip(np.dot(tgt, sun) / (np.linalg.norm(tgt) * np.linalg.norm(sun)), -1, 1))))
     return b["v10"] + 5 * math.log10(r * d) + b["beta"] * phase
@@ -332,7 +333,7 @@ def satellite_entry(naif, name, date="2026-10-15"):
     get = lambda col: (float(row[head.index(col)]) if col in head and row[head.index(col)] not in ("n.a.", "") else None)
     mag, diam, r, delta = get("APmag"), get("Ang-diam"), get("r"), get("delta")
     if diam and delta:
-        entry["radius_km"] = round(diam / 2 / 206264.806 * delta * 1.495978707e8, 2)
+        entry["radius_km"] = round(diam / 2 / ARCSEC_PER_RAD * delta * AU_KM, 2)
     if mag is not None and r and delta:
         entry["h"] = round(mag - 5 * math.log10(r * delta), 2)
     return entry

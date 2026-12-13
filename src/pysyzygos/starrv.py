@@ -19,7 +19,7 @@ from pysyzygos.home import PKG
 
 FILE = os.path.join(PKG, "data", "gaia_dr3_rv_fast.npy")
 DTYPE = np.dtype([("source_id", "<i8"), ("rv", "<f4"), ("rv_error", "<f4")])
-THRESHOLD = 24445.0           # pm x |rv| x parallax: 0.01 mas within 20 years (0.01 / (400 x 4.8481e-9 / 4.74047))
+from pysyzygos.constants import RV_THRESHOLD as THRESHOLD   # (constants.py)
 QUERY = ("SELECT source_id, radial_velocity, radial_velocity_error, phot_g_mean_mag, pm, parallax "
          "FROM gaiadr3.gaia_source WHERE source_id >= {lo} AND source_id < {hi} AND radial_velocity IS NOT NULL "
          f"AND parallax > 0 AND pm * ABS(radial_velocity) * parallax > {THRESHOLD:g}")

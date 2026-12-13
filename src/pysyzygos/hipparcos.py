@@ -29,7 +29,7 @@ from pysyzygos.version import __version__
 
 DIR = "hipparcos"                    # in the data folder
 FILE, META = "hip2.npy", "hip2.json"
-EPOCH_JYEAR = 1991.25                # Hipparcos' catalog epoch (TT)
+from pysyzygos.constants import HIPPARCOS_EPOCH as EPOCH_JYEAR   # (constants.py)
 KIND_HIP = 6                         # star_kind of a Hipparcos star (Gaia's kinds are 0..5)
 FORMAT = 1
 DTYPE = np.dtype([("hip", "<i4"), ("ra", "<f8"), ("dec", "<f8"), ("plx", "<f4"), ("pmra", "<f4"), ("pmdec", "<f4"),

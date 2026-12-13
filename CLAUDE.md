@@ -829,6 +829,16 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `alt_range`/`areas_kml` (shared with lunareclipse: the body's altitude over a span on a 2 deg grid; areas 'Transit seen
   in full/part', report AREA_STYLES). Check docs/verification/transit_check.py (NASA catalogs; future dates shifted to the
   catalog's predicted Delta T).
+- `pysyzygos/constants.py` (1.10.3, 2026-12-13, user: "all (astro) constants and sizes, default distances, margins
+  ... in one file"): physics/units (C_KM_S, AU_KM, PC_KM, DAY_S, GM_SUN, ARCSEC_PER_RAD exact, MAS_PER_RAD,
+  MAS_PER_PI), WGS84, Earth's rotation, KM_PER_DEG, Moon radii and k values, Sun, Mars second, catalog epochs,
+  star limits and matching radii, the reach/uncertainty allowances, pre-screen margins, result markings, Moon/
+  transit/Mars margins. Modules import them under their old names (`from pysyzygos.constants import X as NAME`:
+  reach.CAP_KM etc. still work). Rule: a new physical constant, body size, default distance, margin or tolerance goes
+  there; software tuning (memory, chunks, workers, timeouts, ports, formats, pixel sizes) and user settings
+  (template, sites.py) do not. Moving them changed no value (all 386 module constants compared before/after, bit
+  for bit) except arcseconds per radian, written three ways before (206265.0, 206264.806, 206264806.2 mas): now the
+  exact 180*3600/pi everywhere.
 - `pysyzygos/observer.py` (1.10.3, 2026-12-13, user: housekeeping + "moving the observer off earth"): `Surface`
   (body, center, frame, a, c, f, latitude 'geodetic' | 'planetocentric'; `surface(spice, body)`: earth = WGS84 with
   earth.F itself, frame ITRF93; others = pck RADII (NAIF_CODES, else bodn2c), IAU_<BODY>, planetocentric), `to_rec`,

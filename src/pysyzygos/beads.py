@@ -22,7 +22,7 @@ from pysyzygos import eclipse as E, lunar
 
 WINDOW_DEG = 60.0                    # position angles around the contact
 BIN_DEG = 0.1                        # the pictures' resolution along the limb (the brightest point of each bin)
-R0_KM = 1737.4                       # LOLA's reference radius
+from pysyzygos.constants import MOON_RADIUS_KM as R0_KM   # (constants.py)
 PX_PER_KM = 2.5                      # the pictures' radial exaggeration of the limb and the sunlit band
 BAND_PX = 14.0                       # ... up to this far above the mean limb
 SCAN_S = 40.0                        # the beads' phase is looked for this long before C2 / after C3

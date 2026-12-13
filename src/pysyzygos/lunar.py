@@ -26,15 +26,15 @@ import numpy as np
 
 from pysyzygos.version import __version__
 
-MOON_RADIUS_KM = 1737.4      # IAU mean radius = LOLA's reference sphere about the centre of mass
+from pysyzygos.constants import MOON_RADIUS_KM   # (constants.py)
 # Until the limb profile: the mean height of the observed limb above that sphere, measured on 377 video timings
 # 2016-2021 of the Lunar Occultation Archive (VizieR VI/132C; docs/verification/lunar_archive_check.py): median
 # 1.445, mean 1.421 km, spread 1.31 km (1 sigma). The limb seen is the highest terrain along each line of sight, so
 # it lies above the mean radius; with the bare sphere the predicted times were ~2-3 s off on average.
-MEAN_LIMB_KM = 1.42
+from pysyzygos.constants import MOON_MEAN_LIMB_KM as MEAN_LIMB_KM   # (constants.py)
 LIMB_RADIUS_KM = MOON_RADIUS_KM + MEAN_LIMB_KM
 STEP_S = 600.0               # scan grid of the Moon's track (s); the Moon moves < 0.15 deg in it
-PAD_DEG = 0.05               # star selection beyond the disk: grid half-steps and proper motion since the catalog epoch
+from pysyzygos.constants import MOON_PAD_DEG as PAD_DEG   # (constants.py)
 MOON = "MOON"                # SPICE name (never a number: see CLAUDE.md "never name a real body by a numeric string")
 
 # Defaults of the limits (config keys moon_* override; see templates/pysyzygos_config.py)
@@ -303,8 +303,8 @@ def waxing(spice, et):
 
 # ----------------------------------------------------------------------------------------------- stars
 GAIA_SOURCE = "Gaia"
-MATCH_ARCSEC = 2.0           # a Hipparcos star and a Gaia star closer than this (at the date) ...
-MATCH_DMAG = 1.0             # ... and this close in G are the same star
+from pysyzygos.constants import HIP_MATCH_ARCSEC as MATCH_ARCSEC   # (constants.py)
+from pysyzygos.constants import HIP_MATCH_DMAG as MATCH_DMAG   # (constants.py)
 
 
 def _years(jyear, epoch):
@@ -1035,7 +1035,7 @@ def map_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=
         con.close()
 
 
-KEEP_TOL_S = 300.0         # a new event within this of a kept one (same star, same site) is the same event
+from pysyzygos.constants import MOON_KEEP_TOL_S as KEEP_TOL_S   # (constants.py)
 KEEP_CARRY = ("map_kml", "global_start_utc", "global_end_utc", "graze_svg", "graze_kml", "graze_dist_km",
               "graze_side", "graze_band", "beads_svg", "c2_real_utc", "c3_real_utc")     # files made on request: a re-found kept event keeps them
 

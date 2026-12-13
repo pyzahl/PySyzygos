@@ -36,7 +36,7 @@ scan), but for the whole Earth instead of one site:
      the spin in between); kept if any sample lies in the region (+ shadow radius + reach) with the star above
      min_alt and the Sun below max_sun_alt there (a region build) - a global build keeps all candidates;
   3. stored in SQLite: the events (asteroid, star, time, geocentric miss, a ground point) and the build settings.
-Region: a latitude/longitude box, not a circle. --around-site KM: +-KM/111.2 deg of latitude, +-KM/(111.2 cos(site
+Region: a latitude/longitude box, not a circle. --around-site KM: +-KM/KM_PER_DEG deg of latitude, +-KM/(KM_PER_DEG cos(site
 lat)) deg of longitude (exactly KM along the site's meridian and parallel; the poleward edge is a little narrower in km,
 the equatorward edge wider). --around-sites KM: the box of all sites plus KM, longitude width taken at the poleward
 edge (at least KM everywhere), the short way round across the date line. A candidate is kept if its ground track
@@ -46,6 +46,7 @@ with limits at least as loose as the pick's, it finds the same events, only fast
 date: rebuild after a month or so (orbit updates of poorly known asteroids), as the search uses the current JPL
 Horizons orbit for the final prediction anyway.
 """
+from pysyzygos.constants import KM_PER_DEG   # (constants.py)
 from pysyzygos.version import __version__
 import argparse, glob, json, math, os, sqlite3, sys, tempfile, time
 import numpy as np
@@ -60,7 +61,7 @@ def L_replace(src, dst):
     from pysyzygos.gaia_local import replace_file
     replace_file(src, dst)
 FORMAT = 3                                   # 3: padded grid, 161-sample tracks, plane reach -> ground (ground_reach)
-HALF_MAX_S = 6 * 3600.0                      # an event's track: at most +-6 h around its Earth-centre time
+from pysyzygos.constants import PRESCREEN_HALF_MAX_S as HALF_MAX_S   # (constants.py)
 PAD_S = 2 * HALF_MAX_S                       # the build's time grid reaches this far beyond the window
 
 
@@ -100,8 +101,8 @@ def parse_region(text):
 
 def box_around(lat, lon, km):
     """A lat/lon box reaching km from (lat, lon) in every direction."""
-    dlat = km / 111.2
-    dlon = min(km / (111.2 * max(math.cos(math.radians(lat)), 0.02)), 180.0)
+    dlat = km / KM_PER_DEG
+    dlon = min(km / (KM_PER_DEG * max(math.cos(math.radians(lat)), 0.02)), 180.0)
     return region_box(max(lat - dlat, -90.0), min(lat + dlat, 90.0), lon - dlon, lon + dlon)
 
 
@@ -116,10 +117,10 @@ def box_around_all(points, km):
     i = max(range(len(lons)), key=lambda k: gaps[k])                # the widest gap is outside the box
     west, east = lons[(i + 1) % len(lons)], lons[i]
     lat_lo, lat_hi = min(a for a, _ in pts), max(a for a, _ in pts)
-    dlat = km / 111.2
+    dlat = km / KM_PER_DEG
     edge = min(max(abs(lat_lo - dlat), abs(lat_hi + dlat)), 89.9)    # the narrowest degree of longitude in the box
     cos_min = max(math.cos(math.radians(edge)), 0.02)
-    dlon = km / (111.2 * cos_min)
+    dlon = km / (KM_PER_DEG * cos_min)
     w, e = west - dlon, east + dlon
     if (e - w) % 360.0 >= 360.0 - 1e-9 or (east - west) % 360.0 + 2 * dlon >= 360.0:
         w, e = -180.0, 180.0
@@ -371,7 +372,7 @@ def _settings(start, days, region, cam_limit, hmax, min_drop, reach_km, max_sun_
                 format=FORMAT)
 
 
-EDGE_KM = 200.0          # default build reach; for a whole-Earth pre-screen the margin beyond the Earth's edge (check)
+from pysyzygos.constants import PRESCREEN_EDGE_KM as EDGE_KM   # (constants.py)
 
 
 def open_partial(path, settings, fresh=False):
@@ -403,7 +404,7 @@ def open_partial(path, settings, fresh=False):
 # the only cuts of a whole-Earth (shareable) pre-screen: star above and Sun below the geometric horizon (user's rule,
 # 2026-11-23): site-independent; each site's min_alt / horizon / max_sun_alt apply in its own pick and search. No
 # sky-brightness model exists, so a Sun above 0 (daylight) would admit stars nobody can see.
-SHARED_CUTS = (0.0, 0.0)                                    # (min_alt, max_sun_alt), deg
+from pysyzygos.constants import PRESCREEN_SHARED_CUTS as SHARED_CUTS   # (constants.py)
 
 
 def build(start, days, region, cam_limit=16.0, hmax=17.0, min_drop=0.1, reach_km=EDGE_KM, max_sun_alt=0.0,
