@@ -97,6 +97,17 @@ def header_info(run, lat, lon):
     s, L = run["site"], run["limits"]
     if run.get("kind") == "transit":                            # transits of Mercury and Venus (transit.py)
         ns, ew = ("N" if s["lat"] >= 0 else "S"), ("E" if s["lon"] >= 0 else "W")
+        if s.get("body") == "mars":                             # a site on Mars (mars.py): Phobos and Deimos
+            return [("Site", f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
+                     + f", on Mars: {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew} planetocentric, {s['ele']:g} m "
+                       f"above the IAU ellipsoid"),
+                    ("Transits", "Phobos and Deimos across the Sun with the Sun above the site's horizon; C1-C4 at the "
+                                 "site (light times from there), in UTC at Mars (on Earth one light time later); each "
+                                 "moon as the circle of equal area to its outline seen from the site; local mean and "
+                                 "true solar time (LMST, LTST) and the mission's sol under the name"),
+                    ("Run", f"PySyzygos {run.get('version', '?')}, {run['run_utc']} UT, {run['window_start'][:10]} + "
+                            f"{run.get('window_years', round(run['window_days'] / 365.25, 1)):g} years, "
+                            f"{run['events']} transits, {run.get('total_s', 0):.0f} s")] + warnings_info(run)
         return [("Site", "anywhere on Earth: every transit, each at the point with the Sun overhead at greatest transit; "
                          "Map: where it is seen" if run.get("scope") == "earth" else
                  f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
@@ -1669,7 +1680,7 @@ def html_row_moon(e):
         elif pv and transit:
             pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{urllib.parse.quote(pv.replace(os.sep, "/"))}" '
                      f'data-wide="1" data-t="{esc("Transit of " + name + " · " + (r.get("max_utc") or "")[:10] + " · " + site_nm)}" '
-                     f'title="The planet\'s path across the Sun with the contacts">Track</button> ')
+                     f'title="The path across the Sun with the contacts">Track</button> ')
         elif pv and sun:
             pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{urllib.parse.quote(pv.replace(os.sep, "/"))}" '
                      f'data-wide="1" data-t="{esc("Solar eclipse · " + (r.get("max_utc") or "")[:10] + " · " + site_nm)}" '
@@ -1737,7 +1748,10 @@ def html_row_moon(e):
         name_mark = (f' <span class="badge kind">{"transit" if r.get("body_event") == "transit" else "grazing transit"}</span>'
                      f'<br><span class="sub">greatest {esc(contact_text(mx))}, {fmt(sep, 0)}″ from the centre'
                      + (f'<br>{100 * seen_t:.0f}% with the Sun up' if seen_t is not None and seen_t < 0.999 else "")
-                     + (f', Sun up to {top:.0f}°' if top is not None else "") + '</span>')
+                     + (f', Sun up to {top:.0f}°' if top is not None else "")
+                     + (f'<br>LMST {esc(str(r.get("mars_lmst")))}, LTST {esc(str(r.get("mars_ltst") or ""))}'
+                        + (f', sol {esc(str(r.get("mars_sol")))}' if str(r.get("mars_sol") or "").strip() not in ("", "None")
+                           else "") if str(r.get("mars_lmst") or "").strip() else "") + '</span>')
     elif sun:
         src, kind = "", str(r.get("body_event") or "")
         cen, mx = num(r.get("eclipse_central_s")), str(r.get("max_utc") or "")
@@ -1761,7 +1775,7 @@ def html_row_moon(e):
     else:
         name_mark = ""
     dash, minus = "\u2014", "\u2212"                          # (no backslash inside an f-string's braces: Python < 3.12)
-    dur_t = dash if not dur else f"{dur / 60:.1f} min"
+    dur_t = dash if not dur else f"{dur / 60:.1f} min" if dur >= 120 else f"{dur:.1f} s"
     wax_t = "+" if wax else minus
     kept = str(r.get("kept")).lower() == "true"
     keep_btn = ""
@@ -2326,7 +2340,7 @@ def to_html(events, meta):
                 'at the observers\' sites (median, s; each on hover), else the archive\'s fitted centre">Obs \u2212 pred</th>')
         body = "".join(html_row_observed(e) for e in events)
     elif meta.get("layout") == "moon":                             # lunar occultations: D and R at the site
-        head = (f'<th data-k>{"Planet" if meta.get("transits") else "Star"}</th>'
+        head = (f'<th data-k>{"Body" if meta.get("transits") else "Star"}</th>'
                 + '<th data-k title="Site the event was computed for; Map…, Graze… and ☆ act on this site\'s row">Site</th>' +
                 f'<th class="{on("date").strip()}" data-k title="Date of the disappearance, UT">Date</th>'
                 '<th data-k title="Disappearance (D): time UT, limb (dark/bright), position angle PA and cusp angle CA '

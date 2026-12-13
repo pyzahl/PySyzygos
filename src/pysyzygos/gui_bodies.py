@@ -73,7 +73,7 @@ def panel(pg):
         with resizable_box("bodies", 60):
             pg.b_frame = ui.element("iframe").style("width: 100%; height: 100%; border: 0; display: block")
         st = load_ui_state()
-        with ui.expansion("Transits of the Sun (Mercury, Venus)", icon="wb_sunny",
+        with ui.expansion("Transits of the Sun (Mercury, Venus; from a site on Mars: Phobos, Deimos)", icon="wb_sunny",
                           value=bool(st.get("transit_open", False)),
                           on_value_change=lambda e: save_ui_state(transit_open=bool(e.value))).classes("w-full"):
             ui.label("A daytime search: Mercury or Venus as a black dot crossing the Sun, at the selected site (C1, C2 on "
@@ -175,7 +175,10 @@ def handlers(pg):
         """Transits of Mercury and Venus at the site (pysyzygos transits: a fresh list each time), then the report."""
         pg.ensure_saved()
         args = ["transits", "--start", str(pg.tr_start.value), "--years", str(int(pg.tr_years.value or 50))]
-        if pg.tr_scope.value == "earth":
+        on_mars = (pg.sites.get(pg.state.get("name")) or {}).get("body") == "mars"   # mars.py: Phobos and Deimos
+        if pg.tr_scope.value == "earth" and on_mars:
+            ui.notify("The site is on Mars: 'Anywhere on Earth' does not apply; searching at the site", type="warning")
+        if pg.tr_scope.value == "earth" and not on_mars:
             args.append("--earth")
         elif pg.tr_all.value:
             args.append("--all")

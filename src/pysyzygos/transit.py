@@ -46,6 +46,20 @@ class GeoObserver:
         return np.asarray(self.spice.spkpos(name, float(et), "J2000", "CN", "EARTH")[0], float)
 
 
+def front(target):
+    """The body in front of the Sun: Mercury, Venus (PLANETS) or, from a Mars site, Phobos and Deimos (mars.MOONS)."""
+    if target in PLANETS:
+        return PLANETS[target]
+    from pysyzygos import mars
+    return mars.MOONS[target]
+
+
+def pole_of(obs, et):
+    """The north pole of the observer's sky pictures and position angles: Mars' for a Mars site, else None (the
+    celestial pole)."""
+    return obs.pole(et) if hasattr(obs, "pole") else None
+
+
 def radius_km(spice, target):
     return float(spice.bodvcd(PLANETS[target]["naif"], "RADII", 3)[1][0])
 
@@ -81,8 +95,9 @@ def solve(obs, target, et_guess, r_sun, r_planet):
 def on_disk(obs, target, et, r_sun):
     """The planet relative to the Sun's centre at et: x (east), y (north) in solar radii, P and V (deg), the Sun's
     altitude and azimuth."""
-    T, S = obs.target(PLANETS[target]["spice"], et), obs.target(SUN, et)
-    n, e = lunar.sky_axes(S)
+    T, S = obs.target(front(target)["spice"], et), obs.target(SUN, et)
+    pole = pole_of(obs, et)
+    n, e = lunar.sky_axes(S, pole)
     rs = B.ang_radius(r_sun, S)
     d = lunar.unit(T) - lunar.unit(S)
     x, y = float(d @ e) / rs, float(d @ n) / rs
@@ -91,7 +106,7 @@ def on_disk(obs, target, et, r_sun):
     if hasattr(obs, "alt_az"):
         zen = obs._rot(et) @ obs.up_itrf
         u = lunar.unit(S)
-        q = lunar.position_angle(S, zen - np.dot(zen, u) * u)
+        q = lunar.position_angle(S, zen - np.dot(zen, u) * u, pole)
         out["v"] = (p - q) % 360.0
         out["alt"], out["az"] = obs.alt_az(et, S)
     return out
@@ -108,10 +123,11 @@ def event(obs, spice, target, sol, r_sun, r_planet, geo_sol=None):
     """The transit as an event of lunar.search's kind (D = C1, R = C4; for lunar.record and the Moon layout), with
     ev['body'] (moonbodies') and ev['transit']."""
     utc = lambda t: "" if t is None else spice.et2utc(t, "ISOC", 2)
-    sname = PLANETS[target]["spice"]
+    sname = front(target)["spice"]
     part, top = seen(obs, sol)
     mx = on_disk(obs, target, sol["et_ca"], r_sun)
-    ev = dict(star=0, name=PLANETS[target]["name"], g=B.magnitude(spice, target, sol["et_ca"]), kind=0,
+    ev = dict(star=0, name=front(target)["name"],
+              g=B.magnitude(spice, target, sol["et_ca"]) if target in PLANETS else 0.0, kind=0,
               star_source="JPL", hip=0, star_sigma_mas=None, bp_rp=None, parallax_mas=0.0, corr_parallax_mas=0.0,
               corr_deflection_mas=0.0, et_ca=sol["et_ca"], profile="", s=None, graze=False, crossings=[], waxing=False,
               miss_km=0.0, limb_dist_km=0.0)
@@ -181,7 +197,15 @@ def record_fields(ev):
                 transit_max_az=r(t["max_az"], 2), transit_duration_s=r(t["duration_s"], 1),
                 geo_c1_utc=t["geo"].get("c1", ""), geo_c2_utc=t["geo"].get("c2", ""), geo_max_utc=t["geo"].get("et_ca", ""),
                 geo_c3_utc=t["geo"].get("c3", ""), geo_c4_utc=t["geo"].get("c4", ""),
-                geo_sep_arcsec=r(t["geo_sep_arcsec"], 2), d_v=r(ev["D"]["v"], 1), r_v=r(ev["R"]["v"], 1))
+                geo_sep_arcsec=r(t["geo_sep_arcsec"], 2), d_v=r(ev["D"]["v"], 1), r_v=r(ev["R"]["v"], 1),
+                **_mars_fields(ev))
+
+
+def _mars_fields(ev):
+    if not ev.get("mars"):
+        return {}
+    from pysyzygos import mars
+    return mars.record_fields(ev)
 
 
 # ----------------------------------------------------------------------------------------------- the picture
@@ -193,29 +217,35 @@ def track(obs, spice, ev, n=200):
     t0, t1 = b["c1"][0], b["c4"][0]
     ts = np.linspace(t0, t1, n)
     pts = [on_disk(obs, target, x, r_sun) for x in ts]
-    hour = spice.str2et(spice.et2utc(t0, "ISOC", 0)[:13].replace("T", " ") + ":00 UTC") + 3600.0
+    step = next((x for x in (3600.0, 600.0, 60.0, 10.0, 5.0, 2.0, 1.0) if (t1 - t0) / x >= 3), 1.0)   # marks: >= 3
+    first = math.ceil(float(spice.unitim(t0, "TDB", "TAI")) / step) * step       # (whole UTC steps; TAI-UTC whole s)
+    first = t0 + (first - float(spice.unitim(t0, "TDB", "TAI")))
     marks = []
     contacts = [b[k][0] for k in ("c1", "c2", "c3", "c4") if b[k][0] is not None]
-    for h in np.arange(hour, t1, 3600.0):
-        if min(abs(h - x) for x in contacts) < 900.0:   # (its label would cover a contact's)
+    for h in np.arange(first, t1, step):
+        if min(abs(h - x) for x in contacts) < 0.25 * step:   # (its label would cover a contact's)
             continue
         c = on_disk(obs, target, h, r_sun)
-        marks.append(dict(x=c["x"], y=c["y"], label=spice.et2utc(h, "ISOC", 0)[11:16]))
+        marks.append(dict(x=c["x"], y=c["y"], label=spice.et2utc(h, "ISOC", 0)[11:16 if step >= 60 else 19]))
     keys = [k for k in ("c1", "c2", "max", "c3", "c4") if k == "max" or b[k][0] is not None]
     views = []
     for k in keys:
         et = ev["et_ca"] if k == "max" else b[k][0]
         c = on_disk(obs, target, et, r_sun)
-        views.append(dict(label=k.upper() if k != "max" else "greatest", time=spice.et2utc(et, "ISOC", 0)[11:],
+        views.append(dict(label=k.upper() if k != "max" else "greatest",
+                          time=spice.et2utc(et, "ISOC", 1 if t1 - t0 < 600 else 0)[11:],
                           **{q: c[q] for q in ("x", "y", "pa", "v", "alt")}))
     S = obs.target(SUN, ev["et_ca"])
     zen = obs._rot(ev["et_ca"]) @ obs.up_itrf
-    n_, e_ = lunar.sky_axes(S)
+    pole = pole_of(obs, ev["et_ca"])
+    n_, e_ = lunar.sky_axes(S, pole)
+    sun_z = np.asarray(spice.pxform("IAU_SUN", "J2000", float(ev["et_ca"])), float)[:, 2]
     return dict(name=ev["name"], date=b["c1"][1][:10], site=getattr(obs, "name", ""), ratio=t["sun_arcsec"] and
                 b["diam_arcsec"] / 2 / t["sun_arcsec"], diam=b["diam_arcsec"], sep=t["sep_arcsec"],
                 sun_arcsec=t["sun_arcsec"], type=b["type"], duration_s=t["duration_s"], seen=t["seen"],
                 x=[p["x"] for p in pts], y=[p["y"] for p in pts], alt=[p["alt"] for p in pts], marks=marks, views=views,
-                zen=math.atan2(float(zen @ e_), float(zen @ n_)), axis=E.sun_axis(spice, ev["et_ca"], S), geo=t["geo"])
+                zen=math.atan2(float(zen @ e_), float(zen @ n_)), axis=lunar.position_angle(S, sun_z, pole), geo=t["geo"],
+                mars=ev.get("mars"))
 
 
 def _hm(s):
@@ -232,16 +262,21 @@ def track_svg(d):
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
     X, Y = lambda x: cx - x * R, lambda y: cy - y * R
     pr = max(d["ratio"] * R, 1.0)
+    big = d["ratio"] > 0.15                                       # Phobos from Mars: about half the Sun
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
          f'font-family="system-ui,sans-serif"><defs><radialGradient id="sun"><stop offset="0" stop-color="#fde68a"/>'
          f'<stop offset="0.75" stop-color="#fbbf24"/><stop offset="1" stop-color="#d97706"/></radialGradient></defs>'
          f'<rect width="{W}" height="{H}" fill="#0b1020"/>',
          f'<text x="14" y="24" fill="#e5e7eb" font-size="15" font-weight="600">Transit of {esc(d["name"])} {d["date"]} · '
-         f'{esc(d["site"])} · UT</text>',
+         f'{esc(d["site"])} · UT' + (' (at Mars)' if d.get("mars") else '') + '</text>',
          f'<text x="14" y="44" fill="#9ca3af" font-size="12">{esc(d["name"])} {d["diam"]:.1f}″ on the Sun\'s '
-         f'{2 * d["sun_arcsec"]:.0f}″ · {_hm(d["duration_s"])} from C1 to C4 · closest {d["sep"]:.0f}″ from the centre'
+         f'{2 * d["sun_arcsec"]:.0f}″ · {_hm(d["duration_s"]) if d["duration_s"] >= 600 else "%.1f s" % d["duration_s"]} from C1 to C4 · closest {d["sep"]:.0f}″ from the centre'
          + (f" · {100 * d['seen']:.0f}% of it with the Sun up" if d["seen"] < 0.999 else "") + '</text>',
-         f'<text x="14" y="62" fill="#fbbf24" font-size="11">{SAFETY}</text>',
+         (f'<text x="14" y="62" fill="#9ca3af" font-size="11">Mars: local mean solar time {d["mars"]["lmst"]}, local '
+          f'true solar time {d["mars"]["ltst"]} at greatest transit'
+          + (f', sol {d["mars"]["sol"]}' if d["mars"].get("sol") is not None else '')
+          + f', Mars Sol Date {d["mars"]["msd"]:.4f}</text>' if d.get("mars") else
+          f'<text x="14" y="62" fill="#fbbf24" font-size="11">{SAFETY}</text>'),
          f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="url(#sun)"/>']
     ax = math.radians(d["axis"])                                    # the Sun's rotation axis, dotted
     o.append(f'<line x1="{cx + math.sin(ax) * R * 1.06:.1f}" y1="{cy - math.cos(ax) * R * 1.06:.1f}" '
@@ -257,11 +292,17 @@ def track_svg(d):
                  f'y="{Y(m["y"]) - 7:.1f}" fill="#451a03" font-size="10" text-anchor="middle">{m["label"]}</text>')
     for v in d["views"]:
         px, py = X(v["x"]), Y(v["y"])
-        o.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{pr:.2f}" fill="#000"/><circle cx="{px:.1f}" cy="{py:.1f}" '
-                 f'r="{pr + 5:.1f}" fill="none" stroke="{"#f8fafc" if v["alt"] > 0 else "#6b7280"}" stroke-width="1"/>')
+        if big and v["label"] != "greatest":            # (a large disk, Phobos: the contacts as outlines only)
+            o.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{pr:.2f}" fill="none" stroke="#111827" stroke-width="1.2" '
+                     f'stroke-dasharray="4 3"/>')
+        else:
+            o.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{pr:.2f}" fill="#000"/><circle cx="{px:.1f}" cy="{py:.1f}" '
+                     f'r="{pr + 5:.1f}" fill="none" stroke="{"#f8fafc" if v["alt"] > 0 else "#6b7280"}" stroke-width="1"/>')
         rr = math.hypot(v["x"], v["y"]) or 1.0           # labels: C1/C4 outside the Sun, C2/C3 and greatest inside
         k = (R + 16) if v["label"] in ("C1", "C4") else (R - 18) if v["label"] in ("C2", "C3") else None
         lx, ly = (cx - v["x"] / rr * k, cy - v["y"] / rr * k + 4) if k else (px, py + pr + 18)
+        if big and v["label"] in ("C2", "C3", "greatest"):   # (inside the large disks: below them)
+            lx, ly = px, py + pr + 14
         o.append(f'<text x="{lx:.1f}" y="{ly:.1f}" fill="{"#f8fafc" if v["label"] in ("C1", "C4") else "#451a03"}" '
                  f'font-size="11" font-weight="600" text-anchor="middle">{v["label"]}</text>')
     zx, zy = -math.sin(d["zen"]), -math.cos(d["zen"])                # towards the zenith at the greatest transit
@@ -290,8 +331,9 @@ def track_svg(d):
             if d["geo"].get(k):
                 o.append(f'<text x="{tx + 10}" y="{y + 18 + 16 * i}" fill="#9ca3af" font-size="11">{lab} '
                          f'{d["geo"][k][11:19]}</text>')
-    o.append(f'<text x="14" y="{H - 30}" fill="#9ca3af" font-size="11">north up, east left; the planet at true size (ring '
-             f'around it: white with the Sun up, grey below the horizon); faint path: the Sun below the horizon</text>'
+    north = "Mars' north" if d.get("mars") else "north"
+    o.append(f'<text x="14" y="{H - 30}" fill="#9ca3af" font-size="11">{north} up, east left; {"the moon" if d.get("mars") else "the planet"} at true size (ring '
+             f'around it: white with the Sun up, grey below{"; dashed: at the contacts" if big else ""}); faint path: the Sun below the horizon</text>'
              f'<text x="14" y="{H - 14}" fill="#9ca3af" font-size="11">dotted: the Sun\'s axis; blue tick: towards the zenith '
              f'at the greatest transit; P from the Sun\'s north through east, V from its top</text></svg>')
     return "".join(o)
@@ -357,7 +399,7 @@ def summary(C, start, years, events, warnings, t0, r_arcsec):
                 hits=len(events), limits=dict(sun_radius_arcsec=r_arcsec),
                 site=dict(name=C.site_name, lat=C.LAT, lon=C.LON, ele=C.ELE_MSL, geoid_m=C.GEOID_M,
                           ele_wgs84=C.ELE, ele_ref=s.get("ele_ref", ""), mpc_code=s.get("mpc_code", ""),
-                          desc=s.get("desc", "")),
+                          desc=s.get("desc", ""), body=s.get("body", "earth")),
                 warnings=warnings, total_s=round(time.time() - t0, 1))
 
 
@@ -370,8 +412,10 @@ def write_files(spice, obs, events, C):
         site = dict(name=sn, lat=ev["earth"]["lat"], lon=ev["earth"]["lon"]) if ev.get("earth") else \
             dict(name=C.site_name, lat=C.LAT, lon=C.LON)
         stem = report.map_stem(ev["body"]["target"], ev["D"]["utc"], sn)
-        for path, text in ((os.path.join(C.map_dir, stem + "_transit.svg"), lambda: track_svg(track(o, spice, ev))),
-                           (os.path.join(C.map_dir, stem + "_transit_map.kml"), lambda: kml(spice, ev, site))):
+        files = [(os.path.join(C.map_dir, stem + "_transit.svg"), lambda: track_svg(track(o, spice, ev)))]
+        if not ev.get("mars"):                           # (the world map: Earth sites only)
+            files.append((os.path.join(C.map_dir, stem + "_transit_map.kml"), lambda: kml(spice, ev, site)))
+        for path, text in files:
             try:
                 body = text()
             except Exception as ex:                      # noqa: BLE001 (the transit without this file)
@@ -405,12 +449,14 @@ def main(argv=None):
     t0 = time.time()
     if a.site:
         os.environ["PYSYZYGOS_SITE"] = a.site
-    from pysyzygos import config as C, screen
+    from pysyzygos import config as C, screen, mars
     import spiceypy as spice
     screen.load_kernels(spice, ".")
     start = a.start or time.strftime("%Y-%m-%d", time.gmtime())
     et0 = spice.str2et(start.replace("T", " ") + " UTC")
     et1 = et0 + a.years * 365.25 * 86400.0
+    if mars.is_mars(C.site):
+        return main_mars(spice, C, a, start, et0, et1, t0)
     from pysyzygos import kernels
     ok, why = kernels.long_range_check(spice, ".", et0 - 86400.0, et1 + 86400.0)
     if not ok:
@@ -435,6 +481,34 @@ def main(argv=None):
     sm = summary(C, start, a.years, events, warnings_, t0, r_arc)
     if a.earth:
         sm["scope"] = "earth"
+    lunar.save(events, sm, "", getattr(C, "results_db", "pysyzygos.db"), new_series=not a.add, lst=LIST, csv_path=CSV)
+    print(f"saved to the transits list ({CSV}); report: pysyzygos report {CSV} -o {HTML}")
+    return 0
+
+
+def main_mars(spice, C, a, start, et0, et1, t0):
+    """The run at a site on Mars (site key body "mars"): Phobos and Deimos across the Sun."""
+    from pysyzygos import mars
+    if a.earth:
+        print("Transits: 'anywhere on Earth' does not apply to a site on Mars")
+        return 2
+    if not mars.load(spice, et0, et1, "."):
+        return 2
+    r_arc = float(getattr(C, "sun_radius_arcsec", E.SUN_RADIUS_ARCSEC) or E.SUN_RADIUS_ARCSEC)
+    obs = mars.MarsObserver(spice, C.LAT, C.LON, C.ELE, name=C.site_name)
+    print(f"PySyzygos {__version__} transits on Mars: site {C.site_name} ({C.LAT:.4f}, {C.LON:.4f} planetocentric), "
+          f"{start} + {a.years:g} years")
+    events = mars.search(spice, obs, et0, et1, E.sun_radius_km(r_arc), keep_all=a.all,
+                         landing_utc=C.site.get("landing_utc"))
+    for ev in events:
+        b, t, m = ev["body"], ev["transit"], ev["mars"]
+        print(f"  {ev['name']:7s} C1 {b['c1'][1][:21]}  C4 {b['c4'][1][11:21]}  {t['duration_s']:5.1f} s  "
+              f"LMST {m['lmst']}" + (f"  sol {m['sol']}" if m["sol"] is not None else "")
+              + f"  Sun {t['max_alt']:3.0f} deg up  {t['sep_arcsec']:4.0f}\" from the centre")
+    if a.no_save:
+        return 0
+    write_files(spice, obs, events, C)
+    sm = summary(C, start, a.years, events, [], t0, r_arc)
     lunar.save(events, sm, "", getattr(C, "results_db", "pysyzygos.db"), new_series=not a.add, lst=LIST, csv_path=CSV)
     print(f"saved to the transits list ({CSV}); report: pysyzygos report {CSV} -o {HTML}")
     return 0

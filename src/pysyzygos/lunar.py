@@ -102,18 +102,19 @@ def miss_km(obs, et, s):
     return float(np.linalg.norm(limb_offset(M, s))) if np.dot(M, s) > 0 else float("inf")
 
 
-def sky_axes(d):
-    """North and east unit vectors on the sky at the J2000 direction d (east = z x d, north = d x east)."""
+def sky_axes(d, pole=None):
+    """North and east unit vectors on the sky at the J2000 direction d (east = z x d, north = d x east); pole: another
+    north pole (J2000 unit vector; mars.py: Mars' own), default the celestial one."""
     d = unit(d)
-    e = np.cross([0.0, 0.0, 1.0], d)
+    e = np.cross([0.0, 0.0, 1.0] if pole is None else pole, d)
     e = e / np.linalg.norm(e)
     return np.cross(d, e), e
 
 
 # Math: MO.5 (slide MO): position angle on the sky, north through east.
-def position_angle(d, p):
+def position_angle(d, p, pole=None):
     """Position angle (deg, north through east) of the direction p seen from the sky direction d."""
-    n, e = sky_axes(d)
+    n, e = sky_axes(d, pole)
     return math.degrees(math.atan2(float(np.dot(p, e)), float(np.dot(p, n)))) % 360.0
 
 
@@ -1246,6 +1247,8 @@ def main(argv=None):
     if a.site:
         os.environ["PYSYZYGOS_SITE"] = a.site
     from pysyzygos import config as C
+    from pysyzygos import mars
+    mars.refuse(getattr(C, "site", {}), "The Moon search")
     import spiceypy as spice
     from pysyzygos import screen
     from pysyzygos.starcat import StarCatalog

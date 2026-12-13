@@ -150,3 +150,46 @@ if FK.available():
     print(f"test_fastkernels: ok ({tot[0]} events, {tot[1]} kept, {n_c} candidates; Numba = NumPy)")
 else:
     print("test_fastkernels: ok (Numba not installed: fallback only)")
+
+# ---------- gaia_local.path_discs (vectorized) and near_path_mask's disc test (FK.in_discs: NumPy or Numba) against the
+# old loop per path chunk (2026-12-12): the same discs and the same stars, with Numba and without
+from pysyzygos import gaia_local as L
+def old(S, U, w_deg, chunk_deg=0.05):
+    ang = np.degrees(np.arccos(np.clip(np.sum(U[:-1] * U[1:], axis=1), -1, 1)))
+    cum = np.concatenate(([0.0], np.cumsum(ang)))
+    edges = np.unique(np.concatenate((np.searchsorted(cum, np.arange(0, cum[-1], chunk_deg)), [len(U) - 1])))
+    C, cosr = [], []
+    for i0, i1 in zip(edges[:-1], edges[1:]):
+        c = U[i0:i1 + 1].mean(axis=0); c /= np.linalg.norm(c)
+        r = np.degrees(np.arccos(np.clip(U[i0:i1 + 1] @ c, -1, 1))).max() + 1.2 * w_deg[i0:i1 + 1].max()
+        C.append(c); cosr.append(math.cos(math.radians(r)))
+    if not C:
+        C, cosr = [U[0]], [math.cos(math.radians(1.2 * w_deg[0]))]
+    C, cosr = np.array(C), np.array(cosr)
+    keep = np.zeros(len(S), bool)
+    for k in range(0, len(C), 64):
+        keep |= ((S @ C[k:k + 64].T) >= cosr[None, k:k + 64]).any(axis=1)
+    return keep, C, cosr
+
+
+for _mode in ("auto", "off"):
+    os.environ["PYSYZYGOS_NUMBA"] = _mode
+    rng = np.random.default_rng(3)
+    for trial in range(60):
+        m = int(rng.integers(1, 2000))
+        t = np.linspace(0, rng.uniform(0.001, 1.0), m)                # radians of path, with a wiggle
+        ra0, de0 = rng.uniform(0, 2 * np.pi), rng.uniform(-1.3, 1.3)
+        ra = ra0 + t * rng.uniform(-1, 1) + 0.01 * np.sin(t * rng.uniform(1, 50))
+        de = np.clip(de0 + t * rng.uniform(-1, 1), -1.55, 1.55)
+        U = np.c_[np.cos(de) * np.cos(ra), np.cos(de) * np.sin(ra), np.sin(de)]
+        w = rng.uniform(0.001, 0.5, m)
+        n = 3000
+        sra = ra0 + rng.uniform(-1.2, 1.2, n); sde = np.clip(de0 + rng.uniform(-1.2, 1.2, n), -1.57, 1.57)
+        S = np.c_[np.cos(sde) * np.cos(sra), np.cos(sde) * np.sin(sra), np.sin(sde)]
+        k0, C0, c0 = old(S, U, w)
+        C1, c1 = L.path_discs(U, w)
+        assert C0.shape == C1.shape and np.allclose(C0, C1, atol=1e-12) and np.allclose(c0, c1, atol=1e-12), trial
+        assert np.array_equal(k0, L.near_path_mask(S, U, w)), trial
+os.environ.pop("PYSYZYGOS_NUMBA", None)
+print("test_fastkernels: path discs and the disc test equal to the old loop (Numba " +
+      ("used" if FK.available() else "not installed") + ")")

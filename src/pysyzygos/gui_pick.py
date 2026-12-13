@@ -14,6 +14,9 @@ from pysyzygos.gui_common import (
     sigma_button, sigma_needed, stop_process, today_utc)
 
 
+DOWNLOAD_MARGIN_DAYS = 7          # Download shared: days beyond the pick's window (later picks still fit)
+
+
 def panel(pg):
     """The pick tab's controls (inside its ui.tab_panel)."""
     with ui.tab_panel(pg.t_pick):
@@ -43,7 +46,7 @@ def panel(pg):
                 "are as loose), only its asteroids are screened: the same events, much faster; else all. "
                 "all: every asteroid, for any place and time (slower, no pre-screen needed). "
                 "Or one pre-screen by name (listed if it fits)")
-            pg.p_bright = ui.checkbox("Bright-star pass", value=bool(load_ui_state().get("pick_bright", False))).tooltip(
+            pg.p_bright = ui.checkbox("Bright-star pass", value=bool(load_ui_state().get("pick_bright", True))).tooltip(
                 "With a pre-screen built without the brightest stars (Aldebaran, Antares, Regulus, ... from "
                 "Hipparcos/USNO, which Gaia lacks or measures poorly): a second pass for them over all asteroids the "
                 "pre-screen left out. Rare events; about 2 minutes for a 20-day pick. A full screen ('all') and "
@@ -290,7 +293,10 @@ def handlers(pg):
         def sliced_row(e, dlg):
             """One sliced pre-screen: window and limits from this tab's pick (clipped to it), the download size."""
             cam = float(e["cam_limit"])
-            fw = SL.fit_window(e, pg.p_start.value, pg.p_days.value) or (SL.span(e)[0], float(e["days"]))
+            # the pick's window + DOWNLOAD_MARGIN_DAYS (clipped to the shared one): the next days' picks still fit
+            # (2026-12-13: a 20-day download no longer covered the 20-day pick of the next UTC day)
+            fw = (SL.fit_window(e, pg.p_start.value, float(pg.p_days.value or 1) + DOWNLOAD_MARGIN_DAYS)
+                  or (SL.span(e)[0], float(e["days"])))
             only = pg.picks.selection_text(PS.meta_selection(e))
             ui.label(f"{e['start']} + {e['days']:g} d, up to G {cam:g}, "
                      f"{'all asteroids' if e.get('hmax') is None else 'H < ' + format(e['hmax'], 'g')}"
@@ -298,7 +304,9 @@ def handlers(pg):
                      f"{e['total_bytes'] / 1e9:.1f} GB in {len(e['slices'])} slices").classes("text-sm font-medium")
             with ui.row().classes("items-end gap-2"):
                 s_in = ui.input("Start (UTC)", value=str(fw[0])).props("type=date").classes("w-36")
-                d_in = ui.number("Days", value=fw[1], min=1, step=1).classes("w-20")
+                d_in = ui.number("Days", value=fw[1], min=1, step=1).classes("w-20").tooltip(
+                    f"The pick's days + {DOWNLOAD_MARGIN_DAYS} (up to the shared pre-screen's end), so picks of the "
+                    "next days still fit: a pick needs its whole window inside the downloaded one")
                 g_in = ui.number("Star G limit", value=min(g_pick or cam, cam), min=6, max=cam, step=0.1).classes(
                     "w-28").tooltip(f"Faintest star your picks will use; at most the pre-screen's G {cam:g}. "
                                     "Each magnitude brighter halves to thirds the download")

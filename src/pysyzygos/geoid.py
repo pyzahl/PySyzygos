@@ -46,7 +46,7 @@ def height(lat, lon):
 def fill(site):
     """Set site["geoid_m"] (rounded to 0.1 m) from its lat/lon, or 0 for a height above the ellipsoid
     (ele_ref "ellipsoid"). Returns the site."""
-    if site.get("ele_ref") == "ellipsoid":
+    if site.get("ele_ref") == "ellipsoid" or str(site.get("body", "earth")).lower() != "earth":   # (Mars: no geoid)
         site["geoid_m"] = 0.0
     else:
         site["geoid_m"] = round(height(site["lat"], site["lon"]), 1)

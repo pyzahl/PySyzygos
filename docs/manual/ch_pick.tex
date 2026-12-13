@@ -38,7 +38,7 @@ missed.
   \gui{Workers} & half the CPUs & parallel processes \\
   \gui{Rank by} & mag & the order of the events, and so which ones are the ``top'' \\
   \gui{Asteroids} & auto & a fitting pre-screen, else all asteroids (Section~\ref{sec:prescreen}) \\
-  \gui{Bright-star pass} & off & with a pre-screen built without the brightest stars (Hipparcos/USNO: Aldebaran,
+  \gui{Bright-star pass} & on & with a pre-screen built without the brightest stars (Hipparcos/USNO: Aldebaran,
     Antares, \ldots): a second pass for them over all asteroids the pre-screen left out; rare events, about 2 minutes
     for 20 days \\
   \bottomrule
@@ -186,7 +186,10 @@ Open \gui{Pre-screens: build once for a region and window, then picks there are 
 \gui{Download shared} lists whole-Earth pre-screens that other PySyzygos users have built, so you do not need to
 build one yourself. Newer ones come in \emph{slices} by star magnitude (G $\le$ 13, 13--14, 14--15, 15--16) and
 asteroid H (below 17, 17 and above). Only the slices, days and limits of your pick are downloaded, e.g.\ 0.7\,GB
-instead of 7\,GB for 30 days at G $\le$ 15. \gui{Keep in slices} cuts a whole-Earth file of your own the same way. A
+instead of 7\,GB for 30 days at G $\le$ 15. The window offered is your pick's plus 7 days (up to the shared one's
+end): a pick needs its whole window inside the downloaded one, and its start date moves with today's UTC date, so a
+download of exactly the pick's window no longer fits a day later (the pick then screens all asteroids, slowly).
+\gui{Keep in slices} cuts a whole-Earth file of your own the same way. A
 pick then reads only what it needs, much less memory and time, and the merged file can be deleted. How the
 shared pre-screens are built and published is in Section~\ref{sec:sharing}.
 

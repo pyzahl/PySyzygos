@@ -290,7 +290,8 @@ SORT_ASC = {"mag": True, "date": True, "margin": False, "drop": False}
 def main(argv=None):
     cfg = {}
     try:
-        from pysyzygos import config as C
+        from pysyzygos import config as C, mars
+        mars.refuse(getattr(C, "site", {}), "The pick")
         g = lambda k, d: getattr(C, k, d)
         cfg = dict(site=g("site_name", None), picks_dir=g("picks_dir", "picks"), lat=C.LAT, lon=C.LON, ele=C.ELE, reach=C.max_shadow_dist, reach_sigma=g("reach_sigma", 0), min_alt=C.MIN_STAR_ALT,
                    sun=C.MAX_SUN_ALT, cache=C.cache_path, start=str(C.ct)[:10], days=C.days,
@@ -325,7 +326,7 @@ def main(argv=None):
     ap.add_argument("--min-alt", type=float, help="minimum star altitude, deg (default: the site's min_alt; a site "
                     "with a horizon: its lowest point, the horizon line decides; config horizon_limit)")
     ap.add_argument("--no-horizon", action="store_true", help="ignore the site's horizon (the site's min_alt only)")
-    ap.add_argument("--bright-pass", dest="bright_pass", action="store_true", default=bool(c("pick_bright_pass", False)),
+    ap.add_argument("--bright-pass", dest="bright_pass", action="store_true", default=bool(c("pick_bright_pass", True)),
                     help="with a pre-screen built without the brightest stars (Hipparcos/USNO add-on): a second pass "
                          "for them over all asteroids the pre-screen left out (~2 min for 20 days; config "
                          "pick_bright_pass)")

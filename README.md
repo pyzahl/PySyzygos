@@ -6,14 +6,14 @@
 > An occultation is one: for a few seconds the observer, the asteroid and the star stand in one line. Up to version
 > 0.18 the project was called PyOccult.
 
-Python Occultation Searcher by PyZahl (C) 2026, version 1.10.2 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
+Python Occultation Searcher by PyZahl (C) 2026, version 1.10.3 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
 The version and its code name (it changes at major milestones) are kept in `pysyzygos/version.py`; the GUI header and
 its **About** box show both, the report and `--version` of every tool show the version. What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). How the predictions were verified: [VERIFICATION.md](VERIFICATION.md).
 
 An occultation prediction and verification tool, mainly for asteroid occultations of Gaia stars, that also covers
 the other occultation-type events of the Solar System: occultations by planets and their moons, lunar occultations and
-grazes, solar and lunar eclipses, and transits of Mercury and Venus. Built with Python, Astropy, SpiceyPy and NiceGUI:
+grazes, solar and lunar eclipses, and transits of Mercury and Venus (and of Phobos and Deimos, seen from Mars). Built with Python, Astropy, SpiceyPy and NiceGUI:
 a local web interface to plan and run all tasks for easy event exploration. New here? Start with the
 [Quick start](#quick-start).
 
@@ -107,6 +107,7 @@ everything: `pysyzygos` (the web interface) or `pysyzygos <command>`, e.g. `pysy
 | `pysyzygos/bodies.py` | planets and moons as targets (`P:Jupiter`, `M:Io`, ...): the satellite table, ephemeris kernels from Horizons or NAIF, sizes and brightness |
 | `pysyzygos/lunar.py` | the Moon tab (`pysyzygos moon`): lunar occultations of stars at the site, with `limb.py` (the LOLA limb profile), `graze.py` (graze limits), `moonbodies.py` (planets behind the Moon), `eclipse.py` and `beads.py` (solar eclipses, Baily's beads), `lunareclipse.py` (lunar eclipses), `moonearth.py` (anywhere on Earth), `moonpreview.py` and `moonmap.py` (pictures and maps) |
 | `pysyzygos/transit.py` | transits of Mercury and Venus across the Sun (`pysyzygos transits`; Planets & Moons tab) |
+| `pysyzygos/mars.py` | sites on Mars: Phobos and Deimos across the Sun (the same transits search at a Mars site) |
 | `pysyzygos/db.py` | the results database (`pysyzygos.db`, SQLite): runs, events, contact times, favorites |
 | `pysyzygos/exports.py` | the CSV downloads of the GUI tables, with the columns of `csv_exports.py` |
 | `pysyzygos_config.py` | your run configuration (window, targets, limits, output), in the PySyzygos folder; created from `pysyzygos/templates/pysyzygos_config.py` |
@@ -270,7 +271,8 @@ catalogs, results) stays in the PySyzygos folder, see "Your data folder" below.
 *Optional: faster picks with Numba.* The pick's site test on a whole-Earth pre-screen has a compiled version
 (Numba), about 10x faster (a 20-day pick on the 70-day pre-screen: 46 s -> 4 s), and the screens' candidate scan
 (the pick's screen step ~2x; pre-screen builds gain the more the longer the window, as the scan grows with its square:
-a 70-day whole-Earth build took 3 h 46 min instead of 24 h on the same server, a 10-day one gains little). Install it once with
+a 70-day whole-Earth build took 3 h 46 min instead of 24 h on the same server, a 10-day one gains little), and the
+star lookup along each path (since 1.10.2, ~12x for its star test). Install it once with
 `uv sync --extra fast` (or `pip install "pysyzygos[fast]"`); updates keep it. Without it PySyzygos uses the same NumPy
 code as before; the results are identical (tested event for event). The first run compiles it (a few seconds, cached
 in `.numba_cache`). Config `numba` (or env `PYSYZYGOS_NUMBA`): `auto` (default), `off`, or `verify` (runs both and
@@ -780,7 +782,7 @@ commands" at the top of Install). The site is
 | present | `pysyzygos report hits_log.csv` | HTML event list with maps and previews (`hits_report.html`) |
 | Moon | `pysyzygos moon --start 2027-01-01 --days 30 --planets --eclipses --lunar-eclipses` | lunar occultations, grazes (`--grazes`), planets behind the Moon, solar and lunar eclipses at the site (`--earth`: anywhere on Earth); report `moon_report.html` |
 | binary stars | `pysyzygos catalog nss --dir gaia_dr4_g16` | Gaia DR4 catalogs: the binary-star orbits and accelerations (VERIFICATION.md 10) |
-| transits | `pysyzygos transits --years 50` | transits of Mercury and Venus at the site (`--earth`: all of them) |
+| transits | `pysyzygos transits --years 50` | transits of Mercury and Venus at the site (`--earth`: all of them); at a site on Mars Phobos and Deimos |
 | planets | `pysyzygos run search '{"targets": ["P:Jupiter", "M:Io"], "results_list": "bodies", "hits_output_cvs_file": "bodies_log.csv"}'` then `pysyzygos report bodies_log.csv -o bodies_report.html --layout bodies` | planets and moons as the Planets & Moons tab runs them |
 | point | `pysyzygos stellarium <ra> <dec> <utc> [fov]`, `pysyzygos kstars ...` | point Stellarium or KStars at a position and time |
 | check | `pysyzygos owc-check --ref owc_reference.txt` | rerun an OWC search result you saved as text and compare event by event (`--sea-level`: compute at elevation 0, as OWC online does) |
@@ -1159,8 +1161,9 @@ selected. A converter for another source only has to write that layout (the Gaia
 **The brightest stars.** Gaia lacks Aldebaran, Antares, Regulus, Pollux and others, and measures some bright stars
 poorly; PySyzygos adds them from Hipparcos and USNO (`brightstars.py`, shipped; config `bright_stars`), marked
 "Hipparcos/USNO" with their size where they are disks (Betelgeuse 43 mas). The search and full picks use them; a
-pick with a pre-screen built before them (2026-12-09) skips them unless **Bright-star pass** is ticked in the Pick
-tab (`--bright-pass`, config `pick_bright_pass`; about 2 minutes for 20 days, rare events).
+pick with a pre-screen built before them (2026-12-09) adds them in a second pass, **Bright-star pass** in the Pick tab
+(on by default; `--no-bright-pass` or config `pick_bright_pass = False` skips it: about 2 minutes for 20 days, rare
+events). Pre-screens built since include them, so the pass never runs there; the shared one on the mirror does.
 
 ### Gaia DR4 catalogs (experimental)
 
@@ -1786,7 +1789,10 @@ Each event has a preview (the Moon or the Sun at the contact, with the star's tr
 Windows of up to 100 years are allowed (planets and eclipses: a few seconds per year; stars with the exact limb about
 2.5 minutes per year). **Transits of Mercury and Venus** are in the **Planets & Moons** tab (expansion "Transits of
 the Sun"): the four contacts at the site or the Earth's center, a picture of the track across the Sun and a world map
-of where it is seen. Command line: `pysyzygos moon ...` and `pysyzygos transits ...` (see "The core command-line
+of where it is seen. **From Mars**: give a site the Planet "Mars" in the Site tab (or add the rovers' landing sites:
+System tab, Reference stations); the same search then lists Phobos and Deimos crossing the Sun at it, with the Mars
+local times and the mission's sol (checked against the transits Curiosity and Perseverance filmed). Command line:
+`pysyzygos moon ...` and `pysyzygos transits ...` (see "The core command-line
 tools"). Details, conventions and every check: [MOON.md](MOON.md), the user manual's chapter on the Moon tab, and
 VERIFICATION.md sections 7 and 9 (against NASA's eclipse and transit catalogs, NASA's 1999 eclipse bulletin at 1,469
 places, IOTA's lunar predictions and the lunar occultation archive).

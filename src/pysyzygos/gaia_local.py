@@ -119,25 +119,37 @@ def cells_near(ra_deg, dec_deg, w_deg, size=1.0):
     return np.unique(np.concatenate(out)) if out else np.empty(0, np.int64)
 
 
-def near_path_mask(S, U, w_deg, chunk_deg=0.05):
-    """Boolean mask of the unit vectors S (n,3) within w_deg (per path sample) of the path U (m,3): coarse discs per
-    path chunk (<= chunk_deg long), a superset of the exact strip (the candidate scan does the exact test)."""
+def path_discs(U, w_deg, chunk_deg=0.05):
+    """The discs covering the path U (m,3) for near_path_mask: per path chunk (<= chunk_deg long; points i0..i1, both
+    ends included) the normalized mean direction C and cos of the radius (largest angle of its points from C + 1.2 x
+    the largest w_deg there). Segment reductions (np.add/minimum/maximum.reduceat) instead of a Python loop per chunk
+    (2026-12-12: that loop, ~800 chunks per 70-day path, was ~45 % of a pre-screen build's time); the same discs."""
+    U = np.asarray(U, float)
+    w_deg = np.asarray(w_deg, float)
     ang = np.degrees(np.arccos(np.clip(np.sum(U[:-1] * U[1:], axis=1), -1, 1)))
     cum = np.concatenate(([0.0], np.cumsum(ang)))
     edges = np.unique(np.concatenate((np.searchsorted(cum, np.arange(0, cum[-1], chunk_deg)), [len(U) - 1])))
-    C, cosr = [], []
-    for i0, i1 in zip(edges[:-1], edges[1:]):
-        c = U[i0:i1 + 1].mean(axis=0)
-        c /= np.linalg.norm(c)
-        r = np.degrees(np.arccos(np.clip(U[i0:i1 + 1] @ c, -1, 1))).max() + 1.2 * w_deg[i0:i1 + 1].max()
-        C.append(c); cosr.append(math.cos(math.radians(r)))
-    if not C:
-        C, cosr = [U[0]], [math.cos(math.radians(1.2 * w_deg[0]))]
-    C, cosr = np.array(C), np.array(cosr)
-    keep = np.zeros(len(S), bool)
-    for k in range(0, len(C), 64):                                                   # (stars x discs) in blocks
-        keep |= ((S @ C[k:k + 64].T) >= cosr[None, k:k + 64]).any(axis=1)
-    return keep
+    if len(edges) < 2:
+        return U[:1].copy(), np.array([math.cos(math.radians(1.2 * w_deg[0]))])
+    i0, i1 = edges[:-1], edges[1:]                    # contiguous: i0[k+1] == i1[k], i0[0] == 0 (or the first edge)
+    tail = slice(i0[0], i1[-1])                       # the points of [i0, i1) of every chunk, in order
+    off = i0 - i0[0]
+    sums = np.add.reduceat(U[tail], off, axis=0) + U[i1]                    # [i0, i1) + the end point i1
+    C = sums / np.linalg.norm(sums, axis=1, keepdims=True)
+    seg = np.repeat(np.arange(len(i0)), i1 - i0)
+    dots = np.einsum("pk,pk->p", U[tail], C[seg])
+    mind = np.minimum(np.minimum.reduceat(dots, off), np.einsum("kx,kx->k", U[i1], C))
+    wmax = np.maximum(np.maximum.reduceat(w_deg[tail], off), w_deg[i1])
+    r = np.degrees(np.arccos(np.clip(mind, -1, 1))) + 1.2 * wmax
+    return C, np.cos(np.radians(r))
+
+
+def near_path_mask(S, U, w_deg, chunk_deg=0.05):
+    """Boolean mask of the unit vectors S (n,3) within w_deg (per path sample) of the path U (m,3): coarse discs per
+    path chunk (<= chunk_deg long), a superset of the exact strip (the candidate scan does the exact test)."""
+    C, cosr = path_discs(U, w_deg, chunk_deg)
+    from pysyzygos import fastkernels as FK                  # NumPy blocks, or the optional Numba loop (same)
+    return FK.in_discs(S, C, cosr)
 
 
 # ----------------------------------------------------------------------------------------------- build

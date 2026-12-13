@@ -115,6 +115,9 @@ URL_TANGRA_JSON_SPEC = "http://www.hristopavlov.net/json-report-format.html"
 
 # --- maps in the report and favorites pages
 URL_OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"               # report --tile-url default
+URL_MARS_TILES = ("https://cartocdn-gusc.global.ssl.fastly.net/opmbuilder/api/v1/map/named/"   # Site tab map, Mars
+                  "opm-mars-basemap-v0-2/all/{z}/{x}/{y}.png")                     # (OpenPlanetaryMap, CC BY)
+URL_OPM = "https://www.openplanetary.org/opm"                                    # its attribution link
 URL_LEAFLET_CSS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
 URL_LEAFLET_JS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
 URL_GOOGLE_MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query="    # + "lat,lon"

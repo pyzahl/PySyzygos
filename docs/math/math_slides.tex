@@ -1589,6 +1589,37 @@
   Method: J.~Meeus, \emph{Transits}, Willmann-Bell (1989), here solved numerically on DE440.}
 \end{frame}
 
+\begin{frame}{From Mars: Phobos and Deimos across the Sun}\slideid{MA}
+  \footnotesize\tightdisplays
+  A site on Mars: planetocentric $\phi, \lambda$ (east), height $h$ above the IAU ellipsoid ($a = 3396.19$, $c = 3376.20$\,km),
+  body-fixed frame IAU\_MARS; Mars, Phobos, Deimos from NAIF's mar099. Contacts as TR.2 with the moon in front. Mars time
+  (Allison \& McEwen 2000, Mars24) and the local true solar time from the Sun's hour angle:
+  \[
+    \tcbhighmath{\mathrm{MSD} = \frac{\mathrm{JD_{TT}} - 2405522.0028779}{1.0274912517},\qquad
+    \mathrm{LMST} = 24\,\mathrm{MSD} + \frac{\lambda}{15^\circ} \bmod 24\,\mathrm{h}}
+    \tag{MA.1}
+  \]
+  \[
+    \tcbhighmath{\mathrm{LTST} = 12\,\mathrm{h} + \frac{\lambda - \lambda_\odot}{15^\circ}\qquad(\lambda_\odot\text{: the Sun's longitude in IAU\_MARS})}
+    \tag{MA.2}
+  \]
+  The moon's outline: the limb ellipse of its triaxial ellipsoid seen from the site (semi-axes $p, q$; Phobos' long axis points at
+  Mars), taken as the circle of equal area:
+  \[
+    \tcbhighmath{R_{\mathrm{eq}} = \sqrt{p\,q}}
+    \tag{MA.3}
+  \]
+  Scan: the ray $\vv{x}_0 + k\,\uv{u}_\odot$ ($k > 0$) must cross the moon's orbit annulus ($r_{lo} \le \rho \le r_{hi}$,
+  $|z| \le z_{max}$ from its positions over the window): $\rho^2(k) = a_2 k^2 + b_2 k + c_2$ on the slab's $k$ interval,
+  vectorized on a 30-s grid; the exact minimum only there:
+  \[
+    \tcbhighmath{\min_{k\in[k_{lo},k_{hi}]} \rho(k) \le r_{hi}\quad\text{and}\quad \max_{k\in[k_{lo},k_{hi}]} \rho(k) \ge r_{lo}}
+    \tag{MA.4}
+  \]
+  {\scriptsize\color{black!75}Check: the rovers' published transits fall on the same dates and sols (Perseverance sols 397, 1056,
+  1285, 1948; Curiosity sol 2350 Deimos, 2359 Phobos). Not modelled: the moons' real (cratered) outlines.}
+\end{frame}
+
 \begin{frame}{Lunar eclipses}\slideid{LE}
   \footnotesize\tightdisplays
   Seen from the Earth's center, \alert{apparent} places of Moon $\vv{m}$ and Sun $\vv{s}$ (light time and aberration: the shadow's

@@ -84,7 +84,7 @@ def engine():
 # ----------------------------------------------------------------------------------------- the kernels
 def _build():
     from pysyzygos import _nbkernels as K                   # imports numba (ImportError when it is missing)
-    return dict(near_site=K.near_site, site_mask=K.site_mask, scan_minima=K.scan_minima)
+    return dict(near_site=K.near_site, site_mask=K.site_mask, scan_minima=K.scan_minima, in_discs=K.in_discs)
 
 
 # ----------------------------------------------------------------------------------------- dispatch
@@ -109,6 +109,26 @@ def _fast(name, run):
         _STATE["nb"] = False
         _note(f"Numba {name} failed ({type(e).__name__}: {str(e)[:120]}): NumPy was used")
         return None
+
+
+def _in_discs_np(S, C, cosr):
+    keep = np.zeros(len(S), bool)
+    for k in range(0, len(C), 64):                                                   # (stars x discs) in blocks
+        keep |= ((S @ C[k:k + 64].T) >= cosr[None, k:k + 64]).any(axis=1)
+    return keep
+
+
+def in_discs(S, C, cosr):
+    """gaia_local.near_path_mask's star test: stars S (n,3) inside any disc (centre C, cos radius cosr), through the
+    chosen engine (2026-12-12: the NumPy block test was ~25 % of a pre-screen build; Numba stops at the first disc)."""
+    S, C, cosr = (np.ascontiguousarray(x, dtype=float) for x in (S, C, cosr))
+    got = _fast("in_discs", lambda k: k["in_discs"](S, C, cosr)) if len(S) and len(C) else None
+    if got is None or mode() == "verify":
+        ref = _in_discs_np(S, C, cosr)
+        if got is not None:
+            _compare("in_discs", ref, got)
+        return ref
+    return got
 
 
 def near_site(b, ev, lat, lon, reach_km, min_alt):

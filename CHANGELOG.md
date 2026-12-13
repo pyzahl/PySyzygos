@@ -6,11 +6,47 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.10.3] "Beyond Horizons" - 2026-12-12
+
+### Added
+- Sites on Mars (`mars.py`): the Site tab's new "Planet" choice (Earth / Mars; the map shows Mars, from
+  OpenPlanetaryMap) marks a site as one on Mars (site key `body: "mars"`; planetocentric latitude, east longitude,
+  height above the IAU ellipsoid). Planets & Moons > "Transits of the Sun" (`pysyzygos transits`) then lists Phobos and
+  Deimos crossing the Sun at it: C1-C4 with light times from the site, each moon as the circle of equal area to its
+  outline seen from there, Mars' local mean and true solar time, and for landers the mission's sol (site key
+  `landing_utc`). The Track picture shows Phobos at its true size (about half the Sun). NAIF's mar099s.bsp (64 MB,
+  1995-2050) is downloaded on first use; mar099.bsp (1600-2600) is used if present. Checked against the transits the
+  rovers filmed: Curiosity sols 2350 (Deimos) and 2359, Perseverance sols 397, 1056, 1285 and 1948 all have their
+  transit (VERIFICATION 9.4; math slide MA). A year takes ~6 s.
+- Reference stations: the landing sites of Perseverance, Curiosity, Zhurong, InSight, Opportunity and Spirit (System
+  tab, group "Mars landers and rovers").
+
+### Changed
+- Pick, search and the Moon search refuse a site on Mars with a message (they need a site on Earth).
+- Moon/transit reports: durations under two minutes in seconds; the transits table's first column is "Body".
+
 ## [1.10.2] "Beyond Horizons" - 2026-12-12
 
+### Changed
+- Pick: "Bright-star pass" on by default again (`pick_bright_pass = True`). It runs only with a pre-screen built
+  without the brightest stars (before 1.9.1); the shared pre-screen now on the mirror includes them (the older ones
+  were withdrawn, 2026-12-12), so picks with it never need the pass.
+- Faster star lookup along each path (picks, pre-screen builds, Moon search; `gaia_local.near_path_mask`): the discs
+  covering a path are computed with NumPy segment reductions instead of a Python loop per 0.05 deg of path (1.4 ms
+  against ~27 ms for a 70-day path, every install), and the stars are tested against them by an optional Numba loop
+  that stops at the first disc (`fastkernels.in_discs`; 14 ms against 155-195 ms for 60,000 stars and 578 discs;
+  NumPy as before without Numba). The same stars and events (tested against the old loop on random paths, and a
+  70-day build sample: 9,412 events, `verify` without a difference). The lookup was ~60 % of a pre-screen build's
+  worker time (profile of 150 main-belt asteroids, 70 days: 11.0 of 18.1 s).
+
 ### Fixed
+- Pick tab, "Download shared": the window now defaults to the pick's plus 7 days (up to the shared pre-screen's end).
+  A download of exactly the pick's window no longer fitted the next day's pick ("window not covered": the start date
+  follows today's UTC date), so picks failed the check one day later.
 - Pre-screen build `--name` holding the window already (`global__2026-12-12_70d_G16`): the window was appended once
   more (`global__2026-12-12_70d_G16__2026-12-12_70d_G16`); now the name is kept as given.
+- tests/test_prescreen_manager.py: waits up to 60 s for its short job and its exit line (it failed now and then on a
+  loaded machine).
 
 ### Documentation
 - Numba and pre-screen builds, measured: the 70-day whole-Earth build on the build server took 3 h 46 min against

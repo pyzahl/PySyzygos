@@ -6,7 +6,7 @@ wires them up; pg holds the page's elements and functions shared between the tab
 """
 import math, os, re
 
-from pysyzygos import cameras, geo, starcat
+from pysyzygos import cameras, geo, starcat, urls as U
 from pysyzygos.home import HOME as ROOT
 from nicegui import background_tasks, run, ui
 from pysyzygos.sitesfile import load_sites, save_sites
@@ -83,6 +83,12 @@ def panel(pg):
                     pg.lat = ui.number("Latitude (°)", format="%.5f", step=0.0001).tooltip(paste_tip)
                     pg.lon = ui.number("Longitude (°, east +)", format="%.5f", step=0.0001).tooltip(paste_tip)
                     pg.ele = ui.number("Elevation (m)", format="%.0f", step=1).tooltip(paste_tip)
+                    pg.body = ui.select({"earth": "Earth", "mars": "Mars"}, value="earth", label="Planet").classes(
+                        "w-24").tooltip(
+                        "Earth for observing sites. Mars: a lander's or rover's position (planetocentric latitude, "
+                        "east longitude, height above the IAU ellipsoid); such a site is used only by Planets & Moons "
+                        "> Transits of the Sun (Phobos and Deimos crossing the Sun). Landing sites of the rovers: "
+                        "System tab, Reference stations")
                     pg.ele_ref = ui.select({"msl": "above sea level", "ellipsoid": "above WGS84 ellipsoid"},
                                            value="msl", label="Elevation is").tooltip(
                         "Maps, Open-Meteo and most GPS displays give the height above mean sea level; PySyzygos "
@@ -194,6 +200,8 @@ def handlers(pg):
         pg.state["name"] = name
         pg.lat.value, pg.lon.value, pg.ele.value, pg.desc.value = s["lat"], s["lon"], s["ele"], s.get("name", name)
         pg.ele_ref.value = s.get("ele_ref", "msl")
+        pg.body.value = s.get("body", "earth")
+        pg.set_tiles()
         pg.mpc.value = str(s.get("mpc_code", "") or "")
         for key, _, default, _ in SITE_KEYS:
             if key == "sensor_w_mm":
@@ -504,7 +512,12 @@ def handlers(pg):
             s["alt_limit"] = "fixed"                           # the site's min_alt; a horizon only marks events
         if pg.HZ["image"]:
             s.update(horizon_image=pg.HZ["image"].replace(os.sep, "/"), horizon_image_az=float(pg.hz_az.value or 0))
-        if pg.ele_ref.value == "ellipsoid":
+        if pg.body.value == "mars":                           # a site on Mars (mars.py): no sea level, no geoid
+            s["body"] = "mars"
+            landing = (pg.sites.get(pg.state["name"]) or {}).get("landing_utc")
+            if landing:
+                s["landing_utc"] = landing                    # sol 0 of a lander (refsites mars_landers)
+        elif pg.ele_ref.value == "ellipsoid":
             s["ele_ref"] = "ellipsoid"                            # else above sea level: geoid_m added when saved
         if (pg.mpc.value or "").strip():
             s["mpc_code"] = pg.mpc.value.strip()
@@ -630,9 +643,39 @@ def handlers(pg):
         pg.update_derived()
     pg.alt_changed = alt_changed
 
+    pg.TILES = dict(earth=None, layer=None, shown="earth")
+
+    def set_tiles(*_):
+        """The map's tiles for the form's planet: OpenStreetMap, or OpenPlanetaryMap's Mars basemap."""
+        want = pg.body.value or "earth"
+        pg.ele_ref.set_visibility(want == "earth")
+        if pg.TILES["earth"] is None:                         # the map's own OpenStreetMap layer
+            pg.TILES["earth"] = next((x for x in pg.m.layers if type(x).__name__ == "TileLayer"), None)
+            pg.TILES["layer"] = pg.TILES["earth"]
+        if want == pg.TILES["shown"]:
+            return
+        if pg.TILES["layer"] is not None:
+            pg.m.remove_layer(pg.TILES["layer"])
+        e = pg.TILES["earth"]
+        pg.TILES["layer"] = (pg.m.tile_layer(url_template=U.URL_MARS_TILES, options=dict(
+            maxZoom=9, attribution=f'Mars: <a href="{U.URL_OPM}">OpenPlanetaryMap</a> (CC BY)'))
+            if want == "mars" else pg.m.tile_layer(url_template=e.url_template, options=dict(e.options)))
+        pg.TILES["shown"] = want
+    pg.set_tiles = set_tiles
+
     def update_derived(*_):
         mode = alt_sync()
         s = pg.collect()
+        if s.get("body") == "mars":
+            set_tiles()
+            if pg.reach_layer[0] is not None:                # (a circle in metres on the Earth's map scale)
+                pg.m.remove_layer(pg.reach_layer[0])
+                pg.reach_layer[0] = None
+            show_unsaved(pg.saved_site(pg.state["name"]) != pg.effective(s, pg.state["name"]))
+            pg.derived.text = ("A site on Mars: used only by Planets & Moons > Transits of the Sun (Phobos and Deimos "
+                               "crossing the Sun); planetocentric latitude, east longitude, height above the IAU ellipsoid")
+            return
+        set_tiles()
         reach_circle(s)
         show_unsaved(pg.saved_site(pg.state["name"]) != pg.effective(s, pg.state["name"]))
         w, h = fov(s)
@@ -658,6 +701,8 @@ def handlers(pg):
         ll = e.args.get("latlng", {})
         gen = pg.SITE_GEN[0]
         pg.set_position(ll["lat"], ll["lng"])
+        if pg.body.value == "mars":                                 # (Earth's elevation service)
+            return
         el = await run.io_bound(geo.elevation, ll["lat"], ll["lng"])
         if stale(gen, "Height lookup"):
             return
@@ -693,7 +738,7 @@ def handlers(pg):
         pg.set_position(float(la), float(lo))
         pg.m.set_center((float(la), float(lo)))
         got = ", ".join(k for k in ("lat", "lon", "ele") if c[k] is not None)
-        if c["ele"] is None and c["lat"] is not None and c["lon"] is not None:
+        if c["ele"] is None and c["lat"] is not None and c["lon"] is not None and pg.body.value != "mars":
             gen = pg.SITE_GEN[0]
             el = await run.io_bound(geo.elevation, float(la), float(lo))
             if stale(gen, "Height lookup"):
@@ -909,6 +954,7 @@ def connect(pg):
     for el in [pg.lat, pg.lon, pg.ele, pg.mpc, *pg.fields.values()]:
         el.on_value_change(pg.update_derived)
     pg.alt_mode.on_value_change(pg.alt_changed)
+    pg.body.on_value_change(pg.update_derived)
 
     pg.m.on("map-click", pg.on_click)
 

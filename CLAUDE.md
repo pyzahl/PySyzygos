@@ -680,7 +680,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   error, kind 1 against UBAD; doubles Gaia resolves left out), positions at the release's epoch. StarCatalog(bright=): added in
   near_path, corridor_stars, cone (source_id -HIP, kind 6 KIND_HIP), replaced ids left out; frame/rows stay Gaia's. Switch config
   bright_stars / env PYSYZYGOS_BRIGHT (0, 1, 'only' = the add-on alone, pick's second step). search: record star '' + star_hip,
-  star_release 'Hipparcos/USNO', star_diam_mas/_km (end), no pmcheck. pick `bright_events` when the pre-screen's meta has no `bright` AND `a.bright_pass` (2026-12-12: optional, off; config pick_bright_pass, --bright-pass, GUI Pick `pg.p_bright`, gui_state pick_bright; ~2 min for 20 d):
+  star_release 'Hipparcos/USNO', star_diam_mas/_km (end), no pmcheck. pick `bright_events` when the pre-screen's meta has no `bright` AND `a.bright_pass` (2026-12-12: optional, default on again the same day once the mirror held only a bright pre-screen; config pick_bright_pass, --bright-pass/--no-bright-pass, GUI Pick `pg.p_bright`, gui_state pick_bright; ~2 min for 20 d):
   `near_asteroids` (two-body, pass_margin_deg) then run_screen. prescreen meta/SHARE_KEYS bright (partials from before go on without).
   lunar.star_list uses its choice and positions. report star_label, `big_star_mark`. Checks: docs/verification/bright_star_check.py,
   leona_betelgeuse.py; VERIFICATION 8. tests/test_brightstars.py (tests with made-up catalogs: PYSYZYGOS_BRIGHT=0).
@@ -829,6 +829,23 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `alt_range`/`areas_kml` (shared with lunareclipse: the body's altitude over a span on a 2 deg grid; areas 'Transit seen
   in full/part', report AREA_STYLES). Check docs/verification/transit_check.py (NASA catalogs; future dates shifted to the
   catalog's predicted Delta T).
+- `pysyzygos/mars.py` (1.10.3, 2026-12-12, user: "Do Mars", minimal Site tab change): sites on Mars, site key `body: "mars"`
+  (+ `landing_utc` = sol 0); Site tab `pg.body` select Earth/Mars beside the coordinates (`pg.set_tiles`: OSM <->
+  URL_MARS_TILES OpenPlanetaryMap; Mars: no elevation lookup, no reach circle, ele_ref hidden, derived line says what
+  uses it); geoid.fill -> 0 for non-Earth; refsites group `mars_landers` (group 'body', station 'landing_utc' copied by
+  site_of). `MarsObserver` (planetocentric lat/east lon, h above the IAU ellipsoid 3396.19/3376.20, up = ellipsoid
+  normal; lunar.SiteObserver's interface with itrf = IAU_MARS position, spkcpo obsctr MARS, `pole` = Mars' north for
+  pictures/PA: lunar.sky_axes/position_angle got `pole=`). `load` (mar099.bsp, else mar099s.bsp 64 MB 1995-2050
+  downloaded). Scan MA.4: `annulus` (moon's axis distance/height range over the window) -> `windows` (Sun direction in
+  IAU_MARS on a 30-s grid from hourly samples + Mars' rate, vectorized ray-annulus test) -> `approaches` (geometric
+  10-s pass, then moonbodies.closest) -> moonbodies.solve(front=PHOBOS) twice (radius `outline_km` MA.3 = sqrt(p q) of
+  edlimb at et_ca) -> transit.event (transit.`front`/`pole_of`) + ev['mars'] (msd, lmst, ltst MA.1/MA.2, sol) ->
+  record fields site_body, mars_sol_date, mars_lmst, mars_ltst, mars_sol, body_outline_km (end, via
+  transit.record_fields). transit.main -> `main_mars` (no --earth, no world map KML; track_svg large-disk mode).
+  `mars.refuse(site, what)` exits 2 in search (import), pick main, lunar main. report header_info transit branch for
+  site body mars, LMST/sol in html_row_moon transit name cell; gui_bodies run_transits drops --earth for Mars.
+  Checked: every published rover transit sol (VERIFICATION 9.4); open: NASA's "a little over 40 s" (sol 397) vs our
+  34.0 s. ~6 s per year. tests/test_mars.py.
 - `pysyzygos/lunareclipse.py` (2026-12-11): lunar eclipses in the Moon list (`--lunar-eclipses`, `--no-penumbral`, Moon tab
   pg.m_leclipses, gui_state moon_leclipses): geocentric APPARENT places (ABCORR 'CN+S'; astrometric made greatest 70-90 s
   late) and Danjon's 1.01 pi_moon WITHOUT 0.998340 (NASA's canon; with it -0.0031 mag); SHADOW_RULE / rule="chauvenet".
@@ -999,6 +1016,13 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   it (uv sync --extra fast / pip -e .[fast] when numba is importable). Called from prescreen.site_numbers only;
   shadowtrack.py unchanged. Measured: 46.2 s -> 3.7 s (cached), verify: no differences. tests/test_fastkernels.py
   (SPICE stand-in; without numba: fallback only).
+  Star lookup (1.10.2, 2026-12-12; profile of one build chunk: near_path 61 %, of it near_path_mask's Python loop per
+  0.05 deg chunk ~800x per path and twice per asteroid with the bright add-on): `gaia_local.path_discs` (np.add/
+  minimum/maximum.reduceat, the same discs to 1e-12) + `FK.in_discs` (Numba loop with early exit; NumPy blocks as
+  before = `_in_discs_np`): 27 -> 1.4 ms per path, 155-195 -> 14 ms per 60k stars x 578 discs; build sample 9,412
+  events either way, verify clean. Warm A/B 150 main-belt x 70 d: Numba 13.6 s vs NumPy 129.5 s (whole chunk).
+  Desktop timings are noisy under memory pressure (memmap re-reads): benchmark in one process, engines alternated.
+  Next in a chunk: find_candidates (Numba) ~35-40 %, the catalog memmap reads, orbits.
   Builds (measured 2026-12-12): the scan grows ~ window^2, so 70-day builds gain most: server 24 h 16 min (1.6.0) -> 3 h 46 min, 14 workers, no swap; A/B 762 Trojans x 70 d: Numba 98 s vs NumPy 319 s screening, same events; 10 d: no gain.
   find_candidates (same day): `FK.find_candidates` (screen.py and prescreen build; corridor_candidates of the
   search unchanged) = the original's S and margin_c, `scan_minima` (per star, two passes: count, fill) -> pairs put in

@@ -97,6 +97,51 @@
      "lon": -157.9
     }
    ]
+  },
+  "mars_landers": {
+   "title": "Mars landers and rovers (landing sites)",
+   "source": "landing sites as published by NASA/JPL and CNSA (planetocentric latitude, east longitude, IAU Mars frame); landing times UTC (sol 0)",
+   "note": "on Mars; the landing site, height 0 on the IAU ellipsoid: a rover has moved since, and the ground is km above or below the ellipsoid: set the position you need in the Site tab",
+   "prefix": "Mars ",
+   "body": "mars",
+   "stations": [
+    {
+     "station": "Perseverance",
+     "lat": 18.4447,
+     "lon": 77.4508,
+     "landing_utc": "2021-02-18T20:55:00"
+    },
+    {
+     "station": "Curiosity",
+     "lat": -4.5895,
+     "lon": 137.4417,
+     "landing_utc": "2012-08-06T05:17:57"
+    },
+    {
+     "station": "Zhurong",
+     "lat": 25.066,
+     "lon": 109.925,
+     "landing_utc": "2021-05-14T23:18:00"
+    },
+    {
+     "station": "InSight",
+     "lat": 4.5024,
+     "lon": 135.6234,
+     "landing_utc": "2018-11-26T19:52:59"
+    },
+    {
+     "station": "Opportunity",
+     "lat": -1.9462,
+     "lon": -5.5266,
+     "landing_utc": "2004-01-25T05:05:00"
+    },
+    {
+     "station": "Spirit",
+     "lat": -14.5684,
+     "lon": 175.4726,
+     "landing_utc": "2004-01-04T04:35:00"
+    }
+   ]
   }
  }
 }

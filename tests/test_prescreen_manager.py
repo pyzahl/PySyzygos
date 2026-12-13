@@ -141,10 +141,16 @@ assert PM.window_of("global__2026-11-26_70d_G16") == (dt.date(2026, 11, 26), dt.
 
 # --- a launched job: detached, logged with its exit code, seen as finished
 j = PM.launch(st, "index", ["--version"], "prescreen/x")
-for _ in range(100):
-    if not PM.alive(j["pid"]):
+import time
+t_end = time.time() + 60                    # a loaded machine: Python's start-up alone can take more than 10 s, and
+while time.time() < t_end:                  # the wrapper writes its exit line just after the job ends (was flaky)
+    try:
+        done = PM.exit_code(open(j["log"]).read().splitlines()) is not None
+    except OSError:
+        done = False
+    if done and not PM.alive(j["pid"]):
         break
-    import time; time.sleep(0.1)
+    time.sleep(0.2)
 PM.reap()
 js = PM.jobs(st)
 assert js[-1]["pid"] == j["pid"] and not js[-1]["alive"] and js[-1]["exit"] == 0, js[-1]

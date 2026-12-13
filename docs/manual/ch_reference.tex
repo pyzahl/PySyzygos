@@ -225,7 +225,7 @@ solar eclipses.
   \key{default\_sigma3\_km} & 10.0 & path uncertainty (3$\sigma$, km) used when none can be found \\
   \key{bright\_stars} & True & also the brightest stars, which Gaia lacks or measures poorly, with positions from Hipparcos and
     the US Naval Observatory \\
-  \key{pick\_bright\_pass} & False & a pick with a pre-screen built without those stars: a second pass for them over all
+  \key{pick\_bright\_pass} & True & a pick with a pre-screen built without those stars: a second pass for them over all
     asteroids the pre-screen left out (about 2 minutes for 20 days; \tab{Pick} \gui{Bright-star pass}) \\
   \key{force\_cleanup} & False & True: delete and download the base SPICE kernels again at the next search start \\
   \bottomrule
@@ -279,6 +279,10 @@ writes it; editing by hand works too. Keys a site leaves out take the defaults o
   \key{mag\_limit} & derived & the faintest star, if you want to set it directly \\
   \key{extinction} & 0 & mag per airmass, recorded only \\
   \key{automation} & False & the Automation tab runs this site \\
+  \key{reference} & & set for reference stations (System tab): removed again as a group \\
+  \key{body} & earth & \cmd{"mars"}: a site on Mars (planetocentric \key{lat}, east \key{lon}, \key{ele} above the IAU
+    ellipsoid); only the transits search uses it (Phobos, Deimos) \\
+  \key{landing\_utc} & & a lander's landing time (UTC): its sol 0, for the mission sol in the Mars transits \\
   \bottomrule
 \end{longtable}
 

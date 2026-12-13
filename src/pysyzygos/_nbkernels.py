@@ -147,3 +147,17 @@ def scan_minima(S, U, D2, mc2):
             out[k, 0] = i
             out[k, 1] = js[k]
     return out
+
+
+@njit(cache=True, parallel=True)
+def in_discs(S, C, cosr):                               # = gaia_local.near_path_mask's disc test (S @ C.T >= cosr)
+    n = S.shape[0]
+    out = np.zeros(n, np.bool_)
+    for i in prange(n):
+        x, y, z = S[i, 0], S[i, 1], S[i, 2]
+        for k in range(C.shape[0]):                     # the first disc that holds the star ends its loop
+            if x * C[k, 0] + y * C[k, 1] + z * C[k, 2] >= cosr[k]:
+                out[i] = True
+                break
+    return out
+

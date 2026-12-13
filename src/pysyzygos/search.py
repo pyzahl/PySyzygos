@@ -24,6 +24,8 @@ import warnings, erfa
 warnings.filterwarnings("ignore", category=erfa.ErfaWarning)
 
 from pysyzygos import config
+from pysyzygos import mars as _mars
+_mars.refuse(getattr(config, "site", {}), "The asteroid search")
 from pysyzygos.paths import shadow_path, path_sigma3_km, path_error, write_shadow_kml, site_probability, height_shift_km, \
     ground_scale
 from pysyzygos import corridor
