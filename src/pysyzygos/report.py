@@ -102,9 +102,14 @@ def header_info(run, lat, lon):
                      + f", on Mars: {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew} planetocentric, {s['ele']:g} m "
                        f"above the IAU ellipsoid"),
                     ("Transits", "Phobos and Deimos across the Sun with the Sun above the site's horizon; C1-C4 at the "
-                                 "site (light times from there), in UTC at Mars (on Earth one light time later); each "
-                                 "moon as the circle of equal area to its outline seen from the site; local mean and "
-                                 "true solar time (LMST, LTST) and the mission's sol under the name"),
+                                 "site (light times from there), each moon as the circle of equal area to its outline "
+                                 "seen from the site"),
+                    ("Times", "Mars time (NASA's Mars24 definitions): the site's Mars Sol Date (MSD, a running count "
+                              "of sols, changing at local mean midnight) and, for landers, the mission's sol; the "
+                              "contacts in local mean solar time (LMST); at greatest transit also local true solar "
+                              "time (LTST) and Coordinated Mars Time (MTC, the prime meridian's mean solar time). "
+                              "Only the search window's start is an Earth date (UTC). Durations in SI seconds (a Mars "
+                              "second, 1/88,775 of a sol, is 1.0275 s)"),
                     ("Run", f"PySyzygos {run.get('version', '?')}, {run['run_utc']} UT, {run['window_start'][:10]} + "
                             f"{run.get('window_years', round(run['window_days'] / 365.25, 1)):g} years, "
                             f"{run['events']} transits, {run.get('total_s', 0):.0f} s")] + warnings_info(run)
@@ -1609,7 +1614,23 @@ def html_row_moon(e):
                     + (f'<br>{k2.upper()} {contact_text(t2)}' if t2 else '') + '</span></td>')
 
     transit = str(r.get("kind") or "") == "transit"           # Mercury or Venus on the Sun (transit.py)
-    if transit:
+    on_mars = str(r.get("site_body") or "") == "mars"         # Phobos or Deimos from a site on Mars (mars.py)
+    if transit and on_mars:
+        def contact(p):                                        # Mars time only (LMST at the site)
+            k, first, k2 = p.lower(), "C1" if p == "D" else "C4", "c2" if p == "D" else "c3"
+            t = str(r.get(f"mars_{first.lower()}_lmst") or "").strip()
+            t2 = str(r.get(f"mars_{k2}_lmst") or "").strip()
+            alt = num(r.get(f"{k}_alt"))
+            tip = (f"{first}: the transit {'begins' if p == 'D' else 'ends'} at {t} local mean solar time (LMST) at the "
+                   f"site, Sun {fmt(alt, 0)}° up; on the Sun's edge at P {fmt(num(r.get(k + '_pa')), 0)}° (from Mars' "
+                   f"north through east), V {fmt(num(r.get(k + '_v')), 0)}° (from the top)"
+                   + (f"; {k2.upper()} {t2} LMST" if t2 else ""))
+            return (f'<td data-s="{parse_utc(r.get(f"{k}_utc")).timestamp():.2f}" title="{esc(tip)}"'
+                    + ("" if (alt or 0) > 0 else ' class="muted"') + f'>{first} {esc(t)} <span class="sub">P '
+                    f'{fmt(num(r.get(k + "_pa")), 0)}° V {fmt(num(r.get(k + "_v")), 0)}°'
+                    + (f'<br>{k2.upper()} {esc(t2)}' if t2 else '') + '</span></td>')
+        sun = False
+    elif transit:
         def contact(p):
             k, first, k2 = p.lower(), "C1" if p == "D" else "C4", "c2" if p == "D" else "c3"
             t, t2 = str(r.get(f"{k}_utc") or ""), str(r.get(f"{k2}_utc") or "").strip()
@@ -1666,6 +1687,8 @@ def html_row_moon(e):
     tip = (f"{name}; position from {src or 'Gaia'}" + (f", ±{sig:.0f} mas at the event" if sig else "")
            + (f"; {e['star_tip']}" if e.get("star_tip") else ""))
     illum, wax = num(r.get("moon_illum_pct")), str(r.get("moon_waxing")).lower() == "true"
+    mission_sol = str(r.get("mars_sol") or "").strip() if on_mars else ""
+    mission_sol = "" if mission_sol in ("None", "nan") else mission_sol
     dur = e.get("contact_dur")
     d_ts = parse_utc(r["d_utc"]).timestamp() if r.get("d_utc") else e["when"].timestamp()
     tools = map_cell(dict(e, fav=True, label="Solar eclipse" if sun else f"Transit of {name}" if transit else
@@ -1742,16 +1765,17 @@ def html_row_moon(e):
     elif transit:
         src, sep, top = "", num(r.get("transit_sep_arcsec")), num(r.get("transit_top_alt"))
         seen_t, mx = num(r.get("transit_seen")), str(r.get("max_utc") or "")
-        tip = (f"Transit of {name}: greatest {mx} UTC at the site, {fmt(sep, 0)}″ from the Sun's centre (Sun's radius "
+        if on_mars:
+            mx = f"LMST {r.get('mars_lmst', '')}"
+        tip = (f"Transit of {name}: greatest {mx}{'' if on_mars else ' UTC'} at the site, {fmt(sep, 0)}″ from the Sun's centre (Sun's radius "
                f"{fmt(num(r.get('transit_sun_arcsec')), 0)}″); disk {fmt(num(r.get('body_diam_arcsec')), 1)}″. Never look "
                f"at the Sun without a certified solar filter")
         name_mark = (f' <span class="badge kind">{"transit" if r.get("body_event") == "transit" else "grazing transit"}</span>'
-                     f'<br><span class="sub">greatest {esc(contact_text(mx))}, {fmt(sep, 0)}″ from the centre'
+                     f'<br><span class="sub">greatest {esc(mx if on_mars else contact_text(mx))}, {fmt(sep, 0)}″ from the centre'
                      + (f'<br>{100 * seen_t:.0f}% with the Sun up' if seen_t is not None and seen_t < 0.999 else "")
                      + (f', Sun up to {top:.0f}°' if top is not None else "")
-                     + (f'<br>LMST {esc(str(r.get("mars_lmst")))}, LTST {esc(str(r.get("mars_ltst") or ""))}'
-                        + (f', sol {esc(str(r.get("mars_sol")))}' if str(r.get("mars_sol") or "").strip() not in ("", "None")
-                           else "") if str(r.get("mars_lmst") or "").strip() else "") + '</span>')
+                     + (f'<br>LTST {esc(str(r.get("mars_ltst") or ""))}, MTC {esc(str(r.get("mars_mtc") or ""))}'
+                        if on_mars else "") + '</span>')
     elif sun:
         src, kind = "", str(r.get("body_event") or "")
         cen, mx = num(r.get("eclipse_central_s")), str(r.get("max_utc") or "")
@@ -1788,8 +1812,11 @@ def html_row_moon(e):
         f'<tr{filter_attrs(e)}><td data-s="{esc(name)}" title="{esc(tip)}">{keep_btn}{esc(name)}'
         + (f' <span class="badge kind">{esc(src)}</span>' if src and src != "Gaia" else "") + name_mark + '</td>'
         + f'<td data-s="{esc(site_nm)}">{esc(site_nm)}</td>'
-        + f'<td data-s="{d_ts:.2f}" title="date of the disappearance (UT)">{esc(e["when"].strftime("%Y-%b-%d"))}</td>'
-        f'{contact("D")}{contact("R")}'
+        + (f'<td data-s="{d_ts:.2f}" title="the site\'s Mars Sol Date (a running count of sols; changes at local mean '
+           f'midnight)' + (" and the mission's sol" if mission_sol else "") + f'">MSD {esc(str(r.get("mars_sol_date") or ""))}'
+           + (f'<br><span class="sub">sol {esc(mission_sol)}</span>' if mission_sol else "") + '</td>' if on_mars else
+           f'<td data-s="{d_ts:.2f}" title="date of the disappearance (UT)">{esc(e["when"].strftime("%Y-%b-%d"))}</td>')
+        + f'{contact("D")}{contact("R")}'
         f'<td class="num" data-s="{s(dur)}">{dur_t}</td>'
         f'<td class="num mag" data-s="{s(e["mag"])}">{dash if sun or transit or lecl else fmt(e["mag"]) + star_mark(e) + twilight_mark(e)}</td>'
         f'{alt_cell(e, esc("azimuth " + fmt(e["az"], 0) + "°" if e["az"] is not None else ""))}'
@@ -2342,10 +2369,14 @@ def to_html(events, meta):
     elif meta.get("layout") == "moon":                             # lunar occultations: D and R at the site
         head = (f'<th data-k>{"Body" if meta.get("transits") else "Star"}</th>'
                 + '<th data-k title="Site the event was computed for; Map…, Graze… and ☆ act on this site\'s row">Site</th>' +
-                f'<th class="{on("date").strip()}" data-k title="Date of the disappearance, UT">Date</th>'
-                '<th data-k title="Disappearance (D): time UT, limb (dark/bright), position angle PA and cusp angle CA '
-                '(+ dark limb, - bright limb; N/S: the nearer cusp); greyed: not observable with the limits">D (UT)</th>'
-                '<th data-k title="Reappearance (R), as D">R (UT)</th>'
+                (f'<th class="{on("date").strip()}" data-k title="The site\'s Mars Sol Date (and the mission\'s sol)">'
+                 f'Sol date</th><th data-k title="First contact C1 and C2, local mean solar time at the site">C1 / C2 '
+                 f'(LMST)</th><th data-k title="C4 and C3, local mean solar time">C4 / C3 (LMST)</th>'
+                 if "Mars" in meta.get("times", "") else
+                 f'<th class="{on("date").strip()}" data-k title="Date of the disappearance, UT">Date</th>'
+                 '<th data-k title="Disappearance (D): time UT, limb (dark/bright), position angle PA and cusp angle CA '
+                 '(+ dark limb, - bright limb; N/S: the nearer cusp); greyed: not observable with the limits">D (UT)</th>'
+                 '<th data-k title="Reappearance (R), as D">R (UT)</th>') +
                 '<th class="num" data-k title="From D to R">Duration</th>'
                 f'<th class="num{on("mag")}" data-k title="Gaia G magnitude of the star (Hipparcos-only stars: from V '
                 f'and V-I)">Star mag</th>'
@@ -2398,7 +2429,7 @@ def to_html(events, meta):
 <title>{esc(meta['title'])}</title><style>{CSS}{FILTER_CSS}{MAP_CSS if paths or n_prev else ''}</style>{LEAFLET_TAGS if paths else ''}</head>
 <body><main>
 <h1>{esc(meta['title'])}</h1>
-<p class="sub">{len(events)} events{esc(meta['span'])} · {esc(meta['observer'])} · times in UT · generated {esc(meta['generated'])} · {n_kml} map file{'s' if n_kml != 1 else ''}</p>
+<p class="sub">{len(events)} events{esc(meta['span'])} · {esc(meta['observer'])} · {esc(meta.get('times', 'times in UT'))} · generated {esc(meta['generated'])} · {n_kml} map file{'s' if n_kml != 1 else ''}</p>
 {info_html(meta.get("info"))}{f'<p class="sqlnote">{esc(meta["sql"])}</p>' if meta.get("sql") else ''}
 {table}
 <details class="notesbox" id="pyonotes" open><summary>Columns and marks explained</summary>
@@ -2421,7 +2452,7 @@ def to_html(events, meta):
 
 def to_markdown(events, meta):
     out = [f"# {meta['title']}", "",
-           f"{len(events)} events{meta['span']} · {meta['observer']} · times in UT · generated {meta['generated']}", ""]
+           f"{len(events)} events{meta['span']} · {meta['observer']} · {meta.get('times', 'times in UT')} · generated {meta['generated']}", ""]
     out += [f"- **{k}:** {v}" for k, v in (meta.get("info") or [])] + ([""] if meta.get("info") else [])
     out += ["| Asteroid | Event time (UT) | Star mag (G) | Mag drop | Max dur (s) | Altitude | Moon dist | Shadow dist | Chance | Calc (s) | Files |",
             "|---|---|---:|---:|---:|---|---|---:|---:|---:|---|"]
@@ -2568,6 +2599,12 @@ def main(argv=None):
     observer = f"observer {abs(lat):.4f}°{'N' if lat >= 0 else 'S'} {abs(lon):.4f}°{'E' if lon >= 0 else 'W'}" \
         if lat is not None and lon is not None else "observer position not set"
     run = read_last_run(a.csv)
+    times_label = "times in UT"
+    if run and (run.get("site") or {}).get("body") == "mars":    # a site on Mars: Mars time only (mars.py)
+        times_label = "times in Mars local mean solar time (LMST)"
+        sols = [int(float(e["rec"]["mars_sol_date"])) for e in events if str((e.get("rec") or {}).get("mars_sol_date")
+                                                                             or "").strip() not in ("", "None")]
+        span = f" from Mars Sol Date {min(sols)} to {max(sols)}" if sols else span
     if run and run.get("site"):                                  # the run's site wins over the current config
         lat, lon = run["site"]["lat"], run["site"]["lon"]
         observer = f"site {run['site']['name']}"
@@ -2584,7 +2621,7 @@ def main(argv=None):
                           "PySyzygos lunar occultations, anywhere on Earth" if layout == "moon" and (run or {}).get("scope") == "earth" else
                           "PySyzygos lunar occultations" if layout == "moon"
                           else "PySyzygos asteroid occultation events")
-    meta = dict(title=a.title, layout=layout, transits=(run or {}).get("kind") == "transit", span=span, sort=a.sort, sql=sql_note, info=header_info(run, lat, lon), observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
+    meta = dict(times=times_label, title=a.title, layout=layout, transits=(run or {}).get("kind") == "transit", span=span, sort=a.sort, sql=sql_note, info=header_info(run, lat, lon), observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
                 paths=paths, tiles=a.tile_url, obs=[lat, lon] if lat is not None and lon is not None else None,
                 site_name=((run or {}).get("site") or {}).get("name", ""),
                 equipment=(run or {}).get("site") or {},

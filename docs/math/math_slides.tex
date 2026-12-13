@@ -1592,11 +1592,12 @@
 \begin{frame}{From Mars: Phobos and Deimos across the Sun}\slideid{MA}
   \footnotesize\tightdisplays
   A site on Mars: planetocentric $\phi, \lambda$ (east), height $h$ above the IAU ellipsoid ($a = 3396.19$, $c = 3376.20$\,km),
-  body-fixed frame IAU\_MARS; Mars, Phobos, Deimos from NAIF's mar099. Contacts as TR.2 with the moon in front. Mars time
+  body-fixed frame IAU\_MARS; Mars, Phobos, Deimos from NAIF's mar099. Contacts as TR.2 with the moon in front. Events in Mars time only
   (Allison \& McEwen 2000, Mars24) and the local true solar time from the Sun's hour angle:
   \[
     \tcbhighmath{\mathrm{MSD} = \frac{\mathrm{JD_{TT}} - 2405522.0028779}{1.0274912517},\qquad
-    \mathrm{LMST} = 24\,\mathrm{MSD} + \frac{\lambda}{15^\circ} \bmod 24\,\mathrm{h}}
+    \mathrm{MTC} = 24\,\mathrm{MSD} \bmod 24\,\mathrm{h},\quad
+    \mathrm{LMST} = \mathrm{MTC} + \frac{\lambda}{15^\circ},\quad \text{sol date} = \Big\lfloor \mathrm{MSD} + \frac{\lambda}{360^\circ}\Big\rfloor}
     \tag{MA.1}
   \]
   \[

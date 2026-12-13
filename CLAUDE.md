@@ -840,8 +840,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   IAU_MARS on a 30-s grid from hourly samples + Mars' rate, vectorized ray-annulus test) -> `approaches` (geometric
   10-s pass, then moonbodies.closest) -> moonbodies.solve(front=PHOBOS) twice (radius `outline_km` MA.3 = sqrt(p q) of
   edlimb at et_ca) -> transit.event (transit.`front`/`pole_of`) + ev['mars'] (msd, lmst, ltst MA.1/MA.2, sol) ->
-  record fields site_body, mars_sol_date, mars_lmst, mars_ltst, mars_sol, body_outline_km (end, via
-  transit.record_fields). transit.main -> `main_mars` (no --earth, no world map KML; track_svg large-disk mode).
+  record fields site_body, mars_sol_date (site's MSD, whole), mars_sol, mars_lmst, mars_ltst, mars_mtc, mars_msd,
+  mars_c1..c4_lmst, body_outline_km (end, via transit.record_fields). User (2026-12-12): Mars events in Mars time ONLY
+  (MSD/sol/LMST/LTST/MTC, `mars.times`); only the search start is Earth UTC: report (date column 'Sol date', C1/C4
+  LMST, meta 'times', span in MSD), Track picture (LMST marks in whole Mars seconds, `MARS_S`), CLI; UTC (SCET) stays
+  in the record for sorting/db. transit.main -> `main_mars` (no --earth, no world map KML; track_svg large-disk mode).
   `mars.refuse(site, what)` exits 2 in search (import), pick main, lunar main. report header_info transit branch for
   site body mars, LMST/sol in html_row_moon transit name cell; gui_bodies run_transits drops --earth for Mars.
   Checked: every published rover transit sol (VERIFICATION 9.4); open: NASA's "a little over 40 s" (sol 397) vs our

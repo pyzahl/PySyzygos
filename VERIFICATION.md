@@ -1129,20 +1129,23 @@ Chauvenet's rule).
 
 `mars.py` (2026-12-12) at a site on Mars, against the transits the rovers filmed (NASA/JPL releases give the date and
 the mission's sol; none gives a clock time). Positions: the landing sites (Perseverance 18.4447 N, 77.4508 E) and, for
-Curiosity in 2019, 4.73 S 137.38 E (Glen Torridon); NAIF mar099; sols counted from the landing's local sol.
+Curiosity in 2019, 4.73 S 137.38 E (Glen Torridon); NAIF mar099; sols counted from the landing's local sol (MSD at the
+site's longitude: Mars24).
 
-| Rover, event | Published | Found (UTC at Mars) | Sol | C1-C4 |
-|---|---|---|---|---|
-| Curiosity, Deimos | sol 2350, 2019-03-17 | 2019-03-17 18:04:29 | 2350 | 102.1 s |
-| Curiosity, Phobos | sol 2359, 2019-03-26 | 2019-03-27 03:44:54 | 2359 | 31.0 s |
-| Perseverance, Phobos | sol 397, 2022-04-02, "a little over 40 seconds" | 2022-04-02 10:54:31 | 397 | 34.0 s |
-| Perseverance, Phobos | sol 1056, 2024-02-08 | 2024-02-08 11:48:35 | 1056 | 33.6 s |
-| Perseverance, Phobos | sol 1285, 2024-09-30 | 2024-09-30 23:42:23 | 1285 | 30.3 s |
-| Perseverance, Phobos | sol 1948, 2026-08-12 | 2026-08-13 04:11:03 | 1948 | 32.2 s |
+| Rover, event | Published (Earth date) | Found: sol, MSD | C1 (LMST) | C1 as UTC (SCET) | C1-C4 |
+|---|---|---|---|---|---|
+| Curiosity, Deimos | sol 2350, 2019-03-17 | sol 2350, MSD 51619 | 13:21:57.1 | 2019-03-17 18:04:29 | 101.8 s |
+| Curiosity, Phobos | sol 2359, 2019-03-26 | sol 2359, MSD 51628 | 17:00:06.5 | 2019-03-27 03:44:55 | 30.8 s |
+| Perseverance, Phobos | sol 397, 2022-04-02, "a little over 40 seconds" | sol 397, MSD 52701 | 08:20:22.6 | 2022-04-02 10:54:30 | 33.8 s |
+| Perseverance, Phobos | sol 1056, 2024-02-08 | sol 1056, MSD 53360 | 06:29:24.0 | 2024-02-08 11:48:34 | 34.3 s |
+| Perseverance, Phobos | sol 1285, 2024-09-30 | sol 1285, MSD 53589 | 11:09:59.0 | 2024-09-30 23:42:23 | 29.6 s |
+| Perseverance, Phobos | sol 1948, 2026-08-12 | sol 1948, MSD 54252 | 10:13:44.6 | 2026-08-13 04:11:02 | 31.8 s |
 
-Every published sol has its transit, and no other on those sols. Curiosity's sol 2359 transit and Perseverance's sol
+Heights 0 on the IAU ellipsoid (Jezero lies ~2.5 km below it, Gale ~4.5 km: a few tenths of a second). The program
+shows Mars time only (sol date, LMST); the UTC column (spacecraft event time: the moment at Mars on Earth's clock) is
+here to set the rows beside NASA's Earth dates. Every published sol has its transit, and no other on those sols. Curiosity's sol 2359 transit and Perseverance's sol
 1948 transit fall on the next UTC day: the releases give US dates. Open: NASA's "a little over 40 seconds" on sol 397
-against our 34.0 s. Our duration follows from Phobos' motion against the surface (1.47 km/s, ~44"/s at the 6,900 km
+against our 33.8 s. Our duration follows from Phobos' motion against the surface (1.47 km/s, ~44"/s at the 6,900 km
 range) plus the Sun's westward motion across the sky (~15"/s), together ~57"/s across a chord of ~1,940". The
 camera's frame times (PDS Mastcam-Z) would settle it.
 

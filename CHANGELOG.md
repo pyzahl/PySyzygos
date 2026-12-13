@@ -13,8 +13,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   OpenPlanetaryMap) marks a site as one on Mars (site key `body: "mars"`; planetocentric latitude, east longitude,
   height above the IAU ellipsoid). Planets & Moons > "Transits of the Sun" (`pysyzygos transits`) then lists Phobos and
   Deimos crossing the Sun at it: C1-C4 with light times from the site, each moon as the circle of equal area to its
-  outline seen from there, Mars' local mean and true solar time, and for landers the mission's sol (site key
-  `landing_utc`). The Track picture shows Phobos at its true size (about half the Sun). NAIF's mar099s.bsp (64 MB,
+  outline seen from there. Times in Mars time only (NASA's Mars24 definitions; only the search window starts at an
+  Earth UTC date): the site's Mars Sol Date, the mission's sol for landers (site key `landing_utc`), each contact in
+  local mean solar time (LMST), and at greatest transit also local true solar time (LTST) and Coordinated Mars Time
+  (MTC). The records keep the UTC instants (spacecraft event time). The Track picture shows Phobos at its true size (about half the Sun). NAIF's mar099s.bsp (64 MB,
   1995-2050) is downloaded on first use; mar099.bsp (1600-2600) is used if present. Checked against the transits the
   rovers filmed: Curiosity sols 2350 (Deimos) and 2359, Perseverance sols 397, 1056, 1285 and 1948 all have their
   transit (VERIFICATION 9.4; math slide MA). A year takes ~6 s.

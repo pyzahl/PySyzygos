@@ -16,8 +16,14 @@ cratered outlines (shape models) are not modelled: contact times carry ~0.5 s fr
 The scan: the line from the site toward the Sun must pass the moon's orbit (an annulus around Mars' equator, sized
 from the moon's positions over the window): a vectorized test on a 30-s grid with the Sun's direction and Mars'
 rotation from hourly samples; only there the exact separation is followed (10 s) and moonbodies.solve finds the
-contacts. Mars time: Mars Sol Date, local mean solar time (Allison & McEwen 2000, Mars24) and local true solar time
-(the Sun's hour angle).
+contacts.
+
+Times: everything about an event is given in Mars time (only the search window starts at an Earth UTC date): the site's
+Mars Sol Date (MSD, a running sol count like the Julian Day; changes at local mean midnight), the mission's sol for
+landers, local mean solar time (LMST) of each contact, and at greatest transit also local true solar time (LTST, the
+Sun's hour angle) and Coordinated Mars Time (MTC, the mean solar time at the prime meridian): NASA's Mars24
+definitions (Allison & McEwen 2000). The records keep the UTC instants too (SCET: the moment at Mars on Earth's
+clock; seen on Earth one light time later).
 
 Import-safe: SPICE is passed in.
 """
@@ -143,6 +149,19 @@ def msd(spice, et):
     return (jd_tt - 2405522.0028779) / 1.0274912517
 
 
+MARS_S = 1.0274912517            # SI seconds per Mars second (a sol = 24 Mars hours = 88,775.244 s)
+
+
+def mtc_h(spice, et):
+    """Coordinated Mars Time (hours): the mean solar time at Mars' prime meridian (Airy-0)."""
+    return (24.0 * msd(spice, et)) % 24.0
+
+
+def sol_date(spice, et, lon_east):
+    """The site's Mars Sol Date (whole sol, changing at local mean midnight)."""
+    return int(math.floor(msd(spice, et) + lon_east / 360.0))
+
+
 def lmst_h(spice, et, lon_east):
     """Local mean solar time (hours) at the east longitude lon_east (deg)."""
     return (24.0 * msd(spice, et) + lon_east / 15.0) % 24.0
@@ -164,9 +183,23 @@ def ltst_h(obs, et, sun):
     return (12.0 + lunar.wrap180(obs.lon - lon_sun) / 15.0) % 24.0
 
 
-def hms(h):
-    s = int(round(h * 3600.0)) % 86400
-    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+def hms(h, decimals=0):
+    """hh:mm:ss (decimals: of the second) of a time of day in hours."""
+    k = 10 ** decimals
+    s = int(round(h * 3600.0 * k)) % (86400 * k)
+    out = f"{s // (3600 * k):02d}:{s // (60 * k) % 60:02d}:{s // k % 60:02d}"
+    return out + (f".{s % k:0{decimals}d}" if decimals else "")
+
+
+def times(spice, obs, ev, landing_utc=None):
+    """The event's Mars times (ev['mars']): the site's sol date, the mission's sol, LMST of each contact (0.1 s), and
+    at greatest transit LMST, LTST, MTC and the Mars Sol Date."""
+    b, et = ev["body"], ev["et_ca"]
+    lon = obs.lon
+    return dict(msd=msd(spice, et), sol_date=sol_date(spice, et, lon), sol=sol(spice, et, lon, landing_utc),
+                lmst=hms(lmst_h(spice, et, lon), 1), ltst=hms(ltst_h(obs, et, obs.target("SUN", et)), 1),
+                mtc=hms(mtc_h(spice, et), 1),
+                contacts={k: hms(lmst_h(spice, b[k][0], lon), 1) for k in ("c1", "c2", "c3", "c4") if b[k][0] is not None})
 
 
 # ----------------------------------------------------------------------------------------------- sizes
@@ -305,10 +338,7 @@ def search(spice, obs, et0, et1, r_sun, targets=tuple(MOONS), log=print, keep_al
                     continue
                 if any(abs(e["et_ca"] - ev["et_ca"]) < 60.0 and e["body"]["target"] == target for e in out):
                     continue
-                et = sol_["et_ca"]
-                S = obs.target("SUN", et)
-                ev["mars"] = dict(msd=msd(spice, et), lmst=hms(lmst_h(spice, et, obs.lon)), ltst=hms(ltst_h(obs, et, S)),
-                                  sol=sol(spice, et, obs.lon, landing_utc), outline_km=(p, q), r_eq_km=r_eq)
+                ev["mars"] = dict(times(spice, obs, ev, landing_utc), outline_km=(p, q), r_eq_km=r_eq)
                 out.append(ev)
         log(f"{m['name']}: {len(out) - n0} transits ({len(wins)} windows scanned)")
     out.sort(key=lambda e: e["D"]["et"])
@@ -320,8 +350,11 @@ def record_fields(ev):
     m = ev.get("mars")
     if not m:
         return {}
-    return dict(site_body="mars", mars_sol_date=round(m["msd"], 5), mars_lmst=m["lmst"], mars_ltst=m["ltst"],
-                mars_sol=m["sol"], body_outline_km=[round(x, 2) for x in m["outline_km"]])
+    c = m.get("contacts") or {}
+    return dict(site_body="mars", mars_sol_date=m.get("sol_date"), mars_sol=m["sol"], mars_lmst=m["lmst"],
+                mars_ltst=m["ltst"], mars_mtc=m.get("mtc", ""), mars_msd=round(m["msd"], 5),
+                mars_c1_lmst=c.get("c1", ""), mars_c2_lmst=c.get("c2", ""), mars_c3_lmst=c.get("c3", ""),
+                mars_c4_lmst=c.get("c4", ""), body_outline_km=[round(x, 2) for x in m["outline_km"]])
 
 
 def refuse(site, what):

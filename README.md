@@ -1791,7 +1791,8 @@ Windows of up to 100 years are allowed (planets and eclipses: a few seconds per 
 the Sun"): the four contacts at the site or the Earth's center, a picture of the track across the Sun and a world map
 of where it is seen. **From Mars**: give a site the Planet "Mars" in the Site tab (or add the rovers' landing sites:
 System tab, Reference stations); the same search then lists Phobos and Deimos crossing the Sun at it, with the Mars
-local times and the mission's sol (checked against the transits Curiosity and Perseverance filmed). Command line:
+local times (Mars Sol Date, the mission's sol, local mean and true solar time, Coordinated Mars Time; NASA's Mars24
+definitions; only the search start is an Earth date) (checked against the transits Curiosity and Perseverance filmed). Command line:
 `pysyzygos moon ...` and `pysyzygos transits ...` (see "The core command-line
 tools"). Details, conventions and every check: [MOON.md](MOON.md), the user manual's chapter on the Moon tab, and
 VERIFICATION.md sections 7 and 9 (against NASA's eclipse and transit catalogs, NASA's 1999 eclipse bulletin at 1,469

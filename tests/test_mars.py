@@ -55,7 +55,9 @@ et = 4.5 * 86400.0 + 64.184 - 43200.0 + 43200.0               # JD_TT 2451549.50
 assert abs(M.msd(sp, et) - 44795.99976) < 2e-5, M.msd(sp, et)
 assert M.hms(M.lmst_h(sp, et, 0.0)) == "23:59:39", M.hms(M.lmst_h(sp, et, 0.0))
 assert M.hms(M.lmst_h(sp, et, 15.0)) == "00:59:39"            # one hour per 15 deg east
-assert M.hms(25.5) == "01:30:00"
+assert M.hms(25.5) == "01:30:00" and M.hms(1.5, 1) == "01:30:00.0"
+assert M.hms(23.999999, 1) == "00:00:00.0"                     # (rounds over midnight)
+assert M.hms(M.mtc_h(sp, et)) == "23:59:39" and M.sol_date(sp, et, 0.0) == 44795
 
 # sols: the landing's local sol is sol 0; one Mars sol (88,775.244 s) later sol 1
 land = "2021-02-18T20:55:00"
@@ -110,10 +112,13 @@ assert "needs a site on Earth" in out.getvalue()
 M.refuse({"lat": 1.0}, "The pick")                            # an Earth site: nothing happens
 
 # record fields at the end of a transit record
-ev = dict(mars=dict(msd=54703.0637612, lmst="06:41:37", ltst="07:20:48", sol=2399, outline_km=(11.623, 9.271), r_eq_km=10.4))
+ev = dict(mars=dict(msd=54703.0637612, sol_date=54703, lmst="06:41:37.0", ltst="07:20:48.2", mtc="01:31:48.8", sol=2399,
+                    contacts=dict(c1="06:41:20.2", c4="06:41:53.7"), outline_km=(11.623, 9.271), r_eq_km=10.4))
 f = M.record_fields(ev)
-assert f == dict(site_body="mars", mars_sol_date=54703.06376, mars_lmst="06:41:37", mars_ltst="07:20:48",
-                 mars_sol=2399, body_outline_km=[11.62, 9.27]), f
+assert f == dict(site_body="mars", mars_sol_date=54703, mars_sol=2399, mars_lmst="06:41:37.0", mars_ltst="07:20:48.2",
+                 mars_mtc="01:31:48.8", mars_msd=54703.06376, mars_c1_lmst="06:41:20.2", mars_c2_lmst="",
+                 mars_c3_lmst="", mars_c4_lmst="06:41:53.7", body_outline_km=[11.62, 9.27]), f
+assert M.hms(6.6936, 1) == "06:41:37.0"
 assert M.record_fields({}) == {}
 
 # the track picture of a large disk (Phobos): contacts as dashed outlines, Mars time line, seconds in the marks
@@ -125,7 +130,8 @@ d = dict(name="Phobos", date="2027-11-19", site="P", ratio=0.41, diam=545.0, sep
                 for i, k in enumerate(("C1", "C2", "greatest", "C3", "C4"))],
          mars=ev["mars"])
 svg = T.track_svg(d)
-assert svg.count('stroke-dasharray="4 3"') == 4 and "local mean solar time 06:41:37" in svg and "sol 2399" in svg
+assert svg.count('stroke-dasharray="4 3"') == 4 and "LMST 06:41:37.0" in svg and "MTC 01:31:48.8" in svg
+assert "mission sol 2399" in svg and "local mean solar time" in svg and " UT" not in svg
 assert "34.4 s from C1 to C4" in svg and "Mars' north up" in svg and "geocentric" not in svg
 assert T.front("M:Phobos")["spice"] == "PHOBOS" and T.front("P:Venus")["spice"] == "VENUS"
 
@@ -134,6 +140,6 @@ from pysyzygos import report
 run = dict(kind="transit", version="x", run_utc="2026-12-13T00:00:00", window_start="2026-12-13", window_days=365.0,
            window_years=1, events=1, limits={}, site=dict(name="P", lat=18.4, lon=77.4, ele=0.0, body="mars"))
 info = dict(report.header_info(run, 18.4, 77.4))
-assert "on Mars" in info["Site"] and "Phobos and Deimos" in info["Transits"]
+assert "on Mars" in info["Site"] and "Phobos and Deimos" in info["Transits"] and "Mars Sol Date" in info["Times"]
 
 print("test_mars: all passed")

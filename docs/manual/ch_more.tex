@@ -58,8 +58,12 @@ A site can be on Mars: set \gui{Planet} to Mars in \tab{Site} (beside the coordi
 landing sites of Perseverance, Curiosity, Zhurong, InSight, Opportunity and Spirit under \tab{System}, \gui{Reference
 stations}. Latitude and east longitude are planetocentric, as the rovers' positions are published; the height is above
 the IAU ellipsoid. With such a site selected, \gui{Search transits} lists Phobos and Deimos crossing the Sun (Phobos:
-about half the Sun's size, some 30\,s; Deimos: a small dot, up to two minutes), with Mars' local mean and true solar time
-and, for the landers, the mission's sol. The times are UTC at Mars; on Earth the pictures arrive one light time later.
+about half the Sun's size, some 30\,s; Deimos: a small dot, up to two minutes). Everything about these events is in Mars
+time, as NASA defines it (Mars24); only the search's \gui{Start (UTC date)} is an Earth date. The date is the site's
+\emph{Mars Sol Date} (MSD, a running count of sols like the Julian Day, changing at local midnight), for landers also the
+mission's sol; the contacts are in local mean solar time (LMST), and the greatest transit also in local true solar time
+(LTST, the Sun's hour angle) and Coordinated Mars Time (MTC, the mean solar time at Mars' prime meridian). Durations are
+in SI seconds (a Mars second is 1.0275\,s).
 Each moon is taken as the circle of equal area to its outline seen from the site; its cratered shape is not modelled,
 which leaves about half a second in the contact times. The other searches (pick, search, Moon) need a site on Earth and
 say so. Checked against the transits the rovers filmed: every published sol has its transit (\file{VERIFICATION.md},
