@@ -185,6 +185,10 @@ def pick_shown(r, targets):
     if str(r.get("D_est")).lower() == "true":                        # size from H only (see the report note)
         s["name"] = f"{r.get('name', '')} *"
     s["target"] = "✓" if str(r.get("number")) in targets else ""
+    try:                                                             # the pick's estimate (screen.chance; 1.10.3+)
+        s["chance"] = f"{100 * float(r['chance']):.0f} %" if r.get("chance") not in (None, "") else ""
+    except ValueError:
+        s["chance"] = ""
     if str(r.get("star") or "").startswith("-"):                     # bright-star add-on: -HIP, shown by its name
         from pysyzygos import brightstars
         s["star"] = brightstars.star_name(str(r["star"])[1:].split(".")[0])

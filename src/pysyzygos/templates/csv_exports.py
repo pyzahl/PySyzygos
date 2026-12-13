@@ -58,7 +58,7 @@ EXPORTS = {
         ("Added (UT)", "added"),
     ],
     # Pick tab (saved pick). Names: target (✓ = a search target), number, name, H, utc, star_mag, drop, dur_s,
-    # mag_margin, miss_km, star_alt
+    # mag_margin, miss_km, star_alt, chance
     "pick": [
         ("Target", "target"),
         ("#", "number"),
@@ -71,5 +71,6 @@ EXPORTS = {
         ("Margin", "mag_margin"),
         ("Miss (km)", "miss_km"),
         ("Alt", "star_alt"),
+        ("Chance", "chance"),
     ],
 }

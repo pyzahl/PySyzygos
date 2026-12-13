@@ -43,7 +43,9 @@ def panel(pg):
             from pysyzygos.picks import SORT_NAMES
             pg.p_sort = ui.select(dict(SORT_NAMES), value="mag", label="Rank by").classes("w-44").tooltip(
                 "Which asteroids make the target list (the best 'Targets (top)'), each by its best event: brightest "
-                "star, date, observability margin, magnitude drop (largest), longest duration, highest star")
+                "star, date, observability margin, magnitude drop (largest), longest duration, highest star, highest "
+                "chance (the shadow covering the site: the pick's rough estimate from the miss distance, the nominal "
+                "size and a typical path uncertainty; the search gives the exact one)")
             pg.p_pre = ui.select(dict(PRE_FIXED), value="auto", label="Asteroids").classes("w-80").tooltip(
                 "auto: if a pre-screen fits (its region holds the site, its window this pick's window, its limits "
                 "are as loose), only its asteroids are screened: the same events, much faster; else all. "
@@ -182,7 +184,7 @@ def panel(pg):
         cols = [dict(name=k, label=lbl, field=k, sortable=True, align="left") for k, lbl in
                 (("target", "Target"), ("number", "#"), ("name", "Asteroid"), ("H", "H"), ("utc", "UT"),
                  ("star_mag", "G"), ("drop", "Drop"), ("dur_s", "Dur (s)"), ("mag_margin", "Margin"),
-                 ("miss_km", "Miss (km)"), ("star_alt", "Alt"))]
+                 ("miss_km", "Miss (km)"), ("star_alt", "Alt"), ("chance", "Chance"))]
         with resizable_box("pick", 55, scroll=True):                # drag the corner to resize (remembered)
             pg.p_table = ui.table(columns=cols, rows=[], row_key="key", pagination=0).classes("w-full").props(
                 "flat dense")

@@ -234,6 +234,7 @@ def ground_scale(v_rel_xy, star_dir, up):
     return float(1.0 / np.sqrt(q)) if q > 1.0 / 3600.0 else float("nan")
 
 
+# Math: CA.4 (slide CA): the chance of being in the shadow, normal path error across the track.
 def site_probability(miss_km, r_km, sigma1_km):
     """Chance (0-1) that the shadow covers a site miss_km from the predicted centre line. The shadow covers +/- r_km
     across the track; the path itself is uncertain across the track with a normal error of sigma1_km (1 sigma).

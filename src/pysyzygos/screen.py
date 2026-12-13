@@ -43,6 +43,17 @@ def load_kernels(spice, folder="."):
         spice.furnsh(p)
 
 
+# Math: CA.4 (slide CA): the chance that the shadow covers the site (as paths.site_probability).
+def chance(miss_km, r_km, sigma1_km):
+    """Chance (0-1) that a shadow of half-width r_km covers a site miss_km from the predicted center line, with a
+    normal path error sigma1_km across the track (the formula of paths.site_probability; the pick's ranking)."""
+    d, r = abs(float(miss_km)), float(r_km)
+    if not sigma1_km or sigma1_km <= 0:
+        return 1.0 if d <= r else 0.0
+    phi = lambda x: 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+    return max(0.0, min(1.0, phi((r - d) / sigma1_km) - phi((-r - d) / sigma1_km)))
+
+
 # ----------------------------------------------------------------------------------------------- detection model
 def owc_limit(dur_s, opt):
     """OWC's General Observability Criterion: an event is observable if
@@ -256,6 +267,8 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
                 margin = float(owc_limit(dur_hi, opt)) - m_s
                 if drop < opt["min_drop"] or margin <= 0:
                     continue
+                sig = reach.sigma1_estimate_km(float(np.interp(t[q], ets, delta[k])), row.get("group"), row.get("a"),
+                                               row.get("sig1"), row["number"])
                 events.append(dict(number=row["number"], spkid=row.get("spkid"), name=row["name"], H=row["H"], et=float(t[q]),
                                    star=int(sdf.source_id.iloc[cands.star.iloc[q]]), star_mag=m_s, star_ra=float(ra[q]),
                                    star_dec=float(de[q]), m_ast=m_a, drop=drop, dur_s=dur, dur_max_s=dur_hi,
@@ -263,7 +276,8 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
                                    D_est=row.get("D_est", False), speed_kms=float(vrel[q]), miss_km=float(miss[q]),
                                    inside=bool(miss[q] <= row["D_km"] / 2), star_alt=star_alt, sun_alt=sun_alt,
                                    mag_margin=margin, cc=row.get("cc"),
-                                   star_kind=int(kinds[cands.star.iloc[q]]), star_ruwe=float(ruwes[cands.star.iloc[q]])))
+                                   star_kind=int(kinds[cands.star.iloc[q]]), star_ruwe=float(ruwes[cands.star.iloc[q]]),
+                                   sigma_km=sig, chance=chance(float(miss[q]), row["D_km"] / 2, sig)))
         if progress:
             progress(min(c0 + chunk, len(rows)), len(rows), len(events), n_searched)
     return events

@@ -1051,7 +1051,13 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   asteroids. CLI `picks retarget PY --top --sort`. tests/test_pick_retarget.py. Rankings (same day): + duration (dur_s, longest first), alt (star_alt,
   highest first); SORT_NAMES = the GUI Rank by labels. "Add to target list" (same day, user: combine rankings): retarget(merge=True)
   keeps the .py's target lines verbatim and appends the new top N not yet in it; meta rankings [[sort, top], ...],
-  sort 'mag+duration+...'; a plain rebuild resets rankings; CLI --add.
+  sort 'mag+duration+...'; a plain rebuild resets rankings; CLI --add. Rank "chance" (same day, user: quick scouting):
+  screen.screen events + sigma_km (`reach.sigma1_estimate_km`: main belt `main_sigma_mas(number)` = MAIN_SIGMA_MAS
+  medians by number (Horizons across-track, 712 results of the user's db: <50k 3, <100k 5, <200k 15, <400k 43,
+  <700k 60, else 64 mas) x distance; PICK_SIGMA_MAS 200 made chance useless (83-km Rhoda 162 km off ranked first);
+  else the table value as is, else NEAR/FAR) + chance (`screen.chance` = paths.site_probability's formula, CA.4, nominal D_km/2);
+  pick CSV columns sigma_km, chance (end); SORT_ASC may be a list per key (chance desc, star_mag asc); retarget refuses
+  'chance' for older CSVs; Pick table/CSV export column Chance (exports.pick_shown).
 - Results tab target buttons (2026-12-03, user: re-run found events with DR3 vs DR4): `pg.res_targets(to_search)`
   from pg.shown_keys(pg.frame) (event keys 'target|utc', filter + order; binary bodies 617+P -> 617) -> clipboard
   (navigator.clipboard in secure contexts, else textarea + execCommand: server mode over http) or pg.s_targets +

@@ -105,6 +105,34 @@ def allowance_km(n, delta_km, group=None, a_au=None, table_sigma1_km=None):
     return n * (FAR_SIGMA_KM if is_far(a_au, group) else NEAR_SIGMA_KM) + 0.0 * d
 
 
+# Typical 1-sigma path uncertainty across the track of numbered main-belt asteroids (mas), by number: medians of
+# Horizons' values in 712 search results (2026-10..12; numbered asteroids are observed longer the lower the number).
+# For the pick's chance ranking only; the pick's reach keeps the safe PICK_SIGMA_MAS.
+MAIN_SIGMA_MAS = ((50000, 3.0), (100000, 5.0), (200000, 15.0), (400000, 43.0), (700000, 60.0), (None, 64.0))
+
+
+def main_sigma_mas(number):
+    """The typical across-track 1 sigma (mas) of a numbered main-belt asteroid (MAIN_SIGMA_MAS)."""
+    try:
+        n = int(number)
+    except (TypeError, ValueError):
+        return MAIN_SIGMA_MAS[-1][1]
+    return next(s for lim, s in MAIN_SIGMA_MAS if lim is None or n < lim)
+
+
+def sigma1_estimate_km(delta_km, group=None, a_au=None, table_sigma1_km=None, number=None):
+    """The pick's estimate of an asteroid's 1-sigma path uncertainty across the track (km) for its chance ranking:
+    main belt the typical value for its number (MAIN_SIGMA_MAS) at the distance; else the sigma table's value as it
+    is (not TABLE_FACTOR x), else NEAR_SIGMA_KM / FAR_SIGMA_KM. Rough (no orbit covariance in the pick); the search
+    takes Horizons' own."""
+    import math
+    if is_main(group, a_au) and not is_far(a_au, group):
+        return main_sigma_mas(number) * math.pi / 648000000.0 * float(delta_km)
+    if table_sigma1_km is not None and table_sigma1_km == table_sigma1_km and table_sigma1_km > 0:
+        return float(table_sigma1_km)
+    return float(allowance_km(1, delta_km, group, a_au, None))
+
+
 def pick_widening_km(n, delta_km, far=False):
     """The pick's widening (km) at the asteroid's distance delta_km: n x PICK_SIGMA_MAS there, capped; for a far
     asteroid n x FAR_SIGMA_KM; 0 for n 0. delta_km may be a numpy array."""

@@ -787,6 +787,12 @@
   perpendicular to its motion ($\approx 0.5\times$ Horizons' RSS). Most asteroids' $\sigma$ exceeds their shadow and the
   reach (main belt below \SI{50}{km}: 3$\sigma$ RSS median \SI{241}{km}). Screens use $\hat\sigma$: the asteroid's own
   Horizons $\sigma$ outside the main belt (table), \SI{200}{mas} at its distance in the main belt.\par}
+  \[
+    \tcbhighmath{P_{\text{site}} = \Phi\!\left(\frac{r - d_{\min}}{\sigma}\right) - \Phi\!\left(\frac{-r - d_{\min}}{\sigma}\right)}
+    \tag{CA.4}
+  \]
+  {\scriptsize The chance of being in the shadow (normal path error across the track; search: Horizons' $\sigma$; the pick's
+  ``highest chance'' ranking: $\hat\sigma$ and the nominal size).\par}
 \end{frame}
 
 \begin{frame}{Step 4: precision of the solver}\slideid{CA}

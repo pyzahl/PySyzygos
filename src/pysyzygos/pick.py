@@ -546,7 +546,7 @@ def main(argv=None):
     E = E.sort_values(SORT_KEYS[a.sort], ascending=SORT_ASC[a.sort]).reset_index(drop=True)
     cols = ["number", "name", "H", "utc", "star", "star_mag", "drop", "dur_s", "dur_max_s", "mag_margin",
             "miss_km", "inside", "star_alt", "sun_alt", "m_ast", "D_km", "D_est", "speed_kms", "cc", "star_ra",
-            "star_dec", "et", "star_kind", "star_ruwe", "class", "pha", "sats", "a_au"]   # newer columns at the end
+            "star_dec", "et", "star_kind", "star_ruwe", "class", "pha", "sats", "a_au", "sigma_km", "chance"]   # newer: at the end
     for col in ("star_kind", "star_ruwe"):
         if col not in E:
             E[col] = 0 if col == "star_kind" else float("nan")

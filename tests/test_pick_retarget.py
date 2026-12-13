@@ -37,6 +37,17 @@ rows = [dict(number="1", dur_s="0.5", star_alt="20"), dict(number="2", dur_s="2.
 assert [r["number"] for r in P.ranked(rows, "duration")[1]] == ["2", "3", "1"]         # longest first
 assert [r["number"] for r in P.ranked(rows, "alt")[1]] == ["2", "3", "1"]              # highest first (2 at 80 deg)
 assert P.ranked(rows, "alt")[1][0]["star_alt"] == "80"
+rows = [dict(number="1", chance="0.2", star_mag="9"), dict(number="2", chance="", star_mag="5"),
+        dict(number="3", chance="0.9", star_mag="12"), dict(number="4", chance="0.2", star_mag="7")]
+assert [r["number"] for r in P.ranked(rows, "chance")[1]] == ["3", "4", "1", "2"]      # ties: brighter first; old picks: last
+from pysyzygos import screen as S, reach as RC
+assert abs(S.chance(0.0, 5.0, 5.0) - 0.6827) < 1e-4 and S.chance(10.0, 5.0, 0) == 0.0 and S.chance(3.0, 5.0, None) == 1.0
+assert abs(S.chance(-20.0, 5.0, 10.0) - S.chance(20.0, 5.0, 10.0)) < 1e-15
+assert RC.main_sigma_mas(13904) == 3.0 and RC.main_sigma_mas(185693) == 15.0 and RC.main_sigma_mas(900000) == 64.0
+assert RC.main_sigma_mas(None) == 64.0
+assert abs(RC.sigma1_estimate_km(2.0e8, "main", 2.7, 80.0, 13904) - 2.909) < 0.001       # main: by number, not table
+assert RC.sigma1_estimate_km(9.0e8, "trojan", 5.2, 120.0) == 120.0                     # the table's value as it is
+assert RC.sigma1_estimate_km(9.0e8, "trojan", 5.2) == RC.NEAR_SIGMA_KM
 
 n, total, added = P.retarget(py, 3, "mag")
 assert (n, total, added) == (3, 4, 3)

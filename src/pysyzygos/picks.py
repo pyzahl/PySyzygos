@@ -21,10 +21,11 @@ HEADER = re.compile(r"^# events (\d{4}-\d\d-\d\d) \+ ([\d.]+) d, site ([^,]+),",
 
 
 SORT_KEYS = {"mag": ["star_mag", "et"], "date": ["et"], "margin": ["mag_margin"], "drop": ["drop"],   # pick --sort
-             "duration": ["dur_s"], "alt": ["star_alt"]}
-SORT_ASC = {"mag": True, "date": True, "margin": False, "drop": False, "duration": False, "alt": False}
+             "duration": ["dur_s"], "alt": ["star_alt"], "chance": ["chance", "star_mag"]}
+SORT_ASC = {"mag": True, "date": True, "margin": False, "drop": False, "duration": False, "alt": False,
+            "chance": [False, True]}
 SORT_NAMES = {"mag": "brightest star", "date": "date", "margin": "observability margin", "drop": "magnitude drop",
-              "duration": "longest duration", "alt": "highest star"}
+              "duration": "longest duration", "alt": "highest star", "chance": "highest chance"}
 
 
 def _safe(site):
@@ -312,12 +313,13 @@ def ranked(rows, sort="mag"):
     """The events (CSV rows) in pick.py's order for sort (its SORT_KEYS; missing values last), and the asteroids in
     that order, each once (its best event)."""
     keys, asc = SORT_KEYS[sort], SORT_ASC[sort]
+    ups = list(asc) if isinstance(asc, (list, tuple)) else [asc] * len(keys)   # (one direction per key, as pandas)
 
     def key(r):
         out = []
-        for k in keys:
+        for k, up in zip(keys, ups):
             v = _num(r.get(k))
-            out.append((v != v, v if asc or v != v else -v))
+            out.append((v != v, v if up or v != v else -v))
         return out
     rows = sorted(rows, key=key)                          # (stable: ties keep the CSV order, as pandas' sort)
     best, seen = [], set()
@@ -340,6 +342,8 @@ def retarget(py, top, sort="mag", merge=False):
     import datetime as dt
     with open(os.path.splitext(py)[0] + ".csv", newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
+    if sort == "chance" and rows and "chance" not in rows[0]:
+        raise ValueError("this pick has no chance column (picks before 1.10.3): run the pick again to rank by chance")
     _, best = ranked(rows, sort)
     chosen = best[:max(1, int(top))]
     mod = runpy.run_path(py)

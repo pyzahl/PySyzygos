@@ -28,8 +28,15 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   the current list and adds the new top asteroids not yet in it (no duplicates), so one list can combine several
   rankings: e.g. the top 400 by brightest star, then the top 100 by longest duration and by highest star (on a real
   pick: 400 + 92 + 54). Command line: `--add`.
-- Pick: two more rankings, "longest duration" (`--sort duration`) and "highest star" (`--sort alt`), for the pick and
-  for rebuilding a target list; the Rank by list shows names instead of codes.
+- Pick: three more rankings, "longest duration" (`--sort duration`), "highest star" (`--sort alt`) and "highest
+  chance" (`--sort chance`), for the pick and for rebuilding a target list; the Rank by list shows names instead of
+  codes. The chance (new pick CSV columns `sigma_km`, `chance` at the end; Pick table column "Chance") is the pick's
+  rough estimate that the shadow covers the site: the search's formula (math slide CA.4) with the miss distance, the
+  nominal size and a typical path uncertainty: outside the main belt the sigma table's, in the main belt the median
+  of Horizons' values by number (`reach.MAIN_SIGMA_MAS`: 3 mas below 50,000 up to 64 mas above 700,000, from 712
+  search results; the pick's reach keeps its safe 200 mas). For quick scouting without searching everything: a
+  3-day pick's top events by chance were 4-5 km from small asteroids' center lines (73 %, 53 %), where the safe
+  200 mas had ranked an 83-km asteroid 162 km away first.
 - Reference stations: the landing sites of Perseverance, Curiosity, Zhurong, InSight, Opportunity and Spirit (System
   tab, group "Mars landers and rovers").
 
