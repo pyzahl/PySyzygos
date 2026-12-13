@@ -66,7 +66,8 @@ class Spice:
 
 
 comp = types.SimpleNamespace(system=lambda t: str(t).split("+")[0])
-ns = dict(config=config, os=os, json=json, time=time, datetime=datetime, np=np, spice=Spice(), components=comp)
+ns = dict(config=config, os=os, json=json, time=time, datetime=datetime, np=np, spice=Spice(), components=comp,
+          CENTER="EARTH")                                          # (search.py: the site's body, observer.py)
 exec(compile(ast.Module(code, []), SRC, "exec"), ns)
 old = time.time() - 100 * 86400                                   # any age counts here
 with open(os.path.join(cache_dir, ns["SIGMA_CACHE"]), "w") as fh:

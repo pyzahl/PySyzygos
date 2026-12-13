@@ -26,6 +26,24 @@ warnings.filterwarnings("ignore", category=erfa.ErfaWarning)
 from pysyzygos import config
 from pysyzygos import mars as _mars
 _mars.refuse(getattr(config, "site", {}), "The asteroid search")
+from pysyzygos import observer as _obs            # the observer: a site on a body's surface (observer.py)
+SITE_BODY = str((getattr(config, "site", None) or {}).get("body", "earth") if isinstance(getattr(config, "site", None),
+                                                                                       dict) else "earth").lower()
+SURFACE = _obs.surface(spice, SITE_BODY)          # the site's body: its centre, body-fixed frame and ellipsoid
+CENTER = SURFACE.center                           # SPICE name of the site's body ('EARTH')
+_SITES = {}
+
+
+def _site(obs_geo):
+    """The observer.Site of an obs_geo dict (lat, lon in radians, alt in km; optional 'body'), cached: the same
+    numbers as the search used before (np trig, explicit north)."""
+    key = (float(obs_geo["lat"]), float(obs_geo["lon"]), float(obs_geo["alt"]), obs_geo.get("body") or SITE_BODY)
+    s = _SITES.get(key)
+    if s is None:
+        if len(_SITES) > 10000:
+            _SITES.clear()
+        s = _SITES[key] = _obs.Site.from_geo(spice, obs_geo, body=key[3], north="explicit", trig="numpy")
+    return s
 from pysyzygos.paths import shadow_path, path_sigma3_km, path_error, write_shadow_kml, site_probability, height_shift_km, \
     ground_scale
 from pysyzygos import corridor
@@ -166,12 +184,11 @@ if download_kernels(-1 if LOCAL_ONLY else config.earth_pck_max_age, refresh=not 
 
 # Math: OB.1, OB.2 (slide OB): the site (WGS84, georec) turned to J2000 by R(t) = pxform.
 def observer_j2000(et, obs_geo):
-    from pysyzygos import earth                           # WGS84 (GPS) geodetic coordinates
-    itrf = spice.georec(obs_geo['lon'], obs_geo['lat'], obs_geo['alt'], earth.A_KM, earth.F)
-    return spice.pxform('ITRF93', 'J2000', et) @ itrf
+    s = _site(obs_geo)
+    return spice.pxform(s.frame, 'J2000', et) @ s.itrf
 
 def moon_info(et, star_dir, obs_geo):
-    moon_geo, _ = spice.spkpos('MOON', et, 'J2000', 'LT+S', 'EARTH')
+    moon_geo, _ = spice.spkpos('MOON', et, 'J2000', 'LT+S', CENTER)
     moon_topo = moon_geo - observer_j2000(et, obs_geo)
     sep = np.degrees(spice.vsep(moon_topo, star_dir))
 
@@ -179,7 +196,7 @@ def moon_info(et, star_dir, obs_geo):
     alpha = spice.vsep(moon_from_sun, moon_geo)              # phase angle at the Moon
     illum = 100.0 * (1 + np.cos(alpha)) / 2
 
-    sun_geo, _ = spice.spkpos('SUN', et, 'J2000', 'LT+S', 'EARTH')
+    sun_geo, _ = spice.spkpos('SUN', et, 'J2000', 'LT+S', CENTER)
     R = spice.pxform('J2000', 'ECLIPJ2000', et)
     mv, sv = R @ moon_geo, R @ sun_geo
     age = np.degrees(np.arctan2(mv[1], mv[0]) - np.arctan2(sv[1], sv[0])) % 360.0
@@ -560,9 +577,9 @@ def cached_path_error(target_id, utc):
     if best:
         out = {k: v for k, v in best[2].items() if k != "t"}
         try:                                                  # km at the target: its distance then vs now
-            d_now = np.linalg.norm(spice.spkpos(str(target_id), spice.str2et(str(utc)), 'J2000', 'CN', 'EARTH')[0])
+            d_now = np.linalg.norm(spice.spkpos(str(target_id), spice.str2et(str(utc)), 'J2000', 'CN', CENTER)[0])
             d_then = np.linalg.norm(spice.spkpos(str(target_id), spice.str2et(f"{best[1]}T00:00:00"), 'J2000', 'CN',
-                                                 'EARTH')[0])
+                                                 CENTER)[0])
             out["sigma3_km"] = float(out["sigma3_km"]) * float(d_now / d_then)
         except Exception:                                     # outside the orbit file: as cached
             pass
@@ -655,7 +672,7 @@ def motion_on_sky(target_id, et, dt=600.0):
     """(east, north) motion of the target on the sky over +-dt (radians; geocentric, astrometric): the direction of
     its path in the fundamental plane."""
     def radec(t):
-        _, ra, de = spice.recrad(spice.spkpos(str(target_id), t, 'J2000', 'CN', 'EARTH')[0])
+        _, ra, de = spice.recrad(spice.spkpos(str(target_id), t, 'J2000', 'CN', CENTER)[0])
         return ra, de
     (a0, d0), (a1, d1) = radec(et - dt), radec(et + dt)
     return ((a1 - a0 + math.pi) % (2 * math.pi) - math.pi) * math.cos(0.5 * (d0 + d1)), d1 - d0
@@ -682,7 +699,7 @@ def target_sigma1_km(target_id, et):
     utc = spice.et2utc(et, "ISOC", 0)
     if bodies.is_body(target_id):
         return float(bodies.sigma3_km(target_id)) / 3.0
-    d_km = float(np.linalg.norm(spice.spkpos(str(target_id), et, 'J2000', 'CN', 'EARTH')[0]))
+    d_km = float(np.linalg.norm(spice.spkpos(str(target_id), et, 'J2000', 'CN', CENTER)[0]))
     nu = NIMA_USED.get(components.system(target_id))
     if nu:
         pe = nima.path_error(nu["det"], utc, d_km)
@@ -720,7 +737,7 @@ def reach_widening(target_id, size, et0, et1):
     et = 0.5 * (et0 + et1)
     try:
         s1 = 1.2 * target_sigma1_km(target_id, et)
-        d_km = float(np.linalg.norm(spice.spkpos(str(target_id), et, 'J2000', 'CN', 'EARTH')[0]))
+        d_km = float(np.linalg.norm(spice.spkpos(str(target_id), et, 'J2000', 'CN', CENTER)[0]))
     except Exception as ex:                                  # never stops the search: the plain reach then
         print(f"{target_id}: reach from the {n}-sigma limit not used ({str(ex)[:120]})")
         return 0.0
@@ -1011,7 +1028,7 @@ def get_asteroid_ra_dec(target_id, utc_time, observer="EARTH", ref_frame="J2000"
 AU_KM = 149597870.7
 
 def apparent_mag_HG(et, target, H, G=0.15):
-    ast_from_earth, _ = spice.spkpos(target, et, 'J2000', 'LT', 'EARTH')
+    ast_from_earth, _ = spice.spkpos(target, et, 'J2000', 'LT', CENTER)
     ast_from_sun, _   = spice.spkpos(target, et, 'J2000', 'LT', 'SUN')
     delta = np.linalg.norm(ast_from_earth) / AU_KM
     r     = np.linalg.norm(ast_from_sun) / AU_KM
@@ -1041,10 +1058,8 @@ def besselian_offsets(et, star_vector, observer_geo, asteroid_target):
     # direction, up to ~0.6 km at the surface; found against Occult, VERIFICATION.md section 3). 'CN', no stellar
     # aberration: aberration shifts the star and the asteroid alike. Observer fixed in ITRF93 (lon/lat in radians,
     # alt in km).
-    from pysyzygos import earth                           # WGS84 (GPS) geodetic coordinates
-    obs_itrf = spice.georec(observer_geo['lon'], observer_geo['lat'],
-                            observer_geo['alt'], earth.A_KM, earth.F)
-    state, _ = spice.spkcpo(str(asteroid_target), et, 'J2000', 'OBSERVER', 'CN', obs_itrf, 'EARTH', 'ITRF93')
+    s = _site(observer_geo)                               # (observer.Site: WGS84 on the Earth)
+    state, _ = spice.spkcpo(str(asteroid_target), et, 'J2000', 'OBSERVER', 'CN', s.itrf, s.center, s.frame)
 
     d = M @ np.asarray(state[:3])
     return d[0], d[1]
@@ -1061,13 +1076,13 @@ def event_context(et, star_dir, target, r_km, m_star, m_ast):
     Earth radius + the body's radius of the Earth's centre, i.e. any part of the shadow touching the Earth)."""
     from scipy.optimize import brentq
     def geo(t):
-        return np.asarray(spice.spkpos(target, t, 'J2000', 'CN', 'EARTH')[0])
+        return np.asarray(spice.spkpos(target, t, 'J2000', 'CN', CENTER)[0])
     a = geo(et)
     dist = float(np.linalg.norm(a))
     rd = [spice.recrad(geo(t))[1:] for t in (et - 60.0, et + 60.0)]
     dra = (rd[1][0] - rd[0][0] + math.pi) % (2 * math.pi) - math.pi
     dec = (rd[0][1] + rd[1][1]) / 2
-    sun = np.asarray(spice.spkpos('SUN', et, 'J2000', 'LT+S', 'EARTH')[0])
+    sun = np.asarray(spice.spkpos('SUN', et, 'J2000', 'LT+S', CENTER)[0])
     out = dict(dist_au=dist / AU_KM,
                motion_ra_ash=math.degrees(dra * math.cos(dec)) * 3600 * 30.0,      # per 120 s -> per hour
                motion_dec_ash=math.degrees(rd[1][1] - rd[0][1]) * 3600 * 30.0,
@@ -1135,9 +1150,8 @@ def event_metrics(et, star_dir, obs_geo, target, r_km, m_star, m_ast, dt=1.0):
 
 # Math: OV.1 (slide OV): the local vertical u (geodetic normal) in J2000.
 def _up_j2000(et, obs_geo):
-    lon, lat = obs_geo['lon'], obs_geo['lat']
-    up_itrf = np.array([np.cos(lat)*np.cos(lon), np.cos(lat)*np.sin(lon), np.sin(lat)])
-    return spice.pxform('ITRF93', 'J2000', et) @ up_itrf
+    s = _site(obs_geo)
+    return spice.pxform(s.frame, 'J2000', et) @ s.up_itrf
 
 # Math: FP.3 (slide FP): k = ground / plane distance across the track, evaluated halfway between the site and the
 # center line (k changes across the track with the star's altitude; at the site alone: 0.45 % off at 100 km).
@@ -1161,15 +1175,16 @@ def ground_distance(et, star_dir, obs_geo, target_id, d_km):
     up = _up_j2000(et, obs_geo)
     c = e - (e @ up) * up                                        # horizontal: toward the center line on the ground
     c /= np.linalg.norm(c)
-    R = spice.pxform('J2000', 'ITRF93', et)
-    site = np.array(spice.georec(obs_geo['lon'], obs_geo['lat'], obs_geo['alt'], earth.A_KM, earth.F))
-    lon, lat, _ = spice.recgeo(site + R @ (c * d_km * k0 / 2.0), earth.A_KM, earth.F)
-    k1 = k_at(dict(lon=lon, lat=lat, alt=obs_geo['alt']))
+    s = _site(obs_geo)
+    R = spice.pxform('J2000', s.frame, et)
+    site = np.array(s.itrf)
+    lon, lat, _ = _obs.from_rec(spice, s.surface, site + R @ (c * d_km * k0 / 2.0))
+    k1 = k_at(dict(lon=lon, lat=lat, alt=obs_geo['alt'], body=s.body))
     return k1 if np.isfinite(k1) else k0
 
 
 def sun_alt_deg(et, obs_geo):
-    sun, _ = spice.spkpos('SUN', et, 'J2000', 'LT+S', 'EARTH')
+    sun, _ = spice.spkpos('SUN', et, 'J2000', 'LT+S', _site(obs_geo).center)
     return np.degrees(np.arcsin(_up_j2000(et, obs_geo) @ (sun / np.linalg.norm(sun))))
 
 def alt_deg(et, direction, obs_geo):
@@ -1178,10 +1193,10 @@ def alt_deg(et, direction, obs_geo):
 def az_deg(et, direction, obs_geo):
     """Azimuth (deg, from north through east) of a J2000 direction at the site: the local east and north turned to
     J2000 with the Earth's real rotation (UT1, polar motion), as alt_deg."""
-    lon, lat = obs_geo['lon'], obs_geo['lat']
-    R = spice.pxform('ITRF93', 'J2000', et)
-    east = R @ np.array([-np.sin(lon), np.cos(lon), 0.0])
-    north = R @ np.array([-np.sin(lat)*np.cos(lon), -np.sin(lat)*np.sin(lon), np.cos(lat)])
+    s = _site(obs_geo)
+    R = spice.pxform(s.frame, 'J2000', et)
+    east = R @ s.east_itrf
+    north = R @ s.north_itrf
     d = direction / np.linalg.norm(direction)
     return float(np.degrees(np.arctan2(d @ east, d @ north)) % 360.0)
 
@@ -1194,7 +1209,7 @@ def observable(et, star_dir, obs_geo, min_star_alt=config.MIN_STAR_ALT, max_sun_
 
 def window_is_observable(et0, span, obs_geo, target_id, min_star_alt=config.MIN_STAR_ALT, max_sun_alt=config.MAX_SUN_ALT, alt_margin=config.ALT_MARGIN):
     for e in (et0 - span/2, et0, et0 + span/2):
-        ast, _ = spice.spkpos(target_id, e, 'J2000', 'CN', 'EARTH')
+        ast, _ = spice.spkpos(target_id, e, 'J2000', 'CN', _site(obs_geo).center)
         if (sun_alt_deg(e, obs_geo) < max_sun_alt and
                 alt_deg(e, ast, obs_geo) > min_star_alt - alt_margin):
             return True
@@ -1301,7 +1316,7 @@ def star_test (loc = EarthLocation(lat=40.7128*u.deg, lon=-74.0060*u.deg, height
 
 def screen_stars(ra_deg, dec_deg, target, et0, span, margin_km, step=60.0):
     ets = np.arange(et0 - span/2, et0 + span/2 + step, step)
-    ast, _ = spice.spkpos(target, ets, 'J2000', 'CN', 'EARTH')      # astrometric, matches Gaia
+    ast, _ = spice.spkpos(target, ets, 'J2000', 'CN', CENTER)      # astrometric, matches Gaia
     dist = np.linalg.norm(ast, axis=1)
     u_ast = ast / dist[:, None]
     ra, dec = np.radians(ra_deg), np.radians(dec_deg)
@@ -1342,7 +1357,7 @@ def target_test(loc, event_time_utc, time_span, target_id, size, mag_lim=20.0, m
 
     idx = screen_stars(event_df[ra_col].to_numpy(), event_df[dec_col].to_numpy(),
                        target_id, et0, time_span,
-                       margin_km=6378 + r_search + config.max_shadow_dist
+                       margin_km=SURFACE.a + r_search + config.max_shadow_dist     # (6378 before 1.10.3)
                        + reach_widening(target_id, size, et0 - time_span / 2, et0 + time_span / 2))
     print (f"Pre-Screening: {idx}")
     for row in event_df.iloc[idx].itertuples(index=False):
@@ -1495,7 +1510,7 @@ def write_preview(record, target_id, stem):
         b, disks, name = bodies.parse(target_id), [], bodies.name(target_id)
         for t in [t for t in bodies.GROUPS.get(b["group"], [target_id]) if t in bodies.LOADED]:
             try:                                         # bodies of this run (their kernels are loaded)
-                v = np.asarray(spice.spkpos(bodies.parse(t)["alias"], et, 'J2000', 'CN', 'EARTH')[0])
+                v = np.asarray(spice.spkpos(bodies.parse(t)["alias"], et, 'J2000', 'CN', CENTER)[0])
                 r_km = float(np.asarray(spice.bodvcd(int(bodies.parse(t)["naif"]), "RADII", 3)[1]).max())
             except Exception:
                 continue
@@ -1528,7 +1543,7 @@ def write_preview(record, target_id, stem):
     stars = LOCAL.cone(record["star_ra"], record["star_dec"], field / 60 * 0.75, config.preview_mag_limit)
     ra, de = corridor.propagate_linear(stars, 2000.0 + et / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
     def radec(t):
-        _, a, d = spice.recrad(spice.spkpos(target_id, t, 'J2000', 'CN', 'EARTH')[0])
+        _, a, d = spice.recrad(spice.spkpos(target_id, t, 'J2000', 'CN', CENTER)[0])
         return np.degrees(a), np.degrees(d)
     # track span: about a quarter of the field, between 30 min and 12 h each side
     (a0, d0), (a1, d1) = radec(et - 600.0), radec(et + 600.0)
@@ -1542,7 +1557,7 @@ def write_preview(record, target_id, stem):
             continue
     # the searched strip (corridor.plan_corridor): Earth radius + body radius + reach, at the event distance
     corr_km = corridor.EARTH_R_KM + float(record.get("r_max_km") or record.get("r_km") or 0.0) + float(config.max_shadow_dist)
-    delta = float(np.linalg.norm(spice.spkpos(target_id, et, 'J2000', 'CN', 'EARTH')[0]))
+    delta = float(np.linalg.norm(spice.spkpos(target_id, et, 'J2000', 'CN', CENTER)[0]))
     zoom = None
     if getattr(config, "preview_zoom", True) and zoom_field is None:   # magnifier on the target star (asteroids,
                                                                        # point-like moons)
@@ -1559,11 +1574,10 @@ def write_preview(record, target_id, stem):
             step_s = next((x for x in (1, 2, 5, 10, 30, 60, 120, 300, 600) if half / x <= 6), 600)
             half = int(np.ceil(half / step_s)) * step_s
             # seen from the site (the geocentric track is off by the parallax, arcseconds at this scale)
-            from pysyzygos import earth
             lon_, lat_, ele_ = site_lle(record)
-            site = spice.georec(math.radians(lon_), math.radians(lat_), ele_ / 1000.0, earth.A_KM, earth.F)
+            zsite = _site(dict(lat=math.radians(lat_), lon=math.radians(lon_), alt=ele_ / 1000.0))
             def radec_site(t):
-                v = spice.spkcpo(target_id, t, 'J2000', 'OBSERVER', 'CN', site, 'EARTH', 'ITRF93')[0][:3]
+                v = spice.spkcpo(target_id, t, 'J2000', 'OBSERVER', 'CN', zsite.itrf, zsite.center, zsite.frame)[0][:3]
                 _, a, d = spice.recrad(v)
                 return np.degrees(a), np.degrees(d)
             ztrack = [(float(t_), *radec_site(et + t_)) for t_ in np.arange(-half, half + step_s, step_s)]
@@ -1676,7 +1690,7 @@ def earth_point(target_id, star_dir, et_guess, bracket_s, r_km):
     from pysyzygos.paths import plane_basis, ground_point, bary_velocity
     x_ax, y_ax, z_ax = plane_basis(star_dir)
     def xy(dt):
-        v = np.asarray(spice.spkpos(str(target_id), et_guess + dt, 'J2000', 'CN', 'EARTH')[0])
+        v = np.asarray(spice.spkpos(str(target_id), et_guess + dt, 'J2000', 'CN', CENTER)[0])
         return np.array([v @ x_ax, v @ y_ax])
     r = minimize_scalar(lambda dt: float(np.hypot(*xy(dt))), bounds=(-bracket_s / 2, bracket_s / 2), method='bounded',
                         options={'xatol': 1e-3, 'maxiter': 1000})
@@ -1684,7 +1698,7 @@ def earth_point(target_id, star_dir, et_guess, bracket_s, r_km):
     if min(dt + bracket_s / 2, bracket_s / 2 - dt) < 1.0:             # on the bracket's edge: not a real minimum
         return None
     p = xy(dt)
-    a, c = earth.A_KM, earth.C_KM
+    a, c = SURFACE.a, SURFACE.c                                 # (the Earth: WGS84)
     sd = float(star_dir[2]) / float(np.linalg.norm(star_dir))
     b = math.sqrt(a * a * sd * sd + c * c * (1.0 - sd * sd))
     if (p[0] / (a + r_km)) ** 2 + (p[1] / (b + r_km)) ** 2 > 1.0:
@@ -1692,17 +1706,17 @@ def earth_point(target_id, star_dir, et_guess, bracket_s, r_km):
     k = (p[0] / a) ** 2 + (p[1] / b) ** 2
     q = p * math.sqrt(0.998 / k) if k > 0.998 else p             # edge only: the nearest point just inside
     et = et_guess + dt
-    R = spice.pxform('J2000', 'ITRF93', et)
-    ast0 = np.asarray(spice.spkpos(str(target_id), et, 'J2000', 'CN', 'EARTH')[0])
+    R = spice.pxform('J2000', SURFACE.frame, et)
+    ast0 = np.asarray(spice.spkpos(str(target_id), et, 'J2000', 'CN', CENTER)[0])
     try:                                                        # with the ground point's own light time (PL.3), as the
         pt = ground_point(q[0] * x_ax + q[1] * y_ax, ast0, bary_velocity(str(target_id), et, ast0), z_ax, R,
-                          (a, a, c))                            # path lines: the pin is on the center line
+                          (a, a, c), far_km=2.0 * a)            # path lines: the pin is on the center line
     except NotFoundError:
         try:                                                    # an edge-only shadow: the geocentric point
             pt = spice.surfpt(R @ (q[0] * x_ax + q[1] * y_ax + 2.0 * a * z_ax), R @ (-z_ax), a, a, c)
         except NotFoundError:
             return None
-    lon, lat, _ = spice.recgeo(pt, a, earth.F)
+    lon, lat, _ = _obs.from_rec(spice, SURFACE, pt)
     return dict(et=et, x=float(p[0]), y=float(p[1]), miss=float(np.hypot(*p)), lon=math.degrees(lon),
                 lat=math.degrees(lat), central=bool(k <= 1.0))
 
@@ -1747,7 +1761,7 @@ def other_bodies(target_id, star_dir, et, sigma3):
             continue
         try:
             nm = re.sub(r"^\(?\d+\)?\s*", "", get_asteroid_name(tid)).strip() or tid
-            bp = shadow_path(tid, star_dir, et, size["r_km"], sigma3)
+            bp = shadow_path(tid, star_dir, et, size["r_km"], sigma3, surface=SURFACE)
             out += [(f"Body {i} center {nm}", bp["center"]), (f"Body {i} limit {nm} A", bp["edge_plus"]),
                     (f"Body {i} limit {nm} B", bp["edge_minus"])]
         except Exception as ex:
@@ -1787,7 +1801,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         u1, corr = astrometry.corrected_star_dir(spice, u0, float(getattr(row, "parallax", np.nan)), et_guess, target_id,
                                                  parallax=getattr(config, "star_parallax", True),
                                                  deflection=getattr(config, "light_deflection", True),
-                                                 bodies=bodies.deflectors(target_id))
+                                                 bodies=bodies.deflectors(target_id), center=CENTER)
         ra, dec = np.arctan2(u1[1], u1[0]) % (2*np.pi), np.arcsin(np.clip(u1[2], -1.0, 1.0))
     gp = None
     reach_km = float(config.max_shadow_dist)
@@ -1879,7 +1893,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         nu = NIMA_USED.get(components.system(target_id))
         if nu and not bodies.is_body(target_id):             # on NIMA's orbit: its own uncertainty, not JPL's
             from pysyzygos import nima
-            d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', 'EARTH')[0]))
+            d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', CENTER)[0]))
             perr = nima.path_error(nu["det"], res['best_utc'], d_km) or perr
         if bodies.is_body(target_id):                        # planet or moon: no Horizons RSS; rough per-body value
             sigma3_h, src = bodies.sigma3_km(target_id), "ephemeris estimate"
@@ -1924,14 +1938,14 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                 print(f" --- proper-motion estimates not checked: {ex}")
                 pm_alts, pm_check = [], f"not done ({str(ex)[:80]})"
         if s_mas:
-            d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', 'EARTH')[0]))
+            d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', CENTER)[0]))
             s_km = s_mas * d_km * np.pi / 648000000.0
             sigma3 = 3.0 * float(np.hypot(ast_sigma1, s_km))
             if not record.get("star_err_smaa_mas"):                # the star's error ellipse (circle) for the favorites
                 record.update(star_err_smaa_mas=s_mas, star_err_smia_mas=s_mas, star_err_pa_deg=0.0)
         sigma1_rss = sigma3 / 3.0                            # the whole ellipse (Horizons RSS) + the star
         try:                                                 # the part across the track: lines, chance, reach
-            d_ev = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', 'EARTH')[0]))
+            d_ev = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', CENTER)[0]))
             acr = None if bodies.is_body(target_id) else across_sigma_km(target_id, res['best_et'], perr, s_mas, d_ev)
         except Exception as ex:
             print(f" --- sigma across the track not computed ({str(ex)[:80]}): the whole ellipse used")
@@ -2009,7 +2023,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         # the site's height moves the center line it sees across the track (the map lines are at height 0)
         try:
             lon_, lat_, ele_ = site_lle(record)
-            hs = height_shift_km(target_id, star_dir, res['best_et'], lon_, lat_, ele_ / 1000.0) if ele_ else None
+            hs = height_shift_km(target_id, star_dir, res['best_et'], lon_, lat_, ele_ / 1000.0,
+                                 surface=SURFACE) if ele_ else None
         except Exception:                                                  # a side value: never stops the search
             hs = None
         record.update(height_shift_km=float("nan") if hs is None else round(hs, 3))
@@ -2037,7 +2052,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                       star_epoch=corridor.GAIA_EPOCH_YEAR)                                    # (end; 2026-12-02)
         diam = brightstars.DIAMETER_MAS.get(-int(row.source_id)) if hip_star else None         # a star that is a disk
         if diam:
-            d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', 'EARTH')[0]))
+            d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', CENTER)[0]))
             record.update(star_diam_mas=diam, star_diam_km=round(diam * d_km * np.pi / 648000000.0, 1))
         record.update(frames_max=round(screen.frames_max(record["max_duration_s"], row.phot_g_mean_mag,
                                                          record["extinction_mag"], opt), 2))   # detection frames (end)
@@ -2058,7 +2073,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
             os.makedirs(config.map_dir, exist_ok=True)
             paths = shadow_path(target_id, star_dir, res['best_et'], size['r_km'], sigma3,
                                 sat_km=binaries.zone_km(target_id),    # known satellite: its zone on the map
-                                height_km=site_lle(record)[2] / 1000.0)   # + the center line at the site's height
+                                height_km=site_lle(record)[2] / 1000.0,   # + the center line at the site's height
+                                surface=SURFACE)
             paths["center_height_name"] = f"Center line at site height ({site_lle(record)[2]:.0f} m)"
             if components.is_component(target_id):                        # a binary's body: the others too
                 paths["bodies"] = other_bodies(target_id, star_dir, res['best_et'], sigma3)
@@ -2069,7 +2085,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                 try:
                     from pysyzygos import pmcheck
                     alt = shadow_path(target_id, pmcheck.shifted_dir(star_dir, e["east"], e["north"]), res['best_et'],
-                                      size['r_km'], sigma3)
+                                      size['r_km'], sigma3, surface=SURFACE)
                     paths["pm_alts"].append((e["label"], alt["center"]))
                 except Exception as ex:
                     print(f" --- no path for proper motion {e['label']}: {ex}")
@@ -2429,12 +2445,14 @@ if __name__ == "__main__":
                     plans[b] = (s_, corridor.plan_corridor(b, et0, et1, s_, mag_lim,
                                                            config.max_shadow_dist + reach_widening(b, s_, et0, et1),
                                                            min_drop=getattr(config, "min_mag_drop", 0.1),
-                                                           step_s=getattr(config, "corridor_step_s", 600.0)))
+                                                           step_s=getattr(config, "corridor_step_s", 600.0),
+                                                           center=CENTER, body_radius_km=SURFACE.a))
                 continue
         plans[t] = (size, corridor.plan_corridor(t, et0, et1, size, mag_lim,
                                                  config.max_shadow_dist + reach_widening(t, size, et0, et1),
                                                  min_drop=getattr(config, "min_mag_drop", 0.1),
-                                                 step_s=getattr(config, "corridor_step_s", 600.0)))
+                                                 step_s=getattr(config, "corridor_step_s", 600.0),
+                                                 center=CENTER, body_radius_km=SURFACE.a))
 
     if _sigmas is not None:
         save_sigmas(0.5 * (et0 + et1))

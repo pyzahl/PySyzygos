@@ -19,19 +19,11 @@ import numpy as np
 
 from pysyzygos import lunar
 
-EARTH_R_KM = 6378.137
+from pysyzygos.earth import A_KM as EARTH_R_KM   # WGS84 equatorial radius, km (earth.py)
 WINDOW_S = 6 * 3600.0          # the site solve looks this far around the geocentric time
 
 
-class GeoObserver:
-    """The Earth's centre as an observer (astrometric vectors, as SiteObserver.target)."""
-    kind = "geocentre"
-
-    def __init__(self, spice):
-        self.spice = spice
-
-    def target(self, name, et):
-        return np.asarray(self.spice.spkpos(name, float(et), "J2000", "CN", "EARTH")[0], float)
+from pysyzygos.observer import Centre as GeoObserver     # the Earth's centre (observer.py)
 
 
 # Math: ME.1 (slide ME): the event's best point on the Earth.

@@ -33,6 +33,7 @@ import os
 import numpy as np
 
 from pysyzygos import lunar, moonbodies as B, urls as U
+from pysyzygos.observer import Site
 
 BODY, FRAME, NAIF = "MARS", "IAU_MARS", 499
 MOONS = {"M:Phobos": dict(name="Phobos", spice="PHOBOS", naif=401, frame="IAU_PHOBOS"),
@@ -95,50 +96,14 @@ def load(spice, et0, et1, folder=".", log=print):
 
 
 # ----------------------------------------------------------------------------------------------- the observer
-class MarsObserver:
-    """An observer on Mars: planetocentric latitude, east longitude (deg) and height above the IAU ellipsoid (m).
-    The same interface as lunar.SiteObserver (target, alt_az, _rot, up_itrf; 'itrf' is the body-fixed IAU_MARS
-    position), so moonbodies.solve and transit.py take it as it is."""
+class MarsObserver(Site):
+    """An observer on Mars: planetocentric latitude, east longitude (deg) and height above the IAU ellipsoid (m)
+    (observer.Site on the body 'mars': its body-fixed position 'itrf' in IAU_MARS, light times from it, pole = Mars'
+    north for pictures and position angles)."""
     kind = "mars"
-    body = "mars"
 
     def __init__(self, spice, lat_deg, lon_deg, h_m, name=""):
-        self.spice, self.name = spice, name
-        self.lat, self.lon, self.h_m = float(lat_deg), float(lon_deg), float(h_m)
-        a, _, c = (float(x) for x in spice.bodvcd(NAIF, "RADII", 3)[1])
-        self.radii = (a, c)
-        u = np.asarray(spice.latrec(1.0, math.radians(lon_deg), math.radians(lat_deg)), float)
-        r0 = 1.0 / math.sqrt((u[0] ** 2 + u[1] ** 2) / a ** 2 + u[2] ** 2 / c ** 2)   # the ellipsoid along u
-        surf = r0 * u
-        self.up_itrf = np.asarray(spice.surfnm(a, a, c, surf), float)                # the ellipsoid's normal
-        self.itrf = surf + self.up_itrf * self.h_m / 1000.0
-        self.east_itrf = np.cross([0.0, 0.0, 1.0], self.up_itrf)
-        self.east_itrf /= np.linalg.norm(self.east_itrf)
-        self.north_itrf = np.cross(self.up_itrf, self.east_itrf)
-
-    def _rot(self, et):
-        return np.asarray(self.spice.pxform(FRAME, "J2000", float(et)), float)
-
-    def pos(self, et):
-        """Mars-centred J2000 position (km)."""
-        return self._rot(et) @ self.itrf
-
-    def pole(self, et):
-        """Mars' north pole (J2000 unit vector): 'north' of the pictures and position angles from Mars."""
-        return self._rot(et)[:, 2]
-
-    def target(self, name, et):
-        """Astrometric (light time 'CN') J2000 vector observer -> body (km), light time from the observer."""
-        v, _ = self.spice.spkcpo(name, float(et), "J2000", "OBSERVER", "CN", self.itrf, BODY, FRAME)
-        return np.asarray(v[:3], float)
-
-    def alt_az(self, et, d):
-        """Geometric altitude and azimuth (deg; north 0, east 90) of the J2000 direction d (no refraction)."""
-        R = self._rot(et)
-        d = np.asarray(d, float) / np.linalg.norm(d)
-        alt = math.degrees(math.asin(max(-1.0, min(1.0, float(d @ (R @ self.up_itrf))))))
-        az = math.degrees(math.atan2(float(d @ (R @ self.east_itrf)), float(d @ (R @ self.north_itrf)))) % 360.0
-        return alt, az
+        super().__init__(spice, lat_deg, lon_deg, h_m, name=name, body="mars")
 
 
 # ----------------------------------------------------------------------------------------------- Mars time

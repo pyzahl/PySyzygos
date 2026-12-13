@@ -250,7 +250,8 @@ def sample_rows(rows):
 
 
 ARCSEC_M = 30.87          # 1" of latitude on the ground, m (the listing's coordinates are whole arcseconds)
-R_EARTH_KM, C_KM_S = 6378.137, 299792.458
+from pysyzygos.earth import A_KM as R_EARTH_KM   # WGS84, km
+C_KM_S = 299792.458
 
 
 def summary(points):
@@ -585,7 +586,7 @@ def export(out, step=1.45):
 
 
 # ----------------------------------------------------------------------------------------------- step by step
-EARTH_A = 6378.137                                           # km, WGS84 equatorial radius (Besselian x, y unit)
+from pysyzygos.earth import A_KM as EARTH_A   # km, WGS84 equatorial radius (Besselian x, y unit)
 
 
 def _radec(v):

@@ -829,6 +829,21 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `alt_range`/`areas_kml` (shared with lunareclipse: the body's altitude over a span on a 2 deg grid; areas 'Transit seen
   in full/part', report AREA_STYLES). Check docs/verification/transit_check.py (NASA catalogs; future dates shifted to the
   catalog's predicted Delta T).
+- `pysyzygos/observer.py` (1.10.3, 2026-12-13, user: housekeeping + "moving the observer off earth"): `Surface`
+  (body, center, frame, a, c, f, latitude 'geodetic' | 'planetocentric'; `surface(spice, body)`: earth = WGS84 with
+  earth.F itself, frame ITRF93; others = pck RADII (NAIF_CODES, else bodn2c), IAU_<BODY>, planetocentric), `to_rec`,
+  `from_rec` (recgeo; elsewhere nearpt + reclat), `Site` (lat/lon deg, h m, body; north 'cross' (lunar/mars) or
+  'explicit' (search/screen), trig 'math' or 'numpy' (search): kept so results stay bit-identical; `from_geo` = the
+  search's obs_geo dict in radians/km), `Centre`. Aliases: lunar.SiteObserver, mars.MarsObserver(Site, body mars),
+  transit/moonearth.GeoObserver = Centre, graze._Site, screen.Site(Site) + at/azimuth. search.py: SITE_BODY, SURFACE,
+  CENTER ('EARTH'), `_site(obs_geo)` cache -> observer_j2000, besselian_offsets (spkcpo s.center/s.frame), _up_j2000,
+  az_deg, sun/moon, earth_point (SURFACE), ground_distance (from_rec); every 'CN', 'EARTH' -> CENTER;
+  astrometry.corrected_star_dir(center=), corridor.asteroid_path/plan_corridor(center=, body_radius_km=), screen
+  (site.center, site.surface.a), paths.shadow_path/height_shift_km(surface=), ground_point(far_km=). Windows mode's
+  margin 6378 -> SURFACE.a (+137 m). Not generalized on purpose: pre-screens/shadowtrack (shared whole-Earth files),
+  orbits.py (pick's own geocentric integrator), the Earth-only checks (obscheck, chords, pathcheck), globe.
+  Verified against owc_refs/observer_baseline (each step: identical). Still Earth-only for the asteroid search:
+  mars.refuse (Mars asteroid search = the next step: pick orbits, path_error location, ground map).
 - `pysyzygos/mars.py` (1.10.3, 2026-12-12, user: "Do Mars", minimal Site tab change): sites on Mars, site key `body: "mars"`
   (+ `landing_utc` = sol 0); Site tab `pg.body` select Earth/Mars beside the coordinates (`pg.set_tiles`: OSM <->
   URL_MARS_TILES OpenPlanetaryMap; Mars: no elevation lookup, no reach circle, ele_ref hidden, derived line says what

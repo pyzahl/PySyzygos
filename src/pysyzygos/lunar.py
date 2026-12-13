@@ -47,40 +47,7 @@ DEFAULTS = dict(moon_gmax=10.0,           # faintest star (G) at a dark limb
 
 
 # ----------------------------------------------------------------------------------------------- observers
-class SiteObserver:
-    """An observer on the Earth: WGS84 geodetic latitude/longitude (deg, east positive) and height above the
-    ellipsoid (m). Positions geocentric J2000 (km)."""
-    kind = "site"
-
-    def __init__(self, spice, lat_deg, lon_deg, h_m, name=""):
-        from pysyzygos import earth                       # WGS84 (GPS) geodetic coordinates
-        self.spice, self.name = spice, name
-        self.lat, self.lon, self.h_m = float(lat_deg), float(lon_deg), float(h_m)
-        lat, lon = math.radians(lat_deg), math.radians(lon_deg)
-        self.itrf = np.asarray(spice.georec(lon, lat, h_m / 1000.0, earth.A_KM, earth.F), float)
-        self.up_itrf = np.array([math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)])
-        self.east_itrf = np.array([-math.sin(lon), math.cos(lon), 0.0])
-        self.north_itrf = np.cross(self.up_itrf, self.east_itrf)
-
-    def _rot(self, et):
-        return np.asarray(self.spice.pxform("ITRF93", "J2000", float(et)), float)
-
-    def pos(self, et):
-        """Geocentric J2000 position (km)."""
-        return self._rot(et) @ self.itrf
-
-    def target(self, name, et):
-        """Astrometric (light time 'CN') J2000 vector observer -> body (km), light time from the observer."""
-        v, _ = self.spice.spkcpo(name, float(et), "J2000", "OBSERVER", "CN", self.itrf, "EARTH", "ITRF93")
-        return np.asarray(v[:3], float)
-
-    def alt_az(self, et, d):
-        """Geometric altitude and azimuth (deg; north 0, east 90) of the J2000 direction d (no refraction)."""
-        R = self._rot(et)
-        d = np.asarray(d, float) / np.linalg.norm(d)
-        alt = math.degrees(math.asin(max(-1.0, min(1.0, float(d @ (R @ self.up_itrf))))))
-        az = math.degrees(math.atan2(float(d @ (R @ self.east_itrf)), float(d @ (R @ self.north_itrf)))) % 360.0
-        return alt, az
+from pysyzygos.observer import Site as SiteObserver     # a site on the Earth (observer.py; WGS84, light time from it)
 
 
 # ----------------------------------------------------------------------------------------------- geometry

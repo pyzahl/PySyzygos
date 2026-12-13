@@ -23,7 +23,7 @@ import numpy as np
 
 GRID_DEG = 1.0                 # default grid (config moon_map_grid_deg)
 TIME_STEP_S = 60.0
-EARTH_R_KM = 6378.137
+from pysyzygos.earth import A_KM as EARTH_R_KM   # WGS84 equatorial radius, km (earth.py)
 DEG_KM = 111.2                 # km per degree on the ground (for the limit field in degrees)
 
 

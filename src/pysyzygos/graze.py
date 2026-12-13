@@ -18,17 +18,10 @@ import numpy as np
 from pysyzygos import lunar
 
 
-class _Site:
-    """A point on the WGS84 ellipsoid (lat, lon deg, height km) as a lunar observer (target(name, et))."""
-
-    def __init__(self, spice, lat, lon, h_km=0.0):
-        from pysyzygos import earth
-        self.spice = spice
-        self.itrf = np.asarray(spice.georec(math.radians(lon), math.radians(lat), h_km, earth.A_KM, earth.F), float)
-
-    def target(self, name, et):
-        v, _ = self.spice.spkcpo(name, float(et), "J2000", "OBSERVER", "CN", self.itrf, "EARTH", "ITRF93")
-        return np.asarray(v[:3], float)
+def _Site(spice, lat, lon, h_km=0.0):
+    """A point on the WGS84 ellipsoid (lat, lon deg, height km) as a lunar observer (observer.Site)."""
+    from pysyzygos.observer import Site
+    return Site.from_geo(spice, dict(lat=math.radians(lat), lon=math.radians(lon), alt=h_km), north="cross")
 
 
 def closest(spice, s, lat, lon, et0, h_km=0.0, half_s=1800.0):

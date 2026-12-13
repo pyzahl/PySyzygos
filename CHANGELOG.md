@@ -41,6 +41,13 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   tab, group "Mars landers and rovers").
 
 ### Changed
+- Internal: one observer for all searches (`observer.py`: a site on a body's surface with the body's ellipsoid,
+  WGS84 for the Earth, the IAU ellipsoid for Mars and others, or a body's centre). The asteroid search, the pick's
+  screen, the paths, the star corrections, the Moon and transit searches use it instead of six separate classes and
+  the Earth written into them. Checked against a stored baseline of ten reference runs (searches at two sites and
+  anywhere on Earth, a pick, Moon at a site and anywhere, transits on Earth and from Mars, the path self-check, the
+  tests): bit-identical results. The old search's "windows" mode uses the WGS84 radius for its margin (6378.137 km,
+  was 6378).
 - Pick: the target list is now ranked by "highest chance" by default, and holds 200 asteroids instead of 400 (GUI
   Targets (top) / Rank by, `pick --top --sort`): the likely events come first, so fewer targets keep them; add the
   rare far bright-star events with "Add to target list" (top 20 by brightest star).

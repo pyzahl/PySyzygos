@@ -24,7 +24,7 @@ import numpy as np
 from pysyzygos import eclipse as E, lunar, moonbodies as B
 
 TARGET = "L:Eclipse"
-EARTH_EQ_KM = 6378.137
+from pysyzygos.earth import A_KM as EARTH_EQ_KM   # WGS84 equatorial radius, km (earth.py)
 MOON_KM = 0.2725076 * EARTH_EQ_KM            # 1738.09 km: the mean limb (NASA's k)
 SHADOW_RULE = "danjon"
 ABCORR = "CN+S"                              # apparent places (published tables' convention, checked)

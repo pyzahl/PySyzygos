@@ -43,15 +43,8 @@ def load_kernels(spice, folder="."):
         spice.furnsh(p)
 
 
-# Math: CA.4 (slide CA): the chance that the shadow covers the site (as paths.site_probability).
-def chance(miss_km, r_km, sigma1_km):
-    """Chance (0-1) that a shadow of half-width r_km covers a site miss_km from the predicted center line, with a
-    normal path error sigma1_km across the track (the formula of paths.site_probability; the pick's ranking)."""
-    d, r = abs(float(miss_km)), float(r_km)
-    if not sigma1_km or sigma1_km <= 0:
-        return 1.0 if d <= r else 0.0
-    phi = lambda x: 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
-    return max(0.0, min(1.0, phi((r - d) / sigma1_km) - phi((-r - d) / sigma1_km)))
+# the chance that the shadow covers the site (math slide CA.4): the search's own formula, paths.site_probability
+from pysyzygos.paths import site_probability as chance
 
 
 # ----------------------------------------------------------------------------------------------- detection model
@@ -94,27 +87,24 @@ def hg_mag(H, G, r_au, delta_au, cos_phase):
 
 
 # ----------------------------------------------------------------------------------------------- site
-class Site:
+from pysyzygos.observer import Site as _ObserverSite
+
+
+class Site(_ObserverSite):
+    """The pick's site (observer.Site on the Earth, WGS84) with the vectorized positions of the screen."""
+
     def __init__(self, spice, lat_deg, lon_deg, alt_m):
-        self.spice = spice
-        from pysyzygos import earth                       # WGS84 (GPS) geodetic coordinates
-        lat, lon = math.radians(lat_deg), math.radians(lon_deg)
-        self.itrf = np.asarray(spice.georec(lon, lat, alt_m / 1000.0, earth.A_KM, earth.F))
-        self.up_itrf = np.array([math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)])
-        self.east_itrf = np.array([-math.sin(lon), math.cos(lon), 0.0])
-        self.north_itrf = np.array([-math.sin(lat) * math.cos(lon), -math.sin(lat) * math.sin(lon), math.cos(lat)])
-        self.lat, self.lon = lat_deg, lon_deg
+        super().__init__(spice, lat_deg, lon_deg, alt_m, north="explicit")
 
     def at(self, et):
         """Observer position (km) and local vertical, geocentric J2000, at times et: (T,3), (T,3)."""
-        R = np.array([self.spice.pxform("ITRF93", "J2000", float(t)) for t in np.atleast_1d(et)])
+        R = np.array([self.spice.pxform(self.frame, "J2000", float(t)) for t in np.atleast_1d(et)])
         return R @ self.itrf, R @ self.up_itrf
 
     def azimuth(self, et, sdir):
         """Azimuth (deg, north 0, east 90) of the direction sdir (J2000 unit vector) at time et."""
-        R = np.asarray(self.spice.pxform("ITRF93", "J2000", float(et)))
+        R = np.asarray(self.spice.pxform(self.frame, "J2000", float(et)))
         return math.degrees(math.atan2(float(sdir @ (R @ self.east_itrf)), float(sdir @ (R @ self.north_itrf)))) % 360.0
-
 
 # ----------------------------------------------------------------------------------------------- helpers
 def _interp(g, ets, t):
@@ -165,7 +155,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
     the search applies it), horizon. Returns a list of event dicts (one per asteroid/star/time)."""
     ets = np.arange(et0, et1 + step_s, step_s)
     obs, up = site.at(ets)
-    sun = np.asarray(spice.spkpos("SUN", ets, "J2000", "LT+S", "EARTH")[0])
+    sun = np.asarray(spice.spkpos("SUN", ets, "J2000", "LT+S", site.center)[0])
     sun_u = sun / np.linalg.norm(sun, axis=1, keepdims=True)
     dark = np.sum(sun_u * up, 1) < math.sin(math.radians(opt["max_sun_alt"]))
     sun_bary = np.asarray(spice.spkpos("SUN", ets, "J2000", "NONE", "0")[0]) / AU_KM
@@ -210,7 +200,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
             # search applies the real one
             wide = reach.allowance_km(opt.get("reach_sigma", 0), delta[k], row.get("group"), row.get("a"),
                                       row.get("sig1"))
-            margin = (EARTH_R_KM + row["D_max_km"] / 2 + opt["reach_km"] + row.get("bin_km", 0.0)   # + moons' reach
+            margin = (site.surface.a + row["D_max_km"] / 2 + opt["reach_km"] + row.get("bin_km", 0.0)   # + moons' reach
                       + float(np.max(wide)))
             w = np.degrees(margin / delta[k]) + pad / 3600.0
             idx = np.where(vis)[0]
@@ -250,7 +240,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
             for q in np.where(miss <= r_max + opt["reach_km"] + wq)[0]:
                 o, upv = site.at(t[q])
                 star_alt = math.degrees(math.asin(float(sdir[q] @ upv[0])))
-                s_ = np.asarray(spice.spkpos("SUN", float(t[q]), "J2000", "LT+S", "EARTH")[0])
+                s_ = np.asarray(spice.spkpos("SUN", float(t[q]), "J2000", "LT+S", site.center)[0])
                 sun_alt = math.degrees(math.asin(float(s_ @ upv[0] / np.linalg.norm(s_))))
                 if star_alt < opt["min_alt"] or sun_alt > opt["max_sun_alt"]:
                     continue

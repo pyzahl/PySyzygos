@@ -15,6 +15,14 @@ from xml.sax.saxutils import escape
 AU_KM = 149597870.7
 
 
+def _surface(surface):
+    """The body surface of the lines (observer.Surface; default the Earth's WGS84, as Occult's paths)."""
+    if surface is not None:
+        return surface
+    from pysyzygos import observer
+    return observer.surface(spice, "earth")
+
+
 C_KM_S = 299792.458                     # km/s
 
 
@@ -39,19 +47,21 @@ def bary_velocity(tid, et, ast0):
 
 # Math: PL.2, PL.3 (slide PL), AS.1 (slide AS): from a point of the geocentric plane down the ray along -z to the
 # ground, moved by v_perp dtau for that ground point's own light time.
-def ground_point(base, ast0, v_bary, z_ax, R, radii, iterations=4):
+def ground_point(base, ast0, v_bary, z_ax, R, radii, iterations=4, far_km=None):
     """The ground point (ITRF93, km) of the plane point base (J2000, from the Earth's centre, in the plane through it
     perpendicular to z_ax): a ray from 2 Earth radii out on the star side along -z_ax to the first intersection with
     the ellipsoid radii (a, b, c); the point sees the asteroid dtau = (|A - E| - |A - G|)/c sooner than the geocentre,
     so the axis moves by the asteroid's barycentric velocity across the star x dtau (iterated from dtau = 0). ast0:
     the asteroid from the Earth's centre ('CN'), v_bary: bary_velocity, R: pxform('J2000', 'ITRF93', et). Shared by
-    shadow_path and search.earth_point. Raises NotFoundError where the ray misses the Earth."""
+    shadow_path and search.earth_point. Raises NotFoundError where the ray misses the Earth. far_km: where the ray
+    starts on the star side (default 2 WGS84 equatorial radii; another body: 2 of its radii)."""
     from pysyzygos import earth
+    far = 2.0 * earth.A_KM if far_km is None else far_km
     v_perp = v_bary - (v_bary @ z_ax) * z_ax
     dist0 = float(np.linalg.norm(ast0))
     dtau = 0.0
     for _ in range(iterations):                                     # geocentric light time first, then the point's
-        vertex = base + v_perp * dtau + 2.0 * earth.A_KM * z_ax
+        vertex = base + v_perp * dtau + far * z_ax
         point = spice.surfpt(R @ vertex, R @ (-z_ax), *radii)
         p_j = R.T @ point
         # the distance from the point to the asteroid where the point sees it (dtau further on its orbit): with
@@ -63,7 +73,8 @@ def ground_point(base, ast0, v_bary, z_ax, R, radii, iterations=4):
 # Math: PT.1-PT.4, PL.1-PL.4, PD.1, PD.3 (slides PG, PT, PL, PD), AS.1 (slide AS): the geocentric plane, the lines on it,
 # the ray to the ground; each ground point G's centre line shifted by v_perp (|A - E| - |A - G|)/c (light time
 # from that point, as LT.1 for the site; in the code ast0 = A - E = a, p_j = G - E, dtau = PL.3).
-def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, step=None, sat_km=None, height_km=None):
+def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, step=None, sat_km=None, height_km=None,
+                surface=None):
     """Ground track of the shadow axis and its limits.
 
     Returns {name: [(et, lon_deg, lat_deg, duration_s_or_None), ...]} for
@@ -83,17 +94,20 @@ def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, s
     1.3 Earth radii of along-track motion on each side of the axis's closest approach to the Earth's centre (not of
     et_best, the observer's, which can be near one end of the track), the step about 100 km of along-track motion.
     An explicit half_span is centred on et_best.
+    surface: the body the lines lie on (observer.Surface; default the Earth's WGS84: height 0, as Occult's); its
+    centre is the plane's origin, its frame the ground's.
     """
-    from pysyzygos import earth                          # WGS84: points on its surface, height 0 (as Occult)
-    a, b, c = earth.A_KM, earth.A_KM, earth.C_KM
-    flat = earth.F
+    surf = _surface(surface)                             # WGS84: points on its surface, height 0 (as Occult)
+    a, b, c = surf.a, surf.a, surf.c
+    ctr, frame = surf.center, surf.frame
+    from pysyzygos import observer
     x_ax, y_ax, z_ax = plane_basis(star_dir)
     M = np.vstack((x_ax, y_ax, z_ax))
     tid = str(target_id)
 
     def axis_velocity(et):                              # shadow velocity on the plane, km/s
-        p0, _ = spice.spkpos(tid, et - 0.5, 'J2000', 'CN', 'EARTH')
-        p1, _ = spice.spkpos(tid, et + 0.5, 'J2000', 'CN', 'EARTH')
+        p0, _ = spice.spkpos(tid, et - 0.5, 'J2000', 'CN', ctr)
+        p1, _ = spice.spkpos(tid, et + 0.5, 'J2000', 'CN', ctr)
         return (M @ (p1 - p0))[:2]
 
     v_best = axis_velocity(et_best)
@@ -107,7 +121,7 @@ def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, s
         # et_best is the closest approach at the observer's site, which can lie near one end of the track: centre
         # the span on the axis's closest approach to the Earth's centre instead (whole steps, so et_best stays on
         # the grid); 1.3 Earth radii either side of it cover the whole crossing
-        ast_best, _ = spice.spkpos(tid, et_best, 'J2000', 'CN', 'EARTH')
+        ast_best, _ = spice.spkpos(tid, et_best, 'J2000', 'CN', ctr)
         xy = (M @ ast_best)[:2]
         k0 = int(round(-(xy @ v_best) / speed ** 2 / step))
         half_span = 1.3 * a / speed
@@ -128,13 +142,13 @@ def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, s
         radii['center_height'] = (a + height_km, b + height_km, c + height_km)   # the height-h surface to < 1 cm up to 5 km
 
     for et in ets:
-        ast0, _ = spice.spkpos(tid, et, 'J2000', 'CN', 'EARTH')          # same convention as the solver
+        ast0, _ = spice.spkpos(tid, et, 'J2000', 'CN', ctr)              # same convention as the solver
         v_axis = axis_velocity(et)
         n = np.array([-v_axis[1], v_axis[0]]) / np.linalg.norm(v_axis)
         n3 = n[0] * x_ax + n[1] * y_ax                                  # J2000 unit vector across the track
         axis_pt = ast0 - (ast0 @ z_ax) * z_ax                           # shadow axis point in the plane through the geocentre
-        R = spice.pxform('J2000', 'ITRF93', et)
-        R1 = spice.pxform('J2000', 'ITRF93', et + 1.0)
+        R = spice.pxform('J2000', frame, et)
+        R1 = spice.pxform('J2000', frame, et + 1.0)
         # each ground point gets the asteroid's light dtau = (|A| - |A - P|)/c sooner than the geocentre (up to 21 ms),
         # so it sees the asteroid dtau later on its orbit: the axis moves by the asteroid's BARYCENTRIC velocity
         # (across the star direction) x dtau (as search.besselian_offsets, which takes the light time from the site)
@@ -150,7 +164,7 @@ def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, s
                 # refined until it changes the point by less than 1 cm (mostly no extra ray)
                 n_use = last_n.get(name, n) if off else n
                 point = ground_point(axis_pt + off * (n_use[0] * x_ax + n_use[1] * y_ax), ast0, v_bary, z_ax, R,
-                                     radii.get(name, (a, b, c)))
+                                     radii.get(name, (a, b, c)), far_km=2.0 * a)
                 for _ in range(LIMIT_PASSES if off else 0):
                     v_rel = v_axis - (M @ (R1.T @ point - R.T @ point))[:2]
                     nr = np.array([-v_rel[1], v_rel[0]]) / np.linalg.norm(v_rel)
@@ -158,11 +172,11 @@ def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, s
                         break
                     n_use = nr
                     point = ground_point(axis_pt + off * (nr[0] * x_ax + nr[1] * y_ax), ast0, v_bary, z_ax, R,
-                                         radii.get(name, (a, b, c)))
+                                         radii.get(name, (a, b, c)), far_km=2.0 * a)
                 last_n[name] = n_use
             except NotFoundError:
                 continue                                                # this line misses the Earth at this time
-            lon, lat, _ = spice.recgeo(point, a, flat)
+            lon, lat, _ = observer.from_rec(spice, surf, point)
             dur = None
             if name == 'center':
                 v_ground = (M @ (R1.T @ point - R.T @ point))[:2]       # same ground point, one second later
@@ -174,36 +188,38 @@ def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, s
 # Math: PD.2 (slide PD): the site-height shift: horizontal displacement h / tan(alt) towards the star's azimuth (the
 # ray meets the raised surface h / sin(alt) earlier), its component across the ground track (the axis's ground
 # points 30 s apart).
-def height_shift_km(target_id, star_dir, et, lon_deg, lat_deg, h_km):
+def height_shift_km(target_id, star_dir, et, lon_deg, lat_deg, h_km, surface=None):
     """How far the center line at the site's height (h_km above the WGS84 ellipsoid) lies from the one at height 0,
     across the ground track at the site: km, signed ('+' = towards the A side, shadow_path's 'edge_plus'); None with
     the star below 1 deg. A ray along the star direction meets the raised surface h / sin(alt) before the ellipsoid,
     h / tan(alt) horizontally towards the star's azimuth. The ground track's direction comes from the shadow axis's
     ground points at et -+ 30 s (Earth-fixed: the Earth's rotation turns it away from the plane's along-track
-    direction); where the axis misses the Earth then, the horizontal part of the plane's across-track vector."""
-    from pysyzygos import earth
-    a, c = earth.A_KM, earth.C_KM
+    direction); where the axis misses the Earth then, the horizontal part of the plane's across-track vector.
+    surface: the site's body (observer.Surface; default the Earth's WGS84)."""
+    surf = _surface(surface)
+    a, c = surf.a, surf.c
     x_ax, y_ax, z_ax = plane_basis(star_dir)
     lon, lat = np.radians(lon_deg), np.radians(lat_deg)
-    R = spice.pxform('J2000', 'ITRF93', et)
-    up = np.array([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])     # ITRF93 from here on
+    R = spice.pxform('J2000', surf.frame, et)
+    up = np.array([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])     # body-fixed from here on
     zf = R @ z_ax
     sin_alt = float(up @ zf)
     if sin_alt < np.sin(np.radians(1.0)):
         return None
     tid = str(target_id)
-    p0, _ = spice.spkpos(tid, et - 0.5, 'J2000', 'CN', 'EARTH')
-    p1, _ = spice.spkpos(tid, et + 0.5, 'J2000', 'CN', 'EARTH')
+    p0, _ = spice.spkpos(tid, et - 0.5, 'J2000', 'CN', surf.center)
+    p1, _ = spice.spkpos(tid, et + 0.5, 'J2000', 'CN', surf.center)
     v = np.array([(p1 - p0) @ x_ax, (p1 - p0) @ y_ax])
     n = np.array([-v[1], v[0]]) / np.linalg.norm(v)
     n3 = R @ (n[0] * x_ax + n[1] * y_ax)                                # across the track, as in shadow_path
     try:
         pts = []
         for t in (et - 30.0, et + 30.0):
-            ast = np.asarray(spice.spkpos(tid, t, 'J2000', 'CN', 'EARTH')[0])
-            Rt = spice.pxform('J2000', 'ITRF93', t)
+            ast = np.asarray(spice.spkpos(tid, t, 'J2000', 'CN', surf.center)[0])
+            Rt = spice.pxform('J2000', surf.frame, t)
             axis_pt = ast - (ast @ z_ax) * z_ax                        # as shadow_path: the point's own light time
-            pts.append(np.asarray(ground_point(axis_pt, ast, bary_velocity(tid, t, ast), z_ax, Rt, (a, a, c))))
+            pts.append(np.asarray(ground_point(axis_pt, ast, bary_velocity(tid, t, ast), z_ax, Rt, (a, a, c),
+                                               far_km=2.0 * a)))
         along = pts[1] - pts[0]
         along -= (along @ up) * up
         across = np.cross(up, along)                                    # left of the ground motion

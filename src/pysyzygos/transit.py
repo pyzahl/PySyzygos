@@ -35,15 +35,7 @@ LIST, CSV, HTML = "transits", "transits_log.csv", "transits_report.html"
 SAFETY = E.SAFETY
 
 
-class GeoObserver:
-    """The Earth's centre as an observer (the geocentric contacts of published tables)."""
-    kind = "geocentre"
-
-    def __init__(self, spice):
-        self.spice = spice
-
-    def target(self, name, et):
-        return np.asarray(self.spice.spkpos(name, float(et), "J2000", "CN", "EARTH")[0], float)
+from pysyzygos.observer import Centre as GeoObserver     # the Earth's centre (published tables' times)
 
 
 def front(target):

@@ -20,7 +20,7 @@ import math
 import numpy as np
 
 OMEGA = 7.2921150e-5                         # Earth's rotation, rad/s (sidereal)
-EARTH_R_KM = 6378.137
+from pysyzygos.earth import A_KM as EARTH_R_KM   # WGS84 equatorial radius, km (earth.py)
 TOL_KM = 10.0                                # extra margin of the site test (sampling, site height, geoid)
 TOL_DEG = 1.0                                # extra margin of the star and Sun altitude limits
 N_SAMPLES = 81                               # samples along +-half: site test (segment distances: exact enough)

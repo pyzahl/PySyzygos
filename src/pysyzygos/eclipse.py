@@ -21,7 +21,7 @@ import numpy as np
 from pysyzygos import lunar, moonbodies as B
 
 TARGET, SUN = "S:Sun", "SUN"
-EARTH_EQ_KM = 6378.137
+from pysyzygos.earth import A_KM as EARTH_EQ_KM   # WGS84 equatorial radius, km (earth.py)
 OUTER_KM = 0.272508 * EARTH_EQ_KM                # 1738.09
 INNER_KM = 0.272281 * EARTH_EQ_KM                # 1736.65
 SUN_RADIUS_ARCSEC = 959.63

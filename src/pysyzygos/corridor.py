@@ -18,7 +18,7 @@ import math
 import numpy as np
 import pandas as pd
 
-EARTH_R_KM = 6378.137
+from pysyzygos.earth import A_KM as EARTH_R_KM   # WGS84 equatorial radius, km (earth.py)
 AU_KM = 149597870.7
 GAIA_EPOCH_YEAR = 2016.0      # reference epoch (Julian year, TCB) of the star catalog in use: set_catalog()
 GAIA_RELEASE = "Gaia DR3"     # its Gaia release; DR4 (J2017.5, new source ids) since 2026-12-02, experimental
@@ -92,14 +92,15 @@ def limiting_star_mag(H, G, ast_from_sun_au, ast_from_earth_au, mag_limit, min_d
 
 
 # ----------------------------------------------------------------------------------------------- the path
-def asteroid_path(target_id, et0, et1, step_s=600.0):
+def asteroid_path(target_id, et0, et1, step_s=600.0, center="EARTH"):
     """Sample the asteroid with SPICE (needs the kernels and the target SPK loaded; call serially).
     Returns dict(ets, u, delta_km, earth_au, sun_au, sun_idx): u = astrometric ('CN') unit vectors from Earth's centre
-    at every step; sun_au (Sun -> asteroid, for the brightness only) every 6 h, at the sample indices sun_idx."""
+    at every step; sun_au (Sun -> asteroid, for the brightness only) every 6 h, at the sample indices sun_idx.
+    center: the observer's body (observer.py; SPICE name)."""
     import spiceypy as spice
     ets = np.arange(et0, et1 + step_s, step_s)
     tid = str(target_id)
-    ast = np.asarray(spice.spkpos(tid, ets, "J2000", "CN", "EARTH")[0])
+    ast = np.asarray(spice.spkpos(tid, ets, "J2000", "CN", center)[0])
     sun_idx = np.unique(np.append(np.arange(0, len(ets), max(1, int(round(6 * 3600 / step_s)))), len(ets) - 1))
     sun = np.asarray(spice.spkpos(tid, ets[sun_idx], "J2000", "LT", "SUN")[0])
     delta = np.linalg.norm(ast, axis=1)
@@ -117,13 +118,14 @@ def pad_for_pm(pm_pad_mas, ets):
 
 # Math: CO.1, CO.2 (slide CO): margin = Earth radius + r_max + reach; strip half-width per sample.
 def plan_corridor(target_id, et0, et1, size, mag_lim, max_shadow_dist, min_drop=0.1, step_s=600.0,
-                  pm_pad_mas=1500.0, path=None):
+                  pm_pad_mas=1500.0, path=None, center="EARTH", body_radius_km=EARTH_R_KM):
     """Everything that needs SPICE. size needs r_max_km and optional H, G. Strip half-width per path sample:
-    margin_km / distance + pad_arcsec (stars faster than pm_pad_mas/yr are added separately, see LocalGaia.high_pm)."""
-    path = path or asteroid_path(target_id, et0, et1, step_s)
+    margin_km / distance + pad_arcsec (stars faster than pm_pad_mas/yr are added separately, see LocalGaia.high_pm).
+    center, body_radius_km: the observer's body and its equatorial radius (observer.Surface; the Earth by default)."""
+    path = path or asteroid_path(target_id, et0, et1, step_s, center)
     k = path.get("sun_idx", slice(None))                                # samples that have the Sun vector
     cap, m_faint = limiting_star_mag(size.get("H"), size.get("G"), path["sun_au"], path["earth_au"][k], mag_lim, min_drop)
-    margin_km = EARTH_R_KM + float(size["r_max_km"]) + float(max_shadow_dist)
+    margin_km = body_radius_km + float(size["r_max_km"]) + float(max_shadow_dist)
     pad = pad_for_pm(pm_pad_mas, path["ets"])
     U = path["u"]
     ang = np.degrees(np.arccos(np.clip(np.sum(U[:-1] * U[1:], axis=1), -1, 1)))
