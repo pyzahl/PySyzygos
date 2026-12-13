@@ -24,7 +24,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   again: the best "Targets (top)" asteroids ranked by "Rank by" (pick.py's rules: each asteroid by its best event).
   The info line now gives the pick's events and asteroids, so the top can be set to all of them. Header and settings
   of the pick are kept; searches with the pick use the new list. Command line: `pysyzygos picks retarget PY --top N
-  --sort ...`. (Rebuilt with the pick's own settings it gives exactly the original list.)
+  --sort ...`. (Rebuilt with the pick's own settings it gives exactly the original list.) "Add to target list" keeps
+  the current list and adds the new top asteroids not yet in it (no duplicates), so one list can combine several
+  rankings: e.g. the top 400 by brightest star, then the top 100 by longest duration and by highest star (on a real
+  pick: 400 + 92 + 54). Command line: `--add`.
 - Pick: two more rankings, "longest duration" (`--sort duration`) and "highest star" (`--sort alt`), for the pick and
   for rebuilding a target list; the Rank by list shows names instead of codes.
 - Reference stations: the landing sites of Perseverance, Curiosity, Zhurong, InSight, Opportunity and Spirit (System

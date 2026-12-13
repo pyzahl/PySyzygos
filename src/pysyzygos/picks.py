@@ -8,7 +8,7 @@ pick of its site whose window covers the search window; without one it falls bac
 
     pysyzygos picks list [site]       # saved picks
     pysyzygos picks import            # save the current targets.py + pick_events.csv under their site/window
-    pysyzygos picks retarget PY --top N [--sort mag|date|margin|drop|duration|alt]   # a new target list from the pick's events
+    pysyzygos picks retarget PY --top N [--sort mag|date|margin|drop|duration|alt] [--add]   # a new target list from the pick's events
 
 Standard library only.
 """
@@ -329,11 +329,13 @@ def ranked(rows, sort="mag"):
     return rows, best
 
 
-# A new target list from a saved pick's events (GUI Pick tab "Rebuild target list"): no new screening.
-def retarget(py, top, sort="mag"):
+# A new target list from a saved pick's events (GUI Pick tab "Rebuild target list" / "Add to target list"): no new
+# screening.
+def retarget(py, top, sort="mag", merge=False):
     """Rewrite the saved pick's target list (py) with the best `top` asteroids of its CSV ranked by sort (pick.py's
-    rules: each asteroid by its best event). Header lines and pick_meta are kept; meta top/sort updated, 'retargeted'
-    added. Returns (targets written, asteroids in the pick)."""
+    rules: each asteroid by its best event). merge: keep the current list (its lines as they are) and add those of
+    the new top `top` not yet in it, at the end. Header lines and pick_meta are kept; meta top/sort/rankings updated,
+    'retargeted' added. Returns (targets in the list, asteroids in the pick, targets added)."""
     import csv
     import datetime as dt
     with open(os.path.splitext(py)[0] + ".csv", newline="", encoding="utf-8") as f:
@@ -342,24 +344,40 @@ def retarget(py, top, sort="mag"):
     chosen = best[:max(1, int(top))]
     mod = runpy.run_path(py)
     meta = dict(mod.get("pick_meta") or {})
-    meta.update(top=int(top), sort=sort, retargeted=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"))
     with open(py, encoding="utf-8") as f:
-        head = [ln for ln in f.read().split("targets = [")[0].splitlines() if ln.startswith("#")
-                and not ln.startswith("# order:")]
+        text = f.read()
+    head = [ln for ln in text.split("targets = [")[0].splitlines() if ln.startswith("#") and not ln.startswith("# order:")]
     fmt = lambda r, k, w: f"{_num(r.get(k)):{w}}"
-    out = head + [f"# order: best event first (sorted by {sort}); comment = that event; target list rebuilt from the "
-                  f"pick's {len(best)} asteroids ({len(rows)} events), top {len(chosen)}", "", "targets = ["]
-    for r in chosen:
-        out.append(f"    {str(r['number'])!r},   # {str(r.get('name', ''))[:28]:<28} {str(r.get('utc', ''))[:16]}  "
-                   f"G {fmt(r, 'star_mag', '5.2f')}  drop {fmt(r, 'drop', '5.2f')}  dur {fmt(r, 'dur_s', '4.2f')} s  "
-                   f"miss {fmt(r, 'miss_km', '5.1f')} km")
-    out += ["]", "", "target_names = {"] + [f"    {str(r['number'])!r}: {str(r.get('name', ''))!r}," for r in chosen]
+    line = lambda r: (f"    {str(r['number'])!r},   # {str(r.get('name', ''))[:28]:<28} {str(r.get('utc', ''))[:16]}  "
+                      f"G {fmt(r, 'star_mag', '5.2f')}  drop {fmt(r, 'drop', '5.2f')}  dur {fmt(r, 'dur_s', '4.2f')} s  "
+                      f"miss {fmt(r, 'miss_km', '5.1f')} km")
+    rankings = [] if not merge else list(meta.get("rankings") or [[meta.get("sort", "mag"), meta.get("top")]])
+    if merge:                                              # the current list as it is, the new ones after it
+        old = [str(t) for t in mod.get("targets", [])]
+        lines = [ln for ln in text.split("targets = [", 1)[1].split("\n]", 1)[0].splitlines() if ln.strip()]
+        names = {str(k): v for k, v in (mod.get("target_names") or {}).items()}
+        new = [r for r in chosen if str(r["number"]) not in set(old)]
+        lines += [line(r) for r in new]
+        names.update({str(r["number"]): str(r.get("name", "")) for r in new})
+        targets = old + [str(r["number"]) for r in new]
+        added = len(new)
+    else:
+        lines, targets, added = [line(r) for r in chosen], [str(r["number"]) for r in chosen], len(chosen)
+        names = {str(r["number"]): str(r.get("name", "")) for r in chosen}
+    rankings.append([sort, int(top)])
+    meta.update(top=len(targets), sort=sort if len(rankings) == 1 else "+".join(r[0] for r in rankings),
+                rankings=rankings, retargeted=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"))
+    how = ", then ".join(f"top {n} by {k}" for k, n in rankings)
+    out = head + [f"# order: best event first (sorted by {rankings[0][0]}); comment = that event; target list rebuilt "
+                  f"from the pick's {len(best)} asteroids ({len(rows)} events): {how}"
+                  + (" (each adding those not yet in the list)" if len(rankings) > 1 else ""), "", "targets = ["]
+    out += lines + ["]", "", "target_names = {"] + [f"    {t!r}: {names.get(t, '')!r}," for t in targets]
     out += ["}", "", f"pick_meta = {meta!r}", ""]
     tmp = py + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write("\n".join(out))
     os.replace(tmp, py)
-    return len(chosen), len(best)
+    return len(targets), len(best), added
 
 
 def main():
@@ -369,14 +387,16 @@ def main():
     ap.add_argument("site", nargs="?", help="list: a site; retarget: the saved pick's .py")
     ap.add_argument("--top", type=int, default=400, help="retarget: asteroids in the new target list")
     ap.add_argument("--sort", choices=sorted(SORT_KEYS), default="mag", help="retarget: ranking")
+    ap.add_argument("--add", action="store_true", help="retarget: keep the current list, add the new top ones not in it")
     a = ap.parse_args()
     from pysyzygos.home import HOME
     os.chdir(HOME)
     if a.cmd == "retarget":
         if not a.site or not os.path.isfile(a.site):
             ap.error("retarget needs the saved pick's .py (pysyzygos picks list)")
-        n, total = retarget(a.site, a.top, a.sort)
-        print(f"{a.site}: {n} targets of {total} asteroids, ranked by {a.sort}")
+        n, total, added = retarget(a.site, a.top, a.sort, merge=a.add)
+        print(f"{a.site}: {n} targets of {total} asteroids" + (f" ({added} added: top {a.top} by {a.sort})" if a.add
+                                                                  else f", ranked by {a.sort}"))
     elif a.cmd == "import":
         import_current()
     else:

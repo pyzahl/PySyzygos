@@ -166,6 +166,10 @@ def panel(pg):
                 "A new target list for this saved pick from its events, without picking again: the best 'Targets "
                 "(top)' asteroids ranked by 'Rank by' (above). The line below says how many asteroids the pick has: "
                 "set Targets (top) to that number to search them all. Searches with this pick then use the new list")
+            ui.button("Add to target list", on_click=lambda: pg.retarget(merge=True)).props("outline").tooltip(
+                "Keep this pick's target list and add the best 'Targets (top)' asteroids by 'Rank by' that are not "
+                "in it yet (at the end, no duplicates). Build a list from several preferences: e.g. Rebuild with the "
+                "top 200 by brightest star, then Add the top 100 by longest duration and the top 100 by highest star")
             ui.button("Reload", on_click=lambda: pg.load_pick()).props("flat dense")
             ui.button("CSV", on_click=lambda: pg.pick_csv()).props("outline dense").tooltip(
                 "Download the selected pick's events as a CSV table."
@@ -455,21 +459,24 @@ def handlers(pg):
         pg.tabs.value = pg.t_search
     pg.use_saved = use_saved
 
-    def retarget():
-        """A new target list for the selected saved pick from its CSV (picks.retarget: Targets (top), Rank by)."""
+    def retarget(merge=False):
+        """A new target list for the selected saved pick from its CSV (picks.retarget: Targets (top), Rank by);
+        merge: added to the current list (those not yet in it)."""
         p = next((p for p in pg.saved_list if p["py"] == pg.p_saved.value), None)
         if p is None or not os.path.isfile(p["csv"]):
             ui.notify("No saved pick with a CSV selected", type="warning")
             return
         top, sort = int(pg.p_top.value or 400), pg.p_sort.value or "mag"
         try:
-            n, total = pg.picks.retarget(p["py"], top, sort)
+            n, total, added = pg.picks.retarget(p["py"], top, sort, merge=merge)
         except (OSError, ValueError, KeyError, SyntaxError) as ex:
             ui.notify(f"Target list not rebuilt: {ex}", type="negative")
             return
         pg.load_pick(select=p["py"])
-        ui.notify(f"Target list rebuilt: {n} of the pick's {total} asteroids, ranked by "
-                  f"{pg.picks.SORT_NAMES.get(sort, sort)}; searches with this pick use it", type="positive")
+        how = pg.picks.SORT_NAMES.get(sort, sort)
+        ui.notify(f"{added} added (top {top} by {how}, those not yet in the list): {n} targets of the pick's {total} "
+                  f"asteroids" if merge else f"Target list rebuilt: {n} of the pick's {total} asteroids, ranked by {how}"
+                  "; searches with this pick use it", type="positive", multi_line=True)
     pg.retarget = retarget
 
     from pysyzygos import picks

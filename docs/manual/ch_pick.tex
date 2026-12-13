@@ -223,6 +223,10 @@ fixed allowance, and the pick says so in orange.
     under the selector says how many asteroids the pick has: a pick of 934 events of 926 asteroids, kept at 400,
     searches all 926 after \gui{Targets (top)} 926 and \gui{Rebuild target list}. Searches with the pick use the new
     list.
+  \item \gui{Add to target list} keeps the current list and adds the best \gui{Targets (top)} by \gui{Rank by} that
+    are not in it yet. So one list can combine several preferences: rebuild with the top 400 by \gui{brightest
+    star}, then add the top 100 by \gui{longest duration} and the top 100 by \gui{highest star} (in a real pick of
+    926 asteroids: 400, then 92 and 54 more, as the others were already in).
   \item \gui{CSV} downloads the events (columns as configured in \file{csv\_exports.py}).
   \item Orange lines are warnings: an older asteroid list, a missing sigma table, an Earth orientation prediction
     used far ahead. They are kept with the pick.

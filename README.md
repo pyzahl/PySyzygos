@@ -1544,7 +1544,7 @@ a star at most this bright), a single SQL query; one portable file is handy for 
 window, e.g. a pick for Oct 1 + 30 d serves any search from Oct 1 to Oct 31 at that site. It prints which one it
 uses, and the report header names it. Without one it falls back to `targets.py` or the list in `pysyzygos_config.py`
 (`targets_source = "list"` always uses that list). `pysyzygos picks list` shows the saved picks;
-`pysyzygos picks retarget <pick .py> --top N --sort mag|date|margin|drop|duration|alt` makes a new target list from a saved
+`pysyzygos picks retarget <pick .py> --top N --sort mag|date|margin|drop|duration|alt [--add]` makes (or adds to) a target list from a saved
 pick's events (GUI: Rebuild target list); `pysyzygos picks import` saves an existing `targets.py` + `pick_events.csv` (from before saved picks) under
 the site and window in its header. In the GUI's Search tab, the Targets box shows the numbers of the pick in use;
 a pick belongs to its site, so to search the same targets at another (nearby) site switch "Targets from the saved
@@ -1636,7 +1636,8 @@ pysyzygos --port 8090 --no-browser
   Run pick) builds and lists pre-screens, with the same asteroid selection. **Saved picks of this site** lists them (newest window first); the
   selected one's events appear in a sortable table, with the target asteroids marked. **Use for search** sets the
   search window to that pick's window. **Rebuild target list** makes a new target list from the pick's events, without
-  picking again: the best "Targets (top)" asteroids by "Rank by" (the line below says how many the pick has). **Reload** rereads the list (e.g. after a pick on the command line).
+  picking again: the best "Targets (top)" asteroids by "Rank by" (the line below says how many the pick has);
+  **Add to target list** adds the new top ones not yet in the list, to combine several rankings in one list. **Reload** rereads the list (e.g. after a pick on the command line).
 * **Planets & Moons**: see "Planets and moons" below.
 * **Moon**: see "The Moon, eclipses and transits" below.
 * **Search**: window, targets (the saved pick of the selected site that covers the window, or typed in), **Star G

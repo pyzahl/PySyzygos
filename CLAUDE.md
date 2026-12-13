@@ -1049,7 +1049,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   events; the .py has only the top N) -> rewrites the .py (header kept, order line replaced, pick_meta top/sort +
   retargeted; atomic). Same settings -> identical list (checked on a real 934-event pick). Info line: events of N
   asteroids. CLI `picks retarget PY --top --sort`. tests/test_pick_retarget.py. Rankings (same day): + duration (dur_s, longest first), alt (star_alt,
-  highest first); SORT_NAMES = the GUI Rank by labels.
+  highest first); SORT_NAMES = the GUI Rank by labels. "Add to target list" (same day, user: combine rankings): retarget(merge=True)
+  keeps the .py's target lines verbatim and appends the new top N not yet in it; meta rankings [[sort, top], ...],
+  sort 'mag+duration+...'; a plain rebuild resets rankings; CLI --add.
 - Results tab target buttons (2026-12-03, user: re-run found events with DR3 vs DR4): `pg.res_targets(to_search)`
   from pg.shown_keys(pg.frame) (event keys 'target|utc', filter + order; binary bodies 617+P -> 617) -> clipboard
   (navigator.clipboard in secure contexts, else textarea + execCommand: server mode over http) or pg.s_targets +
