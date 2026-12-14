@@ -1627,6 +1627,31 @@
   1285, 1948; Curiosity sol 2350 Deimos, 2359 Phobos). Not modelled: the moons' real (cratered) outlines.}
 \end{frame}
 
+\begin{frame}{Observers off the Earth: Mars and space}\slideid{SC}
+  \footnotesize\tightdisplays
+  One observer for every search (observer.py): a site on a body's ellipsoid (the Earth: WGS84, geodetic; others: IAU
+  radii, planetocentric, frame IAU\_body), or an observer in space, its own SPICE body (spacecraft.py): JPL Horizons
+  vectors of a spacecraft, or an own orbit, sampled into an SPK. Every vector of the search is then taken from the
+  observer's centre ($\vv{a} = \vv{A} - \vv{O}$, light times from it); the corridor margin is the body's radius (0 in
+  space). An own orbit, position $\vv{r}_0$ and velocity $\vv{v}_0$ at $t_0$ around a centre of $GM$:
+  \[
+    \tcbhighmath{\big(\vv{r}, \vv{v}\big)(t) = \mathrm{prop2b}\big(GM, (\vv{r}_0, \vv{v}_0), t - t_0\big)
+    \quad\text{or}\quad \vv{r}(t) = \vv{r}_0 + \vv{v}_0 (t - t_0)}
+    \tag{SC.1}
+  \]
+  Seen from space (no horizon): the star's elongation from the Sun inside the instrument's range (Hubble $\ge 50^\circ$,
+  Webb $85$--$135^\circ$) and no body $b$ (the Earth, the Moon, the centre) in front:
+  \[
+    \tcbhighmath{\varepsilon_{\min} \le \angle(\uv{s}, \vv{S}) \le \varepsilon_{\max},\qquad
+    \angle(\uv{s}, \vv{b}) > \arcsin\frac{R_b}{|\vv{b}|} + 0.5^\circ}
+    \tag{SC.2}
+  \]
+  {\scriptsize\color{black!75}Check: Webb and (10199) Chariklo, 2022 Oct 18 (Santos-Sanz et al.\ 2025): the star Gaia DR3
+  6873519665992128512 (G 17.5) found by pick and search; with NIMA's orbit 13:37:41.6 UT at 149 km from the centre,
+  observed 13:37:42.2 UT, 132 km (NIMA 1$\sigma$ 24 km). Paths on Mars: each line point as a site sees its offset to
+  $< 1$\,mm.\par}
+\end{frame}
+
 \begin{frame}{Lunar eclipses}\slideid{LE}
   \footnotesize\tightdisplays
   Seen from the Earth's center, \alert{apparent} places of Moon $\vv{m}$ and Sun $\vv{s}$ (light time and aberration: the shadow's

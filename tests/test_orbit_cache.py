@@ -20,7 +20,8 @@ assert len(code) == len(WANT), [getattr(n, "name", None) for n in code]
 cache = tempfile.mkdtemp()
 config = SimpleNamespace(cache_path=cache, orbit_max_age_days=3)
 U = SimpleNamespace(URL_JPL_HORIZONS_API="https://127.0.0.1:1/api/horizons.api")      # port 1: refused at once
-ns = dict(config=config, Path=Path, time=time, os=os, U=U, print=lambda *a, **k: None, LOCAL_ONLY=False)
+ns = dict(config=config, Path=Path, time=time, os=os, U=U, print=lambda *a, **k: None, LOCAL_ONLY=False,
+          SITE_BODY="earth", SPACE=None, CENTER="EARTH")       # (search.py: the observer, observer.py)
 exec(compile(ast.Module(code, []), SRC, "exec"), ns)
 
 
@@ -96,7 +97,7 @@ print("ORBIT CACHE TESTS PASSED")
 W = {"WARNINGS", "OLD_ORBITS", "NOTED", "NOTE_TEXT", "run_note", "run_warnings", "SKIPPED"}
 wcode = [n for n in tree.body if getattr(n, "name", None) in W
          or isinstance(n, ast.Assign) and any(getattr(t, "id", None) in W for t in n.targets)]
-wn = dict(sys=sys, EARTH_PCK={})                                   # set at start-up (kernels)
+wn = dict(sys=sys, EARTH_PCK={}, SITE_BODY="earth")                # set at start-up (kernels, the observer)
 exec(compile(ast.Module(wcode, []), SRC, "exec"), wn)
 assert wn["run_warnings"]() == []                                                  # a clean run: no line
 wn["WARNINGS"]["horizons"] = "JPL Horizons answered with a server error (wldini() ...)"

@@ -829,6 +829,26 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `alt_range`/`areas_kml` (shared with lunareclipse: the body's altitude over a span on a 2 deg grid; areas 'Transit seen
   in full/part', report AREA_STYLES). Check docs/verification/transit_check.py (NASA catalogs; future dates shifted to the
   catalog's predicted Delta T).
+- Off-Earth pick and search (1.10.3, 2026-12-13, user: "screens, picks and search can run off earth: Mars,
+  spacecraft (Hubble, Webb, ... or custom coordinates/orbits)"): `pysyzygos/spacecraft.py` (PRESETS name -> Horizons
+  id, centre 399/10, step min, Sun elongation; `load` = Horizons VECTORS in pieces (HORIZONS_MAX_ROWS) or an own
+  orbit (`own_states`: prop2b with GM from the pool else constants.GM_KM3_S2, or linear) -> type-13 SPK (cache,
+  sha1 key) + body_alias 'OBSERVER <NAME>'); observer.`Space` (kind 'space', center = the alias, frame J2000,
+  surface a = 0, blockers [centre, EARTH, MOON]) + module `sky_clear` (SC.2) + `from_site(spice, site, et0, et1,
+  cache)`. search.py: SITE_BODY earth|mars|space; after the kernel prologue: Mars kernel (mars.load) or SPACE =
+  from_site, SURFACE/CENTER from it; obs_loc = EarthLocation (Earth, unchanged) else the obs_geo dict (star_test,
+  target_test_corridor accept a dict); `_site` returns SPACE for body space; space: alt 90, sun_alt -90, az 0,
+  observable = Space.visible, ground_distance 1; no KML/globe in space, globe Earth only; EARTH scope Earth only;
+  records + site_body, observer (end, off Earth only); run summary site body/observer (off Earth only: Earth
+  summaries unchanged); run_warnings note on Horizons' Earth-view sigma. Pick: cfg site_dict; off Earth a.site_obs
+  -> prescreen 'none' (message), spacecraft SPK built in the parent; workers `_init(..., site, et0, et1, cache)` ->
+  `screen.make_site` (Site(body=...) or `SpaceSite` with at() zeros + `visible_grid` vectorized); orbits.astrometric
+  (center=); screen per-candidate space test. Moon search and transits refuse space (mars.refuse = any non-Earth).
+  Report: header_info Site line for space/Mars, Mars tiles + OPM attribution (MAP_JS), no pin in space. GUI Site:
+  Planet Earth/Mars/Space, `pg.space_row` (sc_sel presets/Horizons id/'own', sc_orbit one line -> `parse_orbit`),
+  map and position hidden in space. Checks: Webb/Chariklo 2022 (VERIFICATION 9.5), Mars path self-consistency
+  < 1 mm, Earth baseline identical. tests/test_space_observer.py. Not yet: Horizons sigma from the observer's
+  position, a fundamental-plane chart for space, 'anywhere on Mars', transits/Moon from space.
 - `pysyzygos/constants.py` (1.10.3, 2026-12-13, user: "all (astro) constants and sizes, default distances, margins
   ... in one file"): physics/units (C_KM_S, AU_KM, PC_KM, DAY_S, GM_SUN, ARCSEC_PER_RAD exact, MAS_PER_RAD,
   MAS_PER_PI), WGS84, Earth's rotation, KM_PER_DEG, Moon radii and k values, Sun, Mars second, catalog epochs,
@@ -1571,6 +1591,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   from `file://`. Map dialog reopen bug fixed 2026-10-02 (the box was cleared on every open, removing Leaflet's panes).
 
 ## Ideas not built yet
+- Low-orbit pre-screen (user 2026-12-13: "good for docu at this point"): the shared whole-Earth pre-screens miss events
+  of an observer in low orbit (Hubble 530 km): EDGE_KM 200 beyond the limb, and SHARED_CUTS drop day-side events
+  (Sun > 0 / star < 0 at the ground point). A build with the edge above the orbit (~800 km) and no cuts would be a
+  superset; a pick from a near-Earth spacecraft would take PS.numbers (all asteroids with events in the window, no
+  ground-site test) and screen them with SpaceSite.visible_grid. File ~2-4x a normal one; not for Webb/Lucy (full screen).
 - Bright stars (brightstars.py, built 2026-12-09), open: star angular diameter in the drop and duration (Betelgeuse 43 mas;
   now only marked, DIAMETER_MAS); orbits of Sirius, Procyon, alpha Cen (ORBITS: 1" error).
 - Moon (MOON.md, "Not modelled"): the planets' shapes on the limb (step C part 2), the real

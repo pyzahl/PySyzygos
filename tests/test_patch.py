@@ -18,7 +18,8 @@ class Cfg:
     pick_aperture_cm = 25.0; pick_frames = 4; pick_mag_adjust = 0.0; pick_extinction = 0.2       # site equipment
 import time, json, datetime
 from pysyzygos import screen as pysyzygos_screen, astrometry as pysyzygos_astrometry
-ns = dict(np=np, pd=pd, os=os, time=time, json=json, datetime=datetime.datetime, screen=pysyzygos_screen, astrometry=pysyzygos_astrometry, config=Cfg, corridor=C, u=types.SimpleNamespace(rad=None, km=None))
+ns = dict(np=np, pd=pd, os=os, time=time, json=json, datetime=datetime.datetime, screen=pysyzygos_screen, astrometry=pysyzygos_astrometry, config=Cfg, corridor=C, u=types.SimpleNamespace(rad=None, km=None),
+          SITE_BODY="earth", SPACE=None, CENTER="EARTH")       # (search.py: the observer, observer.py)
 from pysyzygos import doubles as pysyzygos_doubles
 from pysyzygos import horizon as pysyzygos_horizon
 ns.update(doubles=pysyzygos_doubles, RUN_RECORDS=[], LOCAL=None)       # close/double star check (no local catalog here)

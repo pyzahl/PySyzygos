@@ -32,7 +32,7 @@ class Surface:
     def __init__(self, body, center, frame, a_km, c_km, latitude, f=None):
         self.body, self.center, self.frame = body, center, frame
         self.a, self.c, self.latitude = float(a_km), float(c_km), latitude
-        self.f = (self.a - self.c) / self.a if f is None else float(f)     # (the Earth: WGS84's own F, exact)
+        self.f = (float(f) if f is not None else (self.a - self.c) / self.a if self.a else 0.0)   # (Earth: WGS84's F)
 
     @property
     def radii(self):
@@ -170,3 +170,81 @@ class Centre:
 
     def target(self, name, et):
         return np.asarray(self.spice.spkpos(name, float(et), "J2000", "CN", self.center)[0], float)
+
+
+class Space:
+    """An observer in space: a spacecraft or an own orbit, as a SPICE body (spacecraft.load gives its name). It is
+    its own centre: position 0 in the frame J2000, light times from it. No surface, no horizon: altitudes are 90 deg,
+    visibility is the Sun's elongation within [elong_min, elong_max] and the line of sight clear of the Earth, the
+    Moon and the body it orbits (`visible`)."""
+    kind = "space"
+    body = "space"
+    frame = "J2000"
+
+    def __init__(self, spice, name, label="", elong=(0.0, 180.0), near="EARTH"):
+        self.spice, self.center, self.name = spice, name, label or name
+        self.surface = Surface("space", name, "J2000", 0.0, 0.0, "none")
+        self.itrf = np.zeros(3)
+        self.elong = (float(elong[0]), float(elong[1]))
+        self.blockers = list(dict.fromkeys([str(near).upper(), "EARTH", "MOON"]))
+        self.lat = self.lon = self.h_m = 0.0
+
+    def _rot(self, et):
+        return np.eye(3)
+
+    def pos(self, et):
+        return np.zeros(3)
+
+    def pole(self, et):
+        return None
+
+    def target(self, name, et):
+        """Astrometric (light time 'CN') J2000 vector observer -> body (km)."""
+        return np.asarray(self.spice.spkpos(name, float(et), "J2000", "CN", self.center)[0], float)
+
+    def alt_az(self, et, d):
+        return 90.0, 0.0
+
+    def visible(self, et, d):
+        """(ok, sun elongation deg, blocked by: body name or ''): the star direction d (J2000) seen from here."""
+        return sky_clear(self.spice, self.center, et, d, self.elong, self.blockers)
+
+
+# Math: SC.2 (slide SC): visible from space: the Sun's elongation and no body in front.
+def sky_clear(spice, center, et, d, elong, blockers):
+    """(ok, sun elongation deg, blocked by: body name or ''): the star direction d (J2000) seen from the observer
+    center (SPICE name) at et: the Sun's elongation inside elong (min, max deg), no body of blockers in front
+    (angular radius + SPACE_LIMB_PAD_DEG)."""
+    from pysyzygos.constants import SPACE_LIMB_PAD_DEG
+    d = np.asarray(d, float) / np.linalg.norm(d)
+    look = lambda b: np.asarray(spice.spkpos(b, float(et), "J2000", "CN", center)[0], float)
+    sun = look("SUN")
+    e = math.degrees(math.acos(max(-1.0, min(1.0, float(d @ sun) / float(np.linalg.norm(sun))))))
+    if not (elong[0] <= e <= elong[1]):
+        return False, e, ""
+    for b in blockers:
+        try:
+            v = look(b)
+            r = float(surface(spice, b.lower()).a)
+        except Exception:                             # (a body without radii or ephemeris here: not in the way)
+            continue
+        dist = float(np.linalg.norm(v))
+        if dist <= r:
+            continue
+        ang = math.degrees(math.acos(max(-1.0, min(1.0, float(d @ v) / dist))))
+        if ang < math.degrees(math.asin(r / dist)) + SPACE_LIMB_PAD_DEG and float(d @ v) > 0:
+            return False, e, b
+    return True, e, ""
+
+
+def from_site(spice, site, et0=None, et1=None, cache_dir=".", name="", log=print, north="cross", trig="math"):
+    """The observer of a sites.py entry: Site on the Earth or another body (key body), or Space (body 'space':
+    spacecraft or orbit; its SPK is built and loaded for [et0, et1])."""
+    body = str(site.get("body", "earth")).lower()
+    if body == "space":
+        from pysyzygos import spacecraft as SC
+        alias = SC.load(spice, site, et0, et1, cache_dir, log=log)
+        return Space(spice, alias, label=name or SC.describe(site), elong=SC.elong_limits(site),
+                     near=SC.center_body(site))
+    h = float(site.get("ele_wgs84", site.get("ele", 0.0)) or 0.0)
+    return Site(spice, float(site["lat"]), float(site["lon"]), h, name=name, body=body, north=north, trig=trig)

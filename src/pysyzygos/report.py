@@ -171,9 +171,16 @@ def header_info(run, lat, lon):
                         f"{run['candidates']} candidates, {run['solves']} exact solves, {run['hits']} hits")
                 ] + warnings_info(run)
     ns, ew = ("N" if s["lat"] >= 0 else "S"), ("E" if s["lon"] >= 0 else "W")
+    body = s.get("body") or "earth"                             # off the Earth (observer.py): Mars, space
     out = [("Site", f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "") +
-            f": {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew}, {s['ele']:g} m"
-            + (" (WGS84)" if s.get("ele_ref") == "ellipsoid" else
+            (f": in space, {s.get('observer', '')} (positions from its ephemeris; no horizon: the Sun's elongation "
+             f"and the Earth, the Moon and the body it orbits decide what it sees; no ground track)"
+             if body == "space" else
+             f", on {body.capitalize()}: {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew} planetocentric, "
+             f"{s['ele']:g} m above the IAU ellipsoid (paths on {body.capitalize()}'s surface)"
+             if body != "earth" else
+             f": {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew}, {s['ele']:g} m")
+            + ("" if body != "earth" else " (WGS84)" if s.get("ele_ref") == "ellipsoid" else
                f" above sea level, {s['ele_wgs84']:.0f} m above WGS84 (geoid {s['geoid_m']:+.1f} m)" if s.get("geoid_m")
                else "")
             + (f", MPC code {s['mpc_code']}" if s.get("mpc_code") else "")),
@@ -1140,7 +1147,8 @@ function show(key,title){
   if(!window.L){box.innerHTML='<p style="margin:14px">The map library could not be loaded (offline?). Use the KML link instead.</p>';return;}
   if(!map){box.textContent='';                 /* only before the first map: later it would remove Leaflet's panes */
     map=L.map(box,{worldCopyJump:true});
-    L.tileLayer(TILES,{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);}
+    L.tileLayer(TILES,TILES.indexOf('mars')>=0?{maxZoom:9,attribution:'Mars: OpenPlanetaryMap (CC BY)'}:
+      {maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);}
   if(layer)layer.remove();
   layer=L.featureGroup().addTo(map);
   var centre=null;obs=OBS0;
@@ -2599,6 +2607,12 @@ def main(argv=None):
     observer = f"observer {abs(lat):.4f}°{'N' if lat >= 0 else 'S'} {abs(lon):.4f}°{'E' if lon >= 0 else 'W'}" \
         if lat is not None and lon is not None else "observer position not set"
     run = read_last_run(a.csv)
+    body = ((run or {}).get("site") or {}).get("body") or "earth"
+    if run and (run.get("kind") or "") not in ("moon", "transit") and body == "space":
+        observer = f"observer in space: {(run.get('site') or {}).get('observer', '')}"
+        lat = lon = None                                          # (no pin on a map)
+    elif body == "mars" and a.tile_url == U.URL_OSM_TILES:        # paths on Mars: a Mars basemap
+        a.tile_url = U.URL_MARS_TILES
     times_label = "times in UT"
     if run and (run.get("site") or {}).get("body") == "mars":    # a site on Mars: Mars time only (mars.py)
         times_label = "times in Mars local mean solar time (LMST)"

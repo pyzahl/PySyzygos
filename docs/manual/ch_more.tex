@@ -74,6 +74,32 @@ section~9.4; math slide MA).
   to see without a telescope.
 \end{caution}
 
+\section{Observers off the Earth: Mars and space}
+\label{sec:offearth}
+\tab{Pick} and \tab{Search} also work for an observer that is not on the Earth. In \tab{Site}, \gui{Planet}:
+\begin{itemize}
+  \item \gui{Mars}: a site on Mars, as for the transits (planetocentric latitude, east longitude, height above the IAU
+    ellipsoid). The shadow paths are drawn on Mars, and the report's map shows Mars.
+  \item \gui{Space}: an observer in space. \gui{Spacecraft} offers Hubble, Webb, Euclid, Gaia, TESS, Lucy, Psyche and New
+    Horizons; type any other JPL Horizons id (e.g.\ \cmd{-48}); its positions are fetched for each run's window. Or
+    choose \gui{own orbit} and give, on one line, the centre body, the epoch (UTC), the position x~y~z (km) and the
+    velocity vx~vy~vz (km/s) relative to the centre (J2000), and \cmd{two-body} (an orbit around the centre) or
+    \cmd{linear} (a straight line; velocity 0: a fixed point). An observer in space has no horizon: a star counts as
+    seen when it lies inside the instrument's distance from the Sun (Hubble at least 50°, Webb 85--135°; site keys
+    \key{sun\_elong\_min}, \key{sun\_elong\_max}) and not behind the Earth, the Moon or the body it orbits. There is no
+    ground track: the results show the sky view.
+\end{itemize}
+A pick off the Earth screens all asteroids, so a short window or a few asteroid groups keep it quick. The shared
+pre-screens do not fit an observer in space, not even Hubble 530\,km up: they keep only shadows within 200\,km
+beyond the Earth's limb, and only events with the Sun down and the star up at a ground point, while Hubble
+observes over the day side too. A whole-Earth pre-screen for low orbits (an edge above the orbit, e.g. 800\,km,
+and no Sun or altitude cuts) would hold all of Hubble's events; it is not built yet. Observers far out (Webb,
+Lucy) stay with the full screen. The path uncertainty is still the one JPL Horizons gives for the
+view from the Earth (km at the asteroid): the run's Warnings line says so. Checked on Webb's observation of
+Chariklo's rings (2022 Oct 18): pick and search find the star, and with Lucky Star's NIMA orbit (\tab{System}) the
+time is 0.6\,s and the distance 17\,km from the observation (\file{VERIFICATION.md}, section~9.5; math slide SC).
+The Moon search and the transits stay on the Earth (transits also on Mars).
+
 \section{Anywhere on Earth}
 \label{sec:earth}
 \tab{Search} \then \gui{Anywhere on Earth} finds every event of the listed targets whose shadow touches the Earth,

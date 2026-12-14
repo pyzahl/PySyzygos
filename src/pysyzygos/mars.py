@@ -325,8 +325,12 @@ def record_fields(ev):
 
 
 def refuse(site, what):
-    """Leave a run that needs an Earth site (search, pick, Moon) when the site is on Mars: exit 2 with a message."""
-    if is_mars(site):
-        print(f"{what} needs a site on Earth; the site is on Mars (Planets & Moons > Transits of the Sun: Phobos and "
-              f"Deimos). Choose another site at the top right.")
+    """Leave a run that needs an Earth site (the Moon search) when the site is not on the Earth: exit 2 with a
+    message."""
+    body = str(site.get("body", "earth")).lower() if isinstance(site, dict) else "earth"
+    if body != "earth":
+        where = "in space" if body == "space" else f"on {body.capitalize()}"
+        print(f"{what} needs a site on Earth; the site is {where}"
+              + (" (Planets & Moons > Transits of the Sun: Phobos and Deimos)" if body == "mars" else "")
+              + ". Choose another site at the top right.")
         raise SystemExit(2)

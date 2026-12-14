@@ -141,13 +141,20 @@ def build_rows(fields, data, hmax):
 _W = {}
 
 
-def _init(folder, catalog_dir, cam_limit, lat, lon, ele):
+def site_obs_args(a, et0, et1):
+    """The extra worker arguments of an observer off the Earth (site dict, window, cache), else none: the workers
+    then take the Earth site of lat/lon/ele as always."""
+    s = getattr(a, "site_obs", None)
+    return (s, et0, et1, getattr(a, "cache_obs", ".")) if s else ()
+
+
+def _init(folder, catalog_dir, cam_limit, lat, lon, ele, site=None, et0=None, et1=None, cache_dir="."):
     import spiceypy as spice
     from pysyzygos import screen as SC, gaia_local as L
     os.chdir(folder)
     SC.load_kernels(spice, folder)
     _W.update(spice=spice, SC=SC, index=L.open_index(catalog_dir, L.index_gmax(cam_limit)),
-              site=SC.Site(spice, lat, lon, ele))
+              site=SC.make_site(spice, lat, lon, ele, site, et0, et1, cache_dir, folder))   # (Earth, Mars, space)
 
 
 def _screen_chunk(args):
@@ -237,7 +244,7 @@ def bright_events(spice, all_rows, done, et0, et1, opt, a):
     old = os.environ.get("PYSYZYGOS_BRIGHT")
     os.environ["PYSYZYGOS_BRIGHT"] = "only"              # inherited by the workers
     try:
-        ev = run_screen(rest, et0, et1, opt, (a.catalog, a.cam_limit, a.lat, a.lon, a.ele), a.workers, mp_start=a.mp_start)
+        ev = run_screen(rest, et0, et1, opt, (a.catalog, a.cam_limit, a.lat, a.lon, a.ele, *site_obs_args(a, et0, et1)), a.workers, mp_start=a.mp_start)
     finally:
         if old is None:
             os.environ.pop("PYSYZYGOS_BRIGHT", None)
@@ -290,7 +297,6 @@ def main(argv=None):
     cfg = {}
     try:
         from pysyzygos import config as C, mars
-        mars.refuse(getattr(C, "site", {}), "The pick")
         g = lambda k, d: getattr(C, k, d)
         cfg = dict(site=g("site_name", None), picks_dir=g("picks_dir", "picks"), lat=C.LAT, lon=C.LON, ele=C.ELE, reach=C.max_shadow_dist, reach_sigma=g("reach_sigma", 0), min_alt=C.MIN_STAR_ALT,
                    sun=C.MAX_SUN_ALT, cache=C.cache_path, start=str(C.ct)[:10], days=C.days,
@@ -299,6 +305,7 @@ def main(argv=None):
                    mag_adjust=g("pick_mag_adjust", 0.0), extinction=g("pick_extinction", 0.0),
                    frames=g("pick_frames", 4), min_dur=g("pick_min_dur_s", 0.4), hmax=g("pick_hmax", 17.0),
                    horizon=g("HORIZON", []) if g("horizon_limit", True) else [],
+                   site_dict=g("site", None) if isinstance(g("site", None), dict) else None,
                    min_alt_site=g("MIN_STAR_ALT_SITE", C.MIN_STAR_ALT), horizon_margin=g("HORIZON_MARGIN", 15.0))
     except (ImportError, AttributeError) as ex:
         print(f"note: pysyzygos_config.py not usable ({ex}); give the site on the command line", file=sys.stderr)
@@ -394,6 +401,19 @@ def main(argv=None):
     T["kernels"] = time.time()
     et0 = spice.str2et(a.start + "T00:00:00")
     et1 = et0 + a.days * 86400.0
+    # the observer off the Earth (site key body: Mars, or "space": a spacecraft / own orbit; observer.py): the
+    # workers build it from the site dict; pre-screens are whole-Earth files, so every asteroid is screened
+    a.site_obs, a.cache_obs = None, c("cache")
+    _sd = c("site_dict")
+    if _sd and str(_sd.get("body", "earth")).lower() != "earth" and (a.lat, a.lon) == (c("lat"), c("lon")):
+        a.site_obs = _sd
+        if a.prescreen not in ("all", "none"):
+            print(f"pick off the Earth ({_sd.get('body')}): pre-screens hold events on the Earth only: screening all "
+                  f"asteroids (slower)", file=sys.stderr)
+        a.prescreen = "none"
+        if str(_sd.get("body")).lower() == "space":       # its ephemeris once here (the workers find it cached)
+            from pysyzygos import spacecraft as SCR
+            SCR.load(spice, _sd, et0, et1, c("cache"), log=lambda m: print(m, file=sys.stderr))
     from pysyzygos import kernels as K
     span = K.pck_span(spice, os.path.join(HOME, K.EARTH_PCK))
     if (et0 < span[0] or et1 > span[1]) and not K.historic_earth_pck(HOME):
@@ -523,7 +543,7 @@ def main(argv=None):
     print(f"{len(rows)} asteroids, {a.start} + {a.days:g} d, site {a.site or ''} {a.lat:.4f} {a.lon:.4f}, reach {a.reach:g} km, "
           f"G <= {a.cam_limit:g}, {a.workers} workers", file=sys.stderr)
     t0 = time.time()
-    ev = run_screen(rows, et0, et1, opt, (a.catalog, a.cam_limit, a.lat, a.lon, a.ele), a.workers, mp_start=a.mp_start)
+    ev = run_screen(rows, et0, et1, opt, (a.catalog, a.cam_limit, a.lat, a.lon, a.ele, *site_obs_args(a, et0, et1)), a.workers, mp_start=a.mp_start)
     print(f"screened in {time.time() - t0:.0f} s: {len(ev)} events", file=sys.stderr)
     if not with_bright and a.bright_pass:
         ev += bright_events(spice, all_rows, rows, et0, et1, opt, a)

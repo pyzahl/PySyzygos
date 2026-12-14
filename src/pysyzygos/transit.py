@@ -461,6 +461,7 @@ def main(argv=None):
     et1 = et0 + a.years * 365.25 * 86400.0
     if mars.is_mars(C.site):
         return main_mars(spice, C, a, start, et0, et1, t0)
+    mars.refuse(C.site, "The transits search")                   # (in space: not yet)
     from pysyzygos import kernels
     ok, why = kernels.long_range_check(spice, ".", et0 - 86400.0, et1 + 86400.0)
     if not ok:

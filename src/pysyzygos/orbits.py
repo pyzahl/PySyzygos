@@ -157,10 +157,11 @@ def hermite(grid, R, V, A, t):
     return r, v
 
 
-def astrometric(spice, r_bary, v_bary, et):
+def astrometric(spice, r_bary, v_bary, et, center="EARTH"):
     """Astrometric geocentric vectors (km) at times et from barycentric asteroid states (N,T,3) AU / AU/day:
-    light-time corrected (asteroid at t - tau), no aberration - the 'CN' convention of the solver."""
-    earth = np.asarray(spice.spkpos("EARTH", et, "J2000", "NONE", "0")[0]) / AU_KM      # (T,3)
+    light-time corrected (asteroid at t - tau), no aberration - the 'CN' convention of the solver. center: the
+    observer's body (observer.py: 'EARTH', 'MARS', a spacecraft's SPICE name)."""
+    earth = np.asarray(spice.spkpos(center, et, "J2000", "NONE", "0")[0]) / AU_KM       # (T,3)
     g = r_bary - earth[None]
     for _ in range(2):
         tau = np.linalg.norm(g, axis=-1, keepdims=True) * AU_KM / C_KM_S / DAY   # days

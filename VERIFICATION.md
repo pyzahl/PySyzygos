@@ -1149,6 +1149,24 @@ against our 33.8 s. Our duration follows from Phobos' motion against the surface
 range) plus the Sun's westward motion across the sky (~15"/s), together ~57"/s across a chord of ~1,940". The
 camera's frame times (PDS Mastcam-Z) would settle it.
 
+### 9.5 Observers off the Earth: Webb and Chariklo, paths on Mars
+
+`observer.py`, `spacecraft.py` (2026-12-13). From space: JWST observed the occultation of Gaia DR3 6873519665992128512
+(G 17.5) by (10199) Chariklo's rings on 2022 Oct 18 (Santos-Sanz et al. 2025, arXiv:2510.06366, GTO 1271; NIMA
+ephemeris, reconstructed JWST position). Our observer "Webb" (Horizons -170, 30-min samples), catalog G 18.7:
+
+| | Mid-event / closest approach (UT) | Distance from Chariklo's centre | Shadow speed |
+|---|---|---|---|
+| Observed (paper) | 13:37:42.18 | 132.2 km (the body missed, the rings hit) | 2.5 km/s |
+| Search, NIMA orbit (v23) | 13:37:41.58 | 149.4 km (NIMA 1 sigma 24 km) | 2.48 km/s |
+| Search, JPL orbit | 13:37:24.05 | 165.0 km | 2.48 km/s |
+| Pick (own orbits, JPL elements), Webb | 13:37:24 (ranked first by chance) | 165.1 km | 2.48 km/s |
+
+The same star in pick and search; with NIMA, as the observers used, 0.6 s and 17 km from the observation. On Mars: a
+search at Jezero (made-up targets list) draws its path on Mars (planetocentric); every point of the center line and of
+a limit line, taken as a site on Mars, sees its own offset from the shadow axis to well below 1 mm. Earth results are
+unchanged (owc_refs/observer_baseline: identical).
+
 ---
 
 ## 10. Gaia DR4 additions: binary-star motion, sizes, satellites

@@ -9,6 +9,18 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.10.3] "Beyond Horizons" - 2026-12-12
 
 ### Added
+- Observers off the Earth for the asteroid pick and search: a site on Mars (paths drawn on Mars, Mars map tiles in the
+  report), or an observer in space (Site tab, Planet "Space"): a spacecraft by preset (Hubble, Webb, Euclid, Gaia,
+  TESS, Lucy, Psyche, New Horizons) or any JPL Horizons id, or an own orbit (centre body, epoch, position and
+  velocity; two-body around the centre or a straight line). `spacecraft.py` builds the observer's ephemeris (SPK)
+  for each run's window; `observer.Space`: no horizon, the star must lie inside the instrument's Sun-elongation
+  range (Hubble >= 50 deg, Webb 85-135 deg; site keys sun_elong_min/max) and not behind the Earth, the Moon or the
+  body it orbits; no ground track (the sky view only). Picks off the Earth screen all asteroids (the shared
+  pre-screens hold events on the Earth only). The path uncertainty is still JPL Horizons' as seen from the Earth (km
+  at the asteroid): noted in the run's Warnings. Checked on Webb's occultation by Chariklo's rings (2022 Oct 18,
+  Gaia DR3 6873519665992128512, G 17.5): pick and search find the star; with NIMA's orbit 13:37:41.6 UT at 149 km
+  from Chariklo's centre, observed 13:37:42.2 UT at 132 km (VERIFICATION 9.5; math slide SC). Earth results
+  unchanged (owc_refs/observer_baseline).
 - Sites on Mars (`mars.py`): the Site tab's new "Planet" choice (Earth / Mars; the map shows Mars, from
   OpenPlanetaryMap) marks a site as one on Mars (site key `body: "mars"`; planetocentric latitude, east longitude,
   height above the IAU ellipsoid). Planets & Moons > "Transits of the Sun" (`pysyzygos transits`) then lists Phobos and

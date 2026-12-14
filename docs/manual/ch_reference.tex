@@ -282,8 +282,14 @@ writes it; editing by hand works too. Keys a site leaves out take the defaults o
   \key{automation} & False & the Automation tab runs this site \\
   \key{reference} & & set for reference stations (System tab): removed again as a group \\
   \key{body} & earth & \cmd{"mars"}: a site on Mars (planetocentric \key{lat}, east \key{lon}, \key{ele} above the IAU
-    ellipsoid); only the transits search uses it (Phobos, Deimos) \\
+    ellipsoid; pick, search, transits of Phobos and Deimos); \cmd{"space"}: an observer in space (pick, search) \\
   \key{landing\_utc} & & a lander's landing time (UTC): its sol 0, for the mission sol in the Mars transits \\
+  \key{spacecraft} & & \key{body} \cmd{"space"}: a preset (HST, JWST, EUCLID, GAIA, TESS, LUCY, PSYCHE, NEW HORIZONS)
+    or a JPL Horizons id (\cmd{"-170"}) \\
+  \key{orbit} & & \key{body} \cmd{"space"}: an own orbit, \cmd{dict(center, epoch, r\_km, v\_kms, propagate)}
+    (\cmd{"two-body"} or \cmd{"linear"}) \\
+  \key{sun\_elong\_min}, \key{sun\_elong\_max} & preset & in space: the star's distance from the Sun (deg) the
+    instrument allows \\
   \bottomrule
 \end{longtable}
 

@@ -91,10 +91,11 @@ from pysyzygos.observer import Site as _ObserverSite
 
 
 class Site(_ObserverSite):
-    """The pick's site (observer.Site on the Earth, WGS84) with the vectorized positions of the screen."""
+    """The pick's site (observer.Site: on the Earth, WGS84, or another body) with the vectorized positions of the
+    screen."""
 
-    def __init__(self, spice, lat_deg, lon_deg, alt_m):
-        super().__init__(spice, lat_deg, lon_deg, alt_m, north="explicit")
+    def __init__(self, spice, lat_deg, lon_deg, alt_m, body="earth"):
+        super().__init__(spice, lat_deg, lon_deg, alt_m, north="explicit", body=body)
 
     def at(self, et):
         """Observer position (km) and local vertical, geocentric J2000, at times et: (T,3), (T,3)."""
@@ -105,6 +106,58 @@ class Site(_ObserverSite):
         """Azimuth (deg, north 0, east 90) of the direction sdir (J2000 unit vector) at time et."""
         R = np.asarray(self.spice.pxform(self.frame, "J2000", float(et)))
         return math.degrees(math.atan2(float(sdir @ (R @ self.east_itrf)), float(sdir @ (R @ self.north_itrf)))) % 360.0
+
+
+from pysyzygos.observer import Space as _ObserverSpace
+
+
+class SpaceSite(_ObserverSpace):
+    """The pick's observer in space (observer.Space): at its own centre, no horizon."""
+
+    def at(self, et):
+        n = len(np.atleast_1d(et))
+        return np.zeros((n, 3)), np.zeros((n, 3))
+
+    def azimuth(self, et, sdir):
+        return 0.0
+
+    def visible_grid(self, U, ets):
+        """(n,T) bool: the asteroid's direction U (n,T,3) at the sky positions ets allowed by the Sun's elongation
+        and clear of the bodies (observer.Space.visible, vectorized; stars are tested again one by one)."""
+        from pysyzygos.constants import SPACE_LIMB_PAD_DEG
+        sun = np.asarray(self.spice.spkpos("SUN", ets, "J2000", "CN", self.center)[0])
+        cos_e = np.einsum("ntx,tx->nt", U, sun / np.linalg.norm(sun, axis=1, keepdims=True))
+        lo, hi = (math.radians(x) for x in self.elong)
+        ok = (cos_e <= math.cos(lo) + 1e-12) & (cos_e >= math.cos(hi) - 1e-12)
+        from pysyzygos.observer import surface
+        for b in self.blockers:
+            try:
+                v = np.asarray(self.spice.spkpos(b, ets, "J2000", "CN", self.center)[0])
+                r = float(surface(self.spice, b.lower()).a)
+            except Exception:
+                continue
+            dist = np.linalg.norm(v, axis=1)
+            rho = np.arcsin(np.clip(r / dist, 0.0, 1.0)) + math.radians(SPACE_LIMB_PAD_DEG + 0.5)   # + 0.5: grid
+            cos_b = np.einsum("ntx,tx->nt", U, v / dist[:, None])
+            ok &= ~((cos_b > np.cos(rho)[None, :]) & (dist[None, :] > r))
+        return ok
+
+
+def make_site(spice, lat_deg, lon_deg, alt_m, site=None, et0=None, et1=None, cache_dir=".", folder="."):
+    """The pick's observer: Site on the Earth (site None or body earth: as always), on another body (site key body:
+    its kernels loaded, e.g. Mars), or SpaceSite (body 'space': the observer's ephemeris built/loaded)."""
+    body = str((site or {}).get("body", "earth")).lower()
+    if body == "earth":
+        return Site(spice, lat_deg, lon_deg, alt_m)
+    if body == "space":
+        from pysyzygos import spacecraft as SCR
+        alias = SCR.load(spice, site, et0, et1, cache_dir, log=lambda *a: None)
+        return SpaceSite(spice, alias, label=SCR.describe(site), elong=SCR.elong_limits(site), near=SCR.center_body(site))
+    if body == "mars":
+        from pysyzygos import mars
+        if not mars.load(spice, et0 - 86400.0, et1 + 86400.0, folder):
+            raise RuntimeError("no Mars kernel covering the window")
+    return Site(spice, lat_deg, lon_deg, alt_m, body=body)
 
 # ----------------------------------------------------------------------------------------------- helpers
 def _interp(g, ets, t):
@@ -154,6 +207,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
     opt: reach_km, min_alt, max_sun_alt, min_drop, cam_limit, aperture, frames, mag_adjust (extinction: not used,
     the search applies it), horizon. Returns a list of event dicts (one per asteroid/star/time)."""
     ets = np.arange(et0, et1 + step_s, step_s)
+    space = getattr(site, "kind", "") == "space"        # an observer in space: no horizon (SpaceSite)
     obs, up = site.at(ets)
     sun = np.asarray(spice.spkpos("SUN", ets, "J2000", "LT+S", site.center)[0])
     sun_u = sun / np.linalg.norm(sun, axis=1, keepdims=True)
@@ -171,10 +225,11 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
         part = rows[c0:c0 + chunk]
         el = {k: np.array([r[k] for r in part], float) for k in ("a", "e", "i", "om", "w", "ma", "epoch")}
         r_b, v_b = O.propagate(spice, el, ets)
-        g = O.astrometric(spice, r_b, v_b, ets)                                       # (n,T,3) km
+        g = O.astrometric(spice, r_b, v_b, ets, site.center)                          # (n,T,3) km
         delta = np.linalg.norm(g, axis=2)
         U = g / delta[..., None]
-        visible = (np.einsum("ntx,tx->nt", U, up) > sin_min) & dark[None, :]
+        visible = (site.visible_grid(U, ets) if space else
+                   (np.einsum("ntx,tx->nt", U, up) > sin_min) & dark[None, :])
         visible[:, 1:] |= visible[:, :-1].copy()                                      # one sample of slack each side
         visible[:, :-1] |= visible[:, 1:].copy()
         helio = r_b - sun_bary[None]
@@ -238,12 +293,17 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
             wq = reach.allowance_km(opt.get("reach_sigma", 0), np.interp(t, ets, delta[k]), row.get("group"),
                                     row.get("a"), row.get("sig1"))
             for q in np.where(miss <= r_max + opt["reach_km"] + wq)[0]:
-                o, upv = site.at(t[q])
-                star_alt = math.degrees(math.asin(float(sdir[q] @ upv[0])))
-                s_ = np.asarray(spice.spkpos("SUN", float(t[q]), "J2000", "LT+S", site.center)[0])
-                sun_alt = math.degrees(math.asin(float(s_ @ upv[0] / np.linalg.norm(s_))))
-                if star_alt < opt["min_alt"] or sun_alt > opt["max_sun_alt"]:
-                    continue
+                if space:                                            # the Sun's elongation, no body in front
+                    if not site.visible(t[q], sdir[q])[0]:
+                        continue
+                    star_alt, sun_alt = 90.0, -90.0
+                else:
+                    o, upv = site.at(t[q])
+                    star_alt = math.degrees(math.asin(float(sdir[q] @ upv[0])))
+                    s_ = np.asarray(spice.spkpos("SUN", float(t[q]), "J2000", "LT+S", site.center)[0])
+                    sun_alt = math.degrees(math.asin(float(s_ @ upv[0] / np.linalg.norm(s_))))
+                    if star_alt < opt["min_alt"] or sun_alt > opt["max_sun_alt"]:
+                        continue
                 if hz and star_alt < horizon.limit(hz, site.azimuth(t[q], sdir[q]), opt.get("horizon_margin", 15.0)):
                     continue                                                  # behind the site's horizon (opt horizon)
                 m_s = float(sdf.phot_g_mean_mag.iloc[cands.star.iloc[q]])

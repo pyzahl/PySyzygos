@@ -26,12 +26,12 @@ warnings.filterwarnings("ignore", category=erfa.ErfaWarning)
 
 from pysyzygos import config
 from pysyzygos import mars as _mars
-_mars.refuse(getattr(config, "site", {}), "The asteroid search")
-from pysyzygos import observer as _obs            # the observer: a site on a body's surface (observer.py)
+from pysyzygos import observer as _obs            # the observer: a site on a body's surface, or in space (observer.py)
 SITE_BODY = str((getattr(config, "site", None) or {}).get("body", "earth") if isinstance(getattr(config, "site", None),
                                                                                        dict) else "earth").lower()
-SURFACE = _obs.surface(spice, SITE_BODY)          # the site's body: its centre, body-fixed frame and ellipsoid
-CENTER = SURFACE.center                           # SPICE name of the site's body ('EARTH')
+SURFACE = _obs.surface(spice, "earth")            # the site's body: its centre, body-fixed frame and ellipsoid
+CENTER = SURFACE.center                           # SPICE name of the site's body ('EARTH'); others: after the kernels
+SPACE = None                                      # an observer in space (observer.Space), set after the kernels
 _SITES = {}
 
 
@@ -39,6 +39,8 @@ def _site(obs_geo):
     """The observer.Site of an obs_geo dict (lat, lon in radians, alt in km; optional 'body'), cached: the same
     numbers as the search used before (np trig, explicit north)."""
     key = (float(obs_geo["lat"]), float(obs_geo["lon"]), float(obs_geo["alt"]), obs_geo.get("body") or SITE_BODY)
+    if key[3] == "space":                        # in space: the one observer of the run
+        return SPACE
     s = _SITES.get(key)
     if s is None:
         if len(_SITES) > 10000:
@@ -177,6 +179,26 @@ if download_kernels(-1 if LOCAL_ONLY else config.earth_pck_max_age, refresh=not 
         sys.exit('Exiting as of error.')
 
 ########################## PROLOGUE KERNEL INIT SECTION END
+
+# ---- the observer (observer.py): a site on the Earth (default), on another body (site key body, e.g. "mars": its
+# satellite kernel), or in space (body "space": a spacecraft or an own orbit, its ephemeris built for the window)
+if SITE_BODY != "earth":
+    _w0 = spice.str2et(str(config.ct).replace("T", " ") + " UTC")
+    _w1 = _w0 + config.days * 86400.0
+    if SITE_BODY == "mars" and not _mars.load(spice, _w0 - 86400.0, _w1 + 86400.0, "."):
+        sys.exit("Mars site: no Mars kernel (mar099s.bsp / mar099.bsp) covering the window")
+    if SITE_BODY == "space":
+        try:
+            SPACE = _obs.from_site(spice, config.site, _w0, _w1, config.cache_path,
+                                   name=getattr(config, "site_name", ""))
+        except Exception as _ex:
+            sys.exit(f"Observer in space: no ephemeris for {config.site_name} ({_ex})")
+        SURFACE = SPACE.surface
+    else:
+        SURFACE = _obs.surface(spice, SITE_BODY)
+    CENTER = SURFACE.center
+    print(f"* observer: {SPACE.name if SPACE else config.site_name + ' on ' + SITE_BODY.capitalize()} "
+          f"(SPICE {CENTER})")
 
 
 
@@ -1163,6 +1185,8 @@ def ground_distance(et, star_dir, obs_geo, target_id, d_km):
     reduces the plane offset fastest). NaN if the star is too low there."""
     from pysyzygos import earth
     from pysyzygos.paths import plane_basis
+    if _site(obs_geo).kind == "space":            # in space the plane distance is the distance
+        return 1.0
 
     def k_at(geo):
         p0 = np.array(besselian_offsets(et - 1.0, star_dir, geo, target_id))
@@ -1186,16 +1210,22 @@ def ground_distance(et, star_dir, obs_geo, target_id, d_km):
 
 
 def sun_alt_deg(et, obs_geo):
+    if _site(obs_geo).kind == "space":            # no horizon, no sky brightness: as "Sun far below"
+        return -90.0
     sun, _ = spice.spkpos('SUN', et, 'J2000', 'LT+S', _site(obs_geo).center)
     return np.degrees(np.arcsin(_up_j2000(et, obs_geo) @ (sun / np.linalg.norm(sun))))
 
 def alt_deg(et, direction, obs_geo):
+    if _site(obs_geo).kind == "space":            # no horizon: as "overhead"
+        return 90.0
     return np.degrees(np.arcsin(_up_j2000(et, obs_geo) @ (direction / np.linalg.norm(direction))))
 
 def az_deg(et, direction, obs_geo):
     """Azimuth (deg, from north through east) of a J2000 direction at the site: the local east and north turned to
     J2000 with the Earth's real rotation (UT1, polar motion), as alt_deg."""
     s = _site(obs_geo)
+    if s.kind == "space":
+        return 0.0
     R = spice.pxform(s.frame, 'J2000', et)
     east = R @ s.east_itrf
     north = R @ s.north_itrf
@@ -1205,11 +1235,17 @@ def az_deg(et, direction, obs_geo):
 
 # Math: OV.1 (slide OV): star above h_min and Sun below h_sun,max at the site.
 def observable(et, star_dir, obs_geo, min_star_alt=config.MIN_STAR_ALT, max_sun_alt=config.MAX_SUN_ALT):
+    s = _site(obs_geo)
+    if s.kind == "space":                         # in space: the Sun's elongation, no Earth/Moon/body in front
+        ok, _elong, _blocked = s.visible(et, star_dir)
+        return bool(ok), 90.0, -90.0
     star_alt = alt_deg(et, star_dir, obs_geo)
     sun_alt = sun_alt_deg(et, obs_geo)
     return bool(star_alt > min_star_alt and sun_alt < max_sun_alt), star_alt, sun_alt
 
 def window_is_observable(et0, span, obs_geo, target_id, min_star_alt=config.MIN_STAR_ALT, max_sun_alt=config.MAX_SUN_ALT, alt_margin=config.ALT_MARGIN):
+    if _site(obs_geo).kind == "space":
+        return True
     for e in (et0 - span/2, et0, et0 + span/2):
         ast, _ = spice.spkpos(target_id, e, 'J2000', 'CN', _site(obs_geo).center)
         if (sun_alt_deg(e, obs_geo) < max_sun_alt and
@@ -1249,7 +1285,7 @@ def star_test (loc = EarthLocation(lat=40.7128*u.deg, lon=-74.0060*u.deg, height
 
     # Define Observer Location via Astropy
     #loc = EarthLocation(lat=40.7128*u.deg, lon=-74.0060*u.deg, height=10*u.m)
-    obs_geo = {
+    obs_geo = loc if isinstance(loc, dict) else {         # (a dict: a site off the Earth, observer.py)
         'lon': loc.lon.to(u.rad).value,
         'lat': loc.lat.to(u.rad).value,
         'alt': loc.height.to(u.km).value
@@ -1666,7 +1702,7 @@ def owc_opt():
                 extinction=config.pick_extinction)
 
 
-EARTH = getattr(config, "search_scope", "site") == "earth"      # search anywhere on Earth (no site, no Sun/altitude limits)
+EARTH = getattr(config, "search_scope", "site") == "earth" and SITE_BODY == "earth"   # anywhere on Earth (no site, no limits)
 
 
 def site_lle(record):
@@ -1864,6 +1900,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                   star_alt=star_alt, sun_alt=sun_alt, m_ast=m_ast, **met, **moon,
                   observable=res['observable'],
                   corr_parallax_mas=corr["parallax_mas"], corr_deflection_mas=corr["deflection_mas"])
+    if SITE_BODY != "earth":                           # off the Earth: the observer (observer.py; at the record's end)
+        record.update(site_body=SITE_BODY, observer=SPACE.name if SPACE else config.site_name)
     if gp is not None:                                 # anywhere on Earth: where and when, geocentric
         record.update(scope="earth", ground_lon=round(gp["lon"], 5), ground_lat=round(gp["lat"], 5),
                       geo_utc=spice.et2utc(gp["et"], "ISOC", 3), geo_miss_km=round(gp["miss"], 3),
@@ -2071,7 +2109,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         # KML, preview, globe: <target>_<YYYYMMDDTHHMM>_at-<site>, so the same event at several sites of one list
         # (Automation) keeps each site's own files
         stem = map_stem(target_id, res['best_utc'], getattr(config, "site_name", ""))
-        if config.write_maps and res['min_distance'] < r_search + reach_km:   # shadow + reach, as logged
+        if config.write_maps and SITE_BODY != "space" and res['min_distance'] < r_search + reach_km:   # (no ground in space)
             os.makedirs(config.map_dir, exist_ok=True)
             paths = shadow_path(target_id, star_dir, res['best_et'], size['r_km'], sigma3,
                                 sat_km=binaries.zone_km(target_id),    # known satellite: its zone on the map
@@ -2099,7 +2137,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                     save_path_debug(f"{config.map_dir}/{stem}_path.npz", paths, record, target_id, star_dir, sigma3)
                 except Exception as ex:                                   # never stops the search
                     print(f" --- no path debug file: {ex}")
-            if getattr(config, "write_globes", True):
+            if getattr(config, "write_globes", True) and SITE_BODY == "earth":    # (the globe: the Earth's)
                 try:
                     write_globe(record, target_id, stem, star_dir, paths, sigma3, size, corr)
                 except Exception as ex:                                   # a plot must never stop the search
@@ -2123,6 +2161,9 @@ def run_warnings():
     broken, orbits from older cached files, skipped targets, stale size data, default path uncertainties, online
     checks not done. Every automatic fallback or skip belongs here (run_note / WARNINGS), not only in the log."""
     out = [WARNINGS["horizons"]] if "horizons" in WARNINGS else []
+    if SITE_BODY != "earth":                           # the path uncertainty is the Earth's view of it (for now)
+        out.append(f"observer {'in space' if SITE_BODY == 'space' else 'on ' + SITE_BODY.capitalize()}: the path "
+                   f"uncertainties are JPL Horizons' as seen from the Earth (km at the asteroid), an approximation here")
     if EARTH_PCK.get("long_term"):                          # Earth orientation past the high-precision file
         out.append(EARTH_PCK["long_term"])
     if OLD_ORBITS:
@@ -2158,6 +2199,7 @@ def run_summary(mode, t_main, t_pass1, t_pass2, n_targets):
              per_solve_s=(t_pass2 - RUN["maps_s"]) / max(RUN["solves"], 1),
              calc_per_hit_s=RUN["calc_s"] / max(RUN["hits"], 1),
              site=dict(name=config.site_name, desc=config.site.get("name", ""), mpc_code=config.site.get("mpc_code"),
+                       **({} if SITE_BODY == "earth" else dict(body=SITE_BODY, observer=SPACE.name if SPACE else "")),
                        lat=config.LAT, lon=config.LON,
                        ele=getattr(config, "ELE_MSL", config.ELE), geoid_m=getattr(config, "GEOID_M", 0.0),
                        ele_wgs84=config.ELE, ele_ref=config.site.get("ele_ref", "msl"),
@@ -2280,7 +2322,8 @@ def target_test_corridor(loc, plan, target_id, size, local=None, stars_cands=Non
     """Replacement for the per-window target_test(): one call per asteroid for the whole run.
     plan = corridor.plan_corridor(...) (needs SPICE, build serially). local = gaia_local.LocalGaia.
     stars_cands = (stars, candidates) if already computed. Returns the number of logged hits."""
-    obs_geo = {'lon': loc.lon.to(u.rad).value, 'lat': loc.lat.to(u.rad).value, 'alt': loc.height.to(u.km).value}
+    obs_geo = loc if isinstance(loc, dict) else \
+        {'lon': loc.lon.to(u.rad).value, 'lat': loc.lat.to(u.rad).value, 'alt': loc.height.to(u.km).value}
     r_search = size['r_max_km']
     stars, cands = stars_cands or corridor.corridor_candidates(plan, local)
     if cands.empty:
@@ -2340,7 +2383,9 @@ if __name__ == "__main__":
                              lst=getattr(config, "results_list", "main"))
     mag_min = config.MAG_MIN
     TARGETS_FROM = resolve_targets()
-    obs_loc = EarthLocation(lat=config.LAT*u.deg, lon=config.LON*u.deg, height=config.ELE*u.m)
+    obs_loc = (EarthLocation(lat=config.LAT*u.deg, lon=config.LON*u.deg, height=config.ELE*u.m)
+               if SITE_BODY == "earth" else           # off the Earth: the observer's dict (observer.py)
+               dict(lat=math.radians(config.LAT), lon=math.radians(config.LON), alt=config.ELE / 1000.0, body=SITE_BODY))
 
 
     t0 = pd.Timestamp(config.ct)

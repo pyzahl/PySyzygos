@@ -1792,7 +1792,9 @@ Each event has a preview (the Moon or the Sun at the contact, with the star's tr
 Windows of up to 100 years are allowed (planets and eclipses: a few seconds per year; stars with the exact limb about
 2.5 minutes per year). **Transits of Mercury and Venus** are in the **Planets & Moons** tab (expansion "Transits of
 the Sun"): the four contacts at the site or the Earth's center, a picture of the track across the Sun and a world map
-of where it is seen. **From Mars**: give a site the Planet "Mars" in the Site tab (or add the rovers' landing sites:
+of where it is seen. **Off the Earth**: pick and search also run for a site on Mars (paths on Mars) or an observer in space: a
+spacecraft (Hubble, Webb, ... or any JPL Horizons id) or an own orbit around any body (Site tab, Planet "Space";
+checked on Webb's occultation by Chariklo's rings, VERIFICATION 9.5). **From Mars**: give a site the Planet "Mars" in the Site tab (or add the rovers' landing sites:
 System tab, Reference stations); the same search then lists Phobos and Deimos crossing the Sun at it, with the Mars
 local times (Mars Sol Date, the mission's sol, local mean and true solar time, Coordinated Mars Time; NASA's Mars24
 definitions; only the search start is an Earth date) (checked against the transits Curiosity and Perseverance filmed). Command line:

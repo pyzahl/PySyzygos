@@ -20,6 +20,10 @@ GM_SUN_AU3_DAY2 = 2.9591220828411956e-04    # GM of the Sun, AU^3/day^2 (DE440; 
 ARCSEC_PER_RAD = 180.0 * 3600.0 / math.pi   # 206264.806...
 MAS_PER_RAD = ARCSEC_PER_RAD * 1000.0
 MAS_PER_PI = 648000000.0                    # milliarcseconds in 180 deg: x mas = x * pi / MAS_PER_PI rad (exact)
+GM_KM3_S2 = {                               # GM of the bodies an own orbit can circle, km^3/s^2 (DE440, gm_de440.tpc)
+    "SUN": 132712440041.279419, "MERCURY": 22031.868551, "VENUS": 324858.592000, "EARTH": 398600.435507,
+    "MOON": 4902.800118, "MARS": 42828.375816, "JUPITER": 126686531.900, "SATURN": 37931206.234,
+    "URANUS": 5793951.256, "NEPTUNE": 6835099.97}
 
 # ================================================================================================= the Earth
 WGS84_A_KM = 6378.137                       # WGS84 semi-major axis, km (GPS heights, Occult's paths; earth.py)
@@ -152,4 +156,7 @@ MARS_PAD_S = 300.0           # Mars: scan windows widened by this
 MARS_ANNULUS_PAD_KM = 150.0  # the annulus: the moon's radial and vertical range over the window + this
 MARS_SUN_MIN_ALT = -1.0      # transits with the Sun this far below the horizon at all four contacts are left out
 MARS_MAX_TRANSIT_S = 1800.0  # the longest transit (Deimos: ~2 min; Phobos ~30 s)
-BODY_KERNEL_PAD_DAYS = 2.0   # planets'/moons' Horizons kernels: the search window +/- this
+BODY_KERNEL_PAD_DAYS = 2.0   # planets'/moons'/observers' Horizons kernels: the search window +/- this
+
+# ================================================================================================= observers in space
+SPACE_LIMB_PAD_DEG = 0.5     # a star this close above the Earth's (or a body's) limb counts as hidden (atmosphere)

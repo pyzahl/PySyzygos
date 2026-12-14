@@ -83,17 +83,30 @@ def panel(pg):
                     pg.lat = ui.number("Latitude (°)", format="%.5f", step=0.0001).tooltip(paste_tip)
                     pg.lon = ui.number("Longitude (°, east +)", format="%.5f", step=0.0001).tooltip(paste_tip)
                     pg.ele = ui.number("Elevation (m)", format="%.0f", step=1).tooltip(paste_tip)
-                    pg.body = ui.select({"earth": "Earth", "mars": "Mars"}, value="earth", label="Planet").classes(
-                        "w-24").tooltip(
+                    pg.body = ui.select({"earth": "Earth", "mars": "Mars", "space": "Space"}, value="earth",
+                                        label="Planet").classes("w-24").tooltip(
                         "Earth for observing sites. Mars: a lander's or rover's position (planetocentric latitude, "
-                        "east longitude, height above the IAU ellipsoid); such a site is used only by Planets & Moons "
-                        "> Transits of the Sun (Phobos and Deimos crossing the Sun). Landing sites of the rovers: "
-                        "System tab, Reference stations")
+                        "east longitude, height above the IAU ellipsoid): Pick, Search and Transits of the Sun "
+                        "(Phobos, Deimos); rovers' landing sites: System tab, Reference stations. Space: a "
+                        "spacecraft (Hubble, Webb, ... or any JPL Horizons id) or an own orbit: Pick and Search")
                     pg.ele_ref = ui.select({"msl": "above sea level", "ellipsoid": "above WGS84 ellipsoid"},
                                            value="msl", label="Elevation is").tooltip(
                         "Maps, Open-Meteo and most GPS displays give the height above mean sea level; PySyzygos "
                         "adds the geoid's height there (EGM96, saved in sites.py as geoid_m). MPC observatory "
                         "codes (and GPS set to ellipsoid height) give it above the WGS84 ellipsoid already.")
+                with ui.row().classes("w-full items-end gap-2 no-wrap") as pg.space_row:   # body "space" only
+                    from pysyzygos import spacecraft as _SCR
+                    pg.sc_sel = ui.select({**{k: f"{k} ({v[4]})" for k, v in _SCR.PRESETS.items()},
+                                           "own": "own orbit (below)"}, value="JWST", label="Spacecraft",
+                                          with_input=True, new_value_mode="add-unique").classes("w-64").tooltip(
+                        "A spacecraft: a preset, or type its JPL Horizons id (e.g. -48 Hubble, -170 Webb): its "
+                        "positions come from Horizons for each run's window. 'own orbit': the line on the right")
+                    pg.sc_orbit = ui.input("Own orbit: centre, epoch (UTC), x y z (km), vx vy vz (km/s), "
+                                           "two-body|linear").classes("grow").tooltip(
+                        "J2000 position and velocity relative to the centre body at the epoch, e.g. "
+                        "EARTH 2026-12-14T00:00:00 42164 0 0 0 3.0747 0 two-body (geostationary distance). "
+                        "two-body: an orbit around the centre (its GM); linear: a straight line at that velocity "
+                        "(v = 0: a fixed point)")
                 pg.fields = {}
                 # equipment first; the limits checked and changed most often grouped below on a light background,
                 # with the faintest star the equipment reaches (user's wish 2026-11-23: what to check at a glance)
@@ -180,6 +193,19 @@ def panel(pg):
                     pg.hz_pic = ui.html("")
 
 
+def parse_orbit(text):
+    """'EARTH 2026-12-14T00:00:00 42164 0 0 0 3.0747 0 two-body' -> the site's orbit dict (spacecraft.py); commas
+    allowed. ValueError when it is not that."""
+    t = [x for x in re.split(r"[\s,;]+", str(text).strip()) if x]
+    if len(t) < 8:
+        raise ValueError("centre, epoch, x y z, vx vy vz (and two-body or linear)")
+    nums = [float(x) for x in t[2:8]]
+    prop = t[8].lower() if len(t) > 8 else "two-body"
+    if prop not in ("two-body", "linear"):
+        raise ValueError("propagation: two-body or linear")
+    return dict(center=t[0].upper(), epoch=t[1], r_km=nums[:3], v_kms=nums[3:], propagate=prop)
+
+
 def handlers(pg):
     """The site tab's functions and state, as attributes of pg."""
     pg.SITE_GEN = [0]                     # counts site switches: an answer that arrives after a switch is dropped
@@ -201,6 +227,11 @@ def handlers(pg):
         pg.lat.value, pg.lon.value, pg.ele.value, pg.desc.value = s["lat"], s["lon"], s["ele"], s.get("name", name)
         pg.ele_ref.value = s.get("ele_ref", "msl")
         pg.body.value = s.get("body", "earth")
+        o = s.get("orbit") or {}
+        pg.sc_sel.value = "own" if o else str(s.get("spacecraft") or "JWST")
+        pg.sc_orbit.value = (" ".join([str(o.get("center", "EARTH")), str(o.get("epoch", ""))]
+                                      + [f"{x:g}" for x in list(o.get("r_km", [])) + list(o.get("v_kms", []))]
+                                      + [str(o.get("propagate", "two-body"))]) if o else "")
         pg.set_tiles()
         pg.mpc.value = str(s.get("mpc_code", "") or "")
         for key, _, default, _ in SITE_KEYS:
@@ -512,7 +543,16 @@ def handlers(pg):
             s["alt_limit"] = "fixed"                           # the site's min_alt; a horizon only marks events
         if pg.HZ["image"]:
             s.update(horizon_image=pg.HZ["image"].replace(os.sep, "/"), horizon_image_az=float(pg.hz_az.value or 0))
-        if pg.body.value == "mars":                           # a site on Mars (mars.py): no sea level, no geoid
+        if pg.body.value == "space":                          # in space (observer.py, spacecraft.py): no position
+            s.update(body="space", lat=0.0, lon=0.0, ele=0.0)
+            if (pg.sc_sel.value or "") == "own":
+                try:
+                    s["orbit"] = parse_orbit(pg.sc_orbit.value or "")
+                except ValueError:
+                    s["orbit"] = {}
+            else:
+                s["spacecraft"] = str(pg.sc_sel.value or "JWST")
+        elif pg.body.value == "mars":                         # a site on Mars (mars.py): no sea level, no geoid
             s["body"] = "mars"
             landing = (pg.sites.get(pg.state["name"]) or {}).get("landing_utc")
             if landing:
@@ -666,14 +706,29 @@ def handlers(pg):
     def update_derived(*_):
         mode = alt_sync()
         s = pg.collect()
+        space = s.get("body") == "space"
+        pg.space_row.set_visibility(space)
+        pg.sc_orbit.set_visibility(space and (pg.sc_sel.value or "") == "own")
+        for el in (pg.lat, pg.lon, pg.ele):              # (the map stays: hidden, Leaflet lost its tiles)
+            el.set_visibility(not space)
+        if space:
+            from pysyzygos import spacecraft as _SCR
+            show_unsaved(pg.saved_site(pg.state["name"]) != pg.effective(s, pg.state["name"]))
+            lo, hi = _SCR.elong_limits(s)
+            pg.derived.text = (f"An observer in space: {_SCR.describe(s)}; Pick and Search (no ground track: the sky "
+                               f"view only). Seen when the star is {lo:g}-{hi:g} deg from the Sun and not behind the "
+                               f"Earth, the Moon or the body it orbits"
+                               + ("" if s.get("spacecraft") or s.get("orbit") else
+                                  " · own orbit not understood: centre, epoch, x y z, vx vy vz, two-body|linear"))
+            return
         if s.get("body") == "mars":
             set_tiles()
             if pg.reach_layer[0] is not None:                # (a circle in metres on the Earth's map scale)
                 pg.m.remove_layer(pg.reach_layer[0])
                 pg.reach_layer[0] = None
             show_unsaved(pg.saved_site(pg.state["name"]) != pg.effective(s, pg.state["name"]))
-            pg.derived.text = ("A site on Mars: used only by Planets & Moons > Transits of the Sun (Phobos and Deimos "
-                               "crossing the Sun); planetocentric latitude, east longitude, height above the IAU ellipsoid")
+            pg.derived.text = ("A site on Mars: Pick, Search (paths on Mars) and Planets & Moons > Transits of the Sun "
+                               "(Phobos and Deimos); planetocentric latitude, east longitude, height above the IAU ellipsoid")
             return
         set_tiles()
         reach_circle(s)
@@ -955,6 +1010,8 @@ def connect(pg):
         el.on_value_change(pg.update_derived)
     pg.alt_mode.on_value_change(pg.alt_changed)
     pg.body.on_value_change(pg.update_derived)
+    pg.sc_sel.on_value_change(pg.update_derived)
+    pg.sc_orbit.on_value_change(pg.update_derived)
 
     pg.m.on("map-click", pg.on_click)
 

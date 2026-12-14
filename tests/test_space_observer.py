@@ -1,0 +1,75 @@
+"""Observers off the Earth (observer.py, spacecraft.py): spacecraft presets and elongation limits, an own orbit
+(straight line), the visibility from space (Sun elongation, bodies in front), the Site tab's orbit line. SPICE
+stand-ins only (the real check, Webb and Chariklo 2022: VERIFICATION 9.5)."""
+import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
+import math
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+from pysyzygos import observer as O, spacecraft as SC
+
+# presets, a typed Horizons id, an own orbit
+assert SC.preset(dict(spacecraft="jwst"))[0] == "-170" and SC.elong_limits(dict(spacecraft="JWST")) == (85.0, 135.0)
+assert SC.preset(dict(spacecraft="HST"))[2] == 1                       # Hubble: 1-min samples (95-min orbit)
+assert SC.preset(dict(spacecraft="-98"))[0] == "-98"                   # any Horizons id
+assert SC.elong_limits(dict(spacecraft="HST", sun_elong_min=60)) == (60.0, 180.0)   # the site's own limit wins
+assert SC.preset(dict(orbit=dict(center="EARTH"))) is None and "own orbit around EARTH" in SC.describe(dict(orbit={}))
+assert SC.center_body(dict(spacecraft="LUCY")) == "SUN" and SC.center_body(dict(orbit=dict(center="mars"))) == "MARS"
+
+
+class Spice:
+    """Stand-in: str2et of ISO UTC (seconds from 2026-12-14T00:00), bodies at fixed J2000 positions."""
+    POS = {"SUN": np.array([1.5e8, 0.0, 0.0]), "EARTH": np.array([0.0, 7000.0, 0.0]), "MOON": np.array([0.0, 0.0, -3.8e5])}
+
+    def str2et(self, s):
+        return 0.0
+
+    def spkpos(self, b, et, frame, abcorr, obs):
+        return self.POS[b], 0.0
+
+    def bodvcd(self, code, item, n):
+        return 3, [1737.4, 1737.4, 1737.4]
+
+    def bodn2c(self, name):
+        return 301
+
+
+sp = Spice()
+st = SC.own_states(sp, dict(epoch="2026-12-14T00:00:00", r_km=[1.0, 2.0, 3.0], v_kms=[0.5, 0.0, -1.0],
+                            propagate="linear"), [0.0, 10.0])
+assert np.allclose(st[1], [6.0, 2.0, -7.0, 0.5, 0.0, -1.0]) and np.allclose(st[0][:3], [1.0, 2.0, 3.0])
+
+# visibility from space: elongation window, the Earth (7000 km away, radius 6378: 65.7 deg + 0.5) in front
+sky = lambda d, el=(0.0, 180.0): O.sky_clear(sp, "OBS", 0.0, d, el, ["EARTH", "MOON"])
+ok, e, b = sky([0.0, 1.0, 0.0])                                         # straight at the Earth
+assert not ok and b == "EARTH" and abs(e - 90.0) < 1e-9
+ok, e, b = sky([0.0, -1.0, 0.0])                                        # away from it: clear
+assert ok and b == ""
+ok, e, b = sky([0.0, -1.0, 0.0], (85.0, 135.0))                         # Webb's window: 90 deg from the Sun is fine
+assert ok
+ok, e, b = sky([1.0, 0.0, 0.0], (85.0, 135.0))                          # at the Sun: outside the window
+assert not ok and e < 1e-6 and b == ""
+at = lambda deg: np.array([math.sin(math.radians(deg)), math.cos(math.radians(deg)), 0.0])   # deg from the Earth
+assert sky(at(66.3))[0] and not sky(at(66.0))[0]      # the Earth's disk: asin(6378/7000) = 65.67 deg + 0.5 deg pad
+
+# Space observer: its own centre, no horizon
+s = O.Space(sp, "OBS", label="test", elong=(50.0, 180.0), near="earth")
+assert s.blockers == ["EARTH", "MOON"] and s.alt_az(0.0, [0, 0, 1]) == (90.0, 0.0) and not s.pos(0.0).any()
+assert s.surface.a == 0.0 and s.surface.f == 0.0 and s.kind == "space" and s.pole(0.0) is None
+
+# the Site tab's orbit line
+from pysyzygos.gui_site import parse_orbit
+o = parse_orbit("earth 2026-12-14T00:00:00 42164 0 0 0 3.0747 0 two-body")
+assert o == dict(center="EARTH", epoch="2026-12-14T00:00:00", r_km=[42164.0, 0.0, 0.0], v_kms=[0.0, 3.0747, 0.0],
+                 propagate="two-body")
+assert parse_orbit("SUN, 2026-12-14T00:00:00, 1.5e8, 0, 0, 0, 0, 0")["propagate"] == "two-body"
+for bad in ("EARTH 2026", "EARTH 2026-12-14 1 2 3 4 5 6 sideways"):
+    try:
+        parse_orbit(bad)
+        raise AssertionError(bad)
+    except ValueError:
+        pass
+print("test_space_observer: all passed")
