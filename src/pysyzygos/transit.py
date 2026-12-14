@@ -26,6 +26,10 @@ from pysyzygos.version import __version__
 
 PLANETS = {"P:Mercury": dict(name="Mercury", spice="MERCURY", naif=199),
            "P:Venus": dict(name="Venus", spice="VENUS", naif=299)}
+# seen from Mars also the Earth and its Moon (a pair crossing the Sun; next 2084 Nov 10)
+MARS_PLANETS = {**PLANETS, "P:Earth": dict(name="Earth", spice="EARTH", naif=399),
+                "L:Moon": dict(name="Moon", spice="MOON", naif=301)}
+MARS_MAX_S = 16 * 3600.0       # the longest transit seen from Mars (the Earth: ~8-9 h)
 SUN = "SUN"
 SCAN_STEP_S = 43200.0          # geocentric scan of the planet's distance from the Sun (Mercury: ~2 deg per step)
 from pysyzygos.constants import TRANSIT_NEAR_DEG as NEAR_DEG   # (constants.py)
@@ -39,9 +43,10 @@ from pysyzygos.observer import Centre as GeoObserver     # the Earth's centre (p
 
 
 def front(target):
-    """The body in front of the Sun: Mercury, Venus (PLANETS) or, from a Mars site, Phobos and Deimos (mars.MOONS)."""
-    if target in PLANETS:
-        return PLANETS[target]
+    """The body in front of the Sun: Mercury, Venus (PLANETS), from a Mars site also the Earth and the Moon
+    (MARS_PLANETS) or Phobos and Deimos (mars.MOONS)."""
+    if target in MARS_PLANETS:
+        return MARS_PLANETS[target]
     from pysyzygos import mars
     return mars.MOONS[target]
 
@@ -53,21 +58,22 @@ def pole_of(obs, et):
 
 
 def radius_km(spice, target):
-    return float(spice.bodvcd(PLANETS[target]["naif"], "RADII", 3)[1][0])
+    return float(spice.bodvcd(front(target)["naif"], "RADII", 3)[1][0])
 
 
 # Math: TR.1 (slide TR): the planet's closest geocentric approaches to the Sun's centre.
-def conjunctions(spice, et0, et1, target):
-    """[(et, separation deg)]: the planet's geocentric closest approaches to the Sun's centre within NEAR_DEG."""
+def conjunctions(spice, et0, et1, target, center="EARTH", max_s=MAX_S):
+    """[(et, separation deg)]: the planet's closest approaches to the Sun's centre within NEAR_DEG, seen from the
+    centre of the observer's body (the Earth, or Mars)."""
     from scipy.optimize import minimize_scalar
-    n = PLANETS[target]["spice"]
-    ets = np.arange(et0 - 2 * SCAN_STEP_S - 0.5 * MAX_S, et1 + 2 * SCAN_STEP_S + 0.5 * MAX_S, SCAN_STEP_S)
-    pos = lambda name: lunar.unit(np.array([np.asarray(spice.spkpos(name, float(t), "J2000", "CN", "EARTH")[0], float)
+    n = front(target)["spice"]
+    ets = np.arange(et0 - 2 * SCAN_STEP_S - 0.5 * max_s, et1 + 2 * SCAN_STEP_S + 0.5 * max_s, SCAN_STEP_S)
+    pos = lambda name: lunar.unit(np.array([np.asarray(spice.spkpos(name, float(t), "J2000", "CN", center)[0], float)
                                             for t in ets]))
     a = np.degrees(np.arccos(np.clip(np.sum(pos(n) * pos(SUN), axis=1), -1, 1)))
     out = []
     for i in np.flatnonzero((a[1:-1] <= a[:-2]) & (a[1:-1] < a[2:]) & (a[1:-1] < 6.0)) + 1:
-        geo = GeoObserver(spice)
+        geo = GeoObserver(spice, center.lower())
         f = lambda t: B.separation(geo.target(n, t), geo.target(SUN, t))
         r = minimize_scalar(f, bounds=(float(ets[i - 1]), float(ets[i + 1])), method="bounded", options={"xatol": 1.0})
         in_front = np.linalg.norm(geo.target(n, r.x)) < np.linalg.norm(geo.target(SUN, r.x))   # (not behind the Sun)
@@ -77,10 +83,10 @@ def conjunctions(spice, et0, et1, target):
 
 
 # Math: TR.2 (slide TR): the four contacts with the planet in front.
-def solve(obs, target, et_guess, r_sun, r_planet):
+def solve(obs, target, et_guess, r_sun, r_planet, max_s=MAX_S):
     """moonbodies.solve with the planet in front of the Sun: c1..c4, et_ca, sep, rho_moon (= the planet's),
     rho_target (= the Sun's); type 'annular' = a full transit (C2/C3), 'partial' = the planet only touches the edge."""
-    return B.solve(obs, SUN, r_sun, et_guess, 3 * 3600.0, moon_km=r_planet, front=PLANETS[target]["spice"], max_s=MAX_S)
+    return B.solve(obs, SUN, r_sun, et_guess, 3 * 3600.0, moon_km=r_planet, front=front(target)["spice"], max_s=max_s)
 
 
 # Math: TR.3 (slide TR): where on the Sun's disk: P from its north, V from its top.
@@ -119,7 +125,8 @@ def event(obs, spice, target, sol, r_sun, r_planet, geo_sol=None):
     part, top = seen(obs, sol)
     mx = on_disk(obs, target, sol["et_ca"], r_sun)
     ev = dict(star=0, name=front(target)["name"],
-              g=B.magnitude(spice, target, sol["et_ca"]) if target in PLANETS else 0.0, kind=0,
+              g=(B.magnitude(spice, target, sol["et_ca"]) if target in PLANETS and getattr(obs, "body", "earth") == "earth"
+                 else 0.0), kind=0,
               star_source="JPL", hip=0, star_sigma_mas=None, bp_rp=None, parallax_mas=0.0, corr_parallax_mas=0.0,
               corr_deflection_mas=0.0, et_ca=sol["et_ca"], profile="", s=None, graze=False, crossings=[], waxing=False,
               miss_km=0.0, limb_dist_km=0.0)
@@ -142,16 +149,17 @@ def event(obs, spice, target, sol, r_sun, r_planet, geo_sol=None):
     return ev
 
 
-def search(spice, obs, et0, et1, r_sun=None, keep_all=False, targets=tuple(PLANETS), log=print, earth=False):
+def search(spice, obs, et0, et1, r_sun=None, keep_all=False, targets=tuple(PLANETS), log=print, earth=False,
+           center="EARTH", max_s=MAX_S):
     """Transits of Mercury and Venus at obs in [et0, et1]: only those with some of them above the horizon unless
     keep_all; sorted by C1. earth: every transit, each at the point with the Sun overhead at greatest transit
     (ev['obs'], ev['site_name'], ev['earth']; obs unused)."""
     r_sun = r_sun or E.sun_radius_km()
-    geo = GeoObserver(spice)
+    geo = GeoObserver(spice, center.lower())            # the body's centre: the published tables' times
     out = []
     for target in targets:
         r_p = radius_km(spice, target)
-        for et_g, _sep in conjunctions(spice, et0, et1, target):
+        for et_g, _sep in conjunctions(spice, et0, et1, target, center, max_s):
             site = None
             if earth:                                    # the Sun overhead at the geocentric greatest transit
                 from pysyzygos import moonearth
@@ -160,10 +168,10 @@ def search(spice, obs, et0, et1, r_sun=None, keep_all=False, targets=tuple(PLANE
                     continue
                 Sv = geo.target(SUN, g["et_ca"])
                 obs, site = moonearth.site_at(spice, *moonearth.ground_point(spice, Sv, lunar.unit(Sv), g["et_ca"]))
-            sol = solve(obs, target, et_g, r_sun, r_p)
+            sol = solve(obs, target, et_g, r_sun, r_p, max_s)
             if sol is None or sol["c4"] < et0 or sol["c1"] > et1:
                 continue
-            ev = event(obs, spice, target, sol, r_sun, r_p, solve(geo, target, et_g, r_sun, r_p))
+            ev = event(obs, spice, target, sol, r_sun, r_p, solve(geo, target, et_g, r_sun, r_p, max_s))
             if site:
                 ev.update(obs=obs, site_name=site["name"], earth=dict(lat=site["lat"], lon=site["lon"],
                                                                       geo_utc=ev["transit"]["geo"].get("et_ca", "")[:19],
@@ -246,8 +254,30 @@ def track(obs, spice, ev, n=200):
                 b["diam_arcsec"] / 2 / t["sun_arcsec"], diam=b["diam_arcsec"], sep=t["sep_arcsec"],
                 sun_arcsec=t["sun_arcsec"], type=b["type"], duration_s=t["duration_s"], seen=t["seen"],
                 x=[p["x"] for p in pts], y=[p["y"] for p in pts], alt=[p["alt"] for p in pts], marks=marks, views=views,
-                zen=math.atan2(float(zen @ e_), float(zen @ n_)), axis=lunar.position_angle(S, sun_z, pole), geo=t["geo"],
+                zen=math.atan2(float(zen @ e_), float(zen @ n_)), axis=lunar.position_angle(S, sun_z, pole),
+                geo={} if ev.get("mars") else t["geo"],      # (from Mars: Mars time only, no UTC table)
+                companion=_companion(obs, spice, target, ts, views, ev, r_sun),
                 mars=ev.get("mars"))
+
+
+PAIRS = {"P:Earth": "L:Moon", "L:Moon": "P:Earth"}      # seen from Mars the Earth and the Moon cross together
+
+
+def _companion(obs, spice, target, ts, views, ev, r_sun):
+    """The Earth's Moon beside the Earth (and the Earth beside the Moon) in the picture: its path over the same span
+    (solar radii) where on or near the Sun, its disk at the contacts; None for other bodies."""
+    other = PAIRS.get(target)
+    if not other:
+        return None
+    pts = [on_disk(obs, other, x, r_sun) for x in ts]
+    r = radius_km(spice, other)
+    T = obs.target(front(other)["spice"], ev["et_ca"])
+    ratio = math.asin(min(1.0, r / float(np.linalg.norm(T)))) / math.radians(ev["transit"]["sun_arcsec"] / 3600.0)
+    b = ev["body"]
+    at = [on_disk(obs, other, b[k][0] if k != "max" else ev["et_ca"], r_sun)
+          for k in ("c1", "c2", "max", "c3", "c4") if k == "max" or b[k][0] is not None]
+    return dict(name=front(other)["name"], ratio=ratio, x=[p["x"] for p in pts], y=[p["y"] for p in pts],
+                at=[(p["x"], p["y"]) for p in at])
 
 
 def _hm(s):
@@ -290,6 +320,17 @@ def track_svg(d):
         o.append(f'<line x1="{X(d["x"][i]):.1f}" y1="{Y(d["y"][i]):.1f}" x2="{X(d["x"][i + 1]):.1f}" '
                  f'y2="{Y(d["y"][i + 1]):.1f}" stroke="#1f2937" stroke-width="{1.6 if up[i] else 1}" '
                  f'opacity="{0.85 if up[i] else 0.3}"/>')
+    cp = d.get("companion")
+    if cp:                                                           # the Moon beside the Earth (seen from Mars)
+        pts_ = " ".join(f"{X(x):.1f},{Y(y):.1f}" for x, y in zip(cp["x"], cp["y"]) if math.hypot(x, y) < 1.6)
+        if pts_:
+            o.append(f'<polyline points="{pts_}" fill="none" stroke="#64748b" stroke-width="1" stroke-dasharray="3 3"/>')
+        for x, y in cp["at"]:
+            if math.hypot(x, y) < 1.6:
+                o.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="{max(cp["ratio"] * R, 2.5):.2f}" fill="#111827" '
+                         f'stroke="#cbd5e1" stroke-width="1"/>')
+        o.append(f'<text x="{W - 16}" y="{H - 48}" fill="#9ca3af" font-size="11" text-anchor="end">dashed and grey: '
+                 f'{cp["name"]} at the same times</text>')
     for m in d["marks"]:
         o.append(f'<circle cx="{X(m["x"]):.1f}" cy="{Y(m["y"]):.1f}" r="2.2" fill="#1f2937"/><text x="{X(m["x"]):.1f}" '
                  f'y="{Y(m["y"]) - 7:.1f}" fill="#451a03" font-size="10" text-anchor="middle">{m["label"]}</text>')
@@ -335,7 +376,7 @@ def track_svg(d):
                 o.append(f'<text x="{tx + 10}" y="{y + 18 + 16 * i}" fill="#9ca3af" font-size="11">{lab} '
                          f'{d["geo"][k][11:19]}</text>')
     north = "Mars' north" if d.get("mars") else "north"
-    o.append(f'<text x="14" y="{H - 30}" fill="#9ca3af" font-size="11">{north} up, east left; {"the moon" if d.get("mars") else "the planet"} at true size (ring '
+    o.append(f'<text x="14" y="{H - 30}" fill="#9ca3af" font-size="11">{north} up, east left; {esc(d["name"])} at true size (ring '
              f'around it: white with the Sun up, grey below{"; dashed: at the contacts" if big else ""}); faint path: the Sun below the horizon</text>'
              f'<text x="14" y="{H - 14}" fill="#9ca3af" font-size="11">dotted: the Sun\'s axis; blue tick: towards the zenith '
              f'at the greatest transit; P from the Sun\'s north through east, V from its top</text></svg>')
@@ -505,6 +546,13 @@ def main_mars(spice, C, a, start, et0, et1, t0):
           f"from {start} UTC + {a.years:g} years; event times in Mars time (MSD = Mars Sol Date at the site, LMST)")
     events = mars.search(spice, obs, et0, et1, E.sun_radius_km(r_arc), keep_all=a.all,
                          landing_utc=C.site.get("landing_utc"))
+    # Mercury, Venus, the Earth and its Moon across the Sun, seen from Mars (scan from Mars' centre)
+    planets = search(spice, obs, et0, et1, E.sun_radius_km(r_arc), keep_all=a.all, targets=tuple(MARS_PLANETS),
+                     center="MARS", max_s=MARS_MAX_S, log=lambda m: print("planets: " + m))
+    for ev in planets:
+        r_p = ev["body"]["r_km"]
+        ev["mars"] = dict(mars.times(spice, obs, ev, C.site.get("landing_utc")), outline_km=(r_p, r_p), r_eq_km=r_p)
+    events = sorted(events + planets, key=lambda e: e["D"]["et"])
     for ev in events:
         b, t, m = ev["body"], ev["transit"], ev["mars"]
         print(f"  {ev['name']:7s} MSD {m['sol_date']}" + (f" (sol {m['sol']})" if m["sol"] is not None else "")

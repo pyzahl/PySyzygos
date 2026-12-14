@@ -6,6 +6,19 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.10.4] "Beyond Horizons" - 2026-12-13
+
+### Added
+- Transits of Mercury, Venus, the Earth and the Moon across the Sun seen from a site on Mars (Planets & Moons >
+  Transits of the Sun with a Mars site, `pysyzygos transits`; with Phobos and Deimos, in Mars time): the transit
+  search scans from the observer's body (`transit.search(center=)`), the Earth and the Moon as bodies in front of the
+  Sun (`MARS_PLANETS`), transits up to 16 h. The Track picture of a transit of the Earth shows the Moon at the same
+  times (dashed path, its disk at the contacts), and the Moon's the Earth. Checked against JPL Horizons (Mercury seen
+  from Mars' centre: 2014-06-04 and 2023-10-25 to the hour; the dates NASA's releases give for Curiosity and
+  Perseverance, June 3 and October 28, are not the transits' UTC dates) and the published dates of the Earth's
+  transits seen from Mars (1905 May 8, 1984 May 11, 2084 Nov 10, 2163 Nov 14/15, 2189 May 10: all found;
+  VERIFICATION 9.4). Mercury from Mars: all dates of the list 2003-2024 found.
+
 ## [1.10.3] "Beyond Horizons" - 2026-12-12
 
 ### Added
@@ -2151,6 +2164,8 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.10.4]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
+[1.10.3]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.2]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.1]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0

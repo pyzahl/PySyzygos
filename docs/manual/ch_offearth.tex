@@ -12,7 +12,7 @@ occultations seen from there.
   \textbf{Observer} & \textbf{Pick} & \textbf{Search} & \textbf{Moon} & \textbf{Transits of the Sun} \\
   \midrule
   on the Earth & yes & yes & yes & Mercury, Venus \\
-  on Mars & yes (paths on Mars) & yes (paths on Mars) & -- & Phobos, Deimos \\
+  on Mars & yes (paths on Mars) & yes (paths on Mars) & -- & Phobos, Deimos, Mercury, Venus, Earth, Moon \\
   in space & yes & yes (sky view, no ground track) & -- & -- \\
   \bottomrule
 \end{tabularx}
@@ -43,9 +43,13 @@ report's map shows a Mars basemap (OpenPlanetaryMap) instead of OpenStreetMap. E
 on Mars, sees its own distance from the shadow's center to better than a millimetre. A pick from Mars screens all
 asteroids (the shared pre-screens hold events on the Earth).
 
-\subsection{Phobos and Deimos across the Sun}
+\subsection{Phobos, Deimos and the planets across the Sun}
 \label{sec:mars}
-With a Mars site selected, \gui{Search transits} (\tab{Planets \& Moons}) lists Phobos and Deimos crossing the Sun
+With a Mars site selected, \gui{Search transits} (\tab{Planets \& Moons}) lists Phobos and Deimos crossing the Sun,
+and Mercury, Venus, the Earth and the Moon. Mercury crosses several times a decade (Curiosity filmed it in 2014,
+Perseverance in 2023); the Earth and the Moon cross together, up to nine hours, next on 2084 November 10 (then
+2163, 2189; this needs NAIF's \file{mar099.bsp}, as the short \file{mar099s.bsp} ends in 2050). The \gui{Track} picture
+of the Earth's transit also shows the Moon at the same times. Phobos and Deimos cross
 (Phobos: about half the Sun's size, some 30\,s; Deimos: a small dot, up to two minutes). Everything about these events is
 in Mars time, as NASA defines it (Mars24); only the search's \gui{Start (UTC date)} is an Earth date. The date is the
 site's \emph{Mars Sol Date} (MSD, a running count of sols like the Julian Day, changing at local midnight), for landers also

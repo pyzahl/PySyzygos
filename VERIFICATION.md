@@ -1149,6 +1149,23 @@ against our 33.8 s. Our duration follows from Phobos' motion against the surface
 range) plus the Sun's westward motion across the sky (~15"/s), together ~57"/s across a chord of ~1,940". The
 camera's frame times (PDS Mastcam-Z) would settle it.
 
+#### Planets across the Sun, seen from Mars (1.10.4)
+
+From Mars' centre (`transit.conjunctions(center="MARS")`, DE440 + mar099):
+
+| Transit | Ours (C1 .. C4 UTC, Mars' centre) | Reference |
+|---|---|---|
+| Mercury 2005 | 2005-01-12 14:56 .. 23:10 | Wikipedia: 14:45 .. 23:05 UTC |
+| Mercury 2014 (Curiosity) | 2014-06-04 14:39 .. 22:07, closest 259" from the Sun's center | JPL Horizons (500@499): closest 2014-06-04 18:00 UTC, 266"; NASA's release: "June 3, 2014" |
+| Mercury 2015 | 2015-04-15 13:26 .. 18:35 | list: April 15, 2015 |
+| Mercury 2023 (Perseverance) | 2023-10-25 16:45 .. 19:59, 565" | JPL Horizons: closest 2023-10-25 18:00 UTC, 568"; list and NASA image: October 28, 2023 |
+| Mercury 2003, 2005 Nov, 2013, 2024 | Dec 18, Nov 23, May 10, Sep 4/5 | list: the same dates |
+| Earth 1905 / 1984 / 2084 / 2163 / 2189 | May 8 / May 11 / Nov 10 / Nov 14-15 / May 10 (7.7-9.5 h) | Wikipedia's list of the Earth's transits from Mars: the same dates |
+
+Our times agree with Horizons' own positions seen from Mars to the hour (its hourly table). The dates NASA's releases
+and Wikipedia give for the rovers' Mercury transits (2014 June 3, 2023 October 28) are not the transits' UTC dates;
+Horizons puts both where we do (likely image or release dates).
+
 ### 9.5 Observers off the Earth: Webb and Chariklo, paths on Mars
 
 `observer.py`, `spacecraft.py` (2026-12-13). From space: JWST observed the occultation of Gaia DR3 6873519665992128512

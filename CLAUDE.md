@@ -858,7 +858,13 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   dist column; `moon_cell` empty per off-Earth row), MAP_JS tiles per event (d.tiles, else TILES; tlayer/turl swap),
   paths[key]['tiles'] = URL_MARS_TILES for site_body mars (report main, favorites.write_page); gui_favorites
   `fav_tiles(body)` (pg.FAV_TILES) in draw_fav_map. Site tab map stays visible for space sites (hiding it lost
-  Leaflet's tiles; only lat/lon/ele hidden). Not yet: Horizons sigma from the observer's
+  Leaflet's tiles; only lat/lon/ele hidden).
+- Planet transits from Mars (1.10.4, 2026-12-13): transit.`MARS_PLANETS` (+ P:Earth 399, L:Moon 301), `front()`,
+  radius_km via front; conjunctions/solve/search(center=, max_s=) (Earth defaults unchanged: baseline G identical);
+  main_mars adds search(targets=MARS_PLANETS, center="MARS", max_s=MARS_MAX_S 16 h) + ev['mars'] = mars.times;
+  track(): no UTC geo table for Mars; `_companion` (PAIRS Earth<->Moon: dashed path + disks at the contacts).
+  Checks: Horizons 500@499 hourly agrees (2014-06-04, 2023-10-25); NASA/Wikipedia rover dates June 3 / Oct 28 are
+  not the UTC transit dates; Earth transits from Mars 1905/1984/2084/2163/2189 all found. Not yet: Horizons sigma from the observer's
   position, a fundamental-plane chart for space, 'anywhere on Mars', transits/Moon from space.
 - `pysyzygos/constants.py` (1.10.3, 2026-12-13, user: "all (astro) constants and sizes, default distances, margins
   ... in one file"): physics/units (C_KM_S, AU_KM, PC_KM, DAY_S, GM_SUN, ARCSEC_PER_RAD exact, MAS_PER_RAD,
