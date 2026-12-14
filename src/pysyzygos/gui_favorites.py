@@ -525,6 +525,25 @@ def handlers(pg):
 
     pg.fav_layers = []
 
+    pg.FAV_TILES = dict(earth=None, layer=None, shown="earth")
+
+    def fav_tiles(body):
+        """The favorites map's tiles for the event's body: OpenStreetMap, or OpenPlanetaryMap's Mars basemap."""
+        from pysyzygos import urls as U
+        want = "mars" if body == "mars" else "earth"
+        t = pg.FAV_TILES
+        if t["earth"] is None:                                   # the map's own OpenStreetMap layer
+            t["earth"] = t["layer"] = next((x for x in pg.f_map.layers if type(x).__name__ == "TileLayer"), None)
+        if want == t["shown"]:
+            return
+        if t["layer"] is not None:
+            pg.f_map.remove_layer(t["layer"])
+        e0 = t["earth"]
+        t["layer"] = (pg.f_map.tile_layer(url_template=U.URL_MARS_TILES, options=dict(
+            maxZoom=9, attribution=f'Mars: <a href="{U.URL_OPM}">OpenPlanetaryMap</a> (CC BY)'))
+            if want == "mars" else pg.f_map.tile_layer(url_template=e0.url_template, options=dict(e0.options)))
+        t["shown"] = want
+
     def draw_fav_map(e):
         """The favorite's own KML copy on the map: shadow path lines and the site, zoomed to the nearest path part."""
         from pysyzygos import report
@@ -541,6 +560,7 @@ def handlers(pg):
         pg.f_nomap.set_visibility(data is None)
         if data is None:
             return
+        fav_tiles(str((e.get("record") or {}).get("site_body") or "earth"))   # an event on Mars: Mars tiles
         bk = (e.get("binary") or {}).get("kml")                  # a binary: each body's path (components.py)
         pg.f_bin_legend.clear()
         if bk:

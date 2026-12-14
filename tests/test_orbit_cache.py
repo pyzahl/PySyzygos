@@ -97,7 +97,7 @@ print("ORBIT CACHE TESTS PASSED")
 W = {"WARNINGS", "OLD_ORBITS", "NOTED", "NOTE_TEXT", "run_note", "run_warnings", "SKIPPED"}
 wcode = [n for n in tree.body if getattr(n, "name", None) in W
          or isinstance(n, ast.Assign) and any(getattr(t, "id", None) in W for t in n.targets)]
-wn = dict(sys=sys, EARTH_PCK={}, SITE_BODY="earth")                # set at start-up (kernels, the observer)
+wn = dict(sys=sys, EARTH_PCK={}, SITE_BODY="earth", SPACE=None, OBSERVER_EPHEM={})   # set at start-up
 exec(compile(ast.Module(wcode, []), SRC, "exec"), wn)
 assert wn["run_warnings"]() == []                                                  # a clean run: no line
 wn["WARNINGS"]["horizons"] = "JPL Horizons answered with a server error (wldini() ...)"

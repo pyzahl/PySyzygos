@@ -32,6 +32,7 @@ SITE_BODY = str((getattr(config, "site", None) or {}).get("body", "earth") if is
 SURFACE = _obs.surface(spice, "earth")            # the site's body: its centre, body-fixed frame and ellipsoid
 CENTER = SURFACE.center                           # SPICE name of the site's body ('EARTH'); others: after the kernels
 SPACE = None                                      # an observer in space (observer.Space), set after the kernels
+OBSERVER_EPHEM = {}                               # in space: the worst event position beyond the measured trajectory
 _SITES = {}
 
 
@@ -190,7 +191,7 @@ if SITE_BODY != "earth":
     if SITE_BODY == "space":
         try:
             SPACE = _obs.from_site(spice, config.site, _w0, _w1, config.cache_path,
-                                   name=getattr(config, "site_name", ""))
+                                   name=getattr(config, "site_name", ""), fetch=not LOCAL_ONLY)
         except Exception as _ex:
             sys.exit(f"Observer in space: no ephemeris for {config.site_name} ({_ex})")
         SURFACE = SPACE.surface
@@ -1902,6 +1903,13 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                   corr_parallax_mas=corr["parallax_mas"], corr_deflection_mas=corr["deflection_mas"])
     if SITE_BODY != "earth":                           # off the Earth: the observer (observer.py; at the record's end)
         record.update(site_body=SITE_BODY, observer=SPACE.name if SPACE else config.site_name)
+    if SPACE is not None:                              # how far its trajectory is measured (spacecraft.quality)
+        from pysyzygos import spacecraft as _SCR
+        _kind, _ahead = _SCR.quality(spice, _SCR.LAST.get("info"), res['best_et'])
+        record.update(observer_ephem=_kind if _ahead is None or _kind == "measured" else f"{_kind} {_ahead:.1f} d")
+        _w = OBSERVER_EPHEM.get("worst")
+        if _kind != "measured" and (_w is None or (_ahead or 0.0) > (_w[1] or 0.0)):
+            OBSERVER_EPHEM["worst"] = (_kind, _ahead)
     if gp is not None:                                 # anywhere on Earth: where and when, geocentric
         record.update(scope="earth", ground_lon=round(gp["lon"], 5), ground_lat=round(gp["lat"], 5),
                       geo_utc=spice.et2utc(gp["et"], "ISOC", 3), geo_miss_km=round(gp["miss"], 3),
@@ -2161,6 +2169,11 @@ def run_warnings():
     broken, orbits from older cached files, skipped targets, stale size data, default path uncertainties, online
     checks not done. Every automatic fallback or skip belongs here (run_note / WARNINGS), not only in the log."""
     out = [WARNINGS["horizons"]] if "horizons" in WARNINGS else []
+    if SPACE is not None and OBSERVER_EPHEM.get("worst"):   # events beyond the spacecraft's measured trajectory
+        from pysyzygos import spacecraft as _SCR
+        _t = _SCR.describe_quality(SPACE.name, _SCR.LAST.get("info") or {}, *OBSERVER_EPHEM["worst"])
+        if _t:
+            out.append(_t)
     if SITE_BODY != "earth":                           # the path uncertainty is the Earth's view of it (for now)
         out.append(f"observer {'in space' if SITE_BODY == 'space' else 'on ' + SITE_BODY.capitalize()}: the path "
                    f"uncertainties are JPL Horizons' as seen from the Earth (km at the asteroid), an approximation here")

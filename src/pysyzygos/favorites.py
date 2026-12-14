@@ -356,6 +356,8 @@ def write_page(folder=DIR, tiles=None):
         if e["kml_abs"]:
             try:
                 paths[f["key"]] = R.kml_to_data(e["kml_abs"])
+                if str((e.get("rec") or {}).get("site_body") or "") == "mars":   # an event on Mars: Mars tiles
+                    paths[f["key"]]["tiles"] = U.URL_MARS_TILES
                 e["pkey"] = f["key"]
             except Exception:
                 pass

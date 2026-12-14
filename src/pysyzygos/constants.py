@@ -160,3 +160,5 @@ BODY_KERNEL_PAD_DAYS = 2.0   # planets'/moons'/observers' Horizons kernels: the 
 
 # ================================================================================================= observers in space
 SPACE_LIMB_PAD_DEG = 0.5     # a star this close above the Earth's (or a body's) limb counts as hidden (atmosphere)
+OBSERVER_MAX_AGE_DAYS = 1.0  # a spacecraft's cached trajectory reaching beyond its measured part: fetched again
+                             # after this many days (the prediction changes; Hubble's TLEs are renewed often)

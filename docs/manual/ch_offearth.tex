@@ -1,0 +1,116 @@
+\chapter{Off the Earth: Mars and space}
+\label{ch:offearth}
+
+PySyzygos does not have to observe from the Earth. A site can be on Mars, or the observer can be in space: a
+spacecraft such as Hubble or Webb, or an orbit of your own. The same pick and search then find the asteroid
+occultations seen from there.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l c c c c@{}}
+  \toprule
+  \textbf{Observer} & \textbf{Pick} & \textbf{Search} & \textbf{Moon} & \textbf{Transits of the Sun} \\
+  \midrule
+  on the Earth & yes & yes & yes & Mercury, Venus \\
+  on Mars & yes (paths on Mars) & yes (paths on Mars) & -- & Phobos, Deimos \\
+  in space & yes & yes (sky view, no ground track) & -- & -- \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Choosing the observer}
+In \tab{Site}, \gui{Planet} (beside the coordinates) says where the site is:
+\begin{description}[style=nextline,leftmargin=1.5em]
+  \item[\gui{Earth}] an observing site as always.
+  \item[\gui{Mars}] a site on Mars. Latitude and east longitude are planetocentric, as the rovers' positions are
+    published; the height is above the IAU ellipsoid (3396.19 by 3376.20\,km). The map shows Mars. The landing sites of
+    Perseverance, Curiosity, Zhurong, InSight, Opportunity and Spirit are ready under \tab{System}, \gui{Reference
+    stations}; a rover has moved since its landing, so enter its position of the day you need.
+  \item[\gui{Space}] an observer in space. \gui{Spacecraft} offers Hubble, Webb, Euclid, Gaia, TESS, Lucy, Psyche and New
+    Horizons; type any other JPL Horizons id (\cmd{-48} is Hubble, \cmd{-170} Webb). Or choose \gui{own orbit} and give
+    on one line: the center body, the epoch (UTC), the position x~y~z (km) and the velocity vx~vy~vz (km/s) relative to
+    the center in J2000 axes, then \cmd{two-body} (an orbit around the center, with its mass) or \cmd{linear} (a
+    straight line at that velocity; velocity 0: a point fixed relative to the center). Example, a geostationary
+    distance: \cmd{EARTH 2026-12-14T00:00:00 42164 0 0 0 3.0747 0 two-body}.
+\end{description}
+In \file{sites.py} these are the site keys \key{body} (\cmd{"mars"}, \cmd{"space"}), \key{spacecraft}, \key{orbit},
+\key{sun\_elong\_min} and \key{sun\_elong\_max} (appendix~\ref{sec:sitekeys}).
+
+\section{Mars}
+A pick and a search from Mars work as on the Earth, with Mars' rotation, its ellipsoid and its frame: the star's
+altitude and the Sun's at the site, the reach, the chance. The shadow paths are drawn on Mars' surface, and the
+report's map shows a Mars basemap (OpenPlanetaryMap) instead of OpenStreetMap. Each point of a path line, taken as a site
+on Mars, sees its own distance from the shadow's center to better than a millimetre. A pick from Mars screens all
+asteroids (the shared pre-screens hold events on the Earth).
+
+\subsection{Phobos and Deimos across the Sun}
+\label{sec:mars}
+With a Mars site selected, \gui{Search transits} (\tab{Planets \& Moons}) lists Phobos and Deimos crossing the Sun
+(Phobos: about half the Sun's size, some 30\,s; Deimos: a small dot, up to two minutes). Everything about these events is
+in Mars time, as NASA defines it (Mars24); only the search's \gui{Start (UTC date)} is an Earth date. The date is the
+site's \emph{Mars Sol Date} (MSD, a running count of sols like the Julian Day, changing at local midnight), for landers also
+the mission's sol; the contacts are in local mean solar time (LMST), and the greatest transit also in local true solar
+time (LTST, the Sun's hour angle) and Coordinated Mars Time (MTC, the mean solar time at Mars' prime meridian). Durations
+are in SI seconds (a Mars second is 1.0275\,s). Each moon is taken as the circle of equal area to its outline seen from
+the site; its cratered shape is not modelled, which leaves about half a second in the contact times. Checked against the
+transits the rovers filmed: every published sol has its transit (\file{VERIFICATION.md}, section~9.4; math slide MA).
+
+\section{Observers in space}
+An observer in space has no horizon and no daylight. A star counts as seen when
+\begin{itemize}
+  \item it lies inside the instrument's distance from the Sun: Hubble at least 50°, Webb 85--135°, Euclid 87--110°,
+    TESS at least 54° (the presets; your own with \key{sun\_elong\_min}, \key{sun\_elong\_max}), and
+  \item it is not behind the Earth, the Moon or the body the observer orbits (their disk plus 0.5° for the Earth's
+    atmosphere).
+\end{itemize}
+There is no ground track: the results show the event's sky view; the star's altitude reads 90° and the Sun's $-90°$.
+The corridor around the asteroid's path is as wide as the reach and the shadow (the Earth's radius on the Earth). A pick
+in space screens all asteroids: a short window or a few asteroid groups keep it quick (the 234 asteroids outside the main
+groups: seconds). The shared pre-screens do not fit, not even for Hubble 530\,km up: they keep only shadows within
+200\,km beyond the Earth's limb and only events with the Sun down and the star up at a ground point, while Hubble observes
+over the day side too. A whole-Earth pre-screen for low orbits (an edge above the orbit, e.g.\ 800\,km, and no Sun or
+altitude cuts) would hold all of Hubble's events; it is not built yet.
+
+\section{Where the spacecraft's positions come from}
+\label{sec:sctrajectory}
+A spacecraft's positions come from JPL Horizons, which joins the trajectories its mission delivers. With each download
+PySyzygos also reads what Horizons says about them, and how far they are measured:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \textbf{Spacecraft} & \textbf{Trajectory in Horizons (2026-12-13)} \\
+  \midrule
+  Hubble & public two-line elements of the US space tracking (JSpOC TLEs), back to the launch; ``can usually only be
+    propagated reliably days into the future'' (the thin air at 530\,km slows it) \\
+  Webb & Goddard's definitive, as-flown solution to about a week ago (then 2021-12-25 to 2026-12-07), a 28-day prediction
+    without burns, then the 5-year schedule with the planned station-keeping \\
+  Lucy, Psyche & the navigation fit to a date (Lucy: 2026-11-22), then the flight plan with its maneuvers (Lucy's
+    313\,m/s burn of 2027 April 3 before Eurybates is in it) \\
+  New Horizons & the definitive solution to 2019-02-07, the planned trajectory after \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+So past dates are well covered, the future for days (Hubble), weeks (Webb) or
+until the next maneuver (deep-space probes); after that it is the plan. What this means for a run:
+\begin{itemize}
+  \item Each event records how its observer position was known (column \cmd{observer\_ephem}: \cmd{measured},
+    \cmd{prediction} with the days beyond the measured part, or \cmd{unknown} when Horizons does not say).
+  \item The run's \gui{Warnings} line names the worst case, e.g.\ ``Hubble Space Telescope: TLE prediction 7.0 days
+    beyond the last elements: reliable only days ahead (air drag)''; a pick writes the same into its header.
+  \item A window that reaches beyond the measured part is fetched again when the cached trajectory is older than a day
+    (\cmd{OBSERVER\_MAX\_AGE\_DAYS} in \file{constants.py}): Hubble's elements are renewed often, Webb's prediction weekly.
+    A search with \gui{Local data only} never asks: it uses the cached file of any age.
+  \item An own orbit is exact by definition (no warning); it is as good as the numbers you give it.
+\end{itemize}
+For a future event from Hubble, run the search again a day or two before it.
+
+\section{How good is it?}
+Webb observed Chariklo's rings occulting a star (Gaia DR3 6873519665992128512, G 17.5) on 2022 October 18
+(Santos-Sanz et~al.\ 2025). With the observer \gui{Webb} and the G 18.7 catalog, pick and search find this star; with Lucky
+Star's NIMA orbit for Chariklo (\tab{System}), as the observers used, the event is at 13:37:41.6\,UT and 149\,km from
+Chariklo's center, observed 13:37:42.2\,UT and 132\,km (NIMA's own uncertainty there: 24\,km); with JPL's orbit 18\,s
+earlier. The shadow's speed, 2.48\,km/s, is the paper's 2.5. Details: \file{VERIFICATION.md}, section~9.5; the formulas:
+math slide SC.
+
+Not modelled yet: the path uncertainty is the one JPL Horizons gives for the view from the Earth (km at the asteroid),
+an approximation for another observer (the run's Warnings line says so); no chart of the observer's track in the
+fundamental plane, no search ``anywhere on Mars'', no Moon search or transits from space.

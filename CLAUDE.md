@@ -831,10 +831,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   catalog's predicted Delta T).
 - Off-Earth pick and search (1.10.3, 2026-12-13, user: "screens, picks and search can run off earth: Mars,
   spacecraft (Hubble, Webb, ... or custom coordinates/orbits)"): `pysyzygos/spacecraft.py` (PRESETS name -> Horizons
-  id, centre 399/10, step min, Sun elongation; `load` = Horizons VECTORS in pieces (HORIZONS_MAX_ROWS) or an own
+  id, center 399/10, step min, Sun elongation; `load` = Horizons VECTORS in pieces (HORIZONS_MAX_ROWS) or an own
   orbit (`own_states`: prop2b with GM from the pool else constants.GM_KM3_S2, or linear) -> type-13 SPK (cache,
   sha1 key) + body_alias 'OBSERVER <NAME>'); observer.`Space` (kind 'space', center = the alias, frame J2000,
-  surface a = 0, blockers [centre, EARTH, MOON]) + module `sky_clear` (SC.2) + `from_site(spice, site, et0, et1,
+  surface a = 0, blockers [center, EARTH, MOON]) + module `sky_clear` (SC.2) + `from_site(spice, site, et0, et1,
   cache)`. search.py: SITE_BODY earth|mars|space; after the kernel prologue: Mars kernel (mars.load) or SPACE =
   from_site, SURFACE/CENTER from it; obs_loc = EarthLocation (Earth, unchanged) else the obs_geo dict (star_test,
   target_test_corridor accept a dict); `_site` returns SPACE for body space; space: alt 90, sun_alt -90, az 0,
@@ -847,7 +847,18 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   Report: header_info Site line for space/Mars, Mars tiles + OPM attribution (MAP_JS), no pin in space. GUI Site:
   Planet Earth/Mars/Space, `pg.space_row` (sc_sel presets/Horizons id/'own', sc_orbit one line -> `parse_orbit`),
   map and position hidden in space. Checks: Webb/Chariklo 2022 (VERIFICATION 9.5), Mars path self-consistency
-  < 1 mm, Earth baseline identical. tests/test_space_observer.py. Not yet: Horizons sigma from the observer's
+  < 1 mm, Earth baseline identical. tests/test_space_observer.py. Trajectory record (same day, user: "how up to
+  date ... future undefined after manoeuvres"): spacecraft.`trajectory_info` (Horizons OBJ_DATA) -> `parse_record`
+  (kind tle | navigation (DEFINITIVE row end, or 'fit/data/tracking ... through DATE') | unknown; measured_to) saved as
+  <ephemeris>.json; `_stale` refetch after constants.OBSERVER_MAX_AGE_DAYS when the window passes measured_to; load(
+  fetch=False) offline (search passes not LOCAL_ONLY); `LAST`; `quality`/`describe_quality` -> search record
+  observer_ephem (end, space only) + OBSERVER_EPHEM worst -> run_warnings; pick WARNINGS for the window end. Manual
+  chapter ch_offearth.tex (moved the Mars transit subsection and the off-Earth section out of ch_more).
+  Report (user's findings): `report.off_earth(e)` (rec site_body), NO_MOON (to_html: all events off Earth -> no Moon
+  dist column; `moon_cell` empty per off-Earth row), MAP_JS tiles per event (d.tiles, else TILES; tlayer/turl swap),
+  paths[key]['tiles'] = URL_MARS_TILES for site_body mars (report main, favorites.write_page); gui_favorites
+  `fav_tiles(body)` (pg.FAV_TILES) in draw_fav_map. Site tab map stays visible for space sites (hiding it lost
+  Leaflet's tiles; only lat/lon/ele hidden). Not yet: Horizons sigma from the observer's
   position, a fundamental-plane chart for space, 'anywhere on Mars', transits/Moon from space.
 - `pysyzygos/constants.py` (1.10.3, 2026-12-13, user: "all (astro) constants and sizes, default distances, margins
   ... in one file"): physics/units (C_KM_S, AU_KM, PC_KM, DAY_S, GM_SUN, ARCSEC_PER_RAD exact, MAS_PER_RAD,

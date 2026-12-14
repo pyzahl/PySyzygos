@@ -101,11 +101,11 @@ def panel(pg):
                                           with_input=True, new_value_mode="add-unique").classes("w-64").tooltip(
                         "A spacecraft: a preset, or type its JPL Horizons id (e.g. -48 Hubble, -170 Webb): its "
                         "positions come from Horizons for each run's window. 'own orbit': the line on the right")
-                    pg.sc_orbit = ui.input("Own orbit: centre, epoch (UTC), x y z (km), vx vy vz (km/s), "
+                    pg.sc_orbit = ui.input("Own orbit: center, epoch (UTC), x y z (km), vx vy vz (km/s), "
                                            "two-body|linear").classes("grow").tooltip(
-                        "J2000 position and velocity relative to the centre body at the epoch, e.g. "
+                        "J2000 position and velocity relative to the center body at the epoch, e.g. "
                         "EARTH 2026-12-14T00:00:00 42164 0 0 0 3.0747 0 two-body (geostationary distance). "
-                        "two-body: an orbit around the centre (its GM); linear: a straight line at that velocity "
+                        "two-body: an orbit around the center (its GM); linear: a straight line at that velocity "
                         "(v = 0: a fixed point)")
                 pg.fields = {}
                 # equipment first; the limits checked and changed most often grouped below on a light background,
@@ -198,7 +198,7 @@ def parse_orbit(text):
     allowed. ValueError when it is not that."""
     t = [x for x in re.split(r"[\s,;]+", str(text).strip()) if x]
     if len(t) < 8:
-        raise ValueError("centre, epoch, x y z, vx vy vz (and two-body or linear)")
+        raise ValueError("center, epoch, x y z, vx vy vz (and two-body or linear)")
     nums = [float(x) for x in t[2:8]]
     prop = t[8].lower() if len(t) > 8 else "two-body"
     if prop not in ("two-body", "linear"):

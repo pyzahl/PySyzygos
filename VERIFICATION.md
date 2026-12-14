@@ -1155,7 +1155,7 @@ camera's frame times (PDS Mastcam-Z) would settle it.
 (G 17.5) by (10199) Chariklo's rings on 2022 Oct 18 (Santos-Sanz et al. 2025, arXiv:2510.06366, GTO 1271; NIMA
 ephemeris, reconstructed JWST position). Our observer "Webb" (Horizons -170, 30-min samples), catalog G 18.7:
 
-| | Mid-event / closest approach (UT) | Distance from Chariklo's centre | Shadow speed |
+| | Mid-event / closest approach (UT) | Distance from Chariklo's center | Shadow speed |
 |---|---|---|---|
 | Observed (paper) | 13:37:42.18 | 132.2 km (the body missed, the rings hit) | 2.5 km/s |
 | Search, NIMA orbit (v23) | 13:37:41.58 | 149.4 km (NIMA 1 sigma 24 km) | 2.48 km/s |

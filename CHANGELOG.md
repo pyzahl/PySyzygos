@@ -11,15 +11,22 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ### Added
 - Observers off the Earth for the asteroid pick and search: a site on Mars (paths drawn on Mars, Mars map tiles in the
   report), or an observer in space (Site tab, Planet "Space"): a spacecraft by preset (Hubble, Webb, Euclid, Gaia,
-  TESS, Lucy, Psyche, New Horizons) or any JPL Horizons id, or an own orbit (centre body, epoch, position and
-  velocity; two-body around the centre or a straight line). `spacecraft.py` builds the observer's ephemeris (SPK)
+  TESS, Lucy, Psyche, New Horizons) or any JPL Horizons id, or an own orbit (center body, epoch, position and
+  velocity; two-body around the center or a straight line). `spacecraft.py` builds the observer's ephemeris (SPK)
   for each run's window; `observer.Space`: no horizon, the star must lie inside the instrument's Sun-elongation
   range (Hubble >= 50 deg, Webb 85-135 deg; site keys sun_elong_min/max) and not behind the Earth, the Moon or the
   body it orbits; no ground track (the sky view only). Picks off the Earth screen all asteroids (the shared
   pre-screens hold events on the Earth only). The path uncertainty is still JPL Horizons' as seen from the Earth (km
-  at the asteroid): noted in the run's Warnings. Checked on Webb's occultation by Chariklo's rings (2022 Oct 18,
+  at the asteroid): noted in the run's Warnings. How far the spacecraft's trajectory is measured is read from
+  Horizons with each download (Hubble: public two-line elements, reliable days ahead; Webb: the definitive solution to
+  about a week ago, then a prediction and the 5-year schedule; Lucy, Psyche, New Horizons: the navigation fit, then the
+  flight plan): each event records it (`observer_ephem`: measured, prediction N d, unknown), the run's Warnings and the
+  pick's header name events beyond the measured part, and such a window is fetched again after a day (offline runs never
+  fetch). User manual: new chapter "Off the Earth: Mars and space". Results of an observer off the Earth: no "Moon
+  dist" column (the Earth's Moon means nothing there; empty for such rows on a mixed page); maps of Mars events in the
+  report, on the favorites page and in the Favorites tab show Mars (each event its own tiles). Checked on Webb's occultation by Chariklo's rings (2022 Oct 18,
   Gaia DR3 6873519665992128512, G 17.5): pick and search find the star; with NIMA's orbit 13:37:41.6 UT at 149 km
-  from Chariklo's centre, observed 13:37:42.2 UT at 132 km (VERIFICATION 9.5; math slide SC). Earth results
+  from Chariklo's center, observed 13:37:42.2 UT at 132 km (VERIFICATION 9.5; math slide SC). Earth results
   unchanged (owc_refs/observer_baseline).
 - Sites on Mars (`mars.py`): the Site tab's new "Planet" choice (Earth / Mars; the map shows Mars, from
   OpenPlanetaryMap) marks a site as one on Mars (site key `body: "mars"`; planetocentric latitude, east longitude,
@@ -59,7 +66,7 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   206264.806, 206264806.2 mas) and is now the exact value everywhere (differences ~1e-6 relative: Moon preview
   pictures, a few size and separation conversions).
 - Internal: one observer for all searches (`observer.py`: a site on a body's surface with the body's ellipsoid,
-  WGS84 for the Earth, the IAU ellipsoid for Mars and others, or a body's centre). The asteroid search, the pick's
+  WGS84 for the Earth, the IAU ellipsoid for Mars and others, or a body's center). The asteroid search, the pick's
   screen, the paths, the star corrections, the Moon and transit searches use it instead of six separate classes and
   the Earth written into them. Checked against a stored baseline of ten reference runs (searches at two sites and
   anywhere on Earth, a pick, Moon at a site and anywhere, transits on Earth and from Mars, the path self-check, the

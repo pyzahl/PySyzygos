@@ -72,4 +72,33 @@ for bad in ("EARTH 2026", "EARTH 2026-12-14 1 2 3 4 5 6 sideways"):
         raise AssertionError(bad)
     except ValueError:
         pass
+# Horizons' trajectory records (texts as Horizons writes them, 2026-12-13)
+r = SC.parse_record(""" SPACECRAFT TRAJECTORY:
+   The trajectory here is a concatenation of publicly released JSpOC two-line
+   elements.""", "2026-12-13T10:00:00")
+assert r["kind"] == "tle" and r["measured_to"] == "2026-12-13T10:00:00"
+r = SC.parse_record(""" Trajectory files                             Start (TDB)         End (TDB)
+ ----------------------------------------  -----------------  -----------------
+ DEFINITIVE_EPHEMERIS_202135913-2026333    2021-Dec-25 13:01  2026-Dec-07 00:01
+ 28D_NOBURN_PREDICT_SK_2026341000000_05U   2026-Dec-07 00:01  2027-Jan-04 00:01
+ 5Y_SCHEDULE_2026341000000_05U.V0.1        2027-Jan-04 00:01  2031-Dec-06 23:59""", "x")
+assert r["kind"] == "navigation" and r["measured_to"] == "2026-12-07T00:01:00" and len(r["files"]) == 3
+r = SC.parse_record("Post-launch trajectory from navigation.\nData fit through 2026-Nov-22, prediction thereafter:", "x")
+assert r["kind"] == "navigation" and r["measured_to"] == "2026-11-22T00:00:00"
+assert SC.parse_record("a reference trajectory", "x")["kind"] == "unknown"
+
+
+class T:
+    def str2et(self, s):
+        return 0.0                                      # the measured end at et 0
+
+
+assert SC.quality(T(), dict(kind="navigation", measured_to="2026-12-07T00:01:00"), -86400.0) == ("measured", -1.0)
+k, d = SC.quality(T(), dict(kind="tle", measured_to="x"), 9 * 86400.0)
+assert (k, d) == ("prediction", 9.0)
+assert "TLE prediction 9.0 days" in SC.describe_quality("Hubble", dict(kind="tle"), k, d)
+assert "beyond the measured trajectory (to 2026-12-07)" in SC.describe_quality(
+    "Webb", dict(kind="navigation", measured_to="2026-12-07T00:01:00"), "prediction", 20.0)
+assert SC.quality(T(), dict(kind="own"), 5.0) == ("own", None) and SC.describe_quality("x", {}, "own", None) is None
+assert SC.quality(T(), {}, 5.0) == ("unknown", None)
 print("test_space_observer: all passed")

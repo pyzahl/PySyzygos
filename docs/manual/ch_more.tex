@@ -52,53 +52,13 @@ the setting \key{sun\_radius\_arcsec} at 1\,AU.
   \label{fig:transit}
 \end{figure}
 
-\subsection*{Seen from Mars: Phobos and Deimos}
-\label{sec:mars}
-A site can be on Mars: set \gui{Planet} to Mars in \tab{Site} (beside the coordinates; the map then shows Mars), or add the
-landing sites of Perseverance, Curiosity, Zhurong, InSight, Opportunity and Spirit under \tab{System}, \gui{Reference
-stations}. Latitude and east longitude are planetocentric, as the rovers' positions are published; the height is above
-the IAU ellipsoid. With such a site selected, \gui{Search transits} lists Phobos and Deimos crossing the Sun (Phobos:
-about half the Sun's size, some 30\,s; Deimos: a small dot, up to two minutes). Everything about these events is in Mars
-time, as NASA defines it (Mars24); only the search's \gui{Start (UTC date)} is an Earth date. The date is the site's
-\emph{Mars Sol Date} (MSD, a running count of sols like the Julian Day, changing at local midnight), for landers also the
-mission's sol; the contacts are in local mean solar time (LMST), and the greatest transit also in local true solar time
-(LTST, the Sun's hour angle) and Coordinated Mars Time (MTC, the mean solar time at Mars' prime meridian). Durations are
-in SI seconds (a Mars second is 1.0275\,s).
-Each moon is taken as the circle of equal area to its outline seen from the site; its cratered shape is not modelled,
-which leaves about half a second in the contact times. The other searches (pick, search, Moon) need a site on Earth and
-say so. Checked against the transits the rovers filmed: every published sol has its transit (\file{VERIFICATION.md},
-section~9.4; math slide MA).
+From a site on Mars, \gui{Search transits} lists Phobos and Deimos crossing the Sun, in Mars time: see
+chapter~\ref{ch:offearth}.
 
 \begin{caution}[Never look at the Sun without a filter]
   A transit is watched through a certified solar filter in front of the optics, or by projection. Mercury is too small
   to see without a telescope.
 \end{caution}
-
-\section{Observers off the Earth: Mars and space}
-\label{sec:offearth}
-\tab{Pick} and \tab{Search} also work for an observer that is not on the Earth. In \tab{Site}, \gui{Planet}:
-\begin{itemize}
-  \item \gui{Mars}: a site on Mars, as for the transits (planetocentric latitude, east longitude, height above the IAU
-    ellipsoid). The shadow paths are drawn on Mars, and the report's map shows Mars.
-  \item \gui{Space}: an observer in space. \gui{Spacecraft} offers Hubble, Webb, Euclid, Gaia, TESS, Lucy, Psyche and New
-    Horizons; type any other JPL Horizons id (e.g.\ \cmd{-48}); its positions are fetched for each run's window. Or
-    choose \gui{own orbit} and give, on one line, the centre body, the epoch (UTC), the position x~y~z (km) and the
-    velocity vx~vy~vz (km/s) relative to the centre (J2000), and \cmd{two-body} (an orbit around the centre) or
-    \cmd{linear} (a straight line; velocity 0: a fixed point). An observer in space has no horizon: a star counts as
-    seen when it lies inside the instrument's distance from the Sun (Hubble at least 50°, Webb 85--135°; site keys
-    \key{sun\_elong\_min}, \key{sun\_elong\_max}) and not behind the Earth, the Moon or the body it orbits. There is no
-    ground track: the results show the sky view.
-\end{itemize}
-A pick off the Earth screens all asteroids, so a short window or a few asteroid groups keep it quick. The shared
-pre-screens do not fit an observer in space, not even Hubble 530\,km up: they keep only shadows within 200\,km
-beyond the Earth's limb, and only events with the Sun down and the star up at a ground point, while Hubble
-observes over the day side too. A whole-Earth pre-screen for low orbits (an edge above the orbit, e.g. 800\,km,
-and no Sun or altitude cuts) would hold all of Hubble's events; it is not built yet. Observers far out (Webb,
-Lucy) stay with the full screen. The path uncertainty is still the one JPL Horizons gives for the
-view from the Earth (km at the asteroid): the run's Warnings line says so. Checked on Webb's observation of
-Chariklo's rings (2022 Oct 18): pick and search find the star, and with Lucky Star's NIMA orbit (\tab{System}) the
-time is 0.6\,s and the distance 17\,km from the observation (\file{VERIFICATION.md}, section~9.5; math slide SC).
-The Moon search and the transits stay on the Earth (transits also on Mars).
 
 \section{Anywhere on Earth}
 \label{sec:earth}

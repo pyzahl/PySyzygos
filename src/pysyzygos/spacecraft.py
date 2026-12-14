@@ -9,14 +9,21 @@ and velocity of your own around a central body, as an ephemeris (SPK) every sear
 it a SPICE name (kernels.body_alias), so spkpos/spkcpo take it like a planet: the observer's position, light times
 from it, the star's parallax and light deflection seen from it.
 
-Horizons: VECTORS of the spacecraft relative to its centre (the Earth for Earth orbiters and L2 telescopes, else the
+Horizons: VECTORS of the spacecraft relative to its center (the Earth for Earth orbiters and L2 telescopes, else the
 Sun), sampled at the preset's step (Hubble: 1 min, its orbit takes 95 min), in pieces below Horizons' line limit.
-Own orbit: J2000 position and velocity (km, km/s) relative to the centre at the epoch (UTC), propagated two-body
-with the centre's GM (pck/de440 constants: SPICE prop2b) or along a straight line, sampled every STEP_S.
+Own orbit: J2000 position and velocity (km, km/s) relative to the center at the epoch (UTC), propagated two-body
+with the center's GM (pck/de440 constants: SPICE prop2b) or along a straight line, sampled every STEP_S.
+
+How far to trust it (Horizons' own words, read with each download: `trajectory_info`): Hubble's trajectory is a chain
+of public two-line elements (JSpOC TLEs), reliable "days" ahead (air drag); Webb's is Goddard's definitive
+(as-flown) solution up to about a week ago, then a 28-day prediction without burns, then the 5-year schedule; Lucy,
+Psyche, New Horizons: the navigation fit up to a date, then the planned trajectory with its maneuvers. The kind of
+each event's position goes into its record (observer_ephem) and, beyond the measured part, into the run's Warnings.
+A window reaching past the measured part is fetched again after OBSERVER_MAX_AGE_DAYS (offline runs never fetch).
 
 Visibility from space (observer.Space.visible): the star at least sun_elong_min (and at most sun_elong_max) from the
 Sun (the instrument's solar exclusion: Hubble 50 deg, Webb 85-135 deg), and not behind the Earth, the Moon or the
-centre body (angular radius + EARTH_LIMB_DEG for the Earth's atmosphere).
+center body (angular radius + EARTH_LIMB_DEG for the Earth's atmosphere).
 
 Import-safe: SPICE is passed in.
 """
@@ -26,7 +33,7 @@ import tempfile
 
 import numpy as np
 
-# name: (Horizons id, centre (NAIF id), sample step (min), Sun elongation limits (deg), full name)
+# name: (Horizons id, center (NAIF id), sample step (min), Sun elongation limits (deg), full name)
 PRESETS = {
     "HST": ("-48", 399, 1, (50.0, 180.0), "Hubble Space Telescope"),
     "JWST": ("-170", 399, 30, (85.0, 135.0), "James Webb Space Telescope"),
@@ -44,7 +51,7 @@ from pysyzygos.constants import BODY_KERNEL_PAD_DAYS as PAD_DAYS, SPACE_LIMB_PAD
 
 
 def preset(site):
-    """(Horizons id, centre id, step min, (elong min, max), name) of the site's spacecraft, or None (own orbit)."""
+    """(Horizons id, center id, step min, (elong min, max), name) of the site's spacecraft, or None (own orbit)."""
     sc = str(site.get("spacecraft") or "").strip()
     if not sc:
         return None
@@ -69,6 +76,90 @@ def elong_limits(site):
     p = preset(site)
     lo, hi = p[3] if p else (0.0, 180.0)
     return float(site.get("sun_elong_min", lo)), float(site.get("sun_elong_max", hi))
+
+
+# ------------------------------------------------------------------------------------------- the trajectory record
+MONTHS = {m: i + 1 for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
+                                          "Nov", "Dec"))}
+
+
+def _date(text):
+    """'2026-Dec-07 00:01' or '2026-Nov-22' -> '2026-12-07T00:01:00' (None if not a date)."""
+    import re
+    m = re.match(r"(\d{4})-([A-Z][a-z]{2})-(\d{1,2})(?:\s+(\d\d):(\d\d))?", text.strip())
+    if not m or m[2] not in MONTHS:
+        return None
+    return f"{m[1]}-{MONTHS[m[2]]:02d}-{int(m[3]):02d}T{m[4] or '00'}:{m[5] or '00'}:00"
+
+
+def parse_record(text, fetched):
+    """The trajectory part of a Horizons object record -> dict(kind, measured_to (ISO or None), source, files):
+    kind 'tle' (two-line elements: measured to the fetch day, reliable days ahead), 'navigation' (a definitive or
+    fitted solution to measured_to, then prediction/plan), 'unknown' (the record does not say)."""
+    import re
+    files = []
+    for ln in text.splitlines():
+        m = re.match(r"\s*(\S+)\s+(\d{4}-[A-Z][a-z]{2}-\d{1,2}(?:\s+\d\d:\d\d)?)\s+"
+                     r"(\d{4}-[A-Z][a-z]{2}-\d{1,2}(?:\s+\d\d:\d\d)?)\s*$", ln)
+        if m:
+            files.append((m[1], _date(m[2]), _date(m[3])))
+    low = text.lower()
+    if "two-line" in low or " tle" in low:
+        return dict(kind="tle", measured_to=fetched, files=files,
+                    source="public two-line elements (JSpOC TLEs): reliable only days ahead")
+    defin = [f for f in files if re.search(r"defin|recon|as-flown", f[0], re.I)]
+    if defin:
+        return dict(kind="navigation", measured_to=max(f[2] for f in defin), files=files,
+                    source="definitive (as-flown) solution, then prediction / planned schedule")
+    m = re.search(r"(?:fit|data|tracking)[^.\n]{0,40}?through\s+(\d{4}-[A-Z][a-z]{2}-\d{1,2})", text, re.I)
+    if m:
+        return dict(kind="navigation", measured_to=_date(m[1]), files=files,
+                    source="navigation fit, then prediction / the flight plan with its maneuvers")
+    return dict(kind="unknown", measured_to=None, files=files,
+                source="Horizons' record does not say how far it is measured (a plan or a reference trajectory)")
+
+
+def trajectory_info(naif):
+    """Horizons' object record of a spacecraft, parsed (parse_record); {} when Horizons cannot be asked."""
+    import datetime as dt
+    import requests
+    from pysyzygos import urls as U
+    try:
+        r = requests.get(U.URL_JPL_HORIZONS_API, params=dict(format="text", COMMAND=f"'{naif}'", OBJ_DATA="YES",
+                                                             MAKE_EPHEM="NO"), timeout=60)
+        r.raise_for_status()
+    except Exception:
+        return {}
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    return dict(parse_record(r.text, now), fetched=now)
+
+
+def quality(spice, info, et):
+    """(kind, days beyond the measured part) of the observer's position at et: 'measured', 'prediction' (TLE or a
+    navigation prediction/plan), 'own' (an own orbit), 'unknown'."""
+    if not info:
+        return "unknown", None
+    if info.get("kind") == "own":
+        return "own", None
+    to = info.get("measured_to")
+    if not to:
+        return "unknown", None
+    ahead = (et - spice.str2et(to.replace("T", " ") + " UTC")) / 86400.0
+    return ("measured", ahead) if ahead <= 0 else ("prediction", ahead)
+
+
+def describe_quality(name, info, kind, ahead):
+    """One line for the run's Warnings (None when measured or an own orbit)."""
+    if kind in ("measured", "own"):
+        return None
+    if kind == "unknown":
+        return (f"{name}: {info.get('source') or 'no trajectory record'}: positions of a reference trajectory, "
+                f"how far measured is unknown")
+    days = f"{ahead:.1f} days" if ahead < 10 else f"{ahead:.0f} days"
+    if info.get("kind") == "tle":
+        return f"{name}: TLE prediction {days} beyond the last elements: reliable only days ahead (air drag)"
+    return (f"{name}: {days} beyond the measured trajectory (to {str(info.get('measured_to'))[:10]}): a prediction "
+            f"or the mission's plan; a maneuver not in it moves the observer")
 
 
 def _write_spk(spice, path, naif, center, ets, states, title):
@@ -99,9 +190,9 @@ def _horizons(naif, center, et0, et1, step_min, spice):
     return np.concatenate(ets), np.concatenate(sts)
 
 
-# Math: SC.1 (slide SC): an own orbit, two-body around the centre (prop2b) or a straight line.
+# Math: SC.1 (slide SC): an own orbit, two-body around the center (prop2b) or a straight line.
 def own_states(spice, orbit, ets):
-    """J2000 states (km, km/s) relative to the orbit's centre at the times ets."""
+    """J2000 states (km, km/s) relative to the orbit's center at the times ets."""
     t0 = spice.str2et(str(orbit["epoch"]).replace("T", " ") + " UTC")
     s0 = np.array(list(orbit["r_km"]) + list(orbit["v_kms"]), float)
     if str(orbit.get("propagate", "two-body")).lower() == "linear":
@@ -115,8 +206,24 @@ def own_states(spice, orbit, ets):
     return np.array([spice.prop2b(gm, s0, float(t - t0)) for t in ets])
 
 
-def load(spice, site, et0, et1, cache_dir, log=print):
-    """Build (cached) and load the observer's SPK for [et0, et1] +/- PAD_DAYS; returns its SPICE name (alias)."""
+LAST = {}                                 # the last load: info (trajectory record), alias, name
+
+
+def _stale(spice, path, info, t1):
+    """A cached Horizons ephemeris to fetch again: older than OBSERVER_MAX_AGE_DAYS and the window reaches beyond
+    the measured part (the prediction may have changed), or no record of how far it is measured."""
+    import time
+    from pysyzygos.constants import OBSERVER_MAX_AGE_DAYS
+    if (time.time() - os.path.getmtime(path)) / 86400.0 < OBSERVER_MAX_AGE_DAYS:
+        return False
+    to = (info or {}).get("measured_to")
+    return not to or t1 > spice.str2et(to.replace("T", " ") + " UTC")
+
+
+def load(spice, site, et0, et1, cache_dir, log=print, fetch=True):
+    """Build (cached) and load the observer's SPK for [et0, et1] +/- PAD_DAYS; returns its SPICE name (alias).
+    fetch False (offline): a cached file of any age, never Horizons. LAST: its trajectory record (quality)."""
+    import json
     from pysyzygos import kernels as K
     t0, t1 = et0 - PAD_DAYS * 86400.0, et1 + PAD_DAYS * 86400.0
     p = preset(site)
@@ -124,10 +231,27 @@ def load(spice, site, et0, et1, cache_dir, log=print):
         naif, center, step, _, name = p
         d0, d1 = spice.et2utc(t0, "ISOC", 0)[:10], spice.et2utc(t1, "ISOC", 0)[:10]
         path = os.path.join(cache_dir, f"PySyzygos_observer_{naif}_{center}_{d0}_{d1}_{step}m.bsp")
-        if not os.path.isfile(path):
+        info_path = path[:-4] + ".json"
+        info = json.load(open(info_path, encoding="utf-8")) if os.path.isfile(info_path) else {}
+        if fetch and os.path.isfile(path) and _stale(spice, path, info, t1):
+            log(f"observer {name}: the cached trajectory is older than a day and the window reaches beyond its "
+                f"measured part: asking Horizons again")
+            os.remove(path)
+        new = not os.path.isfile(path)
+        if new:
+            if not fetch:
+                raise RuntimeError(f"no cached ephemeris of {name} for {d0} .. {d1} (offline)")
             log(f"observer {name}: Horizons vectors {d0} .. {d1}, every {step} min ...")
             ets, states = _horizons(naif, center, spice.str2et(d0), spice.str2et(d1) + 86400.0, step, spice)
             _write_spk(spice, path, naif, center, ets, states, f"{name} from JPL Horizons")
+        if (new or not info) and fetch:                  # its record (also for a file cached without one)
+            info = trajectory_info(naif)
+            with open(info_path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(info, f, indent=1)
+            os.replace(info_path + ".tmp", info_path)
+            if info:
+                log(f"observer {name}: {info.get('source')}"
+                    + (f"; measured to {info['measured_to'][:10]}" if info.get("measured_to") else ""))
         alias = f"OBSERVER {name.upper()}"
     else:
         o = site.get("orbit") or {}
@@ -140,14 +264,15 @@ def load(spice, site, et0, et1, cache_dir, log=print):
             log(f"observer: own orbit around {o.get('center', 'EARTH')} ({o.get('propagate', 'two-body')}), "
                 f"{len(ets)} states")
             _write_spk(spice, path, naif, center, ets, own_states(spice, o, ets), "PySyzygos own orbit")
-        alias = "OBSERVER OWN ORBIT"
+        alias, name, info = "OBSERVER OWN ORBIT", "own orbit", dict(kind="own", source="own orbit")
     spice.furnsh(path)
     K.body_alias(spice, alias, int(naif))
+    LAST.update(info=info, alias=alias, name=name)
     return alias
 
 
 def center_body(site):
-    """SPICE name of the body the observer is near (blocks the view): the preset's/orbit's centre."""
+    """SPICE name of the body the observer is near (blocks the view): the preset's/orbit's center."""
     p = preset(site)
     if p:
         return {399: "EARTH", 10: "SUN"}.get(p[1], "EARTH")

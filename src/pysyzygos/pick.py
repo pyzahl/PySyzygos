@@ -414,6 +414,11 @@ def main(argv=None):
         if str(_sd.get("body")).lower() == "space":       # its ephemeris once here (the workers find it cached)
             from pysyzygos import spacecraft as SCR
             SCR.load(spice, _sd, et0, et1, c("cache"), log=lambda m: print(m, file=sys.stderr))
+            _why = SCR.describe_quality(SCR.LAST.get("name", ""), SCR.LAST.get("info") or {},
+                                        *SCR.quality(spice, SCR.LAST.get("info"), et1))
+            if _why:                                       # the window reaches beyond the measured trajectory
+                WARNINGS.append(_why)
+                print(f"WARNING: {_why}", file=sys.stderr)
     from pysyzygos import kernels as K
     span = K.pck_span(spice, os.path.join(HOME, K.EARTH_PCK))
     if (et0 < span[0] or et1 > span[1]) and not K.historic_earth_pck(HOME):

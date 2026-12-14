@@ -1,11 +1,11 @@
-"""observer.py - where an observation is made from: a site on a body's surface, or a body's centre.
+"""observer.py - where an observation is made from: a site on a body's surface, or a body's center.
 
     Site(spice, lat_deg, lon_deg, h_m, name="", body="earth")     a site on the Earth, Mars, ... (its Surface)
     Site.from_geo(spice, dict(lat=rad, lon=rad, alt=km), body)    the same from the search's obs_geo (radians, km)
-    Centre(spice, body="earth")                                    a body's centre (the Earth's: published tables)
+    Centre(spice, body="earth")                                    a body's center (the Earth's: published tables)
 
 Every observer gives target(name, et): the astrometric J2000 vector from it to a body ('CN': light time from the
-observer, as Gaia's star places), the J2000 position of the site from its body's centre (pos), the local vertical,
+observer, as Gaia's star places), the J2000 position of the site from its body's center (pos), the local vertical,
 altitude and azimuth (sites only) and the north pole of its sky pictures (pole: None = the celestial pole).
 
 A body's Surface (its reference ellipsoid and the meaning of latitude):
@@ -26,8 +26,8 @@ import numpy as np
 
 
 class Surface:
-    """A body's reference ellipsoid (a, a, c km) with its body-fixed frame and centre (SPICE names), and how its
-    latitude is meant: 'geodetic' (the Earth: the normal of the ellipsoid) or 'planetocentric' (from the centre)."""
+    """A body's reference ellipsoid (a, a, c km) with its body-fixed frame and center (SPICE names), and how its
+    latitude is meant: 'geodetic' (the Earth: the normal of the ellipsoid) or 'planetocentric' (from the center)."""
 
     def __init__(self, body, center, frame, a_km, c_km, latitude, f=None):
         self.body, self.center, self.frame = body, center, frame
@@ -87,7 +87,7 @@ def from_rec(spice, surf, p):
 
 class Site:
     """An observer on a body's surface: latitude, east longitude (deg; geodetic on the Earth, planetocentric
-    elsewhere) and height above the body's ellipsoid (m). Positions J2000 from the body's centre (km)."""
+    elsewhere) and height above the body's ellipsoid (m). Positions J2000 from the body's center (km)."""
     kind = "site"
 
     def __init__(self, spice, lat_deg, lon_deg, h_m, name="", body="earth", north="cross", trig="math"):
@@ -133,7 +133,7 @@ class Site:
         return np.asarray(self.spice.pxform(self.frame, "J2000", float(et)), float)
 
     def pos(self, et):
-        """The site from its body's centre (J2000, km)."""
+        """The site from its body's center (J2000, km)."""
         return self._rot(et) @ self.itrf
 
     def up(self, et):
@@ -160,7 +160,7 @@ class Site:
 
 
 class Centre:
-    """A body's centre as an observer (the Earth's: the geocentric times of published tables): astrometric
+    """A body's center as an observer (the Earth's: the geocentric times of published tables): astrometric
     vectors as Site.target."""
     kind = "geocentre"
 
@@ -174,7 +174,7 @@ class Centre:
 
 class Space:
     """An observer in space: a spacecraft or an own orbit, as a SPICE body (spacecraft.load gives its name). It is
-    its own centre: position 0 in the frame J2000, light times from it. No surface, no horizon: altitudes are 90 deg,
+    its own center: position 0 in the frame J2000, light times from it. No surface, no horizon: altitudes are 90 deg,
     visibility is the Sun's elongation within [elong_min, elong_max] and the line of sight clear of the Earth, the
     Moon and the body it orbits (`visible`)."""
     kind = "space"
@@ -237,13 +237,14 @@ def sky_clear(spice, center, et, d, elong, blockers):
     return True, e, ""
 
 
-def from_site(spice, site, et0=None, et1=None, cache_dir=".", name="", log=print, north="cross", trig="math"):
+def from_site(spice, site, et0=None, et1=None, cache_dir=".", name="", log=print, north="cross", trig="math",
+              fetch=True):
     """The observer of a sites.py entry: Site on the Earth or another body (key body), or Space (body 'space':
     spacecraft or orbit; its SPK is built and loaded for [et0, et1])."""
     body = str(site.get("body", "earth")).lower()
     if body == "space":
         from pysyzygos import spacecraft as SC
-        alias = SC.load(spice, site, et0, et1, cache_dir, log=log)
+        alias = SC.load(spice, site, et0, et1, cache_dir, log=log, fetch=fetch)
         return Space(spice, alias, label=name or SC.describe(site), elong=SC.elong_limits(site),
                      near=SC.center_body(site))
     h = float(site.get("ele_wgs84", site.get("ele", 0.0)) or 0.0)

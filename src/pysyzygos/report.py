@@ -707,8 +707,26 @@ b.addEventListener('change',function(){show(b.checked);});if(b.checked)show(true
 </script>"""
 
 
+def off_earth(e):
+    """An event seen from Mars or from space (search record site_body; observer.py): the Earth's Moon means nothing."""
+    return str((e.get("rec") or {}).get("site_body") or "earth") != "earth"
+
+
+NO_MOON = [False]                              # to_html: every event off the Earth: no Moon column on the page
+
+
 def moon_text(e):
-    return "" if not e["moon"] else f"{e['moon']['icon']} {e['moon']['sep']:.0f}°"
+    return "" if not e["moon"] or off_earth(e) else f"{e['moon']['icon']} {e['moon']['sep']:.0f}°"
+
+
+def moon_cell(e, moon, moon_tip):
+    """The Moon-distance cell (none on a page of events off the Earth: NO_MOON)."""
+    if NO_MOON[0]:
+        return ""
+    if off_earth(e):
+        return '<td title="seen from Mars or from space: the Earth\'s Moon does not matter"></td>'
+    key = f"{moon['sep']:.1f}" if moon and moon.get("sep") is not None else ""
+    return f'<td data-s="{key}" title="{moon_tip}">{esc(moon_text(e))}</td>'
 
 
 # ---------------------------------------------------------------- HTML
@@ -1094,7 +1112,7 @@ MAP_JS = """
 (function(){
 var DATA=JSON.parse(document.getElementById('pathdata').textContent),TILES=__TILES__,OBS0=__OBS__,
     dlg=document.getElementById('mapdlg'),box=document.getElementById('map'),gm=document.getElementById('mapgm'),
-    map=null,layer=null,obs=null,near=null;
+    map=null,layer=null,obs=null,near=null,tlayer=null,turl=null;
 function nearest(line,o){            /* closest point of a polyline to o; equirectangular is fine at this scale */
   var k=Math.cos(o[0]*Math.PI/180),best=null;
   for(var i=0;i<line.length-1;i++){
@@ -1146,9 +1164,11 @@ function show(key,title){
   if(!dlg.open)dlg.showModal();
   if(!window.L){box.innerHTML='<p style="margin:14px">The map library could not be loaded (offline?). Use the KML link instead.</p>';return;}
   if(!map){box.textContent='';                 /* only before the first map: later it would remove Leaflet's panes */
-    map=L.map(box,{worldCopyJump:true});
-    L.tileLayer(TILES,TILES.indexOf('mars')>=0?{maxZoom:9,attribution:'Mars: OpenPlanetaryMap (CC BY)'}:
-      {maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);}
+    map=L.map(box,{worldCopyJump:true});}
+  var tu=d.tiles||TILES;                       /* an event on Mars: its own tiles (a page can mix Earth and Mars) */
+  if(tu!==turl){if(tlayer)tlayer.remove();
+    tlayer=L.tileLayer(tu,tu.indexOf('mars')>=0?{maxZoom:9,attribution:'Mars: OpenPlanetaryMap (CC BY)'}:
+      {maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);turl=tu;}
   if(layer)layer.remove();
   layer=L.featureGroup().addTo(map);
   var centre=null;obs=OBS0;
@@ -1552,7 +1572,7 @@ def html_row_body(e):
         f'<td class="num" data-s="{s(dur)}">{dur_txt}</td>'
         f'<td class="num mag" data-s="{s(e["mag"])}">{fmt(e["mag"])}{star_mark(e)}{twilight_mark(e)}</td>'
         f'{alt_cell(e, alt_tip)}'
-        f'<td data-s="{s(moon["sep"], 1) if moon else ""}" title="{moon_tip}">{esc(moon_text(e))}</td>'
+        + moon_cell(e, moon, moon_tip) +
         f"{shadow_cell(e)}" + chance_cell(e) + f"{map_cell(e)}</tr>")
 
 
@@ -1987,7 +2007,7 @@ def html_row(e):
         f'<td class="num" data-s="{s(e["drop"])}" title="{drop_tip}">{fmt(e["drop"])}{double_mark(e)}</td>'
         f'<td class="num" data-s="{s(e["dur"])}"{frames_tip(e)}>{fmt(e["dur"])}</td>'
         f'{alt_cell(e, alt_tip)}'
-        f'<td data-s="{s(moon["sep"], 1) if moon else ""}" title="{moon_tip}">{esc(moon_text(e))}</td>'
+        + moon_cell(e, moon, moon_tip) +
         f"{shadow_cell(e)}" + chance_cell(e) + calc + tail +
         f"{map_cell(e)}"
         "</tr>"
@@ -2338,6 +2358,7 @@ def frames_fill(events, meta):
 
 
 def to_html(events, meta):
+    NO_MOON[0] = bool(events) and all(off_earth(e) for e in events)    # (Mars, space: no Moon column)
     frames_fill(events, meta)
     on = lambda key: ' sorted-asc' if meta.get("sort", "date") == key else ""
     fav, pick = meta.get("favorites"), meta.get("pick")
@@ -2354,7 +2375,7 @@ def to_html(events, meta):
             '<th class="num" data-k title="Magnitude drop with the star fully covered">Mag drop</th>'
             '<th class="num" data-k title="Maximum duration (centre line), seconds">Max dur (s)</th>'
             '<th data-k title="Star altitude and compass direction at closest approach">Altitude' + AZ_SWITCH + '</th>'
-            '<th data-k title="Moon distance from the star; shown while the Moon is up">Moon dist</th>'
+            + ('' if NO_MOON[0] else '<th data-k title="Moon distance from the star; shown while the Moon is up">Moon dist</th>') +
             '<th class="num" data-k title="Distance of the observer from the shadow centre line (' + DIST_HEAD[DISTANCE] + ')">Shadow dist</th>'
             '<th class="num" data-k title="Chance that the shadow covers your site, from the shadow distance, the shadow '
             'radius and the 1-sigma path uncertainty">Chance</th>'
@@ -2401,7 +2422,7 @@ def to_html(events, meta):
                 '<th class="num" data-k title="From D to R at the site">Duration</th>'
                 f'<th class="num{on("mag")}" data-k title="Gaia G magnitude of the star">Star mag</th>'
                 '<th data-k title="Star altitude and compass direction at closest approach">Altitude' + AZ_SWITCH + '</th>'
-                '<th data-k title="Moon distance from the star; shown while the Moon is up">Moon dist</th>'
+                + ('' if NO_MOON[0] else '<th data-k title="Moon distance from the star; shown while the Moon is up">Moon dist</th>') +
                 '<th class="num" data-k title="Distance of the observer from the shadow centre line (' + DIST_HEAD[DISTANCE] + ')">Shadow dist</th>'
                 '<th class="num" data-k title="Chance that the shadow covers your site">Chance</th>'
                 '<th>Tools</th>')
@@ -2597,6 +2618,8 @@ def main(argv=None):
                 key = os.path.splitext(os.path.basename(e["kml_abs"]))[0]
                 try:
                     paths[key] = kml_to_data(e["kml_abs"])
+                    if str((e.get("rec") or {}).get("site_body") or "") == "mars":   # its own tiles (MAP_JS)
+                        paths[key]["tiles"] = U.URL_MARS_TILES
                     e["pkey"] = key
                 except (ET.ParseError, ValueError, OSError) as ex:
                     print(f"could not read {e['kml_abs']} for the map ({ex}); the KML link is kept", file=sys.stderr)
