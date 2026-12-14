@@ -48,14 +48,15 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   /pypi/pysyzygos/<v>/json shows it at once).
   v1.5.0 was never tagged: v1.5.1 (2026-10-30) is the release after v1.4.0 and carries 1.5.0 (CHANGELOG
   [1.5.0] links the compare v1.4.0...v1.5.1).
-  Before each 1.x.0 release (user, 2026-12-03): bring docs/manual and README (+ GETTING_STARTED, OBSERVATION-MANAGER,
+  Before each 1.x.0 release (user, 2026-12-03): bring docs/manual and README (+ OBSERVATION-MANAGER,
   SERVER_MODE where affected) in step with the release's CHANGELOG and retake the screenshots of changed GUI parts
   (throwaway GUI + made-up Sardinien site, never real sites or paths; example events: Didymos 2026-04-16).
   Each 1.x.0 GitHub release also carries docs/math/pysyzygos_math.pdf as an asset (`make` in docs/math: formula
   check + build; the PDF is not in git, decided 2026-10-20: a committed PDF goes stale).
   With each such release update the PDF links at the top of ABOUT.md (tag in the URL and the link text; now v1.10.0: the math
-  slides and, since 1.8.0, the user manual docs/manual/pysyzygos_manual.pdf, also linked in the README's contents; both
-  attached to the release).
+  slides and, since 1.8.0, the user manual docs/manual/pysyzygos_manual.pdf; both attached to the release). The README
+  links the manual near its top and in its contents through releases/latest/download/pysyzygos_manual.pdf (always
+  the newest release's asset: no edit per release).
   GitHub releases (tag -> Zenodo DOI) only for 1.x.0 (user's rule, 2026-10-19: not too often); patch versions
   (1.3.2, ...) are only committed, users get them with git pull / the update.
   PyPI (decided 2026-11-21, first upload with 1.6.0, 2026-11-25): only the x.y.0 releases, with the Zenodo DOI;
@@ -1425,8 +1426,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   --all also SETTINGS + home.POINTER; NEVER: owc_refs/, owc_reference.*, private-docs/, release/, run.sh, .venv, git,
   catalog star files. Dry run unless --yes; `--orbits` / `--cache` (`empty_cache`, ORBIT_PATTERNS; System tab buttons) delete at once. Reads cache_path from the config only if pysyzygos_config.py exists (loading
   it would create one). Keep its lists in step when new downloads/outputs are added. `tests/test_cleanup.py`.
-- `GETTING_STARTED.md` (2026-10-17): beginners' walk-through (install, site, pick, search, results, favorites; why the
-  first runs are slow, caches); linked at the top of README's Quick start. Keep it in step with GUI labels.
+- GETTING_STARTED.md was retired 2026-12-13 (user): the manual's chapters "Installing PySyzygos" and "Your first
+  prediction" replace it; README (top, Quick start) and PYPI_README link the manual (releases/latest/download).
 - `docs/math/` (2026-10-20, tracked): the math slides on their own (beamer): `pysyzygos_math.tex` (main),
   `math_slides.tex` (the slides, single source: workflow, need for speed SP (funnel), search corridor CO
   (corridor.py), pre-screens and picks PS (shadowtrack.py), conventions, who computes what, notation, frame choice FR (2026-11-24: ICRS vs classical axes of date/TETE, article Sect. 4.1),

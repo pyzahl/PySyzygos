@@ -70,7 +70,7 @@ Getting the tool, once:
 
 The first setup downloads the JPL kernels and a ready-made Gaia catalog (G ≤ 16,
 from Zenodo); see [Install](https://github.com/pyzahl/PySyzygos#install) and
-[Getting started](https://github.com/pyzahl/PySyzygos/blob/main/GETTING_STARTED.md).
+the [user manual](https://github.com/pyzahl/PySyzygos/releases/latest/download/pysyzygos_manual.pdf) (chapter "Your first prediction").
 
 ## Updates
 
@@ -82,7 +82,7 @@ fix between releases, is the GitHub repository: clone it and run `uv run pysyzyg
 ## Documentation
 
 - [README](https://github.com/pyzahl/PySyzygos#readme): everything, section by section
-- [Getting started](https://github.com/pyzahl/PySyzygos/blob/main/GETTING_STARTED.md): a first night, step by step
+- [User manual (PDF)](https://github.com/pyzahl/PySyzygos/releases/latest/download/pysyzygos_manual.pdf): the workflow and every option, a first night step by step
 - [ABOUT](https://github.com/pyzahl/PySyzygos/blob/main/ABOUT.md): how the predictions are computed, and the sources
 - [The mathematics](https://github.com/pyzahl/PySyzygos/tree/main/docs/math): slides with numbered formulas (PDF with
   each release)

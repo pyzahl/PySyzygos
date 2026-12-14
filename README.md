@@ -13,9 +13,14 @@ its **About** box show both, the report and `--version` of every tool show the v
 
 An occultation prediction and verification tool, mainly for asteroid occultations of Gaia stars, that also covers
 the other occultation-type events of the Solar System: occultations by planets and their moons, lunar occultations and
-grazes, solar and lunar eclipses, and transits of Mercury and Venus (and of Phobos and Deimos, seen from Mars). Built with Python, Astropy, SpiceyPy and NiceGUI:
-a local web interface to plan and run all tasks for easy event exploration. New here? Start with the
+grazes, solar and lunar eclipses, and transits of Mercury and Venus (seen from Mars also of the Earth, the Moon,
+Phobos and Deimos), from a site on the Earth, on Mars or from a spacecraft. Built with Python, Astropy, SpiceyPy and
+NiceGUI: a local web interface to plan and run all tasks for easy event exploration. New here? Start with the
 [Quick start](#quick-start).
+
+**User manual:** [PDF of the latest release](https://github.com/pyzahl/PySyzygos/releases/latest/download/pysyzygos_manual.pdf), the workflow and every option, filter and
+export, step by step. It describes that release; what came after it is in [CHANGELOG.md](CHANGELOG.md), and the
+current text can be built from [docs/manual](docs/manual) (`make` there).
 
 ## Contents
 
@@ -59,8 +64,7 @@ a local web interface to plan and run all tasks for easy event exploration. New 
   - [Observed events in the Results tab, and our predictions checked against them](#observed-events-in-the-results-tab-and-our-predictions-checked-against-them)
 - [Searching anywhere on Earth](#searching-anywhere-on-earth)
 - [Report: event list, maps and previews](#report-event-list-maps-and-previews)
-- [GUI step by step, with screenshots](GETTING_STARTED.md) (Getting started: from the install to a first prediction)
-- [User manual (PDF, v1.10.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.10.0/pysyzygos_manual.pdf): the workflow and every option, filter and export (LaTeX source in [docs/manual](docs/manual): `make` there)
+- [User manual (PDF, latest release)](https://github.com/pyzahl/PySyzygos/releases/latest/download/pysyzygos_manual.pdf): the workflow and every option, filter and export (LaTeX source in [docs/manual](docs/manual): `make` there)
 - [Server mode](SERVER_MODE.md) (the GUI from the observatory computer or a phone; the favorites API for programs)
 - [Contributing](#contributing)
 - [License](#license)
@@ -138,8 +142,9 @@ source; the PDF comes with each release, or `make` there with a LaTeX installati
 
 # Quick start
 
-**New to PySyzygos?** [GETTING_STARTED.md](GETTING_STARTED.md) walks you from the install to your first prediction
-and a look at all its details in six steps, and explains why the first runs are slow.
+**New to PySyzygos?** The [user manual](https://github.com/pyzahl/PySyzygos/releases/latest/download/pysyzygos_manual.pdf) walks you from the install (chapter "Installing
+PySyzygos") to your first prediction and a look at all its details (chapter "Your first prediction", with
+screenshots), and explains why the first runs are slow.
 
 A few commands, one download (about 3 GB), then everything happens in your browser. **We suggest
 [uv](https://docs.astral.sh/uv/) for every way of installing:** one small tool that brings the right Python and all
@@ -764,7 +769,7 @@ pysyzygos                 # opens http://127.0.0.1:8080 in your browser (local o
    Config: `orbit_nima = "off" | "auto" | "always"`.
 
 Settings changed in the GUI apply to that run only; `pysyzygos_config.py` is not changed. Details: "Web interface
-(GUI)" below; a walk-through with screenshots: [GETTING_STARTED.md](GETTING_STARTED.md).
+(GUI)" below; a walk-through with screenshots: the [user manual](https://github.com/pyzahl/PySyzygos/releases/latest/download/pysyzygos_manual.pdf), chapter "Your first prediction".
 
 ### The core command-line tools
 

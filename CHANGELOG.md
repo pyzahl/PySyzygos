@@ -8,6 +8,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [1.10.4] "Beyond Horizons" - 2026-12-13
 
+### Changed
+- Documentation: the user manual is linked at the top of the README and on the PyPI page (always the latest
+  release's PDF); GETTING_STARTED.md is retired, its walk-through lives on in the manual's chapters "Installing
+  PySyzygos" and "Your first prediction".
+
 ### Added
 - Transits of Mercury, Venus, the Earth and the Moon across the Sun seen from a site on Mars (Planets & Moons >
   Transits of the Sun with a Mars site, `pysyzygos transits`; with Phobos and Deimos, in Mars time): the transit
