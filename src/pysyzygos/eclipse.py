@@ -32,25 +32,48 @@ SAFETY = "Never look at the Sun without a certified solar filter, also in front 
 
 # Math: EC.1 (slide EC): the Sun's radius from its angular size at 1 AU.
 def sun_radius_km(arcsec=SUN_RADIUS_ARCSEC):
+    """The Sun's radius (km) from its angular radius at 1 AU.
+
+    arcsec: float, arcsec, the angular radius at 1 AU (config sun_radius_arcsec)
+    Returns: float, km
+    """
     return B.AU_KM * math.sin(math.radians(float(arcsec) / 3600.0))
 
 
 # ----------------------------------------------------------------------------------------------- at a site
 # Math: EC.1, MB.2 (slides EC, MB): the contacts with the two lunar radii.
 def solve(obs, et_guess, half_s=600.0, r_sun=None):
+    """The eclipse's contacts at obs near et_guess (moonbodies.solve with the Sun behind and the two lunar radii).
+
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    et_guess: float, ET (TDB seconds past J2000)
+    half_s: float, s, closest-approach search half width
+    r_sun: float or None, km (None: sun_radius_km())
+    Returns: dict of moonbodies.solve, or None (no eclipse there)
+    """
     return B.solve(obs, SUN, r_sun or sun_radius_km(), et_guess, half_s, moon_km=OUTER_KM, inner_km=INNER_KM)
 
 
 # Math: EC.2 (slide EC): the eclipse's magnitude.
 def magnitude(sol):
     """Eclipse magnitude: the covered part of the Sun's diameter; total and annular: the ratio of the diameters
-    (with the Moon's inner radius, as NASA's)."""
+    (with the Moon's inner radius, as NASA's).
+
+    sol: dict of solve (moonbodies.solve: et_ca, sep, rho_moon, rho_target, rho_inner, type, c1..c4, mid_d, mid_r)
+    Returns: float
+    """
     s, m, r = sol["sep"], sol["rho_moon"], sol["rho_target"]
     return sol["rho_inner"] / r if sol["type"] != "partial" else (m + r - s) / (2 * r)
 
 
 def new_moons(spice, et0, et1):
-    """Times of the geocentric approaches of Moon and Sun close enough for an eclipse somewhere on Earth."""
+    """Times of the geocentric approaches of Moon and Sun close enough for an eclipse somewhere on Earth.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    Returns: list of float, ET (geocentric separation minima below 2 deg)
+    """
     ets = np.arange(et0 - 8 * 3600.0, et1 + 8 * 3600.0, 3600.0)
     pos = lambda n: lunar.unit(np.array([np.asarray(spice.spkpos(n, float(t), "J2000", "CN", "EARTH")[0], float)
                                          for t in ets]))
@@ -62,7 +85,12 @@ def new_moons(spice, et0, et1):
 # Math: EC.3 (slide EC): P from the Sun's north, V from its top.
 def contact(obs, et):
     """The Sun at et, and where on its edge the Moon's centre lies: position angle p (from the Sun's north through east)
-    and v (from the point nearest the zenith, the same way round)."""
+    and v (from the point nearest the zenith, the same way round).
+
+    obs: observer.Site (alt_az, _rot, up_itrf)
+    et: float, ET (TDB seconds past J2000)
+    Returns: dict(pa deg, v deg, alt deg, az deg) (alt/az of the Sun)
+    """
     M, S = obs.target(lunar.MOON, et), obs.target(SUN, et)
     u = lunar.unit(S)
     d = lunar.unit(M) - u
@@ -74,7 +102,14 @@ def contact(obs, et):
 
 
 def seen(obs, sol, r_sun, step_s=60.0):
-    """(largest obscuration, its time) while the Sun's centre is above the horizon; (0, None) if it never is."""
+    """(largest obscuration, its time) while the Sun's centre is above the horizon; (0, None) if it never is.
+
+    obs: observer.Site
+    sol: dict of solve (moonbodies.solve: et_ca, sep, rho_moon, rho_target, rho_inner, type, c1..c4, mid_d, mid_r)
+    r_sun: float, km, the Sun's radius (sun_radius_km())
+    step_s: float, s, sample step from C1 to C4
+    Returns: (coverage float 0..1, et float ET or None)
+    """
     best = (0.0, None)
     for t in [sol["et_ca"], *np.arange(sol["c1"], sol["c4"], step_s)]:
         if obs.alt_az(t, obs.target(SUN, t))[0] > 0:
@@ -85,7 +120,15 @@ def seen(obs, sol, r_sun, step_s=60.0):
 
 
 def event(obs, spice, sol, r_sun):
-    """The eclipse as an event of lunar.search's kind (D = C1, R = C4), ev['body'] as moonbodies', ev['eclipse']."""
+    """The eclipse as an event of lunar.search's kind (D = C1, R = C4), ev['body'] as moonbodies', ev['eclipse'].
+
+    obs: observer.Site
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    sol: dict of solve (moonbodies.solve: et_ca, sep, rho_moon, rho_target, rho_inner, type, c1..c4, mid_d, mid_r)
+    r_sun: float, km, the Sun's radius (sun_radius_km())
+    Returns: event dict (lunar.star_event's keys; 'body' as moonbodies.event's; 'eclipse' dict(magnitude, max_alt,
+        max_az, seen_coverage, seen_utc, central_s); D/R contacts with pa, v)
+    """
     utc = lambda t: "" if t is None else spice.et2utc(t, "ISOC", 2)
     cov, t_seen = seen(obs, sol, r_sun)
     ev = dict(star=0, name="Sun", g=SUN_MAG, kind=0, star_source="JPL", hip=0, star_sigma_mas=None, bp_rp=None,
@@ -111,7 +154,16 @@ def event(obs, spice, sol, r_sun):
 
 
 def search(spice, obs, et0, et1, r_sun=None, keep_all=False, log=print):
-    """Solar eclipses at obs in [et0, et1]; only those with some of it above the horizon unless keep_all."""
+    """Solar eclipses at obs in [et0, et1]; only those with some of it above the horizon unless keep_all.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer.Site
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    r_sun: float or None, km
+    keep_all: bool, also eclipses entirely below the horizon
+    log: callable(str), progress lines
+    Returns: list of event dicts (event())
+    """
     r_sun = r_sun or sun_radius_km()
     out = []
     for et_geo in new_moons(spice, et0, et1):
@@ -127,7 +179,12 @@ def search(spice, obs, et0, et1, r_sun=None, keep_all=False, log=print):
 
 
 def record_fields(ev):
-    """The extra record fields of an eclipse (after moonbodies.record_fields')."""
+    """The extra record fields of an eclipse (after moonbodies.record_fields').
+
+    ev: event dict
+    Returns: dict (eclipse_mag, eclipse_max_alt, eclipse_max_az, eclipse_seen, eclipse_seen_utc, eclipse_central_s, d_v,
+        r_v); {} without ev['eclipse']
+    """
     e = ev.get("eclipse")
     if not e:
         return {}
@@ -141,7 +198,13 @@ def record_fields(ev):
 # Math: EP.1 (slide EP): the central line, light times from the ground point.
 def central_point(spice, et, passes=4):
     """(lat, lon) of the central line at et: where Moon and Sun are seen exactly in line (light times from that point);
-    None when the shadow's axis misses the Earth."""
+    None when the shadow's axis misses the Earth.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    passes: int, light-time iterations
+    Returns: (lat, lon) floats deg (WGS84 geodetic, east +), or None
+    """
     from pysyzygos import earth
     R = np.asarray(spice.pxform("J2000", "ITRF93", float(et)), float)
     M = np.asarray(spice.spkpos(lunar.MOON, float(et), "J2000", "CN", "EARTH")[0], float)
@@ -164,7 +227,17 @@ def central_point(spice, et, passes=4):
 # Math: EP.2 (slide EP): the path's limit, where the inner phase vanishes.
 def _limit(spice, lat, lon, north, east, et, r_sun, side, max_km=1200.0):
     """The path's limit on one side of a central point: (lat, lon) where the inner phase just vanishes, going side *
-    (north, east) (unit vector on the ground); None if there is none within max_km (the path's ends)."""
+    (north, east) (unit vector on the ground); None if there is none within max_km (the path's ends).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    lat, lon: float, deg, the central point
+    north, east: float, components of the unit vector across the track (pointing north)
+    et: float, ET (TDB seconds past J2000) at the central point
+    r_sun: float, km, the Sun's radius (sun_radius_km())
+    side: +1 (north) or -1 (south)
+    max_km: float, km, the farthest search
+    Returns: (lat, lon) floats deg, or None
+    """
     from scipy.optimize import brentq, minimize_scalar
     from pysyzygos import graze
 
@@ -189,7 +262,16 @@ def _limit(spice, lat, lon, north, east, et, r_sun, side, max_km=1200.0):
 # Math: EP.1-EP.3 (slide EP): the central path with its limits and durations.
 def path(spice, et_geo, r_sun=None, step_s=120.0, limits=True):
     """The central path of the eclipse around et_geo: [dict(et, lat, lon, alt, type, dur_s, north, south)] (limits as
-    (lat, lon) or None), ends refined to the second; [] for an eclipse that is only partial on Earth."""
+    (lat, lon) or None), ends refined to the second; [] for an eclipse that is only partial on Earth.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et_geo: float, ET (TDB seconds past J2000) of the geocentric new Moon
+    r_sun: float or None, km
+    step_s: float, s, spacing of the path points
+    limits: bool, also the northern and southern limits
+    Returns: list of dict(et ET, lat, lon deg, alt deg (Sun), type str, dur_s float or None, north, south (lat, lon) or
+        None)
+    """
     r_sun = r_sun or sun_radius_km()
     ets = np.arange(et_geo - 5 * 3600.0, et_geo + 5 * 3600.0, 30.0)
     hit = [t for t in ets if central_point(spice, t, passes=1) is not None]
@@ -234,17 +316,38 @@ LEVELS = (0.2, 0.4, 0.6, 0.8)
 
 
 def map_fields(spice, et_ref, r_sun, grid_deg=1.0):
+    """The world-map fields of the eclipse (moonmap.fields with the Sun as the body, coverage on).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et_ref: float, ET (TDB seconds past J2000) near the eclipse
+    r_sun: float, km, the Sun's radius (sun_radius_km())
+    grid_deg: float, deg, the map grid
+    Returns: dict of moonmap.fields (lat, lon, vis, cover, alt_ca, et_max, global, ...) or None
+    """
     from pysyzygos import moonmap
     return moonmap.fields(spice, None, et_ref, OUTER_KM, grid_deg=grid_deg, body=(SUN, r_sun), cover=True)
 
 
 def _dur(s):
+    """A duration as 'M min SS s'.
+
+    s: float, s
+    Returns: str
+    """
     return f"{int(round(s)) // 60} min {int(round(s)) % 60:02d} s"
 
 
 def kml(F, P, title, utc, site=None):
     """KML of the eclipse: where it is seen at all, lines of equal coverage (the most seen with the Sun up), the maximum
-    at whole times, and the path P (central line with time marks, limits, the zone between them). utc(et) -> ISO text."""
+    at whole times, and the path P (central line with time marks, limits, the zone between them). utc(et) -> ISO text.
+
+    F: dict of map_fields
+    P: list of path() rows
+    title: str, the document's name
+    utc: callable(ET) -> ISO UTC str
+    site: dict(name, lat, lon) or None (no pin)
+    Returns: str (KML)
+    """
     from pysyzygos import moonmap as MM
     lat, lon, pm = F["lat"], F["lon"], []
     line = lambda name, col, w, pts: pm.append(
@@ -302,7 +405,16 @@ def kml(F, P, title, utc, site=None):
 
 def make_map(spice, et_ref, r_sun, path_out, site=None, grid_deg=1.0):
     """Write the eclipse's map; returns (start, end) anywhere on Earth (ISO UTC, '' if unknown) and the path's kind
-    ('total', 'annular', 'hybrid' or 'partial')."""
+    ('total', 'annular', 'hybrid' or 'partial').
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et_ref: float, ET (TDB seconds past J2000) near the eclipse
+    r_sun: float, km, the Sun's radius (sun_radius_km())
+    path_out: str, the KML file written
+    site: dict(name, lat, lon) or None
+    grid_deg: float, deg, the map grid
+    Returns: ((start, end) str ISO UTC, kind str); raises LookupError
+    """
     utc = lambda t: spice.et2utc(float(t), "ISOC", 0)
     F = map_fields(spice, et_ref, r_sun, grid_deg)
     if F is None:
@@ -331,7 +443,10 @@ MOON_ART_OPACITY = 0.5                     # the drawing half way to the backgro
 
 def moon_art():
     """(defs, group) of the Moon drawing (data/moon_sketch.svg: its disk group, center 120,120, radius 80; sky, stars and
-    glow left out; ids prefixed), or ('', '') without the file."""
+    glow left out; ids prefixed), or ('', '') without the file.
+
+    Returns: (defs str, group str): SVG text
+    """
     import re
     try:
         with open(MOON_ART_FILE, encoding="utf-8") as f:
@@ -354,7 +469,15 @@ def moon_art():
 
 
 def phases(obs, spice, ev, site_name=""):
-    """Numbers for `phases_svg`: the disks at the contacts and the maximum, and the coverage over time."""
+    """Numbers for `phases_svg`: the disks at the contacts and the maximum, and the coverage over time.
+
+    obs: observer.Site
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    ev: event dict of event() (body, eclipse, et_ca)
+    site_name: str
+    Returns: dict (axis deg, type, date, site, coverage, the 'eclipse' fields,
+        views [dict(label, time, x, y, ratio, zen, alt[, pa, P, V])], t (n,), cov, alt lists, marks)
+    """
     b, r_sun = ev["body"], ev["body"]["r_km"]
     hms = lambda t: spice.et2utc(t, "ISOC", 0)[11:]
 
@@ -394,13 +517,22 @@ CORONA_R = 2.55
 
 
 def sun_axis(spice, et, S):
-    """Position angle (deg, north through east) of the Sun's north pole, seen in the direction S."""
+    """Position angle (deg, north through east) of the Sun's north pole, seen in the direction S.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    S: (3,) float, J2000 vector observer -> Sun
+    Returns: float, deg
+    """
     z = np.asarray(spice.pxform("IAU_SUN", "J2000", float(et)), float)[:, 2]
     return lunar.position_angle(S, z)
 
 
 def corona_uri():
-    """The corona photo as a data URI (the SVG stays one file), '' without the file."""
+    """The corona photo as a data URI (the SVG stays one file), '' without the file.
+
+    Returns: str
+    """
     import base64
     try:
         with open(CORONA_FILE, "rb") as f:
@@ -411,7 +543,11 @@ def corona_uri():
 
 def phases_svg(d):
     """SVG of the eclipse at a site: the Sun at each contact and at the maximum (north up, east left, a tick towards the
-    zenith; during totality a photographed corona as the backdrop), below them the covered part of the Sun and its altitude over time."""
+    zenith; during totality a photographed corona as the backdrop), below them the covered part of the Sun and its altitude over time.
+
+    d: dict of phases()
+    Returns: str (SVG)
+    """
     photo = corona_uri() if d["type"] == "total" else ""
     art_defs, art = moon_art()
     widths = [320 if photo and v["label"] == "maximum" else 190 for v in d["views"]]

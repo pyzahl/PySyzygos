@@ -50,7 +50,14 @@ GAIA_SPIN = np.array([
 def gaia_pm_bias(pmra, pmdec, ra, dec, g):
     """Gaia DR3 proper motions (pmra* = pmra cos dec, pmdec; mas/yr) corrected for the bright-star frame spin
     (Cantat-Gaudin & Brandt 2021, edr3ToICRF, vectorised): unchanged for G >= 13 or a missing G. ra, dec in degrees.
-    Only for Gaia's own proper motions (not for proper motions taken from other catalogs)."""
+    Only for Gaia's own proper motions (not for proper motions taken from other catalogs).
+
+    pmra: float or (n,) float, mas/yr, pmra* (times cos dec)
+    pmdec: float or (n,) float, mas/yr
+    ra, dec: float or (n,) float, deg
+    g: float or (n,) float, G mag (NaN: unchanged)
+    Returns: (pmra, pmdec): two (n,) float arrays, mas/yr, corrected
+    """
     pmra, pmdec = np.array(pmra, float, ndmin=1), np.array(pmdec, float, ndmin=1)
     ra, dec, g = (np.broadcast_to(np.asarray(v, float), pmra.shape) for v in (ra, dec, g))
     i = np.searchsorted(GAIA_SPIN[:, 1], np.nan_to_num(g, nan=99.0), side="right")    # bin with G_min <= G < G_max
@@ -63,19 +70,35 @@ def gaia_pm_bias(pmra, pmdec, ra, dec, g):
 
 
 def unit(v):
+    """Unit vector of v.
+
+    v: (3,) array-like, any length
+    Returns: (3,) float, length 1
+    """
     v = np.asarray(v, float)
     return v / np.linalg.norm(v)
 
 
 def angle_mas(a, b):
-    """Angle between two unit vectors, mas (accurate for tiny angles)."""
+    """Angle between two unit vectors, mas (accurate for tiny angles).
+
+    a, b: (3,) float, unit vectors
+    Returns: float, mas
+    """
     return float(np.arctan2(np.linalg.norm(np.cross(a, b)), np.dot(a, b)) * RAD2MAS)
 
 
 # Math: ST2.2 (slide ST2): f(q) times 2GM/(c^2 E) for one body; q = p for the star, q_b for the asteroid.
 def deflect(p, obs_from_body_km, q, gm):
     """Deflection vector (to add to p) of a source in direction p (unit), observer at obs_from_body_km from the body,
-    q = unit vector from the body to the source (q = p for a star at infinity)."""
+    q = unit vector from the body to the source (q = p for a star at infinity).
+
+    p: (3,) float, unit vector observer -> source (the direction to correct)
+    obs_from_body_km: (3,) float, km, the observer as seen from the deflecting body (vector body -> observer)
+    q: (3,) float, unit vector body -> source (= p for a star)
+    gm: float, km^3/s^2, the body's GM
+    Returns: (3,) float, the change of p (radians, perpendicular to p); zeros with the source behind the body
+    """
     obs = np.asarray(obs_from_body_km, float)
     E = np.linalg.norm(obs)
     e = obs / E
@@ -88,7 +111,13 @@ def deflect(p, obs_from_body_km, q, gm):
 
 # Math: ST2.1 (slide ST2): the star seen from the Earth's centre instead of the barycentre.
 def parallax_dir(u_bary, plx_mas, earth_from_ssb_km):
-    """The star's direction from the Earth instead of the barycentre (unchanged if the parallax is not > 0)."""
+    """The star's direction from the Earth instead of the barycentre (unchanged if the parallax is not > 0).
+
+    u_bary: (3,) float, unit vector toward the star from the solar-system barycenter (catalog place)
+    plx_mas: float, mas, the star's parallax (None, NaN or <= 0: no correction)
+    earth_from_ssb_km: (3,) float, km, J2000 barycentric position of the observer's body (the Earth by default)
+    Returns: (3,) float, unit vector toward the star from that body
+    """
     if not plx_mas or not np.isfinite(plx_mas) or plx_mas <= 0:
         return np.asarray(u_bary, float)
     return unit(np.asarray(u_bary, float) * (1000.0 / plx_mas) * PC_KM - np.asarray(earth_from_ssb_km, float))
@@ -100,7 +129,20 @@ def corrected_star_dir(spice, u_bary, plx_mas, et, target, parallax=True, deflec
                        center="EARTH"):
     """(direction, info): the star's corrected J2000 direction at et (unit vector) and the sizes of the corrections,
     info = {'parallax_mas', 'deflection_mas', 'deflection_by': {body: mas}}. target: the asteroid's SPICE name/id.
-    center: the observer's body (SPICE name; observer.py): the parallax and the deflection are seen from it."""
+    center: the observer's body (SPICE name; observer.py): the parallax and the deflection are seen from it.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    u_bary: (3,) float, J2000 unit vector toward the star from the barycenter (catalog place propagated to et)
+    plx_mas: float, mas, the star's parallax
+    et: float, ET (TDB seconds past J2000)
+    target: str, SPICE name of the asteroid (or body) in front of the star (the deflection's star-minus-target part)
+    parallax: bool, apply the stellar parallax
+    deflection: bool, apply the light deflection
+    bodies: tuple of str, SPICE names of the deflecting bodies (keys of GM)
+    center: str, SPICE name of the observer's body ('EARTH', 'MARS', a spacecraft alias)
+    Returns: (s, info): (3,) float J2000 unit vector; dict(parallax_mas, deflection_mas float mas, deflection_by
+        {body name: mas})
+    """
     p = unit(u_bary)
     info = {"parallax_mas": 0.0, "deflection_mas": 0.0, "deflection_by": {}}
     if parallax:

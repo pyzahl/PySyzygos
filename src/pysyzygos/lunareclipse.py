@@ -33,12 +33,25 @@ LABELS = ("p1", "u1", "u2", "max", "u3", "u4", "p4")
 
 
 def _ang(r_km, d_km):
+    """Angular radius (rad) of a sphere of radius r_km at the distance d_km.
+
+    r_km: float, km
+    d_km: float, km
+    Returns: float, rad
+    """
     return math.asin(min(1.0, r_km / d_km))
 
 
 # Math: LE.1 (slide LE): the shadow's radii and the Moon's distance from its axis.
 def state(spice, et, r_sun=None, rule=None):
-    """(sep, rho_umbra, rho_penumbra, s_moon) in rad at et, seen from the Earth's centre."""
+    """(sep, rho_umbra, rho_penumbra, s_moon) in rad at et, seen from the Earth's centre.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    r_sun: float or None, km, the Sun's radius (None: eclipse.sun_radius_km())
+    rule: 'danjon', 'chauvenet' or None (SHADOW_RULE)
+    Returns: (sep, rho_umbra, rho_penumbra, s_moon): floats, rad
+    """
     M = np.asarray(spice.spkpos(lunar.MOON, float(et), "J2000", ABCORR, "EARTH")[0], float)
     S = np.asarray(spice.spkpos(E.SUN, float(et), "J2000", ABCORR, "EARTH")[0], float)
     dm, ds = float(np.linalg.norm(M)), float(np.linalg.norm(S))
@@ -53,7 +66,12 @@ def state(spice, et, r_sun=None, rule=None):
 
 
 def full_moons(spice, et0, et1):
-    """Geocentric oppositions of Moon and Sun near enough to the shadow (hourly scan)."""
+    """Geocentric oppositions of Moon and Sun near enough to the shadow (hourly scan).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    Returns: list of float, ET (geocentric minima of the Moon's distance from the antisolar point, below 2 deg)
+    """
     ets = np.arange(et0 - 8 * 3600.0, et1 + 8 * 3600.0, 3600.0)
     pos = lambda n: lunar.unit(np.array([np.asarray(spice.spkpos(n, float(t), "J2000", ABCORR, "EARTH")[0], float)
                                          for t in ets]))
@@ -65,7 +83,14 @@ def full_moons(spice, et0, et1):
 # Math: LE.2 (slide LE): contacts, type and magnitudes.
 def solve(spice, et_guess, r_sun=None, rule=None):
     """dict(type 'total'|'partial'|'penumbral', et of p1, u1, u2, max, u3, u4, p4 (None where there is none), umag,
-    pmag, sep, gamma-like sep in Earth radii); None without an eclipse."""
+    pmag, sep, gamma-like sep in Earth radii); None without an eclipse.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et_guess: float, ET (TDB seconds past J2000), the full Moon
+    r_sun: float or None, km, the Sun's radius (None: eclipse.sun_radius_km())
+    rule: 'danjon', 'chauvenet' or None (SHADOW_RULE)
+    Returns: dict(type, p1, u1, u2, max, u3, u4, p4 ET or None, sep, rho_u, rho_p, s_moon rad, umag, pmag) or None
+    """
     from scipy.optimize import brentq, minimize_scalar
     st = lambda t: state(spice, t, r_sun, rule)
     res = minimize_scalar(lambda x: st(et_guess + x)[0], bounds=(-6 * 3600.0, 6 * 3600.0), method="bounded",
@@ -94,12 +119,25 @@ def solve(spice, et_guess, r_sun=None, rule=None):
 
 
 def moon_alt(obs, et):
+    """The Moon's altitude and azimuth at the site.
+
+    obs: observer.Site (alt_az, target; Centre for anywhere on Earth: see moonearth)
+    et: float, ET (TDB seconds past J2000)
+    Returns: (alt, az): float deg
+    """
     M = obs.target(lunar.MOON, et)
     return obs.alt_az(et, M)
 
 
 def seen(obs, sol, a="p1", b="p4", step_s=120.0):
-    """Part of the phase from a to b with the Moon's centre above the site's horizon (0..1)."""
+    """Part of the phase from a to b with the Moon's centre above the site's horizon (0..1).
+
+    obs: observer.Site (alt_az, target; Centre for anywhere on Earth: see moonearth)
+    sol: dict of solve
+    a, b: str, the phase's first and last contact keys ('p1', 'p4', 'u1', 'u4')
+    step_s: float, s, sample step
+    Returns: float, 0..1
+    """
     if sol[a] is None:
         return 0.0
     ts = np.append(np.arange(sol[a], sol[b], step_s), sol[b])
@@ -108,7 +146,14 @@ def seen(obs, sol, a="p1", b="p4", step_s=120.0):
 
 def event(obs, spice, sol):
     """The eclipse as an event of lunar.search's kind (D = P1, R = P4), ev['body'] (no disk contacts) and
-    ev['leclipse']."""
+    ev['leclipse'].
+
+    obs: observer.Site (alt_az, target; Centre for anywhere on Earth: see moonearth)
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    sol: dict of solve
+    Returns: event dict (lunar.star_event's keys; 'body' with no disk contacts; 'leclipse' dict(type, umag, pmag, times,
+        alts, seen, seen_umbral, total_s, partial_s, pen_s))
+    """
     utc = lambda t: "" if t is None else spice.et2utc(t, "ISOC", 2)
     alts = {k: (moon_alt(obs, sol[k]) if sol[k] is not None else (None, None)) for k in LABELS}
     first_um = "u1" if sol["u1"] is not None else "p1"
@@ -135,7 +180,17 @@ def event(obs, spice, sol):
 
 def search(spice, obs, et0, et1, r_sun=None, keep_all=False, penumbral=True, log=print):
     """Lunar eclipses in [et0, et1] with some of them (P1-P4) with the Moon above the site's horizon unless keep_all;
-    penumbral=False leaves the penumbral-only ones out."""
+    penumbral=False leaves the penumbral-only ones out.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer.Site (alt_az, target; Centre for anywhere on Earth: see moonearth)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    r_sun: float or None, km, the Sun's radius (None: eclipse.sun_radius_km())
+    keep_all: bool, also eclipses with the Moon below the horizon throughout
+    penumbral: bool, include penumbral-only eclipses
+    log: callable(str), progress lines
+    Returns: list of event dicts (event())
+    """
     out = []
     for et_g in full_moons(spice, et0, et1):
         sol = solve(spice, et_g, r_sun)
@@ -149,7 +204,12 @@ def search(spice, obs, et0, et1, r_sun=None, keep_all=False, penumbral=True, log
 
 
 def record_fields(ev):
-    """The extra record fields of a lunar eclipse (lunar.record adds them at the end)."""
+    """The extra record fields of a lunar eclipse (lunar.record adds them at the end).
+
+    ev: event dict
+    Returns: dict (lecl_type, lecl_umag, lecl_pmag, lecl_seen, lecl_seen_umbral, lecl_total_s, lecl_partial_s,
+        lecl_pen_s, lecl_<contact>_utc, lecl_<contact>_alt); {} without ev['leclipse']
+    """
     L = ev.get("leclipse")
     if not L:
         return {}
@@ -166,7 +226,14 @@ def record_fields(ev):
 # ----------------------------------------------------------------------------------------------- the picture
 def diagram(obs, spice, ev):
     """Numbers for `diagram_svg`: the shadow's circles at greatest eclipse and the Moon at each contact, relative to the
-    shadow's centre (deg, x east, y north), the Moon's altitude at the site."""
+    shadow's centre (deg, x east, y north), the Moon's altitude at the site.
+
+    obs: observer.Site (alt_az, target; Centre for anywhere on Earth: see moonearth)
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    ev: event dict of event()
+    Returns: dict (type, date, site, umag, pmag, rho_u, rho_p, s_moon deg, views [dict(label, time, x, y deg, alt)],
+        ecl rad (the ecliptic's direction), total_s, partial_s, pen_s, seen)
+    """
     L, b = ev["leclipse"], ev["body"]
     et_max = ev["et_ca"]
     S = np.asarray(spice.spkpos(E.SUN, et_max, "J2000", ABCORR, "EARTH")[0], float)
@@ -196,13 +263,22 @@ def diagram(obs, spice, ev):
 
 
 def _dur(s):
+    """A duration as 'H h MM min' or 'M min SS s' ('' for None).
+
+    s: float or None, s
+    Returns: str
+    """
     return "" if s is None else f"{int(round(s)) // 3600} h {int(round(s)) % 3600 // 60:02d} min" if s >= 3600 else \
         f"{int(round(s)) // 60} min {int(round(s)) % 60:02d} s"
 
 
 def diagram_svg(d):
     """SVG of a lunar eclipse: the Earth's penumbra and umbra (north up, east left), the Moon at each contact, the
-    ecliptic, a table of the contacts with the Moon's altitude at the site."""
+    ecliptic, a table of the contacts with the Moon's altitude at the site.
+
+    d: dict of diagram()
+    Returns: str (SVG)
+    """
     W, H = 900, 560
     cx, cy = 300.0, 310.0
     k = 200.0 / max(d["rho_p"] + 2 * d["s_moon"], 1e-6)          # px per degree
@@ -257,7 +333,14 @@ def diagram_svg(d):
 
 # ----------------------------------------------------------------------------------------------- world map
 def kml(spice, ev, site=None, grid_deg=2.0):
-    """KML: where the Moon is up during the whole umbral phase (else the penumbral one), and during part of it."""
+    """KML: where the Moon is up during the whole umbral phase (else the penumbral one), and during part of it.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    ev: event dict of event()
+    site: dict(name, lat, lon) or None (no pin)
+    grid_deg: float, deg, the map grid
+    Returns: str (KML)
+    """
     from pysyzygos import transit
     L = ev["leclipse"]
     a, b = ("u1", "u4") if L["times"]["u1"] else ("p1", "p4")

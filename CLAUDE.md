@@ -1580,6 +1580,12 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
 - SpiceyPy `surfpt` returns only the point and raises `NotFoundError` on a miss.
 - Tests use stand-ins for spiceypy/astropy/astroquery that follow the real call contracts; keep them honest when changing
   signatures.
+- Function docstrings (user, 2026-12-15): the description, a blank line, then one line per argument in the def's
+  order `name: type, shape, unit, meaning` (e.g. `s: (3,) float, J2000 unit vector toward the star`, `et: float, ET
+  (TDB seconds past J2000)`) and a `Returns:` line (also None / raises). Docstrings only, no code change; `# Math:`
+  comments stay right above the def. Done (2026-12-15): lunar, astrometry, paths, corridor, observer, screen,
+  eclipse, lunareclipse, moonbodies, beads, graze, mars. Next: search.py (78 functions; maybe split it into modules
+  first), then the rest (low priority); new or changed functions get the lines at once.
 
 ## Status
 - Validated 2026-10-02 (`pysyzygos owc-check`, 16 OWC events at the user's site, Oct 2-9): all 16 found, same

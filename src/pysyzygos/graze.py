@@ -19,20 +19,46 @@ from pysyzygos import lunar
 
 
 def _Site(spice, lat, lon, h_km=0.0):
-    """A point on the WGS84 ellipsoid (lat, lon deg, height km) as a lunar observer (observer.Site)."""
+    """A point on the WGS84 ellipsoid (lat, lon deg, height km) as a lunar observer (observer.Site).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    lat, lon: float, deg, WGS84 geodetic (east +)
+    h_km: float, km, height above the ellipsoid
+    Returns: observer.Site
+    """
     from pysyzygos.observer import Site
     return Site.from_geo(spice, dict(lat=math.radians(lat), lon=math.radians(lon), alt=h_km), north="cross")
 
 
 def closest(spice, s, lat, lon, et0, h_km=0.0, half_s=1800.0):
-    """(distance km, et) of the closest approach of the star's ray to the Moon's centre, seen from (lat, lon, h)."""
+    """(distance km, et) of the closest approach of the star's ray to the Moon's centre, seen from (lat, lon, h).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    s: (3,) float, J2000 unit vector toward the star (corrected direction: astrometry.corrected_star_dir)
+    lat, lon: float, deg, WGS84 geodetic (east +)
+    et0: float, ET (TDB seconds past J2000), the guess
+    h_km: float, km, height
+    half_s: float, s, search half width
+    Returns: (distance float km, et float ET)
+    """
     return lunar.closest(_Site(spice, lat, lon, h_km), s, et0, half_s)[::-1]
 
 
 # Math: GZ.1 (slide GZ): the latitude of the limit on a meridian.
 def limit_point(spice, s, lon, lat0, et0, radius_km=lunar.MOON_RADIUS_KM, h_km=0.0, span_deg=2.0):
     """The limit's latitude on the meridian lon near lat0, and the time of the closest approach there:
-    (lat, et) or None (no limit within +-span_deg)."""
+    (lat, et) or None (no limit within +-span_deg).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    s: (3,) float, J2000 unit vector toward the star (corrected direction: astrometry.corrected_star_dir)
+    lon: float, deg, the meridian
+    lat0: float, deg, start latitude
+    et0: float, ET (TDB seconds past J2000), the guess for the closest approach
+    radius_km: float, km, the smooth limb's radius (REF_RADIUS_KM for IOTA's lines)
+    h_km: float, km, height of the line above the ellipsoid
+    span_deg: float, deg, latitudes searched either side of lat0
+    Returns: (lat float deg, et float ET) or None
+    """
     from scipy.optimize import brentq
     et_c = [et0]
 
@@ -60,7 +86,17 @@ def limit_point(spice, s, lon, lat0, et0, radius_km=lunar.MOON_RADIUS_KM, h_km=0
 
 
 def limit_line(spice, s, lons, lat0, et0, radius_km=lunar.MOON_RADIUS_KM, h_km=0.0):
-    """[(lon, lat, et)] along the limit, each point starting from the previous one."""
+    """[(lon, lat, et)] along the limit, each point starting from the previous one.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    s: (3,) float, J2000 unit vector toward the star (corrected direction: astrometry.corrected_star_dir)
+    lons: iterable of float, deg, the meridians in order
+    lat0: float, deg, start latitude
+    et0: float, ET (TDB seconds past J2000), the guess
+    radius_km: float, km, the smooth limb's radius
+    h_km: float, km, height of the line
+    Returns: list of (lon, lat float deg, et float ET); meridians without a limit left out
+    """
     out, lat, et = [], lat0, et0
     for lon in lons:
         p = limit_point(spice, s, lon, lat, et, radius_km, h_km)
@@ -80,6 +116,12 @@ from pysyzygos.constants import KM_PER_DEG as EARTH_KM_DEG   # (constants.py)
 
 
 def _move(lat, lon, north_km, east_km):
+    """A point moved by small north/east distances (local flat Earth, KM_PER_DEG).
+
+    lat, lon: float, deg
+    north_km, east_km: float, km
+    Returns: (lat, lon): float deg
+    """
     return (lat + north_km / EARTH_KM_DEG,
             lon + east_km / (EARTH_KM_DEG * max(math.cos(math.radians(lat)), 1e-6)))
 
@@ -90,7 +132,19 @@ def analyse(spice, s, et_ref, site, heights, half_km=4.0, step_km=0.1, line_km=1
     +-line_km along the limit, nearest (lat, lon, et, dist_km of the site from the line, side 'N'/'S'), perp
     (north, east unit of the direction INTO the occultation zone), offsets (km), rows [[(phase, et, limb_h_km)...]
     per offset] on the LOLA profile, band (innermost/outermost offset with any event)). site: dict lat, lon, h_km.
-    None when no limit is near."""
+    None when no limit is near.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    s: (3,) float, J2000 unit vector toward the star (corrected direction: astrometry.corrected_star_dir)
+    et_ref: float, ET (TDB seconds past J2000) near the event (D at the site)
+    site: dict(lat, lon deg, h_km km)
+    heights: limb.Heights (LOLA limb profile)
+    half_km: float, km, the offsets' half range (widened to include the site, up to 12 km)
+    step_km: float, km, the offsets' step
+    line_km: float, km, the limit line's half length along it
+    line_step_km: float, km, its point spacing
+    Returns: dict (keys as above, + h_km) or None
+    """
     lat0, lon0, h = float(site["lat"]), float(site["lon"]), float(site.get("h_km", 0.0))
     # a limit near the site: on its meridian, from the site's own closest approach (the limit within a few deg)
     d_site, et_site = closest(spice, s, lat0, lon0, et_ref, h)
@@ -144,7 +198,13 @@ def analyse(spice, s, et_ref, site, heights, half_km=4.0, step_km=0.1, line_km=1
 
 # ----------------------------------------------------------------------------------------------- outputs
 def hidden_intervals(row, t_lo, t_hi):
-    """[(t0, t1)] where the star is behind the limb, from a row's crossings (D: hidden from it, R: visible again)."""
+    """[(t0, t1)] where the star is behind the limb, from a row's crossings (D: hidden from it, R: visible again).
+
+    row: list of (phase 'D'|'R', et float ET, limb_h_km float) in time order (analyse's rows)
+    t_lo, t_hi: float, ET (TDB seconds past J2000), the diagram's span
+        (an R first: hidden from t_lo; a D last: hidden to t_hi)
+    Returns: list of (t0, t1) floats, ET
+    """
     out, start = [], None
     for ph, t, _ in row:
         if ph == "D":
@@ -159,7 +219,15 @@ def hidden_intervals(row, t_lo, t_hi):
 
 def svg(A, title, sub, utc_of, site_name=""):
     """The graze diagram: time across, the offset from the smooth-limb limit up (+ = into the occultation zone),
-    the star hidden in black (LOLA profile), the limit line, the site, the outermost event."""
+    the star hidden in black (LOLA profile), the limit line, the site, the outermost event.
+
+    A: dict of analyse
+    title: str, first line
+    sub: str, second line
+    utc_of: callable(ET) -> ISO UTC str
+    site_name: str, the site's label
+    Returns: str (SVG), or None (no crossings at any offset)
+    """
     rows, offs = A["rows"], np.asarray(A["offsets"], float)
     ts = [t for r in rows for _, t, _ in r]
     if not ts:
@@ -218,12 +286,23 @@ def svg(A, title, sub, utc_of, site_name=""):
 
 
 def _esc(s):
+    """Text escaped for XML/SVG.
+
+    s: any, converted with str()
+    Returns: str
+    """
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
 def kml(A, title, site=None):
     """The limit lines (height 0 and the site's height), the outermost event's line (the band's edge on the LOLA
-    profile, parallel to the limit at the nearest point's offset) and the site, for the report's map."""
+    profile, parallel to the limit at the nearest point's offset) and the site, for the report's map.
+
+    A: dict of analyse
+    title: str, the document's name
+    site: dict(name, lat, lon deg) or None (no pin)
+    Returns: str (KML)
+    """
     perp = np.asarray(A["perp"], float)
     pm = []
 

@@ -30,15 +30,32 @@ class Surface:
     latitude is meant: 'geodetic' (the Earth: the normal of the ellipsoid) or 'planetocentric' (from the center)."""
 
     def __init__(self, body, center, frame, a_km, c_km, latitude, f=None):
+        """A body's surface.
+
+        body: str, lower-case name ('earth', 'mars', 'space')
+        center: str, SPICE name of its center ('EARTH', 'MARS', a spacecraft alias)
+        frame: str, its body-fixed frame ('ITRF93', 'IAU_MARS', 'J2000' in space)
+        a_km, c_km: float, km, equatorial and polar radius (0 in space)
+        latitude: str, 'geodetic', 'planetocentric' or 'none'
+        f: float or None, flattening (None: (a - c) / a; the Earth passes WGS84's own)
+        """
         self.body, self.center, self.frame = body, center, frame
         self.a, self.c, self.latitude = float(a_km), float(c_km), latitude
         self.f = (float(f) if f is not None else (self.a - self.c) / self.a if self.a else 0.0)   # (Earth: WGS84's F)
 
     @property
     def radii(self):
+        """The ellipsoid's semi-axes for SPICE's ellipsoid functions.
+
+        Returns: (a, a, c) floats, km
+        """
         return self.a, self.a, self.c
 
     def __repr__(self):
+        """Short text for logs.
+
+        Returns: str
+        """
         return f"Surface({self.body}: {self.a:g} x {self.c:g} km, {self.latitude}, {self.frame})"
 
 
@@ -49,7 +66,13 @@ NAIF_CODES = {"mercury": 199, "venus": 299, "moon": 301, "mars": 499, "jupiter":
 
 def surface(spice, body="earth"):
     """The Surface of a body by name ('earth', 'mars', 'moon', ...): the Earth's WGS84, else the IAU ellipsoid of the
-    planet constants kernel (loaded pck) in the frame IAU_<BODY>, planetocentric."""
+    planet constants kernel (loaded pck) in the frame IAU_<BODY>, planetocentric.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+        (a pck with the body's RADII for bodies other than the Earth)
+    body: str, body name (case ignored; None = 'earth')
+    Returns: Surface (cached per body)
+    """
     b = str(body or "earth").lower()
     if b not in _SURFACES:
         if b == "earth":
@@ -64,7 +87,14 @@ def surface(spice, body="earth"):
 
 # Math: OB.1 (slide OB): a body-fixed point and its latitude, longitude and height on the body's ellipsoid.
 def to_rec(spice, surf, lat, lon, h_km):
-    """Body-fixed position (km) of latitude, east longitude (rad) and height above the ellipsoid (km)."""
+    """Body-fixed position (km) of latitude, east longitude (rad) and height above the ellipsoid (km).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    surf: Surface
+    lat, lon: float, rad (geodetic or planetocentric as surf.latitude; east longitude)
+    h_km: float, km, height above the ellipsoid
+    Returns: (3,) float, km, body-fixed (surf.frame)
+    """
     if surf.latitude == "geodetic":
         return np.asarray(spice.georec(lon, lat, h_km, surf.a, surf.f), float)
     u = np.asarray(spice.latrec(1.0, lon, lat), float)
@@ -75,7 +105,13 @@ def to_rec(spice, surf, lat, lon, h_km):
 
 def from_rec(spice, surf, p):
     """(east longitude, latitude (rad), height above the ellipsoid (km)) of a body-fixed point: geodetic (recgeo)
-    on the Earth; planetocentric elsewhere, the height along the normal of the ellipsoid's nearest point."""
+    on the Earth; planetocentric elsewhere, the height along the normal of the ellipsoid's nearest point.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    surf: Surface
+    p: (3,) float, km, body-fixed point
+    Returns: (lon, lat, h): float rad, float rad, float km
+    """
     if surf.latitude == "geodetic":
         return spice.recgeo(p, surf.a, surf.f)
     p = np.asarray(p, float)
@@ -91,6 +127,16 @@ class Site:
     kind = "site"
 
     def __init__(self, spice, lat_deg, lon_deg, h_m, name="", body="earth", north="cross", trig="math"):
+        """A site on a body's surface.
+
+        spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+        lat_deg, lon_deg: float, deg (east +; geodetic on the Earth, planetocentric elsewhere)
+        h_m: float, m, height above the body's ellipsoid (the Earth: WGS84, so MSL + geoid)
+        name: str, the site's name
+        body: str, 'earth', 'mars', ...
+        north: 'cross' (up x east) or 'explicit' (geodetic formula): kept per origin for bit-identical results
+        trig: 'math' or 'numpy' trig functions (the same reason)
+        """
         self.spice, self.name = spice, name
         self.lat, self.lon, self.h_m = float(lat_deg), float(lon_deg), float(h_m)
         self._setup(math.radians(lat_deg), math.radians(lon_deg), h_m / 1000.0, body, north, trig)
@@ -98,7 +144,14 @@ class Site:
     @classmethod
     def from_geo(cls, spice, geo, body=None, north="explicit", name="", trig="math"):
         """A site from the search's obs_geo dict (lat, lon in radians, alt in km; optional 'body'), with exactly
-        these numbers (no conversion through degrees)."""
+        these numbers (no conversion through degrees).
+
+        spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+        geo: dict(lat, lon float rad, alt float km[, body str])
+        body: str or None (None: geo's, else 'earth')
+        north, trig, name: as Site()
+        Returns: Site
+        """
         self = cls.__new__(cls)
         self.spice, self.name = spice, name
         self.lat, self.lon = math.degrees(geo["lat"]), math.degrees(geo["lon"])
@@ -107,6 +160,14 @@ class Site:
         return self
 
     def _setup(self, lat, lon, h_km, body, north, trig="math"):
+        """The body-fixed position and local axes (called by __init__ and from_geo).
+
+        lat, lon: float, rad
+        h_km: float, km
+        body: str
+        north, trig: as Site()
+        Returns: None (sets surface, body, center, frame, itrf, up_itrf, east_itrf, north_itrf, radii)
+        """
         self.surface = s = surface(self.spice, body)
         self.body, self.center, self.frame = s.body, s.center, s.frame
         if s.latitude == "geodetic":                     # the Earth: WGS84 geodetic (lunar.py, search.py, screen.py)
@@ -129,29 +190,55 @@ class Site:
 
     # ------------------------------------------------------------------ positions
     def _rot(self, et):
-        """Body-fixed -> J2000 at et."""
+        """Body-fixed -> J2000 at et.
+
+        et: float, ET (TDB seconds past J2000)
+        Returns: (3, 3) float rotation
+        """
         return np.asarray(self.spice.pxform(self.frame, "J2000", float(et)), float)
 
     def pos(self, et):
-        """The site from its body's center (J2000, km)."""
+        """The site from its body's center (J2000, km).
+
+        et: float, ET (TDB seconds past J2000)
+        Returns: (3,) float, km
+        """
         return self._rot(et) @ self.itrf
 
     def up(self, et):
-        """The local vertical (J2000 unit vector)."""
+        """The local vertical (J2000 unit vector).
+
+        et: float, ET (TDB seconds past J2000)
+        Returns: (3,) float
+        """
         return self._rot(et) @ self.up_itrf
 
     def pole(self, et):
         """North of the site's sky pictures and position angles: None on the Earth (the celestial pole), else the
-        body's north pole (J2000)."""
+        body's north pole (J2000).
+
+        et: float, ET (TDB seconds past J2000)
+        Returns: (3,) float or None
+        """
         return None if self.body == "earth" else self._rot(et)[:, 2]
 
     def target(self, name, et):
-        """Astrometric (light time 'CN') J2000 vector site -> body (km), light time from the site."""
+        """Astrometric (light time 'CN') J2000 vector site -> body (km), light time from the site.
+
+        name: str, SPICE name of the body ('MOON', 'SUN', an asteroid alias)
+        et: float, ET (TDB seconds past J2000) at the observer
+        Returns: (3,) float, km
+        """
         v, _ = self.spice.spkcpo(name, float(et), "J2000", "OBSERVER", "CN", self.itrf, self.center, self.frame)
         return np.asarray(v[:3], float)
 
     def alt_az(self, et, d):
-        """Geometric altitude and azimuth (deg; north 0, east 90) of the J2000 direction d (no refraction)."""
+        """Geometric altitude and azimuth (deg; north 0, east 90) of the J2000 direction d (no refraction).
+
+        et: float, ET (TDB seconds past J2000)
+        d: (3,) float, J2000 direction (any length)
+        Returns: (alt, az): float deg, float deg
+        """
         R = self._rot(et)
         d = np.asarray(d, float) / np.linalg.norm(d)
         alt = math.degrees(math.asin(max(-1.0, min(1.0, float(d @ (R @ self.up_itrf))))))
@@ -165,10 +252,21 @@ class Centre:
     kind = "geocentre"
 
     def __init__(self, spice, body="earth"):
+        """The center of a body as the observer.
+
+        spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+        body: str, body name ('earth' -> 'EARTH'; others upper-cased as SPICE names)
+        """
         self.spice = spice
         self.center = surface(spice, body).center if str(body).lower() == "earth" else str(body).upper()
 
     def target(self, name, et):
+        """Astrometric (light time 'CN') J2000 vector center -> body (km).
+
+        name: str, SPICE name of the body
+        et: float, ET (TDB seconds past J2000)
+        Returns: (3,) float, km
+        """
         return np.asarray(self.spice.spkpos(name, float(et), "J2000", "CN", self.center)[0], float)
 
 
@@ -182,6 +280,14 @@ class Space:
     frame = "J2000"
 
     def __init__(self, spice, name, label="", elong=(0.0, 180.0), near="EARTH"):
+        """An observer in space.
+
+        spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+        name: str, SPICE name of the observer (spacecraft.load's alias, e.g. 'OBSERVER JWST')
+        label: str, name shown in results (default name)
+        elong: (min, max) floats, deg, the Sun elongations it may observe at
+        near: str, SPICE name of the body it orbits (blocks the view besides the Earth and the Moon)
+        """
         self.spice, self.center, self.name = spice, name, label or name
         self.surface = Surface("space", name, "J2000", 0.0, 0.0, "none")
         self.itrf = np.zeros(3)
@@ -190,23 +296,54 @@ class Space:
         self.lat = self.lon = self.h_m = 0.0
 
     def _rot(self, et):
+        """Identity: the observer's frame is J2000.
+
+        et: float, ET (TDB seconds past J2000)
+        Returns: (3, 3) float identity
+        """
         return np.eye(3)
 
     def pos(self, et):
+        """Zero: the observer is its own center.
+
+        et: float, ET (TDB seconds past J2000)
+        Returns: (3,) float zeros
+        """
         return np.zeros(3)
 
     def pole(self, et):
+        """None: sky pictures use the celestial pole.
+
+        et: float, ET (TDB seconds past J2000)
+        Returns: None
+        """
         return None
 
     def target(self, name, et):
-        """Astrometric (light time 'CN') J2000 vector observer -> body (km)."""
+        """Astrometric (light time 'CN') J2000 vector observer -> body (km).
+
+        name: str, SPICE name of the body
+        et: float, ET (TDB seconds past J2000)
+        Returns: (3,) float, km
+        """
         return np.asarray(self.spice.spkpos(name, float(et), "J2000", "CN", self.center)[0], float)
 
     def alt_az(self, et, d):
+        """No horizon in space: always (90, 0).
+
+        et: float, ET (TDB seconds past J2000)
+        d: (3,) float, J2000 direction (any length)
+        Returns: (90.0, 0.0)
+        """
         return 90.0, 0.0
 
     def visible(self, et, d):
-        """(ok, sun elongation deg, blocked by: body name or ''): the star direction d (J2000) seen from here."""
+        """(ok, sun elongation deg, blocked by: body name or ''): the star direction d (J2000) seen from here.
+
+        et: float, ET (TDB seconds past J2000)
+        d: (3,) float, J2000 direction (any length)
+        Returns: (ok bool, elongation float deg, blocker str)
+        """
         return sky_clear(self.spice, self.center, et, d, self.elong, self.blockers)
 
 
@@ -214,7 +351,16 @@ class Space:
 def sky_clear(spice, center, et, d, elong, blockers):
     """(ok, sun elongation deg, blocked by: body name or ''): the star direction d (J2000) seen from the observer
     center (SPICE name) at et: the Sun's elongation inside elong (min, max deg), no body of blockers in front
-    (angular radius + SPACE_LIMB_PAD_DEG)."""
+    (angular radius + SPACE_LIMB_PAD_DEG).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    center: str, SPICE name of the observer
+    et: float, ET (TDB seconds past J2000)
+    d: (3,) float, J2000 direction (any length)
+    elong: (min, max) floats, deg
+    blockers: list of str, SPICE names of bodies that can be in front
+    Returns: (ok bool, elongation float deg, blocker str)
+    """
     from pysyzygos.constants import SPACE_LIMB_PAD_DEG
     d = np.asarray(d, float) / np.linalg.norm(d)
     look = lambda b: np.asarray(spice.spkpos(b, float(et), "J2000", "CN", center)[0], float)
@@ -240,7 +386,18 @@ def sky_clear(spice, center, et, d, elong, blockers):
 def from_site(spice, site, et0=None, et1=None, cache_dir=".", name="", log=print, north="cross", trig="math",
               fetch=True):
     """The observer of a sites.py entry: Site on the Earth or another body (key body), or Space (body 'space':
-    spacecraft or orbit; its SPK is built and loaded for [et0, et1])."""
+    spacecraft or orbit; its SPK is built and loaded for [et0, et1]).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    site: dict, a sites.py entry (lat, lon deg, ele / ele_wgs84 m, body; space: spacecraft or orbit keys)
+    et0, et1: float, ET (TDB seconds past J2000) or None, the window (space: the span of its SPK)
+    cache_dir: str, folder of the spacecraft SPK cache
+    name: str, the observer's name
+    log: callable(str), progress lines
+    north, trig: as Site()
+    fetch: bool, space: may ask JPL Horizons (False: cached files only)
+    Returns: Site or Space
+    """
     body = str(site.get("body", "earth")).lower()
     if body == "space":
         from pysyzygos import spacecraft as SC

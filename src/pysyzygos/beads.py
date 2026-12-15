@@ -41,7 +41,12 @@ SHUTTER = (1 / 8000, 1 / 4000, 1 / 2000, 1 / 1000, 1 / 500, 1 / 250, 1 / 125, 1 
 
 def geometry(obs, et):
     """(c (east, north) km, rho km, s): the Sun's centre from the Moon's and its radius, at the Moon's distance; s the Moon's
-    direction."""
+    direction.
+
+    obs: observer.Site
+    et: float, ET (TDB seconds past J2000)
+    Returns: (c (2,) float km, rho float km, s (3,) float J2000 unit vector)
+    """
     M, S = obs.target(lunar.MOON, et), obs.target(E.SUN, et)
     s, dm = lunar.unit(M), float(np.linalg.norm(M))
     n, e = lunar.sky_axes(M)
@@ -52,7 +57,14 @@ def geometry(obs, et):
 
 # Math: BB.1 (slide BB): sunlight between the Moon's real limb and the Sun's far edge, per position angle.
 def gap(c, rho, pa_deg, prof):
-    """g(P) km: the Sun's far edge minus the Moon's limb at the position angles pa_deg (negative: covered)."""
+    """g(P) km: the Sun's far edge minus the Moon's limb at the position angles pa_deg (negative: covered).
+
+    c: (2,) float, km, the Sun's center from the Moon's (east, north)
+    rho: float, km, the Sun's radius at the Moon's distance
+    pa_deg: (n,) float, deg
+    prof: (n,) float or float, km, the limb radius at pa_deg
+    Returns: (n,) float, km
+    """
     p = np.radians(pa_deg)
     ue, un = np.sin(p), np.cos(p)
     along = c[0] * ue + c[1] * un
@@ -61,7 +73,16 @@ def gap(c, rho, pa_deg, prof):
 
 
 def setup(spice, obs, et, heights, pa_c, step=None):
-    """The limb profile around pa_c (WINDOW_DEG to each side, half a grid pixel apart) at et's libration: (pa, R_L)."""
+    """The limb profile around pa_c (WINDOW_DEG to each side, half a grid pixel apart) at et's libration: (pa, R_L).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer.Site
+    et: float, ET (TDB seconds past J2000) (libration)
+    heights: limb.Heights (LOLA limb profile)
+    pa_c: float, deg, the window's center
+    step: float or None, deg (None: half a grid pixel)
+    Returns: (pa (n,) float deg, R_L (n,) float km)
+    """
     from pysyzygos import limb
     step = step or 0.5 / heights.sources[0].ppd
     pa = np.arange(pa_c - WINDOW_DEG, pa_c + WINDOW_DEG, step)
@@ -72,7 +93,14 @@ def setup(spice, obs, et, heights, pa_c, step=None):
 
 
 def light(obs, et, pa, prof):
-    """(largest, smallest) g over the window at et."""
+    """(largest, smallest) g over the window at et.
+
+    obs: observer.Site
+    et: float, ET (TDB seconds past J2000)
+    pa: (n,) float, deg, position angles of the profile (setup)
+    prof: (n,) float, km, the limb's radius from the Moon's center at pa (R_L)
+    Returns: (max g, min g): floats, km
+    """
     c, rho, _ = geometry(obs, et)
     g = gap(c, rho, pa, prof)
     return float(g.max()), float(g.min())
@@ -81,7 +109,17 @@ def light(obs, et, pa, prof):
 # Math: BB.2 (slide BB): the real C2 / C3 on the limb profile.
 def real_contact(obs, t_smooth, pa, prof, kind, which, span=40.0):
     """The real C2 or C3 near the smooth one: total: the last / first sunlight (max g = 0); annular: the ring closes / opens
-    (min g = 0). None when the window holds no crossing."""
+    (min g = 0). None when the window holds no crossing.
+
+    obs: observer.Site
+    t_smooth: float, ET (TDB seconds past J2000) of the smooth-limb contact
+    pa: (n,) float, deg, position angles of the profile (setup)
+    prof: (n,) float, km, the limb's radius from the Moon's center at pa (R_L)
+    kind: 'total' or 'annular'
+    which: 'c2' or 'c3'
+    span: float, s, searched either side of t_smooth
+    Returns: float ET, or None
+    """
     from scipy.optimize import brentq
     f = (lambda t: light(obs, t, pa, prof)[0]) if kind == "total" else (lambda t: light(obs, t, pa, prof)[1])
     ts = t_smooth + np.arange(-span, span + 1e-9, 0.5)
@@ -96,7 +134,11 @@ def real_contact(obs, t_smooth, pa, prof, kind, which, span=40.0):
 
 
 def segments(mask):
-    """Runs of True: [(start, end)] indices."""
+    """Runs of True: [(start, end)] indices.
+
+    mask: (n,) bool
+    Returns: list of (start, end) ints (end exclusive)
+    """
     m = np.concatenate(([False], mask, [False])).astype(int)
     d = np.diff(m)
     return list(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)))
@@ -104,7 +146,14 @@ def segments(mask):
 
 def stretches(obs, et, pa, prof):
     """(number of sunlit stretches, the longest one, the smooth limb's sunlit length, its number of stretches) at et;
-    lengths in deg of PA."""
+    lengths in deg of PA.
+
+    obs: observer.Site
+    et: float, ET (TDB seconds past J2000)
+    pa: (n,) float, deg, position angles of the profile (setup)
+    prof: (n,) float, km, the limb's radius from the Moon's center at pa (R_L)
+    Returns: (n int, longest float deg, smooth_length float deg, smooth_n int)
+    """
     c, rho, _ = geometry(obs, et)
     step = float(pa[1] - pa[0])
     seg = segments(gap(c, rho, pa, prof) > 0)
@@ -113,7 +162,16 @@ def stretches(obs, et, pa, prof):
 
 
 def frame(obs, et, pa, prof, kind):
-    """One frame: the beads (sunlit stretches: centre PA, width deg, height km) and the c, rho of the moment."""
+    """One frame: the beads (sunlit stretches: centre PA, width deg, height km) and the c, rho of the moment.
+
+    obs: observer.Site
+    et: float, ET (TDB seconds past J2000)
+    pa: (n,) float, deg, position angles of the profile (setup)
+    prof: (n,) float, km, the limb's radius from the Moon's center at pa (R_L)
+    kind: 'total' or 'annular'
+    Returns: dict(et, beads [(pa deg, width deg, height km)], lit_frac, c [east, north] km, rho km,
+        band dict(pa, limb, gap lists))
+    """
     c, rho, _ = geometry(obs, et)
     g = gap(c, rho, pa, prof)
     lit = g > 0
@@ -133,7 +191,13 @@ def frame(obs, et, pa, prof, kind):
 # Math: BB.3 (slide BB): Espenak's exposure formula with the Sun's airmass.
 def exposures(f_ratio, isos=EXPOSURE_ISOS, sun_alt=60.0):
     """[(subject, {iso: shutter text})]: t = N^2 / (ISO 2^Q), lengthened for the Sun's airmass (0.25 mag per airmass), to the
-    nearest shutter speed."""
+    nearest shutter speed.
+
+    f_ratio: float, the telescope's focal ratio N
+    isos: tuple of int, ISO values
+    sun_alt: float, deg, the Sun's altitude (airmass; at least 5 deg)
+    Returns: list of (subject str, {iso: shutter text str})
+    """
     airmass = 1.0 / max(math.sin(math.radians(max(sun_alt, 5.0))), 0.087)
     extra = 10 ** (0.4 * 0.25 * (airmass - 1.0))
     out = []
@@ -150,7 +214,17 @@ def exposures(f_ratio, isos=EXPOSURE_ISOS, sun_alt=60.0):
 
 def analyse(spice, obs, ev_body, et_ca, heights, kind):
     """The beads around both contacts: dict(kind, c2/c3 (real, smooth), frames_c2/c3, pa, prof (around C2), pa3, prof3,
-    phase windows)."""
+    phase windows).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer.Site
+    ev_body: dict with c2, c3 = (ET, utc) pairs (the smooth contacts)
+    et_ca: float, ET (TDB seconds past J2000) of the maximum (libration for the profile)
+    heights: limb.Heights (LOLA limb profile)
+    kind: 'total' or 'annular'
+    Returns: dict(kind, c2/c3 dict(real, smooth ET, pa_c, beads_from, beads_to, n_max, beads_open), frames_c2/c3 lists
+        of frame() + dt, pa_c2/c3, prof_c2/c3 arrays)
+    """
     out = dict(kind=kind)
     for k, frames in (("c2", FRAMES_C2), ("c3", FRAMES_C3)):
         t_s = ev_body[k][0]
@@ -181,13 +255,29 @@ def analyse(spice, obs, ev_body, et_ca, heights, kind):
 
 # ----------------------------------------------------------------------------------------------- picture
 def _xy(cx, cy, pa_deg, r):
+    """SVG point at position angle pa_deg and radius r from (cx, cy) (north up, east left).
+
+    cx, cy: float, px, the center
+    pa_deg: float, deg
+    r: float, px
+    Returns: (x, y) floats, px
+    """
     a = math.radians(pa_deg)
     return cx - math.sin(a) * r, cy - math.cos(a) * r            # north up, east left
 
 
 def _frame_svg(fr, cx, cy, w, h, kind, pa_c, uid):
     """One frame, zoomed on the limb around the contact (+-ZOOM_DEG across the w x h box at cx, cy): the dark Moon, the
-    sunlit band between its limb and the Sun's edge, exaggerated radially (PX_PER_KM, up to BAND_PX), glowing."""
+    sunlit band between its limb and the Sun's edge, exaggerated radially (PX_PER_KM, up to BAND_PX), glowing.
+
+    fr: dict of frame()
+    cx, cy: float, px, the box's center
+    w, h: float, px, the box's size
+    kind: 'total' or 'annular'
+    pa_c: float, deg, the contact's position angle
+    uid: str, unique id suffix for the clip path
+    Returns: list of str (SVG parts)
+    """
     R = (w / 2) / math.sin(math.radians(ZOOM_DEG))
     a = math.radians(pa_c)
     mx, my = cx + math.sin(a) * (R - h * 0.15), cy + math.cos(a) * (R - h * 0.15)      # the Moon's centre (limb a bit out)
@@ -226,7 +316,11 @@ def _frame_svg(fr, cx, cy, w, h, kind, pa_c, uid):
 
 def exposure_columns(eq=None):
     """[(column label, iso, exposures rows)]: the site's telescope (eq['site'] = (label, f-ratio)) if known, then the default
-    focal ratios DEFAULT_F, each at EXPOSURE_ISOS; eq['sun_alt'] lengthens them for a low Sun."""
+    focal ratios DEFAULT_F, each at EXPOSURE_ISOS; eq['sun_alt'] lengthens them for a low Sun.
+
+    eq: dict or None (site (label, f-ratio), sun_alt deg)
+    Returns: list of (label str, iso int, exposures() rows)
+    """
     eq = eq or {}
     alt = eq.get("sun_alt")
     alt = 60.0 if alt is None else float(alt)
@@ -241,7 +335,16 @@ def exposure_columns(eq=None):
 def svg(A, title, sub, utc, eq=None, photo=""):
     """SVG: rows of simulated frames around C2 and C3 (the Sun's edge, the dark Moon, the beads as glows, north up, east left),
     strips of the limb with the Sun's edge at each frame around both contacts, and the exposure table (total eclipses: the
-    site's telescope, eq = dict(site=(label, f-ratio), sun_alt=deg), and f/8, f/10)."""
+    site's telescope, eq = dict(site=(label, f-ratio), sun_alt=deg), and f/8, f/10).
+
+    A: dict of analyse()
+    title: str, first line
+    sub: str, second line
+    utc: callable(ET) -> ISO UTC str
+    eq: dict or None (as exposure_columns)
+    photo: str, not used (no caller passes it)
+    Returns: str (SVG)
+    """
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
     n, w, h0 = len(FRAMES_C2), 132, 92
     W = n * w + 40

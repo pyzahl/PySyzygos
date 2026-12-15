@@ -32,6 +32,12 @@ from pysyzygos.kernels import KERNELS
 
 
 def load_kernels(spice, folder="."):
+    """Load the base kernels (leap seconds, planets, Earth orientation) into this process's SPICE pool.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    folder: str, the folder holding the kernels (the data folder)
+    Returns: None; raises FileNotFoundError when one is missing
+    """
     from pysyzygos.kernels import EARTH_PCK, historic_earth_pck
     from pysyzygos.kernels import LSK, lsk_file
     for k in KERNELS:
@@ -50,7 +56,12 @@ from pysyzygos.paths import site_probability as chance
 # ----------------------------------------------------------------------------------------------- detection model
 def owc_limit(dur_s, opt):
     """OWC's General Observability Criterion: an event is observable if
-    StarMag < 5 log10(Aperture_cm) + 2.5 log10(MaxDuration / DetectionFrames) + 8.5 + MagAdjust."""
+    StarMag < 5 log10(Aperture_cm) + 2.5 log10(MaxDuration / DetectionFrames) + 8.5 + MagAdjust.
+
+    dur_s: float or ndarray, s, the event's (maximum) duration
+    opt: dict with aperture (cm), frames (int), mag_adjust (mag)
+    Returns: float or ndarray, G mag: the faintest observable star
+    """
     return (5 * math.log10(opt["aperture"]) + 2.5 * np.log10(np.maximum(dur_s, 1e-9) / opt["frames"]) + 8.5
             + opt.get("mag_adjust", 0.0))
 
@@ -58,29 +69,58 @@ def owc_limit(dur_s, opt):
 def frames_max(dur_s, star_mag, ext_mag, opt):
     """The largest number of detection frames an event allows with this equipment (owc_limit solved for the frames):
     star_mag + ext_mag < 5 log10(aperture) + 2.5 log10(dur_s / N) + 8.5 + mag_adjust  <=>  N < frames_max. The
-    results filter 'detection frames >= N' compares with it (the exposure then is dur_s / N; dead time ignored)."""
+    results filter 'detection frames >= N' compares with it (the exposure then is dur_s / N; dead time ignored).
+
+    dur_s: float, s, the event's duration
+    star_mag: float, G mag
+    ext_mag: float, mag, the extinction loss at the star's altitude
+    opt: dict with aperture (cm), frames (int), mag_adjust (mag)
+    Returns: float, frames (not rounded)
+    """
     k = 5 * math.log10(opt["aperture"]) + 8.5 + opt.get("mag_adjust", 0.0) - ext_mag - star_mag
     return float(dur_s) * 10 ** (0.4 * k)
 
 
 def airmass(alt_deg):
-    """Kasten & Young (1989)."""
+    """Kasten & Young (1989).
+
+    alt_deg: float or ndarray, deg, altitude
+    Returns: float or ndarray, airmass
+    """
     h = np.asarray(alt_deg, float)
     return 1.0 / (np.sin(np.radians(h)) + 0.50572 * (h + 6.07995) ** -1.6364)
 
 
 def extinction_loss(alt_deg, opt):
-    """Extra magnitudes lost to the atmosphere at this altitude, relative to the zenith (0 when extinction is off)."""
+    """Extra magnitudes lost to the atmosphere at this altitude, relative to the zenith (0 when extinction is off).
+
+    alt_deg: float or ndarray, deg, altitude
+    opt: dict with extinction (mag per airmass; 0 or missing: off)
+    Returns: float or ndarray, mag
+    """
     k = opt.get("extinction", 0.0)
     return k * (airmass(alt_deg) - 1.0) if k else 0.0
 
 
 def drop_cut(min_drop):
-    """A drop >= min_drop needs the star no fainter than m_ast + drop_cut (2.54 mag for 0.1)."""
+    """A drop >= min_drop needs the star no fainter than m_ast + drop_cut (2.54 mag for 0.1).
+
+    min_drop: float, mag, the smallest drop wanted (> 0)
+    Returns: float, mag
+    """
     return -2.5 * math.log10(10 ** (0.4 * min_drop) - 1.0)
 
 
 def hg_mag(H, G, r_au, delta_au, cos_phase):
+    """The asteroid's V magnitude by the H-G system.
+
+    H: float, absolute magnitude
+    G: float, slope parameter
+    r_au: float or ndarray, AU, Sun -> asteroid distance
+    delta_au: float or ndarray, AU, observer -> asteroid distance
+    cos_phase: float or ndarray, cosine of the phase angle (Sun-asteroid-observer)
+    Returns: float or ndarray, V mag
+    """
     t = np.tan(np.arccos(np.clip(cos_phase, -1, 1)) / 2)
     phi1, phi2 = np.exp(-3.33 * t ** 0.63), np.exp(-1.87 * t ** 1.22)
     return H + 5 * np.log10(r_au * delta_au) - 2.5 * np.log10((1 - G) * phi1 + G * phi2)
@@ -95,15 +135,31 @@ class Site(_ObserverSite):
     screen."""
 
     def __init__(self, spice, lat_deg, lon_deg, alt_m, body="earth"):
+        """The pick's site (north 'explicit', as the search's).
+
+        spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+        lat_deg, lon_deg: float, deg (east +)
+        alt_m: float, m, height above the body's ellipsoid
+        body: str, 'earth', 'mars', ...
+        """
         super().__init__(spice, lat_deg, lon_deg, alt_m, north="explicit", body=body)
 
     def at(self, et):
-        """Observer position (km) and local vertical, geocentric J2000, at times et: (T,3), (T,3)."""
+        """Observer position (km) and local vertical, geocentric J2000, at times et: (T,3), (T,3).
+
+        et: float or (T,) float, ET
+        Returns: (pos, up): (T, 3) float km, (T, 3) float unit vectors
+        """
         R = np.array([self.spice.pxform(self.frame, "J2000", float(t)) for t in np.atleast_1d(et)])
         return R @ self.itrf, R @ self.up_itrf
 
     def azimuth(self, et, sdir):
-        """Azimuth (deg, north 0, east 90) of the direction sdir (J2000 unit vector) at time et."""
+        """Azimuth (deg, north 0, east 90) of the direction sdir (J2000 unit vector) at time et.
+
+        et: float, ET (TDB seconds past J2000)
+        sdir: (3,) float, J2000 unit vector
+        Returns: float, deg
+        """
         R = np.asarray(self.spice.pxform(self.frame, "J2000", float(et)))
         return math.degrees(math.atan2(float(sdir @ (R @ self.east_itrf)), float(sdir @ (R @ self.north_itrf)))) % 360.0
 
@@ -115,15 +171,31 @@ class SpaceSite(_ObserverSpace):
     """The pick's observer in space (observer.Space): at its own centre, no horizon."""
 
     def at(self, et):
+        """Zeros: the observer in space is its own center and has no vertical.
+
+        et: float or (T,) float, ET
+        Returns: (pos, up): two (T, 3) float zero arrays
+        """
         n = len(np.atleast_1d(et))
         return np.zeros((n, 3)), np.zeros((n, 3))
 
     def azimuth(self, et, sdir):
+        """No horizon in space: 0.
+
+        et: float, ET (TDB seconds past J2000)
+        sdir: (3,) float, J2000 unit vector
+        Returns: 0.0
+        """
         return 0.0
 
     def visible_grid(self, U, ets):
         """(n,T) bool: the asteroid's direction U (n,T,3) at the sky positions ets allowed by the Sun's elongation
-        and clear of the bodies (observer.Space.visible, vectorized; stars are tested again one by one)."""
+        and clear of the bodies (observer.Space.visible, vectorized; stars are tested again one by one).
+
+        U: (n, T, 3) float, unit vectors observer -> asteroid (n asteroids, T times)
+        ets: (T,) float, ET of the samples
+        Returns: (n, T) bool
+        """
         from pysyzygos.constants import SPACE_LIMB_PAD_DEG
         sun = np.asarray(self.spice.spkpos("SUN", ets, "J2000", "CN", self.center)[0])
         cos_e = np.einsum("ntx,tx->nt", U, sun / np.linalg.norm(sun, axis=1, keepdims=True))
@@ -145,7 +217,17 @@ class SpaceSite(_ObserverSpace):
 
 def make_site(spice, lat_deg, lon_deg, alt_m, site=None, et0=None, et1=None, cache_dir=".", folder="."):
     """The pick's observer: Site on the Earth (site None or body earth: as always), on another body (site key body:
-    its kernels loaded, e.g. Mars), or SpaceSite (body 'space': the observer's ephemeris built/loaded)."""
+    its kernels loaded, e.g. Mars), or SpaceSite (body 'space': the observer's ephemeris built/loaded).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    lat_deg, lon_deg: float, deg (east +)
+    alt_m: float, m, height above the ellipsoid
+    site: dict or None, the sites.py entry (key body; space: spacecraft or orbit keys)
+    et0, et1: float, ET (TDB seconds past J2000) or None, the window (Mars kernel, the spacecraft's SPK)
+    cache_dir: str, the spacecraft SPK cache folder
+    folder: str, the kernel folder (Mars kernel)
+    Returns: Site or SpaceSite
+    """
     body = str((site or {}).get("body", "earth")).lower()
     if body == "earth":
         return Site(spice, lat_deg, lon_deg, alt_m)
@@ -161,7 +243,13 @@ def make_site(spice, lat_deg, lon_deg, alt_m, site=None, et0=None, et1=None, cac
 
 # ----------------------------------------------------------------------------------------------- helpers
 def _interp(g, ets, t):
-    """Cubic Lagrange interpolation of g (T,3) sampled at the uniform times ets, at times t (k,). Returns (k,3)."""
+    """Cubic Lagrange interpolation of g (T,3) sampled at the uniform times ets, at times t (k,). Returns (k,3).
+
+    g: (T, 3) float, values at the sample times (km)
+    ets: (T,) float, uniform sample times (ET), T >= 4
+    t: (k,) float, ET to interpolate at
+    Returns: (k, 3) float
+    """
     step = ets[1] - ets[0]
     x = (np.asarray(t) - ets[0]) / step
     j = np.clip(np.floor(x).astype(int) - 1, 0, len(ets) - 4)
@@ -172,7 +260,11 @@ def _interp(g, ets, t):
 
 
 def _plane(sdir):
-    """Fundamental-plane basis (x east, y north) for star directions sdir (k,3)."""
+    """Fundamental-plane basis (x east, y north) for star directions sdir (k,3).
+
+    sdir: (k, 3) float, J2000 unit vectors toward the stars
+    Returns: (x, y): two (k, 3) float unit vectors (east, north)
+    """
     x = np.cross([0.0, 0.0, 1.0], sdir)
     x /= np.linalg.norm(x, axis=1, keepdims=True)
     return x, np.cross(sdir, x)
@@ -181,7 +273,18 @@ def _plane(sdir):
 def solve_site(spice, site, g_of_t, sdir, t0, half_bracket, iters=6, dt=5.0):
     """Closest approach of the shadow axis to the observer, for k candidates at once. g_of_t(t (k,)) -> (k,3) km
     asteroid positions (astrometric geocentric); sdir (k,3). Newton on the plane offset. Returns t, miss (km),
-    offset (k,2) east/north at closest approach, relative speed (km/s)."""
+    offset (k,2) east/north at closest approach, relative speed (km/s).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    site: Site or SpaceSite (at(t) -> observer positions)
+    g_of_t: callable((k,) ET) -> (k, 3) float km, the asteroid from the observer's body center
+    sdir: (k, 3) float, J2000 unit vectors toward the stars
+    t0: (k,) float, ET, start values (the scan's et_guess)
+    half_bracket: float or (k,) float, s, t stays within t0 +- this
+    iters: int, Newton steps
+    dt: float, s, step of the velocity estimate
+    Returns: (t (k,) float ET, miss (k,) float km, offset (k, 2) float km east/north, speed (k,) float km/s)
+    """
     ex, ny = _plane(sdir)
 
     def off(t):
@@ -205,7 +308,19 @@ def solve_site(spice, site, g_of_t, sdir, t0, half_bracket, iters=6, dt=5.0):
 def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, progress=None):
     """rows: list of dicts with number, name, H, G, D_km, D_max_km, a, e, i, om, w, ma, epoch (JD TDB).
     opt: reach_km, min_alt, max_sun_alt, min_drop, cam_limit, aperture, frames, mag_adjust (extinction: not used,
-    the search applies it), horizon. Returns a list of event dicts (one per asteroid/star/time)."""
+    the search applies it), horizon. Returns a list of event dicts (one per asteroid/star/time).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    site: Site or SpaceSite (make_site)
+    index: the bright-star index (gaia_local.BrightIndex, starcat.StarCatalog: near_path)
+    step_s: float, s, orbit sample step
+    chunk: int, asteroids integrated together
+    progress: callable(done, total, n_events, n_searched) or None
+    Returns: list of dict(number, spkid, name, H, et, star, star_mag, star_ra, star_dec (deg), m_ast, drop, dur_s,
+        dur_max_s, D_km, D_est, speed_kms, miss_km, inside, star_alt, sun_alt (deg), mag_margin, cc, star_kind,
+        star_ruwe, sigma_km, chance)
+    """
     ets = np.arange(et0, et1 + step_s, step_s)
     space = getattr(site, "kind", "") == "space"        # an observer in space: no horizon (SpaceSite)
     obs, up = site.at(ets)

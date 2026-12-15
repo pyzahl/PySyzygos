@@ -50,13 +50,21 @@ from pysyzygos.constants import MARS_MAX_TRANSIT_S as MAX_S   # (constants.py)
 
 
 def is_mars(site):
-    """True for a sites.py entry on Mars (key body "mars"); anything else (other entries, names) is not."""
+    """True for a sites.py entry on Mars (key body "mars"); anything else (other entries, names) is not.
+
+    site: dict (a sites.py entry) or anything else
+    Returns: bool
+    """
     return isinstance(site, dict) and str(site.get("body", "earth")).lower() == "mars"
 
 
 # ----------------------------------------------------------------------------------------------- kernels
 def kernel(folder="."):
-    """The Mars satellite kernel present in folder (mar099.bsp preferred), or None."""
+    """The Mars satellite kernel present in folder (mar099.bsp preferred), or None.
+
+    folder: str, the kernel folder (the data folder)
+    Returns: str path or None
+    """
     for name, _ in KERNELS:
         p = os.path.join(folder, name)
         if os.path.isfile(p):
@@ -65,7 +73,12 @@ def kernel(folder="."):
 
 
 def download(folder=".", log=print):
-    """Download mar099s.bsp (64 MB) from NAIF into folder (.part, resumed); returns the path or None."""
+    """Download mar099s.bsp (64 MB) from NAIF into folder (.part, resumed); returns the path or None.
+
+    folder: str, the kernel folder
+    log: callable(str), progress lines
+    Returns: str path or None (curl failed; the .part file kept)
+    """
     import subprocess
     name, size = KERNELS[1]
     path, part = os.path.join(folder, name), os.path.join(folder, name + ".part")
@@ -83,7 +96,14 @@ def download(folder=".", log=print):
 
 def load(spice, et0, et1, folder=".", log=print):
     """Load the Mars kernel covering [et0, et1] (downloading mar099s.bsp if none is there). Returns the path or None
-    (with the reason logged)."""
+    (with the reason logged).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the span needed
+    folder: str, the kernel folder
+    log: callable(str), progress lines
+    Returns: str path or None
+    """
     p = kernel(folder) or download(folder, log)
     if not p:
         return None
@@ -105,13 +125,25 @@ class MarsObserver(Site):
     kind = "mars"
 
     def __init__(self, spice, lat_deg, lon_deg, h_m, name=""):
+        """A site on Mars.
+
+        spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+        lat_deg, lon_deg: float, deg, planetocentric latitude, east longitude
+        h_m: float, m, height above the IAU ellipsoid
+        name: str, the site's name
+        """
         super().__init__(spice, lat_deg, lon_deg, h_m, name=name, body="mars")
 
 
 # ----------------------------------------------------------------------------------------------- Mars time
 # Math: MA.1 (slide MA): Mars Sol Date and local mean solar time (Allison & McEwen 2000; Mars24).
 def msd(spice, et):
-    """Mars Sol Date at et (TDB seconds; TT = TDB to 2 ms)."""
+    """Mars Sol Date at et (TDB seconds; TT = TDB to 2 ms).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    Returns: float, sols
+    """
     jd_tt = 2451545.0 + float(spice.unitim(float(et), "TDB", "TT")) / 86400.0
     return (jd_tt - 2405522.0028779) / 1.0274912517
 
@@ -120,22 +152,46 @@ from pysyzygos.constants import MARS_SECOND_S as MARS_S   # (constants.py)
 
 
 def mtc_h(spice, et):
-    """Coordinated Mars Time (hours): the mean solar time at Mars' prime meridian (Airy-0)."""
+    """Coordinated Mars Time (hours): the mean solar time at Mars' prime meridian (Airy-0).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    Returns: float, hours 0..24
+    """
     return (24.0 * msd(spice, et)) % 24.0
 
 
 def sol_date(spice, et, lon_east):
-    """The site's Mars Sol Date (whole sol, changing at local mean midnight)."""
+    """The site's Mars Sol Date (whole sol, changing at local mean midnight).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    lon_east: float, deg, the site's east longitude
+    Returns: int, sols
+    """
     return int(math.floor(msd(spice, et) + lon_east / 360.0))
 
 
 def lmst_h(spice, et, lon_east):
-    """Local mean solar time (hours) at the east longitude lon_east (deg)."""
+    """Local mean solar time (hours) at the east longitude lon_east (deg).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    lon_east: float, deg, the site's east longitude
+    Returns: float, hours 0..24
+    """
     return (24.0 * msd(spice, et) + lon_east / 15.0) % 24.0
 
 
 def sol(spice, et, lon_east, landing_utc):
-    """The mission's sol number at et (sol 0 = the landing's local sol), or None without a landing time."""
+    """The mission's sol number at et (sol 0 = the landing's local sol), or None without a landing time.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    lon_east: float, deg, the site's east longitude
+    landing_utc: str or None, ISO UTC of the landing (site key landing_utc)
+    Returns: int or None
+    """
     if not landing_utc:
         return None
     local = lambda t: msd(spice, t) + lon_east / 360.0
@@ -144,14 +200,25 @@ def sol(spice, et, lon_east, landing_utc):
 
 # Math: MA.2 (slide MA): local true solar time from the Sun's hour angle.
 def ltst_h(obs, et, sun):
-    """Local true solar time (hours): 12 h + the Sun's hour angle at the site (sun: J2000 vector site -> Sun)."""
+    """Local true solar time (hours): 12 h + the Sun's hour angle at the site (sun: J2000 vector site -> Sun).
+
+    obs: MarsObserver (observer.Site on Mars: lon, itrf, up_itrf in IAU_MARS)
+    et: float, ET (TDB seconds past J2000)
+    sun: (3,) float, km, J2000 vector site -> Sun
+    Returns: float, hours 0..24
+    """
     b = obs._rot(et).T @ lunar.unit(sun)                         # IAU_MARS
     lon_sun = math.degrees(math.atan2(b[1], b[0]))
     return (12.0 + lunar.wrap180(obs.lon - lon_sun) / 15.0) % 24.0
 
 
 def hms(h, decimals=0):
-    """hh:mm:ss (decimals: of the second) of a time of day in hours."""
+    """hh:mm:ss (decimals: of the second) of a time of day in hours.
+
+    h: float, hours
+    decimals: int, digits of the second
+    Returns: str 'hh:mm:ss[.d]'
+    """
     k = 10 ** decimals
     s = int(round(h * 3600.0 * k)) % (86400 * k)
     out = f"{s // (3600 * k):02d}:{s // (60 * k) % 60:02d}:{s // k % 60:02d}"
@@ -160,7 +227,14 @@ def hms(h, decimals=0):
 
 def times(spice, obs, ev, landing_utc=None):
     """The event's Mars times (ev['mars']): the site's sol date, the mission's sol, LMST of each contact (0.1 s), and
-    at greatest transit LMST, LTST, MTC and the Mars Sol Date."""
+    at greatest transit LMST, LTST, MTC and the Mars Sol Date.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: MarsObserver (observer.Site on Mars: lon, itrf, up_itrf in IAU_MARS)
+    ev: event dict with body (c1..c4 as (ET, utc) pairs) and et_ca
+    landing_utc: str or None, ISO UTC of the landing
+    Returns: dict(msd float, sol_date int, sol int or None, lmst, ltst, mtc str, contacts {'c1'..'c4': LMST str})
+    """
     b, et = ev["body"], ev["et_ca"]
     lon = obs.lon
     return dict(msd=msd(spice, et), sol_date=sol_date(spice, et, lon), sol=sol(spice, et, lon, landing_utc),
@@ -171,13 +245,26 @@ def times(spice, obs, ev, landing_utc=None):
 
 # ----------------------------------------------------------------------------------------------- sizes
 def ellipsoid(spice, target):
+    """The moon's triaxial ellipsoid (pck RADII).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    target: str, 'M:Phobos' or 'M:Deimos' (keys of MOONS)
+    Returns: (a, b, c) floats, km
+    """
     return tuple(float(x) for x in spice.bodvcd(MOONS[target]["naif"], "RADII", 3)[1])
 
 
 # Math: MA.3 (slide MA): the moon's outline seen from the site, as the circle of equal area.
 def outline_km(spice, obs, target, et):
     """(radius of the circle of equal area, semi-major, semi-minor axis) of the moon's ellipsoid outline (km) seen
-    from the site at et (the body's orientation at et - light time)."""
+    from the site at et (the body's orientation at et - light time).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: MarsObserver (observer.Site on Mars: lon, itrf, up_itrf in IAU_MARS)
+    target: str, 'M:Phobos' or 'M:Deimos' (keys of MOONS)
+    et: float, ET (TDB seconds past J2000)
+    Returns: (r_eq, a, b): floats, km
+    """
     m = MOONS[target]
     T = obs.target(m["spice"], et)
     lt = float(np.linalg.norm(T)) / C_KM_S
@@ -191,20 +278,35 @@ def outline_km(spice, obs, target, et):
 
 # ----------------------------------------------------------------------------------------------- the scan
 def _rot3(a):
-    """Rotation of the frame by a (rad) about z (SPICE's rotate(a, 3)) for arrays of angles: (n, 3, 3)."""
+    """Rotation of the frame by a (rad) about z (SPICE's rotate(a, 3)) for arrays of angles: (n, 3, 3).
+
+    a: (n,) float, rad
+    Returns: (n, 3, 3) float
+    """
     c, s = np.cos(a), np.sin(a)
     o, z = np.ones_like(a), np.zeros_like(a)
     return np.stack((np.stack((c, s, z), -1), np.stack((-s, c, z), -1), np.stack((z, z, o), -1)), -2)
 
 
 def rate_rad_s(spice):
-    """Mars' rotation rate (rad/s) from the planet constants (BODY499_PM[1], deg/day)."""
+    """Mars' rotation rate (rad/s) from the planet constants (BODY499_PM[1], deg/day).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    Returns: float, rad/s
+    """
     return math.radians(float(spice.bodvcd(NAIF, "PM", 3)[1][1])) / 86400.0
 
 
 def annulus(spice, target, et0, et1, step_s=3600.0):
     """(r_lo, r_hi, z_max) km: the moon's distance from Mars' axis and height above its equator over the window
-    (IAU_MARS; padded)."""
+    (IAU_MARS; padded).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    target: str, 'M:Phobos' or 'M:Deimos' (keys of MOONS)
+    et0, et1: float, ET (TDB seconds past J2000), the span sampled
+    step_s: float, s, sample step
+    Returns: (r_lo, r_hi, z_max): floats, km
+    """
     ets = np.arange(et0, et1 + step_s, step_s)
     p = np.array([spice.spkpos(MOONS[target]["spice"], float(t), FRAME, "NONE", BODY)[0] for t in ets], float)
     r = np.hypot(p[:, 0], p[:, 1])
@@ -215,7 +317,15 @@ def annulus(spice, target, et0, et1, step_s=3600.0):
 def windows(spice, obs, et0, et1, rings, block_h=2000):
     """[(t0, t1)]: times when the line from the site toward the Sun passes any annulus of rings [(r_lo, r_hi, z_max)]
     with the Sun above SUN_MIN_ALT (vectorized: the Sun's IAU_MARS direction from hourly samples turned by Mars'
-    rotation in between; block_h hours at a time)."""
+    rotation in between; block_h hours at a time).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: MarsObserver (observer.Site on Mars: lon, itrf, up_itrf in IAU_MARS)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    rings: list of (r_lo, r_hi, z_max) floats km (annulus())
+    block_h: int, hours per vectorized block (memory)
+    Returns: list of (t0, t1) floats, ET (padded by PAD_S, merged)
+    """
     w = rate_rad_s(spice)
     t = np.arange(0.0, 3600.0, GRID_S)
     rot = _rot3(w * t)                                             # (m, 3, 3)
@@ -260,7 +370,14 @@ def windows(spice, obs, et0, et1, rings, block_h=2000):
 def approaches(obs, target, t0, t1, slack_rad=math.radians(0.6)):
     """[(et, sep rad)] the moon's closest approaches to the Sun's centre from the site in [t0, t1]: a geometric pass on
     a FINE_S grid (positions from Mars' centre, the site turned with Mars, no light times: arcseconds), then the
-    exact minimum (light times from the site) near each local minimum below the two radii + slack_rad."""
+    exact minimum (light times from the site) near each local minimum below the two radii + slack_rad.
+
+    obs: MarsObserver (observer.Site on Mars: lon, itrf, up_itrf in IAU_MARS)
+    target: str, 'M:Phobos' or 'M:Deimos' (keys of MOONS)
+    t0, t1: float, ET (TDB seconds past J2000), one window of windows()
+    slack_rad: float, rad, kept below the two angular radii + this
+    Returns: list of (et float ET, sep float rad) of moonbodies.closest
+    """
     spice, name = obs.spice, MOONS[target]["spice"]
     ts = np.arange(t0, t1 + FINE_S, FINE_S)
     if len(ts) < 3:
@@ -279,7 +396,18 @@ def approaches(obs, target, t0, t1, slack_rad=math.radians(0.6)):
 def search(spice, obs, et0, et1, r_sun, targets=tuple(MOONS), log=print, keep_all=False, landing_utc=None):
     """Transits of Phobos and Deimos across the Sun at a Mars site in [et0, et1], as transit.event's events (with
     ev['mars']: Mars Sol Date, LMST, LTST, sol), sorted by C1. Only those with the Sun up at some contact unless
-    keep_all."""
+    keep_all.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: MarsObserver (observer.Site on Mars: lon, itrf, up_itrf in IAU_MARS)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    r_sun: float, km, the Sun's radius
+    targets: iterable of str, keys of MOONS
+    log: callable(str), progress lines
+    keep_all: bool, also transits with the Sun below the horizon
+    landing_utc: str or None, ISO UTC of the landing (mission sols)
+    Returns: list of event dicts (transit.event + ev['mars'] = times() + outline_km (a, b), r_eq_km)
+    """
     from pysyzygos import transit
     out = []
     for target in targets:
@@ -313,7 +441,12 @@ def search(spice, obs, et0, et1, r_sun, targets=tuple(MOONS), log=print, keep_al
 
 
 def record_fields(ev):
-    """The extra record fields of a transit seen from Mars (at the end of the record)."""
+    """The extra record fields of a transit seen from Mars (at the end of the record).
+
+    ev: event dict
+    Returns: dict (site_body, mars_sol_date, mars_sol, mars_lmst, mars_ltst, mars_mtc, mars_msd, mars_c1..c4_lmst,
+        body_outline_km); {} without ev['mars']
+    """
     m = ev.get("mars")
     if not m:
         return {}
@@ -326,7 +459,12 @@ def record_fields(ev):
 
 def refuse(site, what):
     """Leave a run that needs an Earth site (the Moon search) when the site is not on the Earth: exit 2 with a
-    message."""
+    message.
+
+    site: dict (sites.py entry) or anything else (taken as the Earth)
+    what: str, the run's name for the message
+    Returns: None on the Earth; else raises SystemExit(2)
+    """
     body = str(site.get("body", "earth")).lower() if isinstance(site, dict) else "earth"
     if body != "earth":
         where = "in space" if body == "space" else f"on {body.capitalize()}"

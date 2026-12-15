@@ -16,7 +16,11 @@ from pysyzygos.constants import AU_KM   # (constants.py)
 
 
 def _surface(surface):
-    """The body surface of the lines (observer.Surface; default the Earth's WGS84, as Occult's paths)."""
+    """The body surface of the lines (observer.Surface; default the Earth's WGS84, as Occult's paths).
+
+    surface: observer.Surface (body ellipsoid: a, c km, frame, center); None = the Earth's WGS84
+    Returns: observer.Surface
+    """
     if surface is not None:
         return surface
     from pysyzygos import observer
@@ -27,7 +31,11 @@ from pysyzygos.constants import C_KM_S   # (constants.py)
 
 
 def plane_basis(star_vector):
-    """Fundamental-plane axes in J2000: x east, y north, z toward the star (same as besselian_offsets)."""
+    """Fundamental-plane axes in J2000: x east, y north, z toward the star (same as besselian_offsets).
+
+    star_vector: (3,) float, J2000 direction toward the star (any length)
+    Returns: (x, y, z): three (3,) float J2000 unit vectors
+    """
     z = star_vector / np.linalg.norm(star_vector)
     x = np.cross([0.0, 0.0, 1.0], z)
     if np.linalg.norm(x) < 1e-12:                 # star at a celestial pole
@@ -41,7 +49,13 @@ LIMIT_PASSES = 5          # limit lines: offset across the motion relative to th
 
 
 def bary_velocity(tid, et, ast0):
-    """The asteroid's barycentric velocity (km/s, J2000) at its emission time et - |ast0|/c (ast0: geocentric 'CN')."""
+    """The asteroid's barycentric velocity (km/s, J2000) at its emission time et - |ast0|/c (ast0: geocentric 'CN').
+
+    tid: str, the asteroid's SPICE name
+    et: float, ET (TDB seconds past J2000), the observation time
+    ast0: (3,) float, km, J2000 vector observer's body center -> asteroid ('CN'): its length gives the light time
+    Returns: (3,) float, km/s, J2000 barycentric velocity
+    """
     return np.asarray(spice.spkezr(tid, et - float(np.linalg.norm(ast0)) / C_KM_S, 'J2000', 'NONE', '0')[0][3:])
 
 
@@ -54,7 +68,18 @@ def ground_point(base, ast0, v_bary, z_ax, R, radii, iterations=4, far_km=None):
     so the axis moves by the asteroid's barycentric velocity across the star x dtau (iterated from dtau = 0). ast0:
     the asteroid from the Earth's centre ('CN'), v_bary: bary_velocity, R: pxform('J2000', 'ITRF93', et). Shared by
     shadow_path and search.earth_point. Raises NotFoundError where the ray misses the Earth. far_km: where the ray
-    starts on the star side (default 2 WGS84 equatorial radii; another body: 2 of its radii)."""
+    starts on the star side (default 2 WGS84 equatorial radii; another body: 2 of its radii).
+
+    base: (3,) float, km, J2000 point in the fundamental plane through the body's center
+    ast0: (3,) float, km, J2000 vector center -> asteroid ('CN')
+    v_bary: (3,) float, km/s, the asteroid's barycentric velocity (bary_velocity)
+    z_ax: (3,) float, J2000 unit vector toward the star
+    R: (3, 3) float, rotation J2000 -> the body-fixed frame (ITRF93 on the Earth) at et
+    radii: (a, b, c) floats, km, the ellipsoid's semi-axes (a raised surface for the site-height line)
+    iterations: int, light-time passes
+    far_km: float or None, km, the ray's start on the star side
+    Returns: (3,) float, km, body-fixed ground point; raises NotFoundError where the ray misses
+    """
     from pysyzygos import earth
     far = 2.0 * earth.A_KM if far_km is None else far_km
     v_perp = v_bary - (v_bary @ z_ax) * z_ax
@@ -96,6 +121,18 @@ def shadow_path(target_id, star_dir, et_best, r_km, sigma3_km, half_span=None, s
     An explicit half_span is centred on et_best.
     surface: the body the lines lie on (observer.Surface; default the Earth's WGS84: height 0, as Occult's); its
     centre is the plane's origin, its frame the ground's.
+
+    target_id: str (or int), the asteroid's SPICE name (number string aliased by kernels.body_alias)
+    star_dir: (3,) float, J2000 direction toward the star (corrected; any length)
+    et_best: float, ET (TDB seconds past J2000), the event (closest approach at the site)
+    r_km: float, km, the asteroid's radius (shadow half width)
+    sigma3_km: float, km, 3-sigma path uncertainty across the track
+    half_span: float or None, s, half the time span (None: from the shadow speed)
+    step: float or None, s, sample step (None: ~100 km of motion, 1..60 s)
+    sat_km: float or None, km, a known satellite's zone (binaries.zone_km)
+    height_km: float or None, km, the site's height above the ellipsoid ('center_height' line)
+    surface: observer.Surface (body ellipsoid: a, c km, frame, center); None = the Earth's WGS84
+    Returns: dict {line name: list of (et float ET, lon_deg, lat_deg float deg (east +), duration_s float or None)}
     """
     surf = _surface(surface)                             # WGS84: points on its surface, height 0 (as Occult)
     a, b, c = surf.a, surf.a, surf.c
@@ -195,7 +232,16 @@ def height_shift_km(target_id, star_dir, et, lon_deg, lat_deg, h_km, surface=Non
     h / tan(alt) horizontally towards the star's azimuth. The ground track's direction comes from the shadow axis's
     ground points at et -+ 30 s (Earth-fixed: the Earth's rotation turns it away from the plane's along-track
     direction); where the axis misses the Earth then, the horizontal part of the plane's across-track vector.
-    surface: the site's body (observer.Surface; default the Earth's WGS84)."""
+    surface: the site's body (observer.Surface; default the Earth's WGS84).
+
+    target_id: str (or int), the asteroid's SPICE name (number string aliased by kernels.body_alias)
+    star_dir: (3,) float, J2000 direction toward the star (corrected; any length)
+    et: float, ET (TDB seconds past J2000), the event
+    lon_deg, lat_deg: float, deg, the site (east +; geodetic on the Earth, planetocentric elsewhere)
+    h_km: float, km, the site's height above the ellipsoid
+    surface: observer.Surface (body ellipsoid: a, c km, frame, center); None = the Earth's WGS84
+    Returns: float km (+ = the A side), or None (star below 1 deg)
+    """
     surf = _surface(surface)
     a, c = surf.a, surf.c
     x_ax, y_ax, z_ax = plane_basis(star_dir)
@@ -238,7 +284,13 @@ def ground_scale(v_rel_xy, star_dir, up):
     """k = ground distance / plane distance for a site: n is the unit vector across the shadow's motion relative to
     the site (in the plane, from v_rel_xy = its (xi, eta) velocity; at the closest approach the site's offset is along
     n), u the site's vertical (J2000). A horizontal step across the ground track changes the plane offset by
-    sqrt(1 - (n . u)^2) per km. NaN when the star is too low (k above 60, below ~1 deg) or the shadow does not move."""
+    sqrt(1 - (n . u)^2) per km. NaN when the star is too low (k above 60, below ~1 deg) or the shadow does not move.
+
+    v_rel_xy: (2,) float, km/s, the shadow's (xi, eta) velocity relative to the site in the fundamental plane
+    star_dir: (3,) float, J2000 direction toward the star
+    up: (3,) float, J2000 vertical at the site (any length)
+    Returns: float k (>= 1), or NaN
+    """
     x_ax, y_ax, _ = plane_basis(star_dir)
     v = np.asarray(v_rel_xy, float)
     nv = float(np.hypot(*v))
@@ -255,7 +307,13 @@ def site_probability(miss_km, r_km, sigma1_km):
     """Chance (0-1) that the shadow covers a site miss_km from the predicted centre line. The shadow covers +/- r_km
     across the track; the path itself is uncertain across the track with a normal error of sigma1_km (1 sigma).
     Horizons' RSS value is the whole error ellipse, so using it across the track is on the safe side (the chance
-    is rather underestimated far from the path and overestimated near it). Without an uncertainty: 1 or 0."""
+    is rather underestimated far from the path and overestimated near it). Without an uncertainty: 1 or 0.
+
+    miss_km: float, km, the site's distance from the predicted center line (sign ignored)
+    r_km: float, km, the shadow's half width (radius)
+    sigma1_km: float or None, km, 1-sigma path uncertainty across the track
+    Returns: float, 0..1
+    """
     import math
     d, r = abs(float(miss_km)), float(r_km)
     if not sigma1_km or sigma1_km <= 0:
@@ -270,7 +328,12 @@ def path_error(target_id, utc_time):
     semi-axes (mas), pa_deg = position angle of its major axis, from north through east), the ellipse values None
     where Horizons gives none. None if Horizons has no covariance for the object or the query fails.
     Horizons' Theta is measured from the RA axis (east) towards north, so PA = 90 - Theta (as OccultWatcher shows it).
-    A busy Horizons (HTTP 503, e.g. several queries at once) is asked again up to 3 times after a short pause."""
+    A busy Horizons (HTTP 503, e.g. several queries at once) is asked again up to 3 times after a short pause.
+
+    target_id: str or int, the asteroid as Horizons knows it (number or designation)
+    utc_time: str, ISO UTC (or anything astropy Time takes)
+    Returns: dict(sigma3_km float km, smaa_mas, smia_mas float mas or None, pa_deg float deg or None) or None
+    """
     from astroquery.jplhorizons import Horizons
     from astropy.time import Time
     import time as _time
@@ -305,14 +368,28 @@ def path_error(target_id, utc_time):
 
 def path_sigma3_km(target_id, utc_time):
     """3-sigma plane-of-sky position uncertainty (RSS) from Horizons, converted to km at the asteroid; None if
-    Horizons has no covariance for the object or the query fails."""
+    Horizons has no covariance for the object or the query fails.
+
+    target_id: str or int, the asteroid as Horizons knows it
+    utc_time: str, ISO UTC
+    Returns: float km, or None
+    """
     e = path_error(target_id, utc_time)
     return e["sigma3_km"] if e else None
 
 
 def write_shadow_kml(paths, filename, title, observer=None, tick_every=10):
     """Write the lines from shadow_path() as KML. observer = (lon_deg, lat_deg) adds a pin.
-    Time ticks (UTC, centre-line duration) every tick_every points along the centre line."""
+    Time ticks (UTC, centre-line duration) every tick_every points along the centre line.
+
+    paths: dict of shadow_path (+ optional 'center_height_name', 'bodies' [(label, points)],
+        'pm_alts' [(label, points)])
+    filename: str, the KML file written
+    title: str, the document's name
+    observer: (lon_deg, lat_deg) floats or None
+    tick_every: int, a time pin every this many center-line points
+    Returns: str, filename
+    """
     def line(name, pts, color, width):
         if len(pts) < 2:
             return ""

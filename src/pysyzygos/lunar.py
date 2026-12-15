@@ -52,6 +52,11 @@ from pysyzygos.observer import Site as SiteObserver     # a site on the Earth (o
 
 # ----------------------------------------------------------------------------------------------- geometry
 def unit(v):
+    """Unit vector(s) of v along its last axis.
+
+    v: (3,) or (n, 3) array-like, any length
+    Returns: ndarray of the same shape, each vector of length 1
+    """
     v = np.asarray(v, float)
     return v / np.linalg.norm(v, axis=-1, keepdims=True)
 
@@ -59,19 +64,38 @@ def unit(v):
 # Math: MO.2 (slide MO): the line of sight's distance vector from the Moon's center.
 def limb_offset(M, s):
     """Perpendicular vector (km) from the line of sight toward the star s (unit) to the Moon's centre M (observer ->
-    Moon): its length is the distance of the star's ray from the Moon's centre; < radius = occulted."""
+    Moon): its length is the distance of the star's ray from the Moon's centre; < radius = occulted.
+
+    M: (3,) float, km, J2000 vector observer -> the Moon's center
+    s: (3,) float, J2000 unit vector toward the star
+    Returns: (3,) float, km, J2000: the part of M perpendicular to s (star's ray -> Moon's center)
+    """
     M = np.asarray(M, float)
     return M - np.dot(M, s) * s
 
 
 def miss_km(obs, et, s):
+    """Distance (km) of the star's ray from the Moon's center at et; inf when the Moon is on the far side of
+    the observer from the star.
+
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    et: float, ET (TDB seconds past J2000)
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    Returns: float, km
+    """
     M = obs.target(MOON, et)
     return float(np.linalg.norm(limb_offset(M, s))) if np.dot(M, s) > 0 else float("inf")
 
 
 def sky_axes(d, pole=None):
     """North and east unit vectors on the sky at the J2000 direction d (east = z x d, north = d x east); pole: another
-    north pole (J2000 unit vector; mars.py: Mars' own), default the celestial one."""
+    north pole (J2000 unit vector; mars.py: Mars' own), default the celestial one.
+
+    d: (3,) float, J2000 direction of the sky point (any length)
+    pole: (3,) float J2000 unit vector of the north pole to use, or None (the celestial pole, J2000 z)
+    Returns: (north, east): two (3,) float J2000 unit vectors, perpendicular to d
+    """
     d = unit(d)
     e = np.cross([0.0, 0.0, 1.0] if pole is None else pole, d)
     e = e / np.linalg.norm(e)
@@ -80,19 +104,35 @@ def sky_axes(d, pole=None):
 
 # Math: MO.5 (slide MO): position angle on the sky, north through east.
 def position_angle(d, p, pole=None):
-    """Position angle (deg, north through east) of the direction p seen from the sky direction d."""
+    """Position angle (deg, north through east) of the direction p seen from the sky direction d.
+
+    d: (3,) float, J2000 direction of the sky point the angle is measured at (the Moon's center)
+    p: (3,) float, J2000 vector of the direction on the sky (its part along d is ignored)
+    pole: as sky_axes (None: celestial north)
+    Returns: float, deg, 0..360
+    """
     n, e = sky_axes(d, pole)
     return math.degrees(math.atan2(float(np.dot(p, e)), float(np.dot(p, n)))) % 360.0
 
 
 def wrap180(a):
+    """The angle a wrapped to -180..180.
+
+    a: float or ndarray, deg
+    Returns: the same type, deg in [-180, 180)
+    """
     return (a + 180.0) % 360.0 - 180.0
 
 
 # Math: MO.6 (slide MO): the angle from the nearer cusp, + dark, - bright limb.
 def cusp_angle(pa, pa_bright):
     """(CA, cusp): the contact's angle from the nearer cusp (deg) and that cusp ('N' or 'S'). CA > 0 on the dark limb,
-    < 0 on the bright limb (Occult's sign). The cusps are at pa_bright +- 90."""
+    < 0 on the bright limb (Occult's sign). The cusps are at pa_bright +- 90.
+
+    pa: float, deg, position angle of the contact
+    pa_bright: float, deg, position angle of the bright limb's middle (toward the Sun)
+    Returns: (ca, cusp): float deg (-90..90), str 'N' or 'S'
+    """
     delta = wrap180(pa - pa_bright)
     ca = abs(delta) - 90.0
     cusps = ((pa_bright + 90.0) % 360.0, (pa_bright - 90.0) % 360.0)
@@ -103,13 +143,27 @@ def cusp_angle(pa, pa_bright):
 # ----------------------------------------------------------------------------------------------- scan
 # Math: MO.1, LT.1 (slides MO, LT): the Moon from the site, light time from the site (SiteObserver.target).
 def track(obs, et0, et1, step_s=STEP_S):
-    """Times and the Moon's vectors from the observer on the scan grid (one step beyond both ends)."""
+    """Times and the Moon's vectors from the observer on the scan grid (one step beyond both ends).
+
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    step_s: float, s, grid step (STEP_S)
+    Returns: (ets, M): (n,) float ET; (n, 3) float km, J2000 vectors observer -> Moon
+    """
     ets = np.arange(et0 - step_s, et1 + 2 * step_s, step_s)
     return ets, np.array([obs.target(MOON, t) for t in ets])
 
 
 def candidate_rows(cat, U, w_deg, gmax):
-    """Catalog row indices of the stars within w_deg of the Moon's path U (G <= gmax), plus the fast movers."""
+    """Catalog row indices of the stars within w_deg of the Moon's path U (G <= gmax), plus the fast movers.
+
+    cat: starcat.StarCatalog (local catalog, format 2: _path_rows, hpm_rows, core, frame)
+    U: (n, 3) float, J2000 unit vectors observer -> Moon on the scan grid (track's M normalized)
+    w_deg: float or (n,) float, deg, half width of the strip around the path
+    gmax: float, G mag, faintest star
+    Returns: (k,) int64, sorted catalog row indices
+    """
     idx = cat._path_rows(U, w_deg, gmax)
     if len(getattr(cat, "hpm_rows", [])):
         from pysyzygos.starcat import _mag
@@ -122,7 +176,15 @@ def candidate_rows(cat, U, w_deg, gmax):
 def approach(U, a_rad, S, step_s, rate_max):
     """Every pass of the Moon over each star: (star index, grid index of the pass's smallest separation) pairs where
     that separation is below the Moon's angular radius + half a step's motion. A star can be passed several times
-    in a long window (the Moon returns every ~27.3 days: the Pleiades ~13 times a year), each pass is a candidate."""
+    in a long window (the Moon returns every ~27.3 days: the Pleiades ~13 times a year), each pass is a candidate.
+
+    U: (n, 3) float, J2000 unit vectors observer -> Moon on the scan grid
+    a_rad: (n,) float, rad, the Moon's angular radius (candidate disk) at each grid point
+    S: (m, 3) float, J2000 unit vectors toward the stars (linear_place at the window's middle)
+    step_s: float, s, the grid step
+    rate_max: float, rad/s, the Moon's largest motion on the sky
+    Returns: (star_idx, grid_idx): two (k,) int arrays (indices into S and U), one pair per pass
+    """
     from scipy.spatial import cKDTree
     pad = 0.5 * step_s * rate_max
     lim = float(np.max(a_rad)) + pad
@@ -144,7 +206,15 @@ def approach(U, a_rad, S, step_s, rate_max):
 # ----------------------------------------------------------------------------------------------- exact solution
 # Math: CA.1 (slide CA): the closest approach, solved for the offset from the guess.
 def closest(obs, s, et_guess, half_s):
-    """(et, km): the closest approach of the star's ray to the Moon's centre near et_guess (+-half_s)."""
+    """(et, km): the closest approach of the star's ray to the Moon's centre near et_guess (+-half_s).
+
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    et_guess: float, ET (TDB seconds past J2000), the guess (scan grid point)
+    half_s: float, s, half width of the search interval
+    Returns: (et, km): float ET of the closest approach, float km distance of the ray from the Moon's center
+    """
     from scipy.optimize import minimize_scalar
     f = lambda x: miss_km(obs, et_guess + x, s)           # offset from et_guess: minimize_scalar's tolerance is relative
     res = minimize_scalar(f, bounds=(-half_s, half_s), method="bounded", options={"xatol": 1e-3})
@@ -153,7 +223,16 @@ def closest(obs, s, et_guess, half_s):
 
 # Math: MO.3 (slide MO): D and R where the distance equals the limb's radius.
 def contacts(obs, s, et_ca, d_min, radius_km):
-    """(et_d, et_r) where the ray's distance from the centre equals radius_km, or None (it stays outside)."""
+    """(et_d, et_r) where the ray's distance from the centre equals radius_km, or None (it stays outside).
+
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    et_ca: float, ET (TDB seconds past J2000) of the ray's closest approach to the Moon's center (closest)
+    d_min: float, km, that closest distance
+    radius_km: float, km, the limb sphere tested (LIMB_RADIUS_KM, or a bracket sphere of on_profile)
+    Returns: (et_d, et_r): two float ET (disappearance, reappearance), or None (d_min >= radius_km, or no crossing)
+    """
     from scipy.optimize import brentq
     if not d_min < radius_km:
         return None
@@ -178,7 +257,16 @@ def contacts(obs, s, et_ca, d_min, radius_km):
 
 def solve(obs, s, et_guess, half_s, radius_km=LIMB_RADIUS_KM):
     """Closest approach of the star's ray to the Moon's centre near et_guess (+-half_s), then D and R where it
-    equals the radius. dict(et_ca, miss_km[, et_d, et_r])."""
+    equals the radius. dict(et_ca, miss_km[, et_d, et_r]).
+
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    et_guess: float, ET (TDB seconds past J2000), the guess
+    half_s: float, s, half width of the search interval
+    radius_km: float, km, the limb sphere
+    Returns: dict(et_ca float ET, miss_km float km[, et_d, et_r float ET when occulted])
+    """
     et_ca, d_min = closest(obs, s, et_guess, half_s)
     out = dict(et_ca=et_ca, miss_km=d_min)
     c = contacts(obs, s, et_ca, d_min, radius_km)
@@ -194,7 +282,10 @@ LIMB_H_MIN_KM, LIMB_H_MAX_KM = -9.2, 10.9
 
 
 def limb_R0():
-    """LOLA's reference sphere (limb.R0_KM = MOON_RADIUS_KM)."""
+    """LOLA's reference sphere (limb.R0_KM = MOON_RADIUS_KM).
+
+    Returns: float, km
+    """
     return MOON_RADIUS_KM
 GRID_S = 1.0                  # exact Moon positions every second inside the bracket, interpolated to ...
 FINE_S = 0.25                 # ... this grid for the crossings (a graze's mountains are seconds apart)
@@ -204,7 +295,16 @@ FINE_S = 0.25                 # ... this grid for the crossings (a graze's mount
 def profile_crossings(spice, obs, s, t_lo, t_hi, H):
     """Every crossing of the LOLA limb by the star's ray between t_lo and t_hi: [dict(et, phase 'D' (outside ->
     behind) or 'R', limb_h_km)], sorted by time. The profile is computed once for the position angles the star
-    passes in the bracket (the Moon's libration changes in days, not seconds)."""
+    passes in the bracket (the Moon's libration changes in days, not seconds).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    t_lo, t_hi: float, ET (TDB seconds past J2000), the bracket
+    H: limb.Heights, the LOLA limb profile
+    Returns: list of dict(et float ET, phase 'D' or 'R', limb_h_km float km above limb.R0_KM), sorted by et
+    """
     from scipy.optimize import brentq
     from pysyzygos import limb
     if t_hi <= t_lo:
@@ -252,7 +352,18 @@ def profile_crossings(spice, obs, s, t_lo, t_hi, H):
 def on_profile(spice, obs, s, et_ca, d_min, H):
     """D and R on the limb profile: (D crossing, R crossing, all crossings, graze) or None (not occulted: the ray
     passes above every mountain). Brackets: between the outer and inner spheres' contacts; a graze (the inner sphere
-    not reached): the whole passage of the outer one."""
+    not reached): the whole passage of the outer one.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    et_ca: float, ET (TDB seconds past J2000) of the closest approach (closest)
+    d_min: float, km, the ray's closest distance from the Moon's center
+    H: limb.Heights, the LOLA limb profile
+    Returns: (d, r, xs, graze): d and r dicts of profile_crossings (first D, last R), xs all crossings (list),
+        graze bool; or None
+    """
     from pysyzygos import limb
     outer = contacts(obs, s, et_ca, d_min, limb.R0_KM + LIMB_H_MAX_KM)
     if outer is None:
@@ -271,7 +382,18 @@ def on_profile(spice, obs, s, et_ca, d_min, H):
 
 
 def contact(obs, spice, et, s, radius_km=LIMB_RADIUS_KM):
-    """The data of one contact (D or R) at et for the star direction s."""
+    """The data of one contact (D or R) at et for the star direction s.
+
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000) of the contact
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    radius_km: float, km, the limb radius (for the lit-limb test)
+    Returns: dict(pa deg, ca deg, cusp 'N'|'S', limb 'B' bright | 'D' dark, vn_kms float km/s (+ outward), alt, az deg
+        (the star's = the Moon's limb at the contact), sun_alt deg, elong deg (Moon-Sun), illum % lit,
+        dist_km float km observer -> Moon)
+    """
     M = obs.target(MOON, et)
     n = -limb_offset(M, s)                                # Moon centre -> the limb point under the star (sky plane)
     n /= np.linalg.norm(n)
@@ -295,7 +417,12 @@ def contact(obs, spice, et, s, radius_km=LIMB_RADIUS_KM):
 
 
 def waxing(spice, et):
-    """True while the Moon waxes (its ecliptic longitude minus the Sun's in 0..180)."""
+    """True while the Moon waxes (its ecliptic longitude minus the Sun's in 0..180).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: float, ET (TDB seconds past J2000)
+    Returns: bool (geocentric)
+    """
     m = np.asarray(spice.spkpos(MOON, et, "ECLIPJ2000", "CN", "EARTH")[0], float)
     s = np.asarray(spice.spkpos("SUN", et, "ECLIPJ2000", "CN", "EARTH")[0], float)
     return (math.degrees(math.atan2(m[1], m[0]) - math.atan2(s[1], s[0])) % 360.0) < 180.0
@@ -308,11 +435,22 @@ from pysyzygos.constants import HIP_MATCH_DMAG as MATCH_DMAG   # (constants.py)
 
 
 def _years(jyear, epoch):
+    """Years from epoch to jyear.
+
+    jyear: float, Julian year
+    epoch: float or (n,) float, Julian years (the stars' catalog epochs)
+    Returns: ndarray float, years
+    """
     return np.asarray(jyear - np.asarray(epoch, float), float)
 
 
 def linear_place(stars, jyear):
-    """(ra, dec) in deg at jyear by the proper motion only (scan and matching; place() is the exact one)."""
+    """(ra, dec) in deg at jyear by the proper motion only (scan and matching; place() is the exact one).
+
+    stars: pandas DataFrame with ra, dec (deg), pmra (mas/yr, times cos dec), pmdec (mas/yr), epoch_jyear
+    jyear: float, Julian year
+    Returns: (ra, dec): (n,) float deg (ra in 0..360)
+    """
     dt = _years(jyear, stars["epoch_jyear"].to_numpy(float))
     dec0 = stars["dec"].to_numpy(float)
     dec = dec0 + np.nan_to_num(stars["pmdec"].to_numpy(float)) * dt / 3.6e6
@@ -323,7 +461,12 @@ def linear_place(stars, jyear):
 
 def place(row, utc):
     """Exact (ra, dec) in deg at utc of a one-row frame: Gaia rows as the asteroid search (proper-motion bias,
-    radial velocities of fast stars), Hipparcos rows from their epoch."""
+    radial velocities of fast stars), Hipparcos rows from their epoch.
+
+    row: one-row pandas DataFrame of star_list (star_source picks the method)
+    utc: str, ISO UTC 'YYYY-MM-DDTHH:MM:SS[.fff]'
+    Returns: (ra, dec): float deg, ICRS barycentric direction at utc (before parallax and deflection)
+    """
     from pysyzygos import corridor, hipparcos
     r = row.iloc[0]
     if r["star_source"] == GAIA_SOURCE:
@@ -334,7 +477,11 @@ def place(row, utc):
 
 
 def star_bp_rp(r):
-    """BP-RP of a star of star_list (Gaia's extras columns; Hipparcos: from V-I), None if unknown (preview colour)."""
+    """BP-RP of a star of star_list (Gaia's extras columns; Hipparcos: from V-I), None if unknown (preview colour).
+
+    r: one row of star_list (pandas Series or dict)
+    Returns: float mag, or None
+    """
     def num(v):
         try:
             v = float(v)
@@ -349,7 +496,11 @@ def star_bp_rp(r):
 
 
 def star_name(r):
-    """'HIP 21421' for a star without a Gaia entry or with Hipparcos' astrometry, else its Gaia id (+ ' = HIP n')."""
+    """'HIP 21421' for a star without a Gaia entry or with Hipparcos' astrometry, else its Gaia id (+ ' = HIP n').
+
+    r: one row of star_list (source_id: negative = -HIP for Hipparcos-only stars; hip: 0 or the HIP number)
+    Returns: str
+    """
     if int(r["source_id"]) < 0:
         return f"HIP {int(r['hip'])}"
     hip = int(r["hip"] or 0)
@@ -360,7 +511,17 @@ def star_name(r):
 def star_list(cat, U, w_deg, gmax, jyear, home=".", log=print):
     """Stars near the Moon's path as one frame (Gaia rows and the Hipparcos stars Gaia lacks or measures worse):
     columns of StarCatalog.frame + epoch_jyear, hip, star_source, sigma_mas (1-sigma position error at jyear; NaN:
-    Gaia's own, tiny)."""
+    Gaia's own, tiny).
+
+    cat: starcat.StarCatalog (local catalog, format 2: _path_rows, hpm_rows, core, frame)
+    U: (n, 3) float, J2000 unit vectors observer -> Moon on the scan grid (track's M normalized)
+    w_deg: float, deg, half width of the strip around the path
+    gmax: float, G mag, faintest star
+    jyear: float, Julian year of the window's middle (sigma_mas, Hipparcos matching)
+    home: str, the data folder (hipparcos/)
+    log: callable(str), progress lines
+    Returns: pandas DataFrame, one row per star
+    """
     import pandas as pd
     from pysyzygos import corridor, gaia_local, hipparcos
     idx = candidate_rows(cat, U, w_deg, gmax)
@@ -429,7 +590,16 @@ COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "
 def graze_near(spice, obs, s, et_ca, reach_km):
     """The graze line nearest the site within reach_km (the star not covered at the site): dict(lat, lon, et,
     dist_km, bearing_deg, compass, side) of the nearest point of the smooth-limb limit line (graze.REF_RADIUS_KM), at
-    the site's height; None when none is within reach (or the line is not found)."""
+    the site's height; None when none is within reach (or the line is not found).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer.Site on the Earth (lat, lon deg, h_m m)
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    et_ca: float, ET (TDB seconds past J2000) of the closest approach at the site
+    reach_km: float, km, the farthest line kept
+    Returns: dict(lat, lon deg, et float ET, dist_km km, bearing_deg deg from the site (north 0, east 90), compass str
+        (16 points), side 'N'|'S' (which limit of the zone)) or None
+    """
     from pysyzygos import graze
     h = obs.h_m / 1000.0
     span = reach_km / graze.EARTH_KM_DEG + 0.5
@@ -463,7 +633,23 @@ def graze_near(spice, obs, s, et_ca, reach_km):
 
 def _graze_event(spice, obs, s, et_ca, d_min, row, ra, dec, corr, limits, reach_km, heights):
     """A graze-only event (the star not covered at the site, its limit line within reach): the contact data at the
-    line's nearest point (D = R = there, at the closest approach), or None."""
+    line's nearest point (D = R = there, at the closest approach), or None.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer.Site on the Earth
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    et_ca: float, ET (TDB seconds past J2000) of the closest approach at the site
+    d_min: float, km, the ray's closest distance from the Moon's center there
+    row: one-row pandas DataFrame of star_list (source_id, phot_g_mean_mag, star_kind, star_source, hip, sigma_mas, ...)
+    ra, dec: float, deg, the star's exact place (place)
+    corr: dict of astrometry.corrected_star_dir (parallax_mas, deflection_mas)
+    limits: dict of the Moon limits (DEFAULTS' keys, filled by limits_from_config): moon_gmax, moon_bright_gmax,
+        moon_min_alt, moon_max_sun_alt (deg), ...
+    reach_km: float, km, the farthest graze line kept
+    heights: limb.Heights (LOLA limb profile) or None (the mean-limb sphere LIMB_RADIUS_KM)
+    Returns: event dict as star_event's (graze_only True, graze_line = graze_near's dict, D and R the same
+        contact) or None
+    """
     from pysyzygos import graze
     if d_min - graze.REF_RADIUS_KM > reach_km:
         return None
@@ -492,7 +678,23 @@ def _graze_event(spice, obs, s, et_ca, d_min, row, ra, dec, corr, limits, reach_
 
 def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all=False, n_stars=None, heights=None,
            graze_reach_km=None):
-    """Occultations of catalog stars by the Moon for obs in [et0, et1]: list of event dicts (sorted by time)."""
+    """Occultations of catalog stars by the Moon for obs in [et0, et1]: list of event dicts (sorted by time).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    cat: starcat.StarCatalog (local catalog, format 2: _path_rows, hpm_rows, core, frame)
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    limits: dict of the Moon limits (DEFAULTS' keys, filled by limits_from_config): moon_gmax, moon_bright_gmax,
+        moon_min_alt, moon_max_sun_alt (deg), ...
+    step_s: float, s, the scan grid step
+    log: callable(str), progress lines
+    keep_all: bool, also events whose contacts cannot be observed
+    n_stars: list or None; the number of stars near the path is appended to it
+    heights: limb.Heights (LOLA limb profile) or None (the mean-limb sphere LIMB_RADIUS_KM)
+    graze_reach_km: float km or None; also graze lines within this distance of the site (graze_only events)
+    Returns: list of event dicts (star_event's or _graze_event's), sorted by the D time
+    """
     import pandas as pd
     from pysyzygos import astrometry, corridor
     from pysyzygos import limb as limb_mod
@@ -539,7 +741,26 @@ def search(spice, cat, obs, et0, et1, limits, step_s=STEP_S, log=print, keep_all
 
 def star_event(spice, obs, row, ra, dec, s, corr, et_ca, d_min, limits, heights=None, keep_all=False):
     """The occultation of one star (catalog row, corrected direction s) at obs near its closest approach et_ca, or None
-    (not covered, or neither contact observable unless keep_all)."""
+    (not covered, or neither contact observable unless keep_all).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer
+    row: one-row pandas DataFrame of star_list (source_id, phot_g_mean_mag, star_kind, star_source, hip, sigma_mas, ...)
+    ra, dec: float, deg, the star's exact place (place)
+    s: (3,) float, J2000 unit vector toward the star (its corrected direction: astrometry.corrected_star_dir)
+    corr: dict of astrometry.corrected_star_dir (parallax_mas, deflection_mas)
+    et_ca: float, ET (TDB seconds past J2000) of the closest approach (closest)
+    d_min: float, km, the ray's closest distance from the Moon's center
+    limits: dict of the Moon limits (DEFAULTS' keys, filled by limits_from_config): moon_gmax, moon_bright_gmax,
+        moon_min_alt, moon_max_sun_alt (deg), ...
+    heights: limb.Heights (LOLA limb profile) or None (the mean-limb sphere LIMB_RADIUS_KM)
+    keep_all: bool, keep it even if neither contact can be observed
+    Returns: dict(star int (source_id; -HIP), name, g, kind, star_source, hip, star_sigma_mas, ra, dec, bp_rp,
+        parallax_mas, corr_parallax_mas, corr_deflection_mas, et_ca, miss_km, limb_dist_km (km inside the mean limb),
+        waxing, profile (heights' name or ''), s (list of 3), graze bool, crossings [(phase, et, limb_h_km)],
+        D and R: contact()'s dict + et, utc, limb_h_km, sphere_et, visible) or None
+    """
     from pysyzygos import limb as limb_mod
     sphere = contacts(obs, s, et_ca, d_min, LIMB_RADIUS_KM)          # the mean limb
     prof = None
@@ -579,7 +800,14 @@ def star_event(spice, obs, row, ra, dec, s, corr, et_ca, d_min, limits, heights=
 
 
 def visible(ev, c, limits):
-    """Can this contact be observed: Moon high enough, Sun low enough, star bright enough for its limb."""
+    """Can this contact be observed: Moon high enough, Sun low enough, star bright enough for its limb.
+
+    ev: event dict (uses 'g', G mag)
+    c: contact dict (contact(): alt, sun_alt, limb)
+    limits: dict of the Moon limits (DEFAULTS' keys, filled by limits_from_config): moon_gmax, moon_bright_gmax,
+        moon_min_alt, moon_max_sun_alt (deg), ...
+    Returns: bool
+    """
     if c["alt"] < limits["moon_min_alt"] or c["sun_alt"] > limits["moon_max_sun_alt"]:
         return False
     return ev["g"] <= (limits["moon_bright_gmax"] if c["limb"] == "B" else limits["moon_gmax"])
@@ -590,7 +818,12 @@ COLUMNS = ["utc", "ph", "star", "name", "g", "graze", "limb", "pa", "ca", "alt",
 
 
 def rows(events, both=False):
-    """One row per visible contact (both: also the ones that cannot be observed), Occult's way: D and R apart."""
+    """One row per visible contact (both: also the ones that cannot be observed), Occult's way: D and R apart.
+
+    events: list of event dicts (search, moonbodies, eclipse, ...)
+    both: bool, also contacts that cannot be observed
+    Returns: list of dicts with the COLUMNS keys (str, float), sorted by utc
+    """
     out = []
     for e in events:
         for ph in (("D",) if e.get("graze_only") else ("D", "R")):
@@ -609,7 +842,13 @@ def rows(events, both=False):
 
 
 def body_text(e, ph):
-    """The other contact of a planet or moon beside its C1 (D) or C4 (R): 'C1, C2 20:20:41.6'."""
+    """The other contact of a planet or moon beside its C1 (D) or C4 (R): 'C1, C2 20:20:41.6'.
+
+    e: event dict with 'body' (moonbodies: c1..c4 as (et, utc) pairs, coverage, type, max_utc) and maybe 'eclipse'
+        or 'leclipse' (lunar eclipse: type, umag, times)
+    ph: 'D' or 'R'
+    Returns: str
+    """
     b = e["body"]
     if e.get("leclipse"):
         L = e["leclipse"]
@@ -624,6 +863,12 @@ def body_text(e, ph):
 
 
 def print_table(rs, out=sys.stdout):
+    """Print rows() as a fixed-width text table (the CLI's output).
+
+    rs: list of rows() dicts
+    out: file-like, default sys.stdout
+    Returns: None
+    """
     head = (f"{'UTC':23s} {'Ph':2s} {'Star':>32s} {'G':>5s} {'L':1s} {'PA':>6s} {'CA':>5s} {'Alt':>5s} {'Az':>5s} "
             f"{'Sun':>5s} {'Ill%':>5s} {'vn km/s':>8s} {'in km':>7s}  graze line / disk contacts")
     print(head, file=out)
@@ -640,12 +885,23 @@ LIST_EARTH, CSV_EARTH, HTML_EARTH = "moon_earth", "moon_earth_log.csv", "moon_ea
 
 
 def best_contact(ev):
-    """The contact the event is listed by: D if it can be observed (or neither can), else R."""
+    """The contact the event is listed by: D if it can be observed (or neither can), else R.
+
+    ev: event dict of search / star_event (or moonbodies/eclipse/transit events: 'body', 'eclipse', ...)
+    Returns: 'D' or 'R'
+    """
     return "D" if ev["D"]["visible"] or not ev["R"]["visible"] else "R"
 
 
 def record(ev, site_name, release):
-    """The results-database record of one occultation (flat, like a hit-log line; D and R also as contacts)."""
+    """The results-database record of one occultation (flat, like a hit-log line; D and R also as contacts).
+
+    ev: event dict of search / star_event (or moonbodies/eclipse/transit events: 'body', 'eclipse', ...)
+    site_name: str, the run's site (an event's own site_name wins: anywhere on Earth)
+    release: str, the star catalog's release ('Gaia DR3', 'Gaia DR4')
+    Returns: dict, flat record (target_id 'L:Moon', best_*, star_*, d_*/r_* contact fields, then body/eclipse/transit/
+        lunar-eclipse and anywhere-on-Earth fields when present)
+    """
     site_name = ev.get("site_name") or site_name         # (anywhere on Earth: the event's own point)
     ph = best_contact(ev)
     b = ev[ph]
@@ -702,6 +958,19 @@ def record(ev, site_name, release):
 
 
 def summary(C, lim, start, days, events, n_stars, warnings, t0, profile=""):
+    """The run summary of a Moon search (db runs table, report header).
+
+    C: the loaded config module (pysyzygos.config: map_dir, site_name, LAT, LON, moon_* keys, ...)
+    lim: dict, the limits used (limits_from_config)
+    start: str, window start (UTC, as given)
+    days: float, window length
+    events: list of event dicts
+    n_stars: int, stars near the Moon's path
+    warnings: list of str, run warnings
+    t0: float, time.time() at the start (total_s)
+    profile: str, the limb profile's name ('' = mean-limb sphere)
+    Returns: dict (kind 'moon', version, run_utc, window, limits, site, catalog, stars, warnings, total_s)
+    """
     s = C.site
     return dict(kind="moon", version=__version__, run_utc=time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
                 window_start=start, window_days=days, events=len(events),
@@ -713,14 +982,24 @@ def summary(C, lim, start, days, events, n_stars, warnings, t0, profile=""):
 
 
 def file_tag(ev):
-    """The star's (or planet's) part of a file name."""
+    """The star's (or planet's) part of a file name.
+
+    ev: event dict of search / star_event (or moonbodies/eclipse/transit events: 'body', 'eclipse', ...)
+    Returns: str (Gaia id, 'HIP<n>', a body's name, or 'lunar_eclipse')
+    """
     if ev.get("leclipse"):
         return "lunar_eclipse"
     return ev["name"] if ev.get("body") else ev["star"] if ev["star"] > 0 else f"HIP{ev['hip']}"
 
 
 def preview_stem(ev, phase, site_name):
-    """<map_stem>_<D|R>_<star> (several stars can be occulted in the same minute)."""
+    """<map_stem>_<D|R>_<star> (several stars can be occulted in the same minute).
+
+    ev: event dict of search / star_event (or moonbodies/eclipse/transit events: 'body', 'eclipse', ...)
+    phase: 'D' or 'R'
+    site_name: str
+    Returns: str, file name without folder and extension
+    """
     from pysyzygos import report
     star = file_tag(ev)
     return f"{report.map_stem(TARGET, ev[phase]['utc'], site_name)}_{phase}_{star}"
@@ -728,7 +1007,17 @@ def preview_stem(ev, phase, site_name):
 
 def write_previews(spice, obs, cat, events, heights, C):
     """The contact previews (moonpreview.py) of every observable D and R into C.map_dir; their paths go into the
-    events (ev[phase]['preview']). Returns the number written."""
+    events (ev[phase]['preview']). Returns the number written.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer (observer.Site on a body, or Centre/Space): obs.target(name, et) -> (3,) float km, J2000 vector
+        observer -> body, light time 'CN' from the observer (events with their own 'obs' use it)
+    cat: starcat.StarCatalog or None (field stars)
+    events: list of event dicts; ev[phase]['preview'] set in place
+    heights: limb.Heights (LOLA limb profile) or None (the mean-limb sphere LIMB_RADIUS_KM)
+    C: the loaded config module (pysyzygos.config: map_dir, site_name, LAT, LON, moon_* keys, ...)
+    Returns: int
+    """
     from pysyzygos import moonpreview, preview
     os.makedirs(C.map_dir, exist_ok=True)
     fov = preview.camera_fov_arcmin(C.camera_focal_mm, C.camera_sensor_mm)
@@ -773,7 +1062,13 @@ def write_previews(spice, obs, cat, events, heights, C):
 
 def write_maps(spice, events, C):
     """The visibility map (moonmap.py: KML of where on Earth the event is seen) of every observable event of a star
-    brighter than moon_map_gmax into C.map_dir; the path goes into ev['map_kml']. Returns the number written."""
+    brighter than moon_map_gmax into C.map_dir; the path goes into ev['map_kml']. Returns the number written.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    events: list of event dicts; ev['map_kml'], ev['global_utc'] (and path_type for eclipses) set in place
+    C: the loaded config module (pysyzygos.config: map_dir, site_name, LAT, LON, moon_* keys, ...)
+    Returns: int
+    """
     from pysyzygos import corridor, moonmap, report
     gmax = float(getattr(C, "moon_map_gmax", 6.0))
     grid = float(getattr(C, "moon_map_grid_deg", moonmap.GRID_DEG))
@@ -834,7 +1129,15 @@ def write_maps(spice, events, C):
 def _find_event(con, star_name, d_utc, lst=LIST, site=None):
     """(event id, record, run summary) of an event of the current Moon list by its star's name and D time (the
     newest such row: the one the report shows); site: only the rows of that site (the same event can be in the
-    list for several sites)."""
+    list for several sites).
+
+    con: sqlite3 connection of the results database (db.connect: rows by name)
+    star_name: str, the record's star_name (Gaia id text, 'HIP n', or a body's name)
+    d_utc: str, ISO UTC of D (graze-only events: best_utc); compared to the second
+    lst: str, results list name (LIST 'moon' or LIST_EARTH 'moon_earth')
+    site: str or None, only the rows of this site name (the same event can be listed for several sites)
+    Returns: (event id int, record dict, run summary dict); raises LookupError
+    """
     import json as _json
     from pysyzygos import db
     series = db.current_series(con, lst)
@@ -849,6 +1152,12 @@ def _find_event(con, star_name, d_utc, lst=LIST, site=None):
 
 
 def _star_dir(rec):
+    """The star's corrected J2000 direction of a record (star_dir), else from star_ra/star_dec (older
+    records: without the corrections).
+
+    rec: dict, a Moon record (star_dir: list of 3 or its JSON text)
+    Returns: (3,) float, J2000 unit vector
+    """
     from pysyzygos import corridor
     sd = rec.get("star_dir")
     if isinstance(sd, str):
@@ -865,7 +1174,18 @@ def _star_dir(rec):
 def graze_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=None):
     """The graze of one event of the current Moon list near the run's site, on request (the report's 'Graze…'):
     graze.analyse on the LOLA profile, the diagram (SVG) and the lines (KML) into C.map_dir, the record gets
-    graze_svg, graze_kml, graze_dist_km, graze_side, graze_band. Returns (svg path, kml stem)."""
+    graze_svg, graze_kml, graze_dist_km, graze_side, graze_band. Returns (svg path, kml stem).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    C: the loaded config module (pysyzygos.config: map_dir, site_name, LAT, LON, moon_* keys, ...)
+    star_name: str, the record's star_name (Gaia id text, 'HIP n', or a body's name)
+    d_utc: str, ISO UTC of D (graze-only events: best_utc); compared to the second
+    db_path: str, the results database
+    lst: str, results list name (LIST 'moon' or LIST_EARTH 'moon_earth')
+    csv_path: str, the list's CSV export, rewritten after the change
+    site: str or None, only the rows of this site name (the same event can be listed for several sites)
+    Returns: (svg path str, kml stem str); raises LookupError
+    """
     from pysyzygos import db, graze, limb, report
     if not limb.installed("."):
         raise LookupError("no lunar limb profile installed (System tab, or pysyzygos limb add)")
@@ -913,7 +1233,11 @@ def graze_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, sit
 
 
 def site_equipment(name):
-    """(aperture_cm, focal_mm) of the sites.py site of that name, or (None, None)."""
+    """(aperture_cm, focal_mm) of the sites.py site of that name, or (None, None).
+
+    name: str, site name in sites.py
+    Returns: (aperture_cm float or None, focal_mm float or None); focal_mm defaults to f/10
+    """
     try:
         from pysyzygos.sitesfile import load_sites
         s = load_sites()[0].get(name) or {}
@@ -927,7 +1251,18 @@ def site_equipment(name):
 def beads_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=None):
     """Baily's beads of one solar eclipse of the current Moon list at its run's site, on request (the report's 'Beads…'):
     beads.analyse on the LOLA profile, frames around the real C2 and C3 and (total eclipses) the exposure table for the
-    site's telescope; the record gets beads_svg, c2_real_utc, c3_real_utc. Returns the SVG's path."""
+    site's telescope; the record gets beads_svg, c2_real_utc, c3_real_utc. Returns the SVG's path.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    C: the loaded config module (pysyzygos.config: map_dir, site_name, LAT, LON, moon_* keys, ...)
+    star_name: str, the record's star_name (Gaia id text, 'HIP n', or a body's name)
+    d_utc: str, ISO UTC of D (graze-only events: best_utc); compared to the second
+    db_path: str, the results database
+    lst: str, results list name (LIST 'moon' or LIST_EARTH 'moon_earth')
+    csv_path: str, the list's CSV export, rewritten after the change
+    site: str or None, only the rows of this site name (the same event can be listed for several sites)
+    Returns: str, the SVG's path; raises LookupError
+    """
     from pysyzygos import beads, db, eclipse, limb, report
     if not limb.installed("."):
         raise LookupError("no lunar limb profile installed (System tab, or pysyzygos limb add)")
@@ -980,7 +1315,18 @@ def map_event(spice, C, star_name, d_utc, db_path, lst=LIST, csv_path=CSV, site=
     """The visibility map of one event of the current Moon list, on request (the report's 'Map…' button via the
     GUI): the event by its star's name and D time; the map from its record (star direction, time), the run's site
     as the pin; the record gets map_kml and the global times, the list is exported again. Returns the map's stem
-    (the report's map key) or raises LookupError."""
+    (the report's map key) or raises LookupError.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    C: the loaded config module (pysyzygos.config: map_dir, site_name, LAT, LON, moon_* keys, ...)
+    star_name: str, the record's star_name (Gaia id text, 'HIP n', or a body's name)
+    d_utc: str, ISO UTC of D (graze-only events: best_utc); compared to the second
+    db_path: str, the results database
+    lst: str, results list name (LIST 'moon' or LIST_EARTH 'moon_earth')
+    csv_path: str, the list's CSV export, rewritten after the change
+    site: str or None, only the rows of this site name (the same event can be listed for several sites)
+    Returns: str, the map's stem; raises LookupError
+    """
     from pysyzygos import corridor, db, moonmap, report
     con = db.connect(db_path)
     try:
@@ -1041,11 +1387,21 @@ KEEP_CARRY = ("map_kml", "global_start_utc", "global_end_utc", "graze_svg", "gra
 
 
 def _is_kept(rec):
+    """True if the record is starred (kept); also the CSV's text 'True'.
+
+    rec: dict, a Moon record
+    Returns: bool
+    """
     return str(rec.get("kept")).lower() == "true"
 
 
 def kept_events(con, lst=LIST):
-    """[(event id, run id, record)] of the kept (starred) events of the list's current series."""
+    """[(event id, run id, record)] of the kept (starred) events of the list's current series.
+
+    con: sqlite3 connection of the results database (db.connect: rows by name)
+    lst: str, results list name (LIST 'moon' or LIST_EARTH 'moon_earth')
+    Returns: list of (event id int, run id int, record dict)
+    """
     import json as _json
     from pysyzygos import db
     series = db.current_series(con, lst)
@@ -1060,7 +1416,12 @@ def kept_events(con, lst=LIST):
 
 def same_event(a, b, tol_s=KEEP_TOL_S):
     """The same lunar event: same star (or planet: those have no Gaia number, only the name), same site, best times
-    within tol_s."""
+    within tol_s.
+
+    a, b: dict, Moon records (star, star_name, site_name, best_et)
+    tol_s: float, s
+    Returns: bool
+    """
     try:
         dt = abs(float(a.get("best_et") or 0) - float(b.get("best_et") or 0))
     except (TypeError, ValueError):
@@ -1072,7 +1433,17 @@ def same_event(a, b, tol_s=KEEP_TOL_S):
 
 def set_kept(db_path, star_name, ref_utc, on=True, lst=LIST, csv_path=CSV, site=None):
     """Star (on) or unstar an event of the current Moon list (the report's ☆): kept events stay in the list when a
-    run starts a fresh one, until they are unstarred. Returns the record."""
+    run starts a fresh one, until they are unstarred. Returns the record.
+
+    db_path: str, the results database
+    star_name: str, the record's star_name
+    ref_utc: str, ISO UTC of D (graze-only events: best_utc)
+    on: bool, star (True) or unstar
+    lst: str, results list name (LIST 'moon' or LIST_EARTH 'moon_earth')
+    csv_path: str, the list's CSV export, rewritten after the change
+    site: str or None, only the rows of this site name (the same event can be listed for several sites)
+    Returns: dict, the record; raises LookupError
+    """
     from pysyzygos import db
     con = db.connect(db_path)
     try:
@@ -1092,7 +1463,14 @@ def set_kept(db_path, star_name, ref_utc, on=True, lst=LIST, csv_path=CSV, site=
 
 
 def _copy_event(con, eid, run_id, series):
-    """A copy of event eid (record, contacts) in another series, under its own run (site and summary kept)."""
+    """A copy of event eid (record, contacts) in another series, under its own run (site and summary kept).
+
+    con: sqlite3 connection of the results database (db.connect: rows by name)
+    eid: int, the event's id
+    run_id: int, the run the copy belongs to (the original's: site and summary kept)
+    series: int, the target series
+    Returns: None (not committed)
+    """
     row = con.execute("SELECT kind, target_id, best_utc, best_et, star, record FROM events WHERE id=?", (eid,)).fetchone()
     cur = con.execute("INSERT INTO events (run_id, series, kind, target_id, best_utc, best_et, star, record) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (run_id, series, *tuple(row)))
@@ -1103,7 +1481,17 @@ def _copy_event(con, eid, run_id, series):
 def save(events, sm, release, db_path, new_series=False, lst=LIST, csv_path=CSV):
     """The events into the results database (list lst) and its export csv_path (+ .runs.jsonl). Kept (starred)
     events stay: a new event that is a kept one again takes over the star and its on-request files (the old row
-    loses the star: the report shows the newer one); in a fresh list the kept ones not found again are copied over."""
+    loses the star: the report shows the newer one); in a fresh list the kept ones not found again are copied over.
+
+    events: list of event dicts
+    sm: dict, the run summary (summary(); its site name goes into the records)
+    release: str, the star catalog's release
+    db_path: str, the results database
+    new_series: bool, start a fresh list
+    lst: str, results list name
+    csv_path: str, the list's CSV export
+    Returns: None
+    """
     from pysyzygos import db
     con = db.connect(db_path)
     kept = kept_events(con, lst)
@@ -1139,6 +1527,12 @@ def save(events, sm, release, db_path, new_series=False, lst=LIST, csv_path=CSV)
 
 
 def limits_from_config(C):
+    """The Moon limits: DEFAULTS overridden by the config's moon_* keys; None filled from the site's
+    limits (MIN_STAR_ALT_SITE, MAX_SUN_ALT).
+
+    C: the loaded config module (pysyzygos.config: map_dir, site_name, LAT, LON, moon_* keys, ...)
+    Returns: dict (DEFAULTS' keys)
+    """
     lim = {k: getattr(C, k, v) for k, v in DEFAULTS.items()}
     if lim["moon_min_alt"] is None:
         lim["moon_min_alt"] = getattr(C, "MIN_STAR_ALT_SITE", C.MIN_STAR_ALT)
@@ -1148,6 +1542,11 @@ def limits_from_config(C):
 
 
 def main(argv=None):
+    """pysyzygos moon: the command line (see the module docstring and --help).
+
+    argv: list of str or None (sys.argv[1:])
+    Returns: int exit code (0 ok, 1 failed request, 2 refused)
+    """
     ap = argparse.ArgumentParser(prog="pysyzygos moon", description=__doc__.split("\n\n")[0])
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
     ap.add_argument("--start", help="window start, YYYY-MM-DD[THH:MM] UTC (default: now)")
