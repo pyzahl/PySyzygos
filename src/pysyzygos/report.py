@@ -81,6 +81,23 @@ def read_last_run(csv_path):
         return None
 
 
+def run_sites(csv_path):
+    """The sites of a list's runs (Automation, searches at several sites), from its <hits log>.runs.jsonl.
+
+    csv_path: str, the hits log
+    Returns: dict {site name: site dict of its last run (name, lat, lon, ele, body, aperture_cm, ...)}"""
+    out = {}
+    try:
+        with open(os.path.splitext(csv_path)[0] + ".runs.jsonl", encoding="utf-8") as f:
+            for ln in f:
+                s = (json.loads(ln).get("site") or {}) if ln.strip() else {}
+                if s.get("name"):
+                    out[s["name"]] = s
+    except (OSError, ValueError, AttributeError):
+        pass
+    return out
+
+
 def header_info(run, lat, lon):
     """(label, text) lines for the page header: site, equipment, limits, run statistics."""
     if not run:
@@ -1165,13 +1182,13 @@ function show(key,title){
   if(!window.L){box.innerHTML='<p style="margin:14px">The map library could not be loaded (offline?). Use the KML link instead.</p>';return;}
   if(!map){box.textContent='';                 /* only before the first map: later it would remove Leaflet's panes */
     map=L.map(box,{worldCopyJump:true});}
-  var tu=d.tiles||TILES;                       /* an event on Mars: its own tiles (a page can mix Earth and Mars) */
+  var tu=d.tiles||TILES;                       /* TILES: the Earth's; an event on Mars brings its own (mixed pages) */
   if(tu!==turl){if(tlayer)tlayer.remove();
     tlayer=L.tileLayer(tu,tu.indexOf('mars')>=0?{maxZoom:9,attribution:'Mars: OpenPlanetaryMap (CC BY)'}:
       {maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);turl=tu;}
   if(layer)layer.remove();
   layer=L.featureGroup().addTo(map);
-  var centre=null;obs=OBS0;
+  var centre=null;obs=d.othersite?null:OBS0;   /* OBS0: the last run's site, not another site's event */
   areas=L.featureGroup().addTo(layer);
   (d.polys||[]).forEach(function(p){
     L.polygon(p.pts,{color:p.color,weight:0,fillColor:p.color,fillOpacity:p.op}).bindTooltip(p.name,{sticky:true}).addTo(areas);
@@ -1290,8 +1307,8 @@ def map_cell(e):
     ks = fav + (f'<button class="mapbtn ksbtn" type="button" hidden data-ra="{e["ra"]:.7f}" data-dec="{e["dec"]:.7f}" '
           f'data-utc="{esc(e["utc"])}" data-fov="{e["fov"]:.3f}" {ks_site}{names}title="Point KStars at the star at the event '
           f'time, seen from the site (Linux, KStars running, report opened from the GUI)">KStars</button> '
-          if e.get("ra") is not None and e.get("dec") is not None else "")
-    if e.get("ra") is not None and e.get("dec") is not None:     # shown whenever the GUI serves the page (blind try)
+          if e.get("ra") is not None and e.get("dec") is not None and not off_earth(e) else "")
+    if e.get("ra") is not None and e.get("dec") is not None and not off_earth(e):     # (both stand on the Earth) shown whenever the GUI serves the page (blind try)
         ks += (f'<button class="mapbtn stbtn" type="button" hidden data-ra="{e["ra"]:.7f}" data-dec="{e["dec"]:.7f}" '
                f'data-utc="{esc(e["utc"])}" data-fov="{e["fov"]:.3f}" {ks_site}{names}title="Point Stellarium at the star at '
                f'the event time (Stellarium running with its Remote Control plugin on port 8090; report opened from '
@@ -2601,6 +2618,11 @@ def main(argv=None):
     else:
         events.sort(key=lambda e: e["when"])
 
+    sites = run_sites(a.csv)                             # each event its own site (planetarium, horizon, equipment)
+    last_site = ((read_last_run(a.csv) or {}).get("site") or {}).get("name") or ""
+    for e in events:
+        if not e.get("site") and e.get("site_name") in sites:
+            e["site"] = sites[e["site_name"]]
     paths = {}
     if fmt_name == "html" and not a.no_embed:
         for e in events:
@@ -2620,6 +2642,8 @@ def main(argv=None):
                     paths[key] = kml_to_data(e["kml_abs"])
                     if str((e.get("rec") or {}).get("site_body") or "") == "mars":   # its own tiles (MAP_JS)
                         paths[key]["tiles"] = U.URL_MARS_TILES
+                    if e.get("site_name") and e["site_name"] != last_site:
+                        paths[key]["othersite"] = True
                     e["pkey"] = key
                 except (ET.ParseError, ValueError, OSError) as ex:
                     print(f"could not read {e['kml_abs']} for the map ({ex}); the KML link is kept", file=sys.stderr)
@@ -2634,10 +2658,11 @@ def main(argv=None):
     if run and (run.get("kind") or "") not in ("moon", "transit") and body == "space":
         observer = f"observer in space: {(run.get('site') or {}).get('observer', '')}"
         lat = lon = None                                          # (no pin on a map)
-    elif body == "mars" and a.tile_url == U.URL_OSM_TILES:        # paths on Mars: a Mars basemap
-        a.tile_url = U.URL_MARS_TILES
     times_label = "times in UT"
-    if run and (run.get("site") or {}).get("body") == "mars":    # a site on Mars: Mars time only (mars.py)
+    on_mars = [str((e.get("rec") or {}).get("site_body") or "") == "mars" for e in events]
+    if run and run.get("kind") == "transit" and any(on_mars) and not all(on_mars):
+        times_label = "times in UT, on Mars in its local mean solar time (LMST)"
+    elif run and run.get("kind") == "transit" and (all(on_mars) if events else body == "mars"):   # Mars time (mars.py)
         times_label = "times in Mars local mean solar time (LMST)"
         sols = [int(float(e["rec"]["mars_sol_date"])) for e in events if str((e.get("rec") or {}).get("mars_sol_date")
                                                                              or "").strip() not in ("", "None")]
@@ -2645,6 +2670,12 @@ def main(argv=None):
     if run and run.get("site"):                                  # the run's site wins over the current config
         lat, lon = run["site"]["lat"], run["site"]["lon"]
         observer = f"site {run['site']['name']}"
+    names = sorted({e.get("site_name") for e in events if e.get("site_name")})
+    info = header_info(run, lat, lon)
+    if len(names) > 1:                                           # the header's lines are the last run's
+        observer = f"{len(names)} sites"
+        info = [("Sites", f"{', '.join(names)}. The lines below are those of the last run, at "
+                          f"{last_site or 'the last site'}")] + info
     layout = a.layout if a.layout != "auto" else ("bodies" if events and all(e.get("body") for e in events)
                                                      else "asteroids")
     if run and run.get("kind") in ("moon", "transit") or events and all(e["tid"] == "L:Moon" for e in events):
@@ -2658,7 +2689,7 @@ def main(argv=None):
                           "PySyzygos lunar occultations, anywhere on Earth" if layout == "moon" and (run or {}).get("scope") == "earth" else
                           "PySyzygos lunar occultations" if layout == "moon"
                           else "PySyzygos asteroid occultation events")
-    meta = dict(times=times_label, title=a.title, layout=layout, transits=(run or {}).get("kind") == "transit", span=span, sort=a.sort, sql=sql_note, info=header_info(run, lat, lon), observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
+    meta = dict(times=times_label, title=a.title, layout=layout, transits=(run or {}).get("kind") == "transit", span=span, sort=a.sort, sql=sql_note, info=info, observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
                 paths=paths, tiles=a.tile_url, obs=[lat, lon] if lat is not None and lon is not None else None,
                 site_name=((run or {}).get("site") or {}).get("name", ""),
                 equipment=(run or {}).get("site") or {},

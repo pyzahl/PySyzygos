@@ -6,6 +6,15 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- Results of several sites in one list (Automation): the page took the last run's site for every event. With a site on
+  Mars searched last, all events were drawn on a Mars map. Each event now has its own map and pin, and KStars,
+  Stellarium, the "clear of horizon" filter and the detection frames use its own site (before: the last run's, for any
+  list of several sites). No KStars or Stellarium buttons for events seen from Mars or space. The page header names all
+  sites. The predictions themselves were right.
+- Favorites, "Map of all": events on the Earth and on Mars together are refused with a message naming the ones on
+  Mars (before: all drawn on the Earth's map); only Mars' events are drawn on the Mars map.
+
 ## [1.10.6] "Beyond Horizons" - 2026-12-16
 
 ### Added

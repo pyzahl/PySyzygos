@@ -1134,6 +1134,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   gui_common.BUSY_CSS and ui.timer(1 s) -> `busy_tick` (body classes pyo-busy-proc/-fav via run_javascript only on a
   change). Stripes on a ::after overlay: Quasar's button background rule is !important inside a cascade layer and
   beats any page rule on the button itself.
+- Lists of several sites (Automation; fixed 2026-12-16: a Mars site searched last put every event on Mars): page-wide
+  defaults of the report stay the Earth's (`--tile-url`, MAP_JS TILES); per event paths[key]["tiles"] (Mars) and
+  "othersite" (no OBS0 pin), e["site"] from `report.run_sites` (the list's .runs.jsonl) for KStars/Stellarium (none off
+  the Earth), horizon filter, frames. Never use `read_last_run`'s site for an event. tests/test_report_sites.py.
 - report.dedupe (reruns: same tid, star, site_name, within 300 s; the later wins) also compares star_release
   (2026-12-03: a DR4 run added to a DR3 list hid the DR3 rows); `release_mark` (span.srel "DR4" after the magnitude,
   part of star_mark; exports.event_shown star_mag " DR4").

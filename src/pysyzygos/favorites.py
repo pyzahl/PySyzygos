@@ -582,7 +582,7 @@ GLANCE_COLORS = ("#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2
 
 def glance_data(folder=DIR, keys=None):
     """Paths of the favorites (those with event keys `keys` in that order, report.event_key; None: all, by time)
-    for the map: [dict(key, title, status, color, lines, sites)]."""
+    for the map: [dict(key, title, status, color, body ('earth' | 'mars'), lines, sites)]."""
     from pysyzygos import report as R
     items = load(folder)
     if keys is not None:
@@ -607,6 +607,7 @@ def glance_data(folder=DIR, keys=None):
         sites = [[p["lat"], p["lon"]] for p in d["pins"] if p["name"] == "Observer"]
         out.append(dict(key=e["key"], title=f"{name} · {str(r.get('best_utc', ''))[:16].replace('T', ' ')} UT",
                         status=e.get("status", ""), site=(e.get("site") or {}).get("name", ""), color=color,
+                        body=str(r.get("site_body") or "earth"),
                         lines=lines, sites=sites))
     return out
 
@@ -639,7 +640,7 @@ it; untick to hide it.</p></div><div id="map"></div></div>
 (function(){var D=JSON.parse(document.getElementById('glancedata').textContent),box=document.getElementById('map');
 if(!window.L){box.innerHTML='<p style="margin:14px">The map library could not be loaded (offline?).</p>';return;}
 var map=L.map(box,{worldCopyJump:true}),all=L.featureGroup().addTo(map),labels=[],showLab=true;
-L.tileLayer(__TILES__,{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+L.tileLayer(__TILES__,__TILEOPT__).addTo(map);
 var W={'Centre':3,'Shadow limit':1.5,'1-sigma':1.2},DASH={'1-sigma':'2 5'},seen={};
 function anchor(c,sites){if(!c)return null;if(!sites.length)return c[Math.floor(c.length/2)];var s=sites[0],b=null,bd=1e9;
  c.forEach(function(p){var d=Math.pow(p[0]-s[0],2)+Math.pow((p[1]-s[1])*Math.cos(s[0]*Math.PI/180),2);if(d<bd){bd=d;b=p;}});return b;}
@@ -673,16 +674,30 @@ fit();})();
 </script></body></html>"""
 
 
+class MixedBodies(ValueError):
+    """Events on the Earth and on Mars asked for on one map."""
+
+
 def write_glance(folder=DIR, keys=None, tiles=None):
     """favorites/glance.html: the favorites' paths (center line, shadow and 1-sigma limits, from each favorite's KML
     copy) on one map, each labeled with target and date, in its own color; the sites as pins. keys: the event keys
-    the favorites page shows (its filter and order), None = all. Returns (path, number of events drawn)."""
+    the favorites page shows (its filter and order), None = all. Returns (path, number of events drawn). One map shows one planet: MixedBodies for events on the Earth
+    and on Mars together; only Mars' ones: its map."""
     data = glance_data(folder, keys)
+    off = [x for x in data if x["body"] != "earth"]
+    if off and len({x["body"] for x in data}) > 1:
+        some = "; ".join(x["title"] for x in off[:5]) + (f"; and {len(off) - 5} more" if len(off) > 5 else "")
+        raise MixedBodies(f"Events on the Earth ({len(data) - len(off)}) and on {off[0]['body'].capitalize()} ({len(off)}) "
+                          f"cannot be drawn on one map. Show only one planet's with the filter bar (Site), then click "
+                          f"Map of all again. On {off[0]['body'].capitalize()}: {some}")
+    mars = bool(off)
     n_all = len(load(folder))
     sub = (f"{len(data)} of {n_all} favorites" + (" (as the table shows them)" if keys is not None else "")
            + f" · {datetime.now().strftime('%Y-%m-%d %H:%M')}")
     page = (GLANCE_HTML.replace("__CSS__", U.URL_LEAFLET_CSS).replace("__JS__", U.URL_LEAFLET_JS)
-            .replace("__TILES__", json.dumps(tiles or U.URL_OSM_TILES)).replace("__SUB__", sub)
+            .replace("__TILES__", json.dumps(tiles or (U.URL_MARS_TILES if mars else U.URL_OSM_TILES)))
+            .replace("__TILEOPT__", "{maxZoom:9,attribution:'Mars: OpenPlanetaryMap (CC BY)'}" if mars else
+                     "{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}").replace("__SUB__", sub)
             .replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("</", "<\\/")))
     os.makedirs(folder, exist_ok=True)
     out = os.path.join(folder, "glance.html")

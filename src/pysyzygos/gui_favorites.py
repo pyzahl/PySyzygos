@@ -252,7 +252,11 @@ def handlers(pg):
     async def fav_glance():
         """All favorites' paths on one map (favorites.write_glance), those the table shows, in a new tab."""
         keys = await pg.shown_keys(pg.f_frame)
-        _, n = await run.io_bound(favorites.write_glance, favorites.DIR, keys)
+        try:
+            _, n = await run.io_bound(favorites.write_glance, favorites.DIR, keys)
+        except favorites.MixedBodies as ex:                      # the Earth's and Mars' events: no common map
+            ui.notify(str(ex), type="warning", multi_line=True, timeout=15000)
+            return
         if not n:
             ui.notify("No favorite with a map (KML) to show" + (" among those shown" if keys is not None else ""),
                       type="warning")
