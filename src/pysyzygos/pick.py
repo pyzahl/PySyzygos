@@ -36,7 +36,11 @@ from pysyzygos.picks import GROUPS, GROUP_NAMES, SIGMA_WARNING, group_of, parse_
 # ---------------------------------------------------------------- SBDB
 
 def hms(seconds):
-    """Seconds as H:MM:SS (progress lines)."""
+    """Seconds as H:MM:SS (progress lines).
+
+    seconds: float, s
+    Returns: str
+    """
     s = int(max(seconds, 0))
     return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
 
@@ -46,7 +50,13 @@ WARNINGS = []    # automatic fallbacks of this pick (an older asteroid list): sa
 def fetch_sbdb(hmax, cache, max_age_s=None):
     """Bulk SBDB download of numbered asteroids with H < hmax (hmax None: all), full-precision elements. Cached (atomic
     write); reused while it covers hmax, has all SBDB_FIELDS in full precision and is younger than max_age_s (config
-    sbdb_max_age_days). Returns (fields, data, fetched)."""
+    sbdb_max_age_days). Returns (fields, data, fetched).
+
+    hmax: float or None, the H limit (None: all numbered)
+    cache: str, the cache JSON
+    max_age_s: float or None, s
+    Returns: (fields list of str, data list of rows, fetched str ISO)
+    """
     max_age_s = sbdb.max_age_s() if max_age_s is None else max_age_s
     want = math.inf if hmax is None else hmax
     stale = None                                                 # an expired cache: still usable without network
@@ -91,6 +101,12 @@ def fetch_sbdb(hmax, cache, max_age_s=None):
 
 
 def _write_cache(cache, blob):
+    """Write the SBDB list cache atomically (and keep the offline copy if switched on).
+
+    cache: str, the cache JSON
+    blob: dict(fields, data, fetched, hmax, ...)
+    Returns: None
+    """
     if not cache:
         return
     fd, tmp = tempfile.mkstemp(prefix="pysyzygos-", dir=os.path.dirname(os.path.abspath(cache)), suffix=".tmp")
@@ -100,6 +116,12 @@ def _write_cache(cache, blob):
 
 
 def to_float(x, default=float("nan")):
+    """float(x), or default for blanks and junk.
+
+    x: str or number or None
+    default: float
+    Returns: float
+    """
     try:
         return float(x)
     except (TypeError, ValueError):
@@ -109,7 +131,14 @@ def to_float(x, default=float("nan")):
 def build_rows(fields, data, hmax):
     """Asteroid dicts for the screen. Sizes follow pysyzygos.get_asteroid_size: measured diameter (upper bound +3 sigma,
     15 % if no sigma) or, from H, albedo 0.14 nominal and 0.05 upper bound. bin_km: for a binary whose bodies the
-    search takes separately (components.py), the moons' reach beyond the system point (screen margins)."""
+    search takes separately (components.py), the moons' reach beyond the system point (screen margins).
+
+    fields: list of str, the SBDB list's columns
+    data: list of rows (lists), the SBDB list
+    hmax: float or None, the H limit
+    Returns: list of dict (number, spkid, bin_km, name, H, G, D_km, D_max_km, D_est, cc, neo, cls, group, pha, sats,
+        a, e, i, om, w, ma, epoch; main adds sig1 from the sigma table)
+    """
     from pysyzygos import binaries, components
     rows, kn = [], components.known()
     for r in data:
@@ -143,12 +172,28 @@ _W = {}
 
 def site_obs_args(a, et0, et1):
     """The extra worker arguments of an observer off the Earth (site dict, window, cache), else none: the workers
-    then take the Earth site of lat/lon/ele as always."""
+    then take the Earth site of lat/lon/ele as always.
+
+    a: argparse.Namespace of main (site, catalog, limits, ...)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    Returns: tuple (site dict, et0, et1, cache dir) or ()
+    """
     s = getattr(a, "site_obs", None)
     return (s, et0, et1, getattr(a, "cache_obs", ".")) if s else ()
 
 
 def _init(folder, catalog_dir, cam_limit, lat, lon, ele, site=None, et0=None, et1=None, cache_dir="."):
+    """Worker start: chdir to the data folder, load SPICE kernels, open the bright-star index, make the site.
+
+    folder: str, the data folder
+    catalog_dir: str, the star catalog folder
+    cam_limit: float, G mag, the faintest star used
+    lat, lon: float, deg; ele: float, m (the Earth site)
+    site: dict or None, the sites.py entry off the Earth
+    et0, et1: float or None, ET, the window (spacecraft ephemeris)
+    cache_dir: str, the cache folder
+    Returns: None (sets _W)
+    """
     import spiceypy as spice
     from pysyzygos import screen as SC, gaia_local as L
     os.chdir(folder)
@@ -158,6 +203,11 @@ def _init(folder, catalog_dir, cam_limit, lat, lon, ele, site=None, et0=None, et
 
 
 def _screen_chunk(args):
+    """Worker task: screen.screen of one chunk of rows.
+
+    args: (rows list of dict, et0 ET, et1 ET, opt dict)
+    Returns: (events list of dict, number of rows)
+    """
     rows, et0, et1, opt = args
     return _W["SC"].screen(_W["spice"], rows, et0, et1, _W["site"], _W["index"], opt, chunk=max(len(rows), 1)), len(rows)
 
@@ -169,7 +219,10 @@ BLAS_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "VECL
 def single_thread_workers():
     """One BLAS thread per worker process: numpy's OpenBLAS otherwise starts one thread per CPU in every worker (4
     workers on 8 cores: 32 threads, each worker's own thread got ~40 % of a CPU). Set in the parent's environment
-    before the pool starts, so the spawned workers read it when they import numpy; a value the user set is kept."""
+    before the pool starts, so the spawned workers read it when they import numpy; a value the user set is kept.
+
+    Returns: None (sets BLAS_VARS and PYSYZYGOS_NUMBA in os.environ)
+    """
     for k in BLAS_VARS:
         os.environ.setdefault(k, "1")
     from pysyzygos import fastkernels as FK                 # the config's numba mode: workers do not load the config
@@ -190,7 +243,18 @@ def run_screen(rows, et0, et1, opt, site_args, workers, chunk=None, mp_start="sp
     SPICE(INVALIDRADIUS), corrupted DAF), more often the more workers run.
     Without chunk, chunk size and workers follow the free memory (the pre-screen's model): screen() holds ~12
     (n, T, 3) float64 arrays per chunk, so a fixed 2000 asteroids took ~8 GB per worker for 100 days (10-min steps)
-    and the system killed a worker (BrokenProcessPool)."""
+    and the system killed a worker (BrokenProcessPool).
+
+    rows: list of dict, asteroids of build_rows (number, name, H, G, D_km, D_max_km, a, e, i, om, w, ma, epoch, ...)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    opt: dict of screen limits (reach_km, min_alt, max_sun_alt, min_drop, cam_limit, aperture, frames, mag_adjust,
+        horizon, reach_sigma, ...)
+    site_args: tuple, _init's arguments after folder (catalog_dir, cam_limit, lat, lon, ele[, site, et0, et1, cache])
+    workers: int, worker processes
+    chunk: int or None, rows per task (None: from the free memory, prescreen.plan_chunks)
+    mp_start: str, multiprocessing start method ('spawn')
+    Returns: list of event dicts (screen.screen's)
+    """
     import multiprocessing
     from pysyzygos import gaia_local as L, prescreen as PS
     folder = HOME                                          # kernels and catalogs (workers start there)
@@ -223,7 +287,17 @@ def run_screen(rows, et0, et1, opt, site_args, workers, chunk=None, mp_start="sp
 def bright_events(spice, all_rows, done, et0, et1, opt, a):
     """The events of the bright-star add-on (brightstars.py: the stars Gaia lacks) for the asteroids that the pre-screen
     left out, because it was built without those stars: first the asteroids that come near one at all (two-body), then
-    the usual screen of those with the add-on's stars only."""
+    the usual screen of those with the add-on's stars only.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    all_rows: list of dict, every asteroid of the pick (build_rows)
+    done: set, numbers the pre-screen already screened with the add-on (left out)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    opt: dict of screen limits (reach_km, min_alt, max_sun_alt, min_drop, cam_limit, aperture, frames, mag_adjust,
+        horizon, reach_sigma, ...)
+    a: argparse.Namespace of main (site, catalog, limits, ...)
+    Returns: list of event dicts
+    """
     import numpy as np
     from pysyzygos import brightstars as B, starcat
     if not B.enabled() or not starcat.is_format2(a.catalog):
@@ -256,7 +330,13 @@ def bright_events(spice, all_rows, done, et0, et1, opt, a):
 
 # ---------------------------------------------------------------- output
 def write_targets(path, best, a):
-    """Write an importable module:  from targets import targets, target_names  (and pick_meta: site, window, settings)"""
+    """Write an importable module:  from targets import targets, target_names  (and pick_meta: site, window, settings)
+
+    path: str, the targets .py written
+    best: list of dict, one event per asteroid (the pick's top ones, ranked)
+    a: argparse.Namespace of main (site, catalog, limits, ...)
+    Returns: None
+    """
     now = dt.datetime.now(dt.timezone.utc)
     with open(path, "w", encoding="utf-8") as f:
         f.write(f"# generated by pysyzygos pick on {now:%Y-%m-%d %H:%M} UTC\n")
@@ -294,6 +374,11 @@ from pysyzygos.picks import SORT_KEYS, SORT_ASC                 # (shared with p
 
 
 def main(argv=None):
+    """CLI: pysyzygos pick (see --help): the screen of all asteroids for one site and window.
+
+    argv: list of str or None (sys.argv[1:])
+    Returns: int exit code (0 ok, 2 refused: pre-screen does not fit, site off the Earth for a pre-screen, ...)
+    """
     cfg = {}
     try:
         from pysyzygos import config as C, mars
@@ -608,7 +693,13 @@ def main(argv=None):
 
 def print_timing(T, prescreen, N=None):
     """One line: where the pick's time went (start-up = Python and imports, from when the command started), and the
-    step summary (steps.py: a table, and the line the GUI shows as the run summary). N: counts per step."""
+    step summary (steps.py: a table, and the line the GUI shows as the run summary). N: counts per step.
+
+    T: dict {step: time.time() at its end} (start, list, kernels, select, screen, output)
+    prescreen: str, the pre-screen choice (for the summary)
+    N: dict {step: count} or None
+    Returns: None
+    """
     T["output"] = time.time()
     t0 = float(os.environ.get("PYSYZYGOS_T0") or T["start"])
     d = lambda a, b: T[b] - T[a]

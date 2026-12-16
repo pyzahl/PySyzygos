@@ -30,7 +30,13 @@ from pysyzygos.constants import KM_PER_DEG as DEG_KM   # (constants.py)
 # ----------------------------------------------------------------------------------------------- contours
 def contours(f, lat, lon, level=0.0):
     """Iso-lines f = level on the grid f[i, j] at (lat[i], lon[j]) by marching squares: [[(lat, lon), ...], ...].
-    Cells with a NaN corner are skipped. Segments are joined into polylines (closed ones end at their start)."""
+    Cells with a NaN corner are skipped. Segments are joined into polylines (closed ones end at their start).
+
+    f: (I, J) float, the field (NaN allowed)
+    lat: (I,) float, deg; lon: (J,) float, deg (the grid's axes)
+    level: float
+    Returns: list of polylines, each a list of (lat, lon) floats deg
+    """
     f = np.asarray(f, float) - level
     a, b, c, d = f[:-1, :-1], f[:-1, 1:], f[1:, 1:], f[1:, :-1]         # corners: (i,j) (i,j+1) (i+1,j+1) (i+1,j)
     ok = np.isfinite(a) & np.isfinite(b) & np.isfinite(c) & np.isfinite(d)
@@ -96,7 +102,13 @@ def contours(f, lat, lon, level=0.0):
 
 
 def sample(f, lat, lon, pts):
-    """Bilinear values of the grid f at the (lat, lon) points (NaN outside or where a corner is NaN)."""
+    """Bilinear values of the grid f at the (lat, lon) points (NaN outside or where a corner is NaN).
+
+    f: (I, J) float, the field
+    lat: (I,) float, deg; lon: (J,) float, deg (the grid's axes)
+    pts: iterable of (lat, lon) floats, deg
+    Returns: (n,) float
+    """
     out = []
     for la, lo in pts:
         y = float(np.interp(la, lat, np.arange(len(lat))))
@@ -111,7 +123,11 @@ def sample(f, lat, lon, pts):
 
 # ----------------------------------------------------------------------------------------------- fields
 def _itrf_grid(lat, lon):
-    """WGS84 surface points (km) and their geodetic normals in ITRF for the grid (N = len(lat) x len(lon))."""
+    """WGS84 surface points (km) and their geodetic normals in ITRF for the grid (N = len(lat) x len(lon)).
+
+    lat: (I,) float, deg; lon: (J,) float, deg (the grid's axes)
+    Returns: (xyz (I*J, 3) float km, up (I*J, 3) float unit vectors), ITRF93
+    """
     from pysyzygos import earth
     la, lo = np.meshgrid(np.radians(lat), np.radians(lon), indexing="ij")
     e2 = earth.F * (2 - earth.F)
@@ -123,7 +139,11 @@ def _itrf_grid(lat, lon):
 
 # Math: MB.4 (slide MB): the covered part of the disk, for arrays.
 def covered(sep, m, r):
-    """moonbodies.coverage for arrays: the covered part of a disk of radius r behind one of radius m."""
+    """moonbodies.coverage for arrays: the covered part of a disk of radius r behind one of radius m.
+
+    sep, m, r: float ndarrays (broadcast), rad: separation, front and back disk radii
+    Returns: float ndarray, 0..1
+    """
     s = np.maximum(sep, 1e-12)
     a = np.arccos(np.clip((s * s + r * r - m * m) / (2 * s * r), -1, 1))
     b = np.arccos(np.clip((s * s + m * m - r * r) / (2 * s * m), -1, 1))
@@ -138,7 +158,19 @@ def fields(spice, s, et_ref, radius_km, grid_deg=GRID_DEG, step_s=TIME_STEP_S, b
     distance scaled so that radius_km is the first touch, and din_km < 0 where the disk is fully hidden;
     cover (eclipse.py): also cover (the largest covered part of the disk while it is up), vis (> 0 where any of the event
     is up) and et_max. dict(lat, lon, et (the event's span), and (lat x lon) arrays: occ, et_d, et_r, alt_d,
-    alt_r, alt_ca, sun_d, limb_d (+ bright, - dark), dmin_km)."""
+    alt_r, alt_ca, sun_d, limb_d (+ bright, - dark), dmin_km).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    s: (3,) float or None, J2000 unit vector toward the star (None with body)
+    et_ref: float, ET (TDB seconds past J2000) near the event
+    radius_km: float, km, the limb radius (LIMB_RADIUS_KM; eclipses: the Moon's outer radius)
+    grid_deg: float, deg, the grid step
+    step_s: float, s, the time grid
+    block: int, grid points per block (memory)
+    body: (SPICE name str, radius km float) or None
+    cover: bool, eclipse fields (cover, vis, et_max)
+    Returns: dict (as above, + global (start, end) ET or None) or None (the shadow misses the Earth)
+    """
     if body:
         target = lambda t: np.asarray(spice.spkpos(body[0], float(t), "J2000", "CN", "EARTH")[0], float)
         s = target(et_ref)
@@ -289,11 +321,24 @@ AREA = {"both": ("Visible: disappearance and reappearance", "80f16663"),     # K
 
 
 def _coords(line):
+    """KML coordinate text of a polyline of (lat, lon) points.
+
+    line: list of (lat, lon) floats, deg
+    Returns: str
+    """
     return " ".join(f"{lo:.4f},{la:.4f},0" for la, lo in line)
 
 
 def kml(F, title, spice=None, site=None, min_alt=0.0):
-    """KML text of the map: areas (polygons), lines, the site (pin 'Observer')."""
+    """KML text of the map: areas (polygons), lines, the site (pin 'Observer').
+
+    F: dict of fields()
+    title: str, the document's name
+    spice: the SPICE module or None (time labels)
+    site: dict(name, lat, lon) or None
+    min_alt: float, deg, the altitude of the visibility lines
+    Returns: str (KML)
+    """
     lat, lon = F["lat"], F["lon"]
     occ = F["occ"]
     lim = (F["radius_km"] - F["dmin_km"]) / DEG_KM                       # + inside the band, degrees-ish

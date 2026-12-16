@@ -52,6 +52,15 @@ ns.update(star_test=star_test,
           besselian_offsets=lambda et, sd, geo, t: (1.0, 2.0), get_asteroid_name=lambda t: "Test", horizons_up=lambda: True,
           path_sigma3_km=lambda t, utc: None, path_error=lambda t, utc: None, save_hit_sigmas=lambda pairs: None,
           cached_path_error=lambda t, utc: None, _sigma_warning=lambda perrs, why: None, LOCAL_ONLY=False)
+# the helpers search.py imports since its split (import-safe modules; the run state in searchstate.py): the test's
+# stand-ins above win
+from pysyzygos import searchstate as SS, targetorbits, targetinfo, pathsigma, searchstars, searchmaps
+SS.config, SS.EARTH, SS.CENTER = Cfg, False, "EARTH"
+for _m in (SS, targetorbits, targetinfo, pathsigma, searchstars, searchmaps):
+    for _k, _v in vars(_m).items():
+        if not _k.startswith("__") and _k not in ns and (callable(_v) or isinstance(_v, (dict, list))):
+            ns[_k] = _v
+ns.update(EARTH=False)                                     # (search.py sets it at start-up)
 exec(funcs, ns)
 ns.update(WARNINGS={}, NIMA_USED={}, DB=_con, RUN_ID=pysyzygos_db.start_run(_con, "corridor")[0])   # after the excerpt (it resets them)
 from pysyzygos import reach as pysyzygos_reach            # the reach from the n-sigma limit: defined above the excerpt

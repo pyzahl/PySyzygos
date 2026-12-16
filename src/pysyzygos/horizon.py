@@ -28,7 +28,11 @@ class HorizonError(ValueError):
 
 def parse(text):
     """{station name: [(az, alt), ...]} from a UserHorizon.txt text. Raises HorizonError with the line number when a
-    station's points break the format's rules."""
+    station's points break the format's rules.
+
+    text: str, a UserHorizon.txt text
+    Returns: dict {station name: list of (az, alt) floats deg}
+    """
     out, name, pts, start = {}, None, [], 0
     text = text.lstrip("\ufeff")                                 # byte-order mark (Windows editors, OccultWatcher)
     for k, raw in enumerate(text.splitlines(), 1):
@@ -54,7 +58,13 @@ def parse(text):
 
 def check(pts, name="", line=0):
     """The points if they follow the rules (0 first, 360 last, rising azimuths, at most two per azimuth, altitudes
-    0..90), else HorizonError."""
+    0..90), else HorizonError.
+
+    pts: list of (az, alt) floats, deg: one station's points (parse/check)
+    name: str, the station (for the message)
+    line: int, the file's line (for the message)
+    Returns: list of (az, alt) tuples; raises HorizonError
+    """
     where = f"station '{name}' (from line {line})" if name else "the horizon"
     if len(pts) < 2 or pts[0][0] != 0 or pts[-1][0] != 360:
         raise HorizonError(f"{where}: the first point must be at azimuth 0 and the last at 360")
@@ -71,23 +81,43 @@ def check(pts, name="", line=0):
 
 
 def to_text(name, pts):
-    """The station in the file format (for saving or for OccultWatcher)."""
+    """The station in the file format (for saving or for OccultWatcher).
+
+    name: str, the station
+    pts: list of (az, alt) floats, deg: one station's points (parse/check)
+    Returns: str
+    """
     return "Name = " + name + "\n" + "\n".join(f"{int(a)}, {int(h)}" for a, h in pts) + "\n"
 
 
 def allowance(margin_deg):
     """How far (deg) a star may be below the horizon line and still be used: a NEGATIVE margin (user, 2026-11-23:
-    the horizon is rough; -3 keeps stars up to 3 deg behind it, marked 'behind'), else 0."""
+    the horizon is rough; -3 keeps stars up to 3 deg behind it, marked 'behind'), else 0.
+
+    margin_deg: float or None, deg, the site's horizon_margin
+    Returns: float, deg (>= 0)
+    """
     return max(0.0, -float(margin_deg or 0.0))
 
 
 def limit(pts, az, margin_deg=15.0):
-    """Lowest usable star altitude (deg) at azimuth az: the horizon line, lowered by a negative margin."""
+    """Lowest usable star altitude (deg) at azimuth az: the horizon line, lowered by a negative margin.
+
+    pts: list of (az, alt) floats, deg: one station's points (parse/check)
+    az: float, deg, azimuth
+    margin_deg: float, deg, the site's horizon_margin
+    Returns: float, deg
+    """
     return altitude(pts, az) - allowance(margin_deg)
 
 
 def altitude(pts, az):
-    """Horizon altitude (deg) at azimuth az: straight lines between the points; at a vertical step the higher side."""
+    """Horizon altitude (deg) at azimuth az: straight lines between the points; at a vertical step the higher side.
+
+    pts: list of (az, alt) floats, deg: one station's points (parse/check)
+    az: float, deg, azimuth
+    Returns: float, deg
+    """
     az = float(az) % 360.0
     best = None
     for (a0, h0), (a1, h1) in zip(pts, pts[1:]):
@@ -98,6 +128,11 @@ def altitude(pts, az):
 
 
 def _sep(az1, alt1, az2, alt2):
+    """Angle (deg) between two directions given as azimuth and altitude.
+
+    az1, alt1, az2, alt2: float, deg
+    Returns: float, deg
+    """
     a1, h1, a2, h2 = (math.radians(x) for x in (az1, alt1, az2, alt2))
     c = math.sin(h1) * math.sin(h2) + math.cos(h1) * math.cos(h2) * math.cos(a1 - a2)
     return math.degrees(math.acos(max(-1.0, min(1.0, c))))
@@ -106,7 +141,13 @@ def _sep(az1, alt1, az2, alt2):
 def assess(pts, star_alt, star_az, margin_deg=15.0):
     """(flag, horizon altitude at the star's azimuth, angular distance to the horizon line in deg): flag 'behind'
     (below the line), 'near' (above it, but closer than margin_deg in any direction; never for a margin <= 0) or ''. Without a horizon
-    (pts empty): ('', None, None)."""
+    (pts empty): ('', None, None).
+
+    pts: list of (az, alt) floats, deg: one station's points (parse/check)
+    star_alt, star_az: float, deg, the star at the event
+    margin_deg: float, deg, the site's horizon_margin
+    Returns: (flag str, horizon altitude float deg or None, distance float deg or None)
+    """
     if not pts or star_alt is None or star_az is None:
         return "", None, None
     h = altitude(pts, star_az)
@@ -122,7 +163,13 @@ def assess(pts, star_alt, star_az, margin_deg=15.0):
 
 
 def svg(pts, width=360, height=90, star=None):
-    """A small profile of the horizon (azimuth 0..360 left to right, altitude 0..90 up), filled; star: (az, alt)."""
+    """A small profile of the horizon (azimuth 0..360 left to right, altitude 0..90 up), filled; star: (az, alt).
+
+    pts: list of (az, alt) floats, deg: one station's points (parse/check)
+    width, height: int, px
+    star: (az, alt) floats deg or None
+    Returns: str (SVG)
+    """
     sx, sy = width / 360.0, height / 90.0
     poly = " ".join(f"{a * sx:.1f},{height - h * sy:.1f}" for a, h in pts)
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">',

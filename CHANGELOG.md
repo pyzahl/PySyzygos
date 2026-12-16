@@ -6,6 +6,22 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.10.5] "Beyond Horizons" - 2026-12-15
+
+### Changed
+- Code structure: search.py split. It keeps the search itself (kernels, observer, the exact solver, handle_star, the
+  drivers, the run summary); its helpers moved, unchanged, into import-safe modules: `targetorbits` (JPL Horizons
+  orbit files, NIMA, a binary's bodies), `targetinfo` (names, sizes, orbit class, magnitude), `pathsigma` (path
+  uncertainty, reach from the n-sigma limit), `searchstars` (the windows mode's Gaia cone, the double-star and WDS/VSX
+  checks after a run), `searchmaps` (preview, globe, path arrays, a binary's other bodies' lines); the run state they
+  share in `searchstate`. Checked: every function identical, the reference searches (site, high site, anywhere on
+  Earth) give identical results and files.
+- Code documentation: every function of the search modules and of lunar, astrometry, paths, corridor, observer,
+  screen, eclipse, lunareclipse, moonbodies, beads, graze and mars lists its arguments (type, shape, units) and what it
+  returns.
+- Math slides' code references: CA.2 and OV.1-OV.3 point to search.handle_star (before: with_nss_sigma, the function
+  under its comment), the size formulas SZ.1-SZ.3 to targetinfo.get_asteroid_size.
+
 ## [1.10.4] "Beyond Horizons" - 2026-12-13
 
 ### Changed
@@ -2169,6 +2185,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.10.5]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.4]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.3]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.2]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main

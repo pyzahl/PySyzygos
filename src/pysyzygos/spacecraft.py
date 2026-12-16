@@ -51,7 +51,11 @@ from pysyzygos.constants import BODY_KERNEL_PAD_DAYS as PAD_DAYS, SPACE_LIMB_PAD
 
 
 def preset(site):
-    """(Horizons id, center id, step min, (elong min, max), name) of the site's spacecraft, or None (own orbit)."""
+    """(Horizons id, center id, step min, (elong min, max), name) of the site's spacecraft, or None (own orbit).
+
+    site: dict, a sites.py entry with body 'space' (spacecraft: preset name or Horizons id; or orbit dict)
+    Returns: (horizons_id str, center_id int, step_min int, (elong_min, elong_max) floats deg, name str) or None
+    """
     sc = str(site.get("spacecraft") or "").strip()
     if not sc:
         return None
@@ -63,6 +67,11 @@ def preset(site):
 
 
 def describe(site):
+    """A short text of the site's observer: the spacecraft and its Horizons id, or the own orbit.
+
+    site: dict, a sites.py entry with body 'space' (spacecraft: preset name or Horizons id; or orbit dict)
+    Returns: str
+    """
     p = preset(site)
     if p:
         return f"{p[4]} (Horizons {p[0]})"
@@ -72,7 +81,11 @@ def describe(site):
 
 
 def elong_limits(site):
-    """(min, max) Sun elongation (deg) for the site: its own keys, else the preset's, else 0..180."""
+    """(min, max) Sun elongation (deg) for the site: its own keys, else the preset's, else 0..180.
+
+    site: dict, a sites.py entry with body 'space' (spacecraft: preset name or Horizons id; or orbit dict)
+    Returns: (min, max) floats, deg
+    """
     p = preset(site)
     lo, hi = p[3] if p else (0.0, 180.0)
     return float(site.get("sun_elong_min", lo)), float(site.get("sun_elong_max", hi))
@@ -84,7 +97,11 @@ MONTHS = {m: i + 1 for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Ju
 
 
 def _date(text):
-    """'2026-Dec-07 00:01' or '2026-Nov-22' -> '2026-12-07T00:01:00' (None if not a date)."""
+    """'2026-Dec-07 00:01' or '2026-Nov-22' -> '2026-12-07T00:01:00' (None if not a date).
+
+    text: str
+    Returns: str ISO or None
+    """
     import re
     m = re.match(r"(\d{4})-([A-Z][a-z]{2})-(\d{1,2})(?:\s+(\d\d):(\d\d))?", text.strip())
     if not m or m[2] not in MONTHS:
@@ -95,7 +112,12 @@ def _date(text):
 def parse_record(text, fetched):
     """The trajectory part of a Horizons object record -> dict(kind, measured_to (ISO or None), source, files):
     kind 'tle' (two-line elements: measured to the fetch day, reliable days ahead), 'navigation' (a definitive or
-    fitted solution to measured_to, then prediction/plan), 'unknown' (the record does not say)."""
+    fitted solution to measured_to, then prediction/plan), 'unknown' (the record does not say).
+
+    text: str, Horizons' answer to the object record (OBJ_DATA)
+    fetched: str, ISO UTC of the request
+    Returns: dict(kind, measured_to, source, files)
+    """
     import re
     files = []
     for ln in text.splitlines():
@@ -120,7 +142,11 @@ def parse_record(text, fetched):
 
 
 def trajectory_info(naif):
-    """Horizons' object record of a spacecraft, parsed (parse_record); {} when Horizons cannot be asked."""
+    """Horizons' object record of a spacecraft, parsed (parse_record); {} when Horizons cannot be asked.
+
+    naif: str or int, the spacecraft's Horizons id
+    Returns: dict (parse_record's + fetched) or {}
+    """
     import datetime as dt
     import requests
     from pysyzygos import urls as U
@@ -136,7 +162,13 @@ def trajectory_info(naif):
 
 def quality(spice, info, et):
     """(kind, days beyond the measured part) of the observer's position at et: 'measured', 'prediction' (TLE or a
-    navigation prediction/plan), 'own' (an own orbit), 'unknown'."""
+    navigation prediction/plan), 'own' (an own orbit), 'unknown'.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    info: dict of trajectory_info / parse_record (kind, measured_to, source, files, fetched)
+    et: float, ET (TDB seconds past J2000)
+    Returns: (kind str, days ahead float or None)
+    """
     if not info:
         return "unknown", None
     if info.get("kind") == "own":
@@ -149,7 +181,14 @@ def quality(spice, info, et):
 
 
 def describe_quality(name, info, kind, ahead):
-    """One line for the run's Warnings (None when measured or an own orbit)."""
+    """One line for the run's Warnings (None when measured or an own orbit).
+
+    name: str, the observer's name
+    info: dict of trajectory_info / parse_record (kind, measured_to, source, files, fetched)
+    kind: str, quality()'s kind
+    ahead: float or None, days beyond the measured part
+    Returns: str or None
+    """
     if kind in ("measured", "own"):
         return None
     if kind == "unknown":
@@ -163,6 +202,17 @@ def describe_quality(name, info, kind, ahead):
 
 
 def _write_spk(spice, path, naif, center, ets, states, title):
+    """Write states as a type-13 (Hermite) SPK.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    path: str, the .bsp written (replaced)
+    naif: int, the body id written
+    center: int, the center's NAIF id
+    ets: (n,) float, ET, increasing
+    states: (n, 6) float, km and km/s, J2000 relative to center
+    title: str, the file's internal name
+    Returns: None
+    """
     fd, tmp = tempfile.mkstemp(prefix="pysyzygos-", dir=os.path.dirname(path) or ".", suffix=".bsp")
     os.close(fd)
     os.remove(tmp)                                                   # spkopn wants a new file
@@ -174,7 +224,15 @@ def _write_spk(spice, path, naif, center, ets, states, title):
 
 
 def _horizons(naif, center, et0, et1, step_min, spice):
-    """(ets, states) from Horizons in pieces below HORIZONS_MAX_ROWS."""
+    """(ets, states) from Horizons in pieces below HORIZONS_MAX_ROWS.
+
+    naif: str or int, the spacecraft's Horizons id
+    center: int, the center's NAIF id (399 Earth, 10 Sun)
+    et0, et1: float, ET (TDB seconds past J2000), the span
+    step_min: int, minutes between states
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    Returns: (ets (n,) float ET, states (n, 6) float km, km/s)
+    """
     from pysyzygos import bodies
     span = HORIZONS_MAX_ROWS * step_min * 60.0
     ets, sts = [], []
@@ -192,7 +250,14 @@ def _horizons(naif, center, et0, et1, step_min, spice):
 
 # Math: SC.1 (slide SC): an own orbit, two-body around the center (prop2b) or a straight line.
 def own_states(spice, orbit, ets):
-    """J2000 states (km, km/s) relative to the orbit's center at the times ets."""
+    """J2000 states (km, km/s) relative to the orbit's center at the times ets.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    orbit: dict(center SPICE name, epoch ISO UTC, r_km [x, y, z] km, v_kms [vx, vy, vz] km/s (J2000), propagate
+        'two-body' | 'linear'[, gm_km3_s2])
+    ets: (n,) float, ET
+    Returns: (n, 6) float, km and km/s
+    """
     t0 = spice.str2et(str(orbit["epoch"]).replace("T", " ") + " UTC")
     s0 = np.array(list(orbit["r_km"]) + list(orbit["v_kms"]), float)
     if str(orbit.get("propagate", "two-body")).lower() == "linear":
@@ -211,7 +276,14 @@ LAST = {}                                 # the last load: info (trajectory reco
 
 def _stale(spice, path, info, t1):
     """A cached Horizons ephemeris to fetch again: older than OBSERVER_MAX_AGE_DAYS and the window reaches beyond
-    the measured part (the prediction may have changed), or no record of how far it is measured."""
+    the measured part (the prediction may have changed), or no record of how far it is measured.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    path: str, the cached ephemeris
+    info: dict of trajectory_info / parse_record (kind, measured_to, source, files, fetched) (or {})
+    t1: float, ET (TDB seconds past J2000), the window's end
+    Returns: bool
+    """
     import time
     from pysyzygos.constants import OBSERVER_MAX_AGE_DAYS
     if (time.time() - os.path.getmtime(path)) / 86400.0 < OBSERVER_MAX_AGE_DAYS:
@@ -222,7 +294,16 @@ def _stale(spice, path, info, t1):
 
 def load(spice, site, et0, et1, cache_dir, log=print, fetch=True):
     """Build (cached) and load the observer's SPK for [et0, et1] +/- PAD_DAYS; returns its SPICE name (alias).
-    fetch False (offline): a cached file of any age, never Horizons. LAST: its trajectory record (quality)."""
+    fetch False (offline): a cached file of any age, never Horizons. LAST: its trajectory record (quality).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    site: dict, a sites.py entry with body 'space' (spacecraft: preset name or Horizons id; or orbit dict)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    cache_dir: str, the cache folder
+    log: callable(str), progress lines
+    fetch: bool, may ask JPL Horizons
+    Returns: str, the SPICE name (alias 'OBSERVER <NAME>'); raises when no ephemeris can be had
+    """
     import json
     from pysyzygos import kernels as K
     t0, t1 = et0 - PAD_DAYS * 86400.0, et1 + PAD_DAYS * 86400.0
@@ -272,7 +353,11 @@ def load(spice, site, et0, et1, cache_dir, log=print, fetch=True):
 
 
 def center_body(site):
-    """SPICE name of the body the observer is near (blocks the view): the preset's/orbit's center."""
+    """SPICE name of the body the observer is near (blocks the view): the preset's/orbit's center.
+
+    site: dict, a sites.py entry with body 'space' (spacecraft: preset name or Horizons id; or orbit dict)
+    Returns: str, SPICE name
+    """
     p = preset(site)
     if p:
         return {399: "EARTH", 10: "SUN"}.get(p[1], "EARTH")

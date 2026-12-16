@@ -26,11 +26,23 @@ INDEX_MAX_AGE_S = 86400.0
 
 
 def _get(url, timeout=60):
+    """Download a NIMA page or file (bytes).
+
+    url: str
+    timeout: float, s
+    Returns: bytes
+    """
     with net.urlopen(url, timeout=timeout) as r:
         return r.read()
 
 
 def _write_json(path, data):
+    """Write JSON atomically (temp file + os.replace).
+
+    path: str
+    data: JSON-serializable
+    Returns: None
+    """
     tmp = f"{path}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh)
@@ -39,7 +51,12 @@ def _write_json(path, data):
 
 def target_key(label, name):
     """Our target id of a NIMA entry: the number of '(50000) Quaoar', else the designation ('1996RR20' -> '1996 RR20');
-    None for planets' satellites and the like (no minor-planet id)."""
+    None for planets' satellites and the like (no minor-planet id).
+
+    label: str, the entry's label ('(50000) Quaoar', '1996RR20', ...)
+    name: str, its name
+    Returns: str or None
+    """
     m = re.match(r"\((\d+)\)", label.strip())
     if m:
         return m.group(1)
@@ -49,7 +66,11 @@ def target_key(label, name):
 
 def parse_index(page):
     """{target id: entry} from the NIMA page's table (var Mtable = [[page id, name, label, version, updated y, m0, d,
-    last observation y, m0, d, a, H], ...]; months from 0, as JavaScript's Date)."""
+    last observation y, m0, d, a, H], ...]; months from 0, as JavaScript's Date).
+
+    page: str, the NIMA index page's HTML
+    Returns: dict {target id: dict(page, name, label, version, updated, last_obs, a, H)}
+    """
     i = page.index("var Mtable = ") + len("var Mtable = ")
     rows = json.loads(page[i:page.index(";", i)])
     out = {}
@@ -64,7 +85,13 @@ def parse_index(page):
 
 def index(cache_dir, max_age_s=INDEX_MAX_AGE_S, fetch=None):
     """The NIMA objects ({target id: entry}), from the cache when younger than max_age_s, else the page (an old cache
-    when the page does not answer; {} without either). fetch(url) -> bytes stands in for the download (tests)."""
+    when the page does not answer; {} without either). fetch(url) -> bytes stands in for the download (tests).
+
+    cache_dir: str, the cache folder
+    max_age_s: float, s
+    fetch: callable(url) -> bytes, or None (download)
+    Returns: dict {target id: entry dict}
+    """
     path = os.path.join(cache_dir, INDEX_FILE)
     old = None
     try:
@@ -86,7 +113,11 @@ def index(cache_dir, max_age_s=INDEX_MAX_AGE_S, fetch=None):
 
 def parse_details(page):
     """bsp path, version, last observation, number of observations, RMS and the sigma table [(YYYY-MM, s_ra, s_dec)]
-    (arcsec, 1 sigma) of a NIMA object page."""
+    (arcsec, 1 sigma) of a NIMA object page.
+
+    page: str, an object page's HTML
+    Returns: dict(bsp, version, last_obs, n_obs, rms, sigma [(YYYY-MM, s_ra, s_dec)])
+    """
     bsp = re.search(r"data/nima/[^\"']+\.bsp", page)
     txt = _html.unescape(re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", re.sub(r"<script.*?</script>", "", page,
                                                                             flags=re.S))))
@@ -99,7 +130,13 @@ def parse_details(page):
 
 
 def details(entry, cache_dir, fetch=None):
-    """parse_details of the entry's page, cached in the index file per page and version."""
+    """parse_details of the entry's page, cached in the index file per page and version.
+
+    entry: dict, the index entry
+    cache_dir: str, the cache folder
+    fetch: callable(url) -> bytes, or None (download)
+    Returns: dict of parse_details
+    """
     path = os.path.join(cache_dir, INDEX_FILE)
     key = f"{entry['page']}:v{entry['version']}"
     try:
@@ -116,7 +153,15 @@ def details(entry, cache_dir, fetch=None):
 
 
 def kernel(key, entry, det, cache_dir, fetch=None):
-    """Path of the .bsp of target key (entry, details) in cache_dir, downloaded once per version."""
+    """Path of the .bsp of target key (entry, details) in cache_dir, downloaded once per version.
+
+    key: str, our target id
+    entry: dict, the index entry
+    det: dict of details (bsp, version, last_obs, n_obs, rms, sigma table)
+    cache_dir: str, the cache folder
+    fetch: callable(url) -> bytes, or None (download)
+    Returns: str, path
+    """
     path = os.path.join(cache_dir, f"PySyzygos_nima_{key.replace(' ', '_')}_v{entry['version']}.bsp")
     if not os.path.isfile(path):
         blob = (fetch or _get)(U.URL_NIMA_BASE + det["bsp"])
@@ -129,7 +174,11 @@ def kernel(key, entry, det, cache_dir, fetch=None):
 
 def jpl_last_obs(phys):
     """The last observation date of JPL's orbit solution from the SBDB cache entry's phys ('orbit' ref: '... to
-    YYYY-MM-DD'), or None."""
+    YYYY-MM-DD'), or None.
+
+    phys: dict or None, the SBDB cache entry's phys (with 'orbit')
+    Returns: str 'YYYY-MM-DD' or None
+    """
     ref = ((phys or {}).get("orbit") or {}).get("ref") or ""
     m = re.search(r"to (\d{4}-\d\d-\d\d)", ref)
     return m.group(1) if m else None
@@ -137,7 +186,13 @@ def jpl_last_obs(phys):
 
 def choose(mode, nima_last, jpl_last):
     """(use NIMA?, reason) for one target. auto: the orbit with the newer last observation; on the same date NIMA (it
-    also fits occultation positions and unpublished astrometry); JPL's date unknown: NIMA."""
+    also fits occultation positions and unpublished astrometry); JPL's date unknown: NIMA.
+
+    mode: str, 'off', 'auto' or 'always'
+    nima_last: str or None, 'YYYY-MM-DD'
+    jpl_last: str or None, 'YYYY-MM-DD'
+    Returns: (use bool, reason str)
+    """
     if mode == "always":
         return True, "NIMA always"
     if mode != "auto" or not nima_last:
@@ -151,7 +206,12 @@ def choose(mode, nima_last, jpl_last):
 
 def sigma_arcsec(det, utc):
     """NIMA's 1-sigma uncertainty (RA*cos dec, dec) in arcsec at utc ('YYYY-MM...'): linear in the page's table
-    (half-year steps), the nearest end outside it; None without a table."""
+    (half-year steps), the nearest end outside it; None without a table.
+
+    det: dict of details (bsp, version, last_obs, n_obs, rms, sigma table)
+    utc: str, ISO UTC
+    Returns: (s_ra, s_dec) floats arcsec, or None
+    """
     tab = det.get("sigma") or []
     if not tab:
         return None
@@ -170,7 +230,13 @@ def sigma_arcsec(det, utc):
 
 def path_error(det, utc, delta_km):
     """paths.path_error's dict from NIMA's sigma table: sigma3_km (3 x the RSS, as Horizons' RSS column), the 1-sigma
-    ellipse (axes along RA and dec, PA 90 when RA's is the larger)."""
+    ellipse (axes along RA and dec, PA 90 when RA's is the larger).
+
+    det: dict of details (bsp, version, last_obs, n_obs, rms, sigma table)
+    utc: str, ISO UTC
+    delta_km: float, km, the target's distance
+    Returns: dict(sigma3_km, smaa_mas, smia_mas, pa_deg) or None
+    """
     s = sigma_arcsec(det, utc)
     if s is None:
         return None
@@ -184,7 +250,18 @@ def shift_components(spice, body_naifs, primary_naif, nima_naif, et0, et1, cache
     """A binary's bodies moved with NIMA: each body's JPL state plus (NIMA - JPL primary), as type-13 SPKs under the
     bodies' own ids, loaded after the JPL ones (so they win). NIMA fits the light of the system, which the primary
     dominates: the primary takes NIMA's position and each satellite keeps its JPL offset from it. All states are
-    taken before any file is loaded (a loaded primary would change the satellites' offsets). Returns the paths."""
+    taken before any file is loaded (a loaded primary would change the satellites' offsets). Returns the paths.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    body_naifs: list of int, the bodies' NAIF ids
+    primary_naif: int, the primary's
+    nima_naif: int, the system's id in NIMA's file (JPL's 20000000 + n)
+    et0, et1: float, ET (TDB seconds past J2000), the span
+    cache_dir: str, the cache folder
+    tag: str, NIMA's version (file names)
+    step_s: float, s, state spacing
+    Returns: list of str, the SPK paths written and loaded
+    """
     import numpy as np
     ets = np.arange(et0, et1 + step_s, step_s)
     paths = {b: os.path.join(cache_dir, f"PySyzygos_nima_component_{b}_{tag}_{int(et0)}_{int(et1)}.bsp")

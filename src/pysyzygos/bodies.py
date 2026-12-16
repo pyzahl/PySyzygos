@@ -36,7 +36,10 @@ SIZE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "mo
 
 
 def _measured():
-    """naif -> measured size entry (data/moon_sizes.json: d_km, d_sigma_km, h, ref -> 'src' the reference text)."""
+    """naif -> measured size entry (data/moon_sizes.json: d_km, d_sigma_km, h, ref -> 'src' the reference text).
+
+    Returns: dict {naif int: dict(d_km, d_sigma_km, h, ref, src)} ({} without the file)
+    """
     try:
         with open(SIZE_FILE, encoding="utf-8") as f:
             d = json.load(f)
@@ -51,7 +54,12 @@ MEASURED = _measured()
 
 def _sigma3(kind, radius_km):
     """Rough 3-sigma path uncertainty (km): planets 50, large moons 15, mid-size 50, small 200 (Horizons gives none
-    for natural satellites; the small irregular moons' orbits are much less certain)."""
+    for natural satellites; the small irregular moons' orbits are much less certain).
+
+    kind: str, 'planet', 'dwarf' or 'moon'
+    radius_km: float or None, km
+    Returns: float, km
+    """
     if kind in ("planet", "dwarf"):
         return 50.0
     r = radius_km or 0.0
@@ -60,7 +68,10 @@ def _sigma3(kind, radius_km):
 
 def _registry():
     """name (lower case) -> entry: the planets, then every satellite of data/satellites.json (built from JPL
-    Horizons: `python -m pysyzygos.bodies build`); the Galilean moons also without that file."""
+    Horizons: `python -m pysyzygos.bodies build`); the Galilean moons also without that file.
+
+    Returns: dict {lower-case name: entry dict (prefix, name, naif, center, kind, group, radius_km, h, v10, beta, ...)}
+    """
     reg = {}
     for name, p in PLANETS.items():
         reg[name] = dict(p, name=name.capitalize(), prefix="P", group=name, radius_km=None, h=None,
@@ -94,7 +105,10 @@ REGISTRY = _registry()
 
 
 def _groups():
-    """group -> [targets]: the planet, then its moons by size (moons without size or brightness left out)."""
+    """group -> [targets]: the planet, then its moons by size (moons without size or brightness left out).
+
+    Returns: dict {group: list of target ids}
+    """
     out = {}
     for b in REGISTRY.values():
         out.setdefault(b["group"], [])
@@ -107,7 +121,12 @@ def _groups():
 
 
 def featured(group, min_radius_km=150.0):
-    """(major, smaller): a group's planet and its moons of at least min_radius_km, and the other usable moons."""
+    """(major, smaller): a group's planet and its moons of at least min_radius_km, and the other usable moons.
+
+    group: str, a system ('jupiter', 'saturn', ...; NAIF_KERNELS keys)
+    min_radius_km: float, km
+    Returns: (major, smaller): two lists of target ids
+    """
     major, small = [], []
     for t in GROUPS.get(group, []):
         b = parse(t)
@@ -116,7 +135,11 @@ def featured(group, min_radius_km=150.0):
 
 
 def usable(b):
-    """A moon can be searched when its size and brightness are known (the newest provisional ones have neither)."""
+    """A moon can be searched when its size and brightness are known (the newest provisional ones have neither).
+
+    b: dict, a registry entry
+    Returns: bool
+    """
     return b["prefix"] == "P" or (b.get("radius_km") or 0) > 0 and b.get("h") is not None
 
 
@@ -135,7 +158,12 @@ from pysyzygos.constants import BODY_KERNEL_PAD_DAYS as PAD_DAYS   # (constants.
 
 
 def parse(target):
-    """'M:Io' -> the registry entry with name and alias (dict), or None for anything else (an asteroid)."""
+    """'M:Io' -> the registry entry with name and alias (dict), or None for anything else (an asteroid).
+
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    Returns: dict(prefix 'P'|'M', name, naif, center, kind, group, radius_km, h, v10, beta, sigma3, measured,
+        ..., alias, target), or None
+    """
     t = str(target).strip()
     if len(t) < 3 or t[1] != ":":
         return None
@@ -146,15 +174,30 @@ def parse(target):
 
 
 def is_body(target):
+    """True for a planet or moon target ('P:...', 'M:...' in the registry).
+
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    Returns: bool
+    """
     return parse(target) is not None
 
 
 def kind(target):
+    """'planet', 'dwarf' or 'moon' of a body target, 'asteroid' otherwise.
+
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    Returns: str
+    """
     b = parse(target)
     return b["kind"] if b else "asteroid"
 
 
 def name(target):
+    """The body's name ('Io'), or the target id itself for an asteroid.
+
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    Returns: str
+    """
     b = parse(target)
     return b["name"] if b else str(target)
 
@@ -162,18 +205,35 @@ def name(target):
 def deflectors(target):
     """Bodies whose light deflection is applied (astrometry.corrected_star_dir): without the target's own system
     (for Jupiter or a Galilean moon the 'star minus target' deflection by Jupiter is undefined or dominated by the
-    target being inside Jupiter's system)."""
+    target being inside Jupiter's system).
+
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    Returns: tuple of str, SPICE names (astrometry.DEFLECTORS without the target's system)
+    """
     b = parse(target)
     return tuple(d for d in DEFLECTORS if not b or d != CENTER_NAMES.get(int(b["center"])))
 
 
 def sigma3_km(target):
+    """The body's rough 3-sigma path uncertainty (km; REGISTRY), None for an asteroid.
+
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    Returns: float or None, km
+    """
     b = parse(target)
     return b["sigma3"] if b else None
 
 
 def _horizons_states(naif, center, start, stop, step_min=STEP_MIN, timeout=120):
-    """(ets, states) of body naif relative to body center from JPL Horizons (ICRF, km, km/s, TDB)."""
+    """(ets, states) of body naif relative to body center from JPL Horizons (ICRF, km, km/s, TDB).
+
+    naif: int, the body's NAIF id
+    center: int, the center's NAIF id
+    start, stop: str, ISO UTC (TDB) of the span
+    step_min: int, minutes between states
+    timeout: float, s
+    Returns: (ets (n,) float ET, states (n, 6) float km, km/s)
+    """
     import requests
     p = dict(format="json", COMMAND=f"'{naif}'", EPHEM_TYPE="'VECTORS'", CENTER=f"'500@{center}'",
              START_TIME=f"'{start}'", STOP_TIME=f"'{stop}'", STEP_SIZE=f"'{step_min}m'", VEC_TABLE="'2'",
@@ -191,14 +251,24 @@ def _horizons_states(naif, center, start, stop, step_min=STEP_MIN, timeout=120):
 
 
 def naif_kernel(group, folder="."):
-    """Path of the downloaded NAIF satellite kernel of a group in folder, or None."""
+    """Path of the downloaded NAIF satellite kernel of a group in folder, or None.
+
+    group: str, a system ('jupiter', 'saturn', ...; NAIF_KERNELS keys)
+    folder: str, the kernel folder (the data folder)
+    Returns: str path, or None
+    """
     f = NAIF_KERNELS.get(group)
     p = os.path.join(folder, f[0]) if f else None
     return p if p and os.path.isfile(p) else None
 
 
 def download_naif(group, folder="."):
-    """Download a group's NAIF satellite kernel (curl into .part, renamed when complete). Returns the path or None."""
+    """Download a group's NAIF satellite kernel (curl into .part, renamed when complete). Returns the path or None.
+
+    group: str, a system ('jupiter', 'saturn', ...; NAIF_KERNELS keys)
+    folder: str, the kernel folder (the data folder)
+    Returns: str path, or None
+    """
     import subprocess
     f = NAIF_KERNELS.get(group)
     if not f:
@@ -219,7 +289,15 @@ def download_naif(group, folder="."):
 def ensure_kernel(spice, target, et0, et1, cache_dir, folder="."):
     """Load the ephemeris of a major body for et0..et1 and set its alias: the group's NAIF satellite kernel if it was
     downloaded (offline) and covers the window, else a kernel built once from Horizons (cached; padded by
-    PAD_DAYS). Returns the kernel path."""
+    PAD_DAYS). Returns the kernel path.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    et0, et1: float, ET (TDB seconds past J2000), the span
+    cache_dir: str, the cache folder (Horizons-built kernels)
+    folder: str, the kernel folder (the data folder)
+    Returns: str, the kernel's path
+    """
     b = parse(target)
     local = naif_kernel(b["group"], folder)
     if local:
@@ -259,7 +337,12 @@ def size(spice, target):
     """The size dict of the search (as get_asteroid_size gives for asteroids): a measured diameter
     (data/moon_sizes.json, +-3 sigma for r_min/r_max), else the radius from the planet constants kernel (else the
     satellite table), H and G for moons and Pluto (Horizons' brightness as H, H-G law with G = MOON_G),
-    none for the planets (no drop filter: a planet's light swamps it; the run's star limit only)."""
+    none for the planets (no drop filter: a planet's light swamps it; the run's star limit only).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    Returns: dict(r_km, r_min_km, r_max_km, source, H, G)
+    """
     b = parse(target)
     ms = b.get("measured")
     if ms:                                               # measured diameter (data/moon_sizes.json): +-3 sigma as the
@@ -285,7 +368,13 @@ def size(spice, target):
 
 
 def magnitude(spice, target, et):
-    """Apparent V of a major body at et (V10 + 5 log10(r delta) + beta * phase angle)."""
+    """Apparent V of a major body at et (V10 + 5 log10(r delta) + beta * phase angle).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    target: str, a target id ('P:Jupiter', 'M:Io'; anything else: an asteroid)
+    et: float, ET (TDB seconds past J2000)
+    Returns: float, V mag
+    """
     b = parse(target)
     tgt = np.asarray(spice.spkpos(b["alias"], et, "J2000", "LT", "EARTH")[0])
     sun = np.asarray(spice.spkpos(b["alias"], et, "J2000", "LT", "SUN")[0])
@@ -297,6 +386,12 @@ def magnitude(spice, target, et):
 
 # ---------------------------------------------------------------- the satellite table (maintainers)
 def _horizons(params, timeout=60):
+    """One Horizons API request; the answer's 'result' text.
+
+    params: dict, the API parameters
+    timeout: float, s
+    Returns: str
+    """
     import requests
     r = requests.get(U.URL_JPL_HORIZONS_API, params=dict(format="json", **params), timeout=timeout)
     r.raise_for_status()
@@ -304,7 +399,10 @@ def _horizons(params, timeout=60):
 
 
 def satellite_ids():
-    """[(naif, name)] of every natural satellite of Mars to Pluto in Horizons' major-body list."""
+    """[(naif, name)] of every natural satellite of Mars to Pluto in Horizons' major-body list.
+
+    Returns: list of (naif int, name str)
+    """
     import re
     out = []
     for line in _horizons({"COMMAND": "'MB'"}).splitlines():
@@ -320,7 +418,13 @@ def satellite_ids():
 
 def satellite_entry(naif, name, date="2026-10-15"):
     """One satellite from a Horizons observer table: radius (angular diameter x distance) and H = APmag -
-    5 log10(r delta), both None when Horizons does not know them."""
+    5 log10(r delta), both None when Horizons does not know them.
+
+    naif: int, the satellite's NAIF id
+    name: str, its name
+    date: str, YYYY-MM-DD of the observer table
+    Returns: dict(naif, name, radius_km, h, ...)
+    """
     text = _horizons({"COMMAND": f"'{naif}'", "EPHEM_TYPE": "'OBSERVER'", "CENTER": "'500@399'",
                       "START_TIME": f"'{date}'", "STOP_TIME": f"'{date} 01:00'", "STEP_SIZE": "'1h'",
                       "QUANTITIES": "'9,13,19,20'", "CSV_FORMAT": "'YES'"})
@@ -342,7 +446,11 @@ def satellite_entry(naif, name, date="2026-10-15"):
 def fill_estimates(sats):
     """Complete a missing size or brightness like for asteroids (D = 1329 km / sqrt(p) * 10^(-H/5)), flagged as
     estimates: no size -> from H with albedo 0.05 (mostly dark irregular moons); no brightness -> from the size with
-    albedo 0.5 for Saturn's icy inner moons, 0.07 for the others. Moons with neither stay unusable."""
+    albedo 0.5 for Saturn's icy inner moons, 0.07 for the others. Moons with neither stay unusable.
+
+    sats: list of satellite dicts (changed in place)
+    Returns: list, sats
+    """
     for m in sats:
         system = m["naif"] // 100 if m["naif"] < 1000 else m["naif"] // 10000
         if m.get("radius_km") is None and m.get("h") is not None:
@@ -356,7 +464,13 @@ def fill_estimates(sats):
 def phase_correct(sats, date, kernels="."):
     """Horizons' APmag includes the phase dimming at `date`; turn h into an H for the H-G law the search uses
     (G = 0.5): H = mag - 5 log10(r delta) + 2.5 log10((1-G) phi1 + G phi2), with each system's phase angle from
-    SPICE (de440: Sun - system barycentre - Earth). Estimated values (h_est) are already H."""
+    SPICE (de440: Sun - system barycentre - Earth). Estimated values (h_est) are already H.
+
+    sats: list of satellite dicts (changed in place)
+    date: str, YYYY-MM-DD of Horizons' magnitudes
+    kernels: str, the kernel folder
+    Returns: list, sats
+    """
     import spiceypy as spice
     from pysyzygos.kernels import lsk_file
     for k in (lsk_file(kernels), os.path.join(kernels, "de440.bsp")):
@@ -381,7 +495,13 @@ def phase_correct(sats, date, kernels="."):
 
 def build_satellites(out=SAT_FILE, date="2026-10-15", pause=0.5):
     """Write data/satellites.json: every satellite of Mars to Pluto with radius and brightness from Horizons
-    (one request per satellite, gently paced). Returns the number written."""
+    (one request per satellite, gently paced). Returns the number written.
+
+    out: str, the JSON written
+    date: str, YYYY-MM-DD of the observer tables
+    pause: float, s between requests
+    Returns: int
+    """
     import time
     sats = []
     ids = satellite_ids()
@@ -408,7 +528,12 @@ def build_satellites(out=SAT_FILE, date="2026-10-15", pause=0.5):
 
 
 def remove_naif(group, folder="."):
-    """Delete a group's NAIF kernel (and a partial download). True if something was deleted."""
+    """Delete a group's NAIF kernel (and a partial download). True if something was deleted.
+
+    group: str, a system ('jupiter', 'saturn', ...; NAIF_KERNELS keys)
+    folder: str, the kernel folder (the data folder)
+    Returns: bool
+    """
     f = NAIF_KERNELS.get(group)
     gone = False
     for p in ((os.path.join(folder, f[0]), os.path.join(folder, f[0] + ".part")) if f else ()):
@@ -419,7 +544,11 @@ def remove_naif(group, folder="."):
 
 
 def kernels_status(folder="."):
-    """[(group, file, size text, present, bytes)] of the optional NAIF kernels."""
+    """[(group, file, size text, present, bytes)] of the optional NAIF kernels.
+
+    folder: str, the kernel folder (the data folder)
+    Returns: list of (group str, file str, size text str, present bool, bytes int)
+    """
     out = []
     for g, (fname, size) in NAIF_KERNELS.items():
         p = os.path.join(folder, fname)

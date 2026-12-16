@@ -34,7 +34,13 @@ DTYPE = np.dtype([("number", "i4"), ("star", "i8"), ("et", "f8"), ("g", "f4"), (
 
 
 def in_box(lat, lon, box, margin_km):
-    """Boolean array: (lat, lon) within the box widened by margin_km (scalar or broadcastable; longitudes wrap)."""
+    """Boolean array: (lat, lon) within the box widened by margin_km (scalar or broadcastable; longitudes wrap).
+
+    lat, lon: float or ndarray, deg
+    box: dict(lat_min, lat_max, lon_min, lon_max) deg (longitudes may wrap past 180)
+    margin_km: float or ndarray, km
+    Returns: bool ndarray (as lat)
+    """
     dlat = margin_km / KM_PER_DEG
     ok = (lat >= box["lat_min"] - dlat) & (lat <= box["lat_max"] + dlat)
     dlon = margin_km / (KM_PER_DEG * np.maximum(np.cos(np.radians(lat)), 0.02))
@@ -44,14 +50,24 @@ def in_box(lat, lon, box, margin_km):
 
 
 def plane(sdir):
-    """Fundamental-plane basis (x east, y north) for star directions sdir (k,3)."""
+    """Fundamental-plane basis (x east, y north) for star directions sdir (k,3).
+
+    sdir: (c, 3) float, J2000 unit vectors toward the stars
+    Returns: (x, y): two (c, 3) float unit vectors
+    """
     x = np.cross([0.0, 0.0, 1.0], sdir)
     x /= np.linalg.norm(x, axis=1, keepdims=True)
     return x, np.cross(sdir, x)
 
 
 def interp(g, ets, t):
-    """Cubic Lagrange interpolation of g (T,3) sampled at the uniform times ets, at times t (any shape) -> (...,3)."""
+    """Cubic Lagrange interpolation of g (T,3) sampled at the uniform times ets, at times t (any shape) -> (...,3).
+
+    g: (T, 3) float, values at the grid times
+    ets: (T,) float, uniform ET grid (T >= 4)
+    t: float ndarray (any shape), ET
+    Returns: (t.shape + (3,)) float
+    """
     t = np.asarray(t, float)
     step = ets[1] - ets[0]
     x = (t.ravel() - ets[0]) / step
@@ -65,7 +81,13 @@ def interp(g, ets, t):
 
 def frames(spice, t0, t1, step_s=600.0):
     """Earth orientation and Sun direction on a grid covering t0..t1: dict(ets, rot (T,3,3) J2000->ITRF93,
-    sun_u (T,3) geocentric unit vectors)."""
+    sun_u (T,3) geocentric unit vectors).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    t0, t1: float, ET (TDB seconds past J2000), the span to cover
+    step_s: float, s, grid step
+    Returns: dict(ets (T,) ET, rot (T, 3, 3), sun_u (T, 3), step float s)
+    """
     ets = np.arange(t0 - 2 * step_s, t1 + 3 * step_s, step_s)
     sun = np.asarray(spice.spkpos("SUN", ets, "J2000", "LT+S", "EARTH")[0])
     rot = np.array([spice.pxform("J2000", "ITRF93", float(t)) for t in ets])
@@ -76,7 +98,12 @@ def frames(spice, t0, t1, step_s=600.0):
 # Math: PS.1 (slide PS): the shadow elements, a quadratic in time fitted at -half, 0, +half.
 def fit(px, py, half):
     """Quadratic elements from plane positions px, py (c,9) at dt = half * linspace(-1, 1, 9). Returns dict of
-    x0, y0, vx, vy, ax, ay (c,) and err (c,): the largest misfit (km) at the 9 points."""
+    x0, y0, vx, vy, ax, ay (c,) and err (c,): the largest misfit (km) at the 9 points.
+
+    px, py: (c, 9) float, km, the axis's plane positions at the samples
+    half: (c,) float, s, half the event's time span
+    Returns: dict(x0, y0 km, vx, vy km/s, ax, ay km/s^2, err km): (c,) float arrays
+    """
     h = half[:, None]
     out = {}
     for a, p in (("x", px), ("y", py)):
@@ -93,18 +120,35 @@ def fit(px, py, half):
 
 # Math: PS.1 (slide PS): the shadow axis in the plane from the stored elements.
 def positions(ev, tau):
-    """Plane positions (c,n) of the shadow axis of events ev (DTYPE array) at times tau (c,n)."""
+    """Plane positions (c,n) of the shadow axis of events ev (DTYPE array) at times tau (c,n).
+
+    ev: structured array of DTYPE (one row per event: number, star, et = tc, g, ..., x0..ay, half, r_km, err)
+    tau: (c, n) float, ET
+    Returns: (px, py): two (c, n) float arrays, km
+    """
     dt = tau - ev["et"][:, None]
     f = lambda k: ev[k].astype(float)[:, None]
     return f("x0") + f("vx") * dt + f("ax") * dt * dt, f("y0") + f("vy") * dt + f("ay") * dt * dt
 
 
 def star_dirs(ev):
+    """The events' star directions (sx, sy, sz) as unit vectors.
+
+    ev: structured array of DTYPE (one row per event: number, star, et = tc, g, ..., x0..ay, half, r_km, err)
+    Returns: (c, 3) float
+    """
     s = np.stack([ev["sx"], ev["sy"], ev["sz"]], 1).astype(float)
     return s / np.linalg.norm(s, axis=1, keepdims=True)
 
 
 def sample_times(tc, half, n=N_SAMPLES):
+    """n sample times per event over tc +- half.
+
+    tc: (c,) float, ET of the events' centers
+    half: (c,) float, s
+    n: int, samples per event
+    Returns: (c, n) float, ET
+    """
     return tc[:, None] + half[:, None] * np.linspace(-1, 1, n)[None, :]
 
 
@@ -115,7 +159,19 @@ def _track(px, py, tau, sdir, fr, r_km, reach_km, sin_alt, sin_sun, latlon=True)
     above and the Sun below the limits; lat, lon (deg; None if not latlon); gs (half step to the neighbours, km);
     star_up, sun_up (sines); r_km (c,1). Every test is widened by what can change between two samples, so a
     continuous track cannot pass a condition between samples, and the sky test by the distance an observer can be from
-    the axis (radius + reach: their star and Sun altitudes differ by up to that / R radians): a superset."""
+    the axis (radius + reach: their star and Sun altitudes differ by up to that / R radians): a superset.
+
+    px, py: (c, s) float, km, the axis's plane positions at the samples
+    tau: (c, s) float, ET of the samples
+    sdir: (c, 3) float, J2000 unit vectors toward the stars
+    fr: dict of frames() (ets, rot, sun_u, step)
+    r_km: (c,) float, km, the bodies' radii
+    reach_km: float or (c,) float, km
+    sin_alt: float, sine of the lowest star altitude
+    sin_sun: float, sine of the highest Sun altitude
+    latlon: bool, also lat, lon of the samples
+    Returns: dict(ok (c, s) bool, lat, lon (c, s) deg or None, gs (c, s) km, star_up, sun_up (c, s), r_km (c, 1))
+    """
     R = EARTH_R_KM
     ets, rot, sun_u = fr["ets"], fr["rot"], fr["sun_u"]
     ex, ny = plane(sdir)
@@ -154,7 +210,13 @@ def ground_reach(sin_h, rho_km, sin_min):
     (sin_h), and an observer P within rho_km of the axis in the fundamental plane who sees the star at least at
     altitude asin(sin_min). The plane is the orthographic projection along the star: |proj| = R cos(h), so
     cos h_P lies within cos h_A -+ rho/R, which bounds sin h_P; the chord |PA|^2 = (plane distance)^2 + R^2 (sin h_P -
-    sin h_A)^2 then bounds the arc. Exact for low stars, where a plane km is many ground km."""
+    sin h_A)^2 then bounds the arc. Exact for low stars, where a plane km is many ground km.
+
+    sin_h: float or ndarray, sine of the star's altitude at A
+    rho_km: float or ndarray, km, the plane distance
+    sin_min: float, sine of the lowest star altitude
+    Returns: float ndarray (broadcast), km
+    """
     R = EARTH_R_KM
     q = rho_km / R
     cA = np.sqrt(np.maximum(1.0 - sin_h * sin_h, 0.0))
@@ -169,7 +231,18 @@ def ground_reach(sin_h, rho_km, sin_min):
 def ground_track(px, py, tau, sdir, fr, r_km, box, reach_km, sin_alt, sin_sun):
     """keep (c,) and where (c,4: lat, lon, sun alt, star alt of the first matching sample) for shadow-axis ground
     tracks (see _track): kept if a sample passes the sky tests and, with a box, lies inside the box widened by
-    radius + reach (+ half the step to the neighbours). box None: no region test. A superset."""
+    radius + reach (+ half the step to the neighbours). box None: no region test. A superset.
+
+    px, py: (c, s) float, km, the axis's plane positions at the samples
+    tau: (c, s) float, ET of the samples
+    sdir: (c, 3) float, J2000 unit vectors toward the stars
+    fr: dict of frames() (ets, rot, sun_u, step)
+    r_km: (c,) float, km
+    box: dict(lat_min, lat_max, lon_min, lon_max) deg (longitudes may wrap past 180) or None
+    reach_km: float or (c,) float, km
+    sin_alt, sin_sun: float, sines of the altitude limits
+    Returns: (keep (c,) bool, where (c, 4) float: lat, lon, sun alt, star alt deg)
+    """
     t = _track(px, py, tau, sdir, fr, r_km, reach_km, sin_alt, sin_sun, latlon=box is not None)
     ok, lat, lon = t["ok"], t["lat"], t["lon"]
     if box is not None:
@@ -194,7 +267,11 @@ def track_bounds(t):
     """Per track (from _track with lat/lon): the latitude range and the longitude arc (west end, width east, deg) of
     its usable samples (ok), each widened by its half step + the ground reach of its observers (ground_reach): IDX_DTYPE values (c,). A track with no usable
     sample gets NaN (no pick can see it); one near a pole, or one whose longitudes are ambiguous (steps between
-    samples not much smaller than the largest gap), all longitudes."""
+    samples not much smaller than the largest gap), all longitudes.
+
+    t: dict of _track (with lat, lon)
+    Returns: (c,) IDX_DTYPE array
+    """
     ok, lat, lon = t["ok"], t["lat"], t["lon"]
     pad = t["gs"] + t["r_km"]                                                      # km: the shadow's own width
     c = len(ok)
@@ -232,7 +309,14 @@ def track_bounds(t):
 
 def _reach_pad(b, rho_km, sin_min, n=33):
     """Per index row: the largest ground distance of an observer within rho_km (plane) of the track, over the
-    track's star altitude range (ground_reach on n points + 3 %: it is smooth but not monotonic)."""
+    track's star altitude range (ground_reach on n points + 3 %: it is smooth but not monotonic).
+
+    b: structured array of IDX_DTYPE (one row per event: lat_lo, lat_hi, lon_w, lon_width, sin_lo, sin_hi)
+    rho_km: float or (c,) float, km
+    sin_min: float, sine of the lowest star altitude
+    n: int, altitude samples
+    Returns: (c,) float, km
+    """
     u = np.linspace(0.0, 1.0, n)[None, :]
     sh = b["sin_lo"].astype(float)[:, None] + (b["sin_hi"] - b["sin_lo"]).astype(float)[:, None] * u
     rho = np.broadcast_to(np.asarray(rho_km, float), (len(b),))[:, None]
@@ -241,7 +325,15 @@ def _reach_pad(b, rho_km, sin_min, n=33):
 
 def bounds(spice, ev, reach_km, min_alt, max_sun_alt, block=5000):
     """The index (IDX_DTYPE, one per event) of events ev (DTYPE): the box of each track's usable part with the
-    build's limits (reach_km, min_alt, max_sun_alt), so every pick or region within those limits is covered."""
+    build's limits (reach_km, min_alt, max_sun_alt), so every pick or region within those limits is covered.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    ev: structured array of DTYPE (one row per event: number, star, et = tc, g, ..., x0..ay, half, r_km, err)
+    reach_km: float, km, the build's reach
+    min_alt, max_sun_alt: float, deg, the build's limits
+    block: int, events per block (memory)
+    Returns: (c,) IDX_DTYPE array
+    """
     out = np.zeros(len(ev), IDX_DTYPE)
     # the same margins as the site and region tests (TOL_DEG, TOL_KM), so the index never drops what they keep
     sin_alt = math.sin(math.radians(min_alt - TOL_DEG))
@@ -261,7 +353,15 @@ def bounds(spice, ev, reach_km, min_alt, max_sun_alt, block=5000):
 def near_site(b, ev, lat, lon, reach_km, min_alt):
     """Index rows b (IDX_DTYPE) of events ev whose track box comes near enough to the site that an observer there
     within reach_km (plane) can see the shadow with the star above min_alt: the box widened per event by the ground
-    reach over its star altitude range (TOL_KM, TOL_DEG margins as the site test)."""
+    reach over its star altitude range (TOL_KM, TOL_DEG margins as the site test).
+
+    b: structured array of IDX_DTYPE (one row per event: lat_lo, lat_hi, lon_w, lon_width, sin_lo, sin_hi)
+    ev: structured array of DTYPE (one row per event: number, star, et = tc, g, ..., x0..ay, half, r_km, err)
+    lat, lon: float, deg, the site
+    reach_km: float or (c,) float, km
+    min_alt: float, deg
+    Returns: (c,) bool
+    """
     km = _reach_pad(b, ev["r_km"].astype(float) + ev["err"].astype(float) + reach_km + TOL_KM,
                     math.sin(math.radians(min_alt - TOL_DEG)))
     dlat = km / KM_PER_DEG
@@ -273,7 +373,15 @@ def near_site(b, ev, lat, lon, reach_km, min_alt):
 
 
 def hits_box(b, ev, box, reach_km, min_alt):
-    """Index rows b of events ev whose track box, widened like near_site, overlaps the region box."""
+    """Index rows b of events ev whose track box, widened like near_site, overlaps the region box.
+
+    b: structured array of IDX_DTYPE (one row per event: lat_lo, lat_hi, lon_w, lon_width, sin_lo, sin_hi)
+    ev: structured array of DTYPE (one row per event: number, star, et = tc, g, ..., x0..ay, half, r_km, err)
+    box: dict(lat_min, lat_max, lon_min, lon_max) deg (longitudes may wrap past 180)
+    reach_km: float, km
+    min_alt: float, deg
+    Returns: (c,) bool
+    """
     km = _reach_pad(b, ev["r_km"].astype(float) + ev["err"].astype(float) + reach_km + TOL_KM,
                     math.sin(math.radians(min_alt - TOL_DEG)))
     dlat = km / KM_PER_DEG
@@ -288,7 +396,11 @@ def hits_box(b, ev, box, reach_km, min_alt):
 
 
 def _half_steps(p):
-    """Half the distance from each sample to the farther of its neighbours along axis 1: p (c,s,k) -> (c,s)."""
+    """Half the distance from each sample to the farther of its neighbours along axis 1: p (c,s,k) -> (c,s).
+
+    p: (c, s, k) float, sample positions
+    Returns: (c, s) float
+    """
     d = np.linalg.norm(np.diff(p, axis=1), axis=2) if p.shape[1] > 1 else np.zeros((p.shape[0], 0))
     out = np.zeros(p.shape[:2])
     if d.shape[1]:
@@ -298,7 +410,16 @@ def _half_steps(p):
 
 
 def region_mask(spice, ev, box, reach_km, min_alt, max_sun_alt, block=5000):
-    """Events (DTYPE array) whose ground track touches the box (see ground_track): keep (c,), where (c,4)."""
+    """Events (DTYPE array) whose ground track touches the box (see ground_track): keep (c,), where (c,4).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    ev: structured array of DTYPE (one row per event: number, star, et = tc, g, ..., x0..ay, half, r_km, err)
+    box: dict(lat_min, lat_max, lon_min, lon_max) deg (longitudes may wrap past 180)
+    reach_km: float, km
+    min_alt, max_sun_alt: float, deg
+    block: int, events per block
+    Returns: (keep (c,) bool, where (c, 4) float)
+    """
     keep, where = np.zeros(len(ev), bool), np.full((len(ev), 4), np.nan)
     if not len(ev):
         return keep, where
@@ -320,7 +441,17 @@ def region_mask(spice, ev, box, reach_km, min_alt, max_sun_alt, block=5000):
 def site_mask(spice, ev, lat, lon, ele_m, reach_km, min_alt, max_sun_alt, block=20000):
     """Events (DTYPE array) whose shadow passes within radius + reach (+ err + TOL_KM) of the site while the star is
     above min_alt and the Sun below max_sun_alt there (limits widened by TOL_DEG). reach_km: one value, or one per
-    event (the n-sigma reach, reach.py). Returns keep (c,)."""
+    event (the n-sigma reach, reach.py). Returns keep (c,).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    ev: structured array of DTYPE (one row per event: number, star, et = tc, g, ..., x0..ay, half, r_km, err)
+    lat, lon: float, deg, the site
+    ele_m: float, m, its height
+    reach_km: float or (c,) float, km
+    min_alt, max_sun_alt: float, deg
+    block: int, events per block
+    Returns: (c,) bool
+    """
     from pysyzygos import screen as SC
     keep = np.zeros(len(ev), bool)
     if not len(ev):

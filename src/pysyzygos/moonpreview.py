@@ -28,11 +28,20 @@ BODY_GREY = "#dcd6c8"
 
 
 def bp_rp_from_vi(vi):
-    """Gaia BP-RP from Hipparcos' V-I, for the star's colour only (roughly linear, BP-RP ~ 1.2 (V-I))."""
+    """Gaia BP-RP from Hipparcos' V-I, for the star's colour only (roughly linear, BP-RP ~ 1.2 (V-I)).
+
+    vi: float or ndarray, mag, Hipparcos V-I
+    Returns: float ndarray, mag
+    """
     return 1.2 * np.asarray(vi, float)
 
 
 def _esc(s):
+    """Text escaped for SVG.
+
+    s: any, converted with str()
+    Returns: str
+    """
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
@@ -40,7 +49,23 @@ def _esc(s):
 def data(spice, obs, cat, ev, phase, heights=None, fov_arcmin=(7.7, 4.4), field_factor=3.0, scale=1.0,
          mag_limit=14.0, site_name="", jyear=None):
     """Everything the SVG needs for one contact (dict of plain numbers and arrays; offsets in arcsec, x east, y
-    north, from the star at the contact)."""
+    north, from the star at the contact).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    cat: starcat.StarCatalog or None (field stars; None: the target alone)
+    ev: event dict of lunar.search (or moonbodies/eclipse: ev['body'])
+    phase: 'D' or 'R'
+    heights: limb.Heights or None (smooth limb)
+    fov_arcmin: (w, h) floats, arcmin, the camera's field
+    field_factor: float, the picture's field in camera fields
+    scale: float, the picture's zoom (config moon_preview_scale)
+    mag_limit: float, G mag, the faintest field star
+    site_name: str
+    jyear: float or None, Julian year for the field stars (None: the event's)
+    Returns: dict (phase, utc, name, g, stars, limb outline, lit polygon, track, zoom, disk, ...)
+    """
     from pysyzygos import corridor, lunar
     c = ev[phase]
     et = float(c["et"])
@@ -189,7 +214,11 @@ def data(spice, obs, cat, ev, phase, heights=None, fov_arcmin=(7.7, 4.4), field_
 def _lit_polygon(d):
     """The sunlit part of the disk: the sunward half of the limb (from PA sun-90 through the Sun's PA to sun+90) and
     the terminator back, the ellipse w cos(t) + u cos(alpha) sin(t), t from -pi to 0 (u: towards the Sun on the sky,
-    w: perpendicular, alpha: the phase angle; orthographic, the mean radius)."""
+    w: perpendicular, alpha: the phase angle; orthographic, the mean radius).
+
+    d: dict with limb_xy ((n, 2) arcsec outline), moon_c (x, y arcsec), sun_pa deg, lit_frac 0..1, r_mean arcsec
+    Returns: (n, 2) float, arcsec (x east, y north)
+    """
     limb_xy = d["limb_xy"]
     cx, cy = d["moon_c"]
     sp = math.radians(d["sun_pa"])
@@ -206,7 +235,14 @@ def _lit_polygon(d):
 
 
 def _disk_svg(dk, X, Y, sc, min_px):
-    """The target's disk at the origin: its dark side, then its sunlit part; at least min_px in radius."""
+    """The target's disk at the origin: its dark side, then its sunlit part; at least min_px in radius.
+
+    dk: dict(r arcsec, color, ...): the disk
+    X, Y: callable(arcsec) -> px, the picture's axes (east left, north up)
+    sc: float, px per arcsec
+    min_px: float, px, the smallest radius drawn
+    Returns: str (SVG)
+    """
     r = max(dk["r"], min_px / sc)
     a = np.radians(np.arange(0.0, 360.0, 2.0))
     c = np.stack((r * np.sin(a), r * np.cos(a)), axis=1)
@@ -216,7 +252,11 @@ def _disk_svg(dk, X, Y, sc, min_px):
 
 
 def render_svg(d):
-    """SVG text of one contact's preview (east left, north up, as the asteroid preview)."""
+    """SVG text of one contact's preview (east left, north up, as the asteroid preview).
+
+    d: dict of data()
+    Returns: str (SVG)
+    """
     field = d["field"]                                             # arcsec
     sc = SIZE / field
     X = lambda x: SIZE / 2 - x * sc
@@ -306,7 +346,12 @@ def render_svg(d):
 
 def _stars_photo(d, X, Y):
     """The stars as the asteroid preview's photo style (preview.py: BP-RP colours, Moffat core + halo, spikes on the
-    brightest), the occulted star last, at the centre."""
+    brightest), the occulted star last, at the centre.
+
+    d: dict of data()
+    X, Y: callable(arcsec) -> px, the picture's axes (east left, north up)
+    Returns: str (SVG, '' without stars)
+    """
     from pysyzygos import preview as P
     st = d["stars"]
     if d.get("disk"):                                              # a planet: only the field stars (its disk is drawn)
@@ -334,7 +379,11 @@ def _stars_photo(d, X, Y):
 
 
 def _zoom_svg(d):
-    """The magnifier: the limb at true scale around the contact, the star's track with its ticks."""
+    """The magnifier: the limb at true scale around the contact, the star's track with its ticks.
+
+    d: dict of data()
+    Returns: str (SVG)
+    """
     z = d["zoom"]
     f = z["field"]
     sc = ZOOM_PX / f

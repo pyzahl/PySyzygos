@@ -26,7 +26,10 @@ _STATE = {}           # 'nb': the compiled module part, or False once it failed 
 
 
 def mode():
-    """off | auto | verify: env PYSYZYGOS_NUMBA, else config 'numba' (only if the config is loaded already)."""
+    """off | auto | verify: env PYSYZYGOS_NUMBA, else config 'numba' (only if the config is loaded already).
+
+    Returns: str, 'off', 'auto' or 'verify'
+    """
     m = os.environ.get("PYSYZYGOS_NUMBA")
     if not m:
         cfg = sys.modules.get("pysyzygos.config")
@@ -36,13 +39,21 @@ def mode():
 
 
 def _note(text):
+    """Remember a fallback note once (NOTES: the pick's WARNINGS) and print it.
+
+    text: str
+    Returns: None
+    """
     if text not in NOTES:
         NOTES.append(text)
         print(f"WARNING: {text}", file=sys.stderr, flush=True)
 
 
 def _kernels():
-    """The compiled kernels, or None (not installed, or failed before)."""
+    """The compiled kernels, or None (not installed, or failed before).
+
+    Returns: dict {name: compiled function} or None
+    """
     if "nb" in _STATE:
         return _STATE["nb"] or None
     try:
@@ -62,7 +73,10 @@ def _kernels():
 
 
 def missing_text():
-    """Why Numba is not used, with the way to get it where there is one."""
+    """Why Numba is not used, with the way to get it where there is one.
+
+    Returns: str
+    """
     import platform
     if sys.platform == "darwin" and platform.machine() == "x86_64":
         return "Numba has no current release for Intel Macs"
@@ -70,11 +84,18 @@ def missing_text():
 
 
 def available():
+    """True if the Numba kernels compiled and can be used.
+
+    Returns: bool
+    """
     return _kernels() is not None
 
 
 def engine():
-    """Text for logs: which code the site test uses now."""
+    """Text for logs: which code the site test uses now.
+
+    Returns: str
+    """
     m = mode()
     if m == "off" or not available():
         return "NumPy"
@@ -83,12 +104,23 @@ def engine():
 
 # ----------------------------------------------------------------------------------------- the kernels
 def _build():
+    """Import _nbkernels (Numba compiles there) and collect its functions.
+
+    Returns: dict {name: function}
+    """
     from pysyzygos import _nbkernels as K                   # imports numba (ImportError when it is missing)
     return dict(near_site=K.near_site, site_mask=K.site_mask, scan_minima=K.scan_minima, in_discs=K.in_discs)
 
 
 # ----------------------------------------------------------------------------------------- dispatch
 def _compare(name, ref, got):
+    """Verify mode: compare a Numba result with NumPy's; a difference goes to MISMATCH (pick WARNINGS) and the log.
+
+    name: str, the kernel
+    ref: NumPy's result (array or DataFrame)
+    got: Numba's result
+    Returns: None
+    """
     diff = int(np.count_nonzero(ref != got))
     MISMATCH.append((name, int(len(ref)), diff))
     if diff:
@@ -97,7 +129,12 @@ def _compare(name, ref, got):
 
 
 def _fast(name, run):
-    """run(kernels) or None when Numba is off, missing or fails."""
+    """run(kernels) or None when Numba is off, missing or fails.
+
+    name: str, the kernel (for the notes)
+    run: callable(kernels dict) -> result
+    Returns: the result, or None
+    """
     if mode() == "off":
         return None
     k = _kernels()
@@ -112,6 +149,13 @@ def _fast(name, run):
 
 
 def _in_discs_np(S, C, cosr):
+    """The NumPy disc test in blocks: any(S @ C.T >= cosr) per star.
+
+    S: (n, 3) float, J2000 unit vectors toward the stars
+    C: (m, 3) float, the discs' center unit vectors
+    cosr: (m,) float, cosines of their radii
+    Returns: (n,) bool
+    """
     keep = np.zeros(len(S), bool)
     for k in range(0, len(C), 64):                                                   # (stars x discs) in blocks
         keep |= ((S @ C[k:k + 64].T) >= cosr[None, k:k + 64]).any(axis=1)
@@ -120,7 +164,13 @@ def _in_discs_np(S, C, cosr):
 
 def in_discs(S, C, cosr):
     """gaia_local.near_path_mask's star test: stars S (n,3) inside any disc (centre C, cos radius cosr), through the
-    chosen engine (2026-12-12: the NumPy block test was ~25 % of a pre-screen build; Numba stops at the first disc)."""
+    chosen engine (2026-12-12: the NumPy block test was ~25 % of a pre-screen build; Numba stops at the first disc).
+
+    S: (n, 3) float, J2000 unit vectors toward the stars
+    C: (m, 3) float, the discs' center unit vectors
+    cosr: (m,) float, cosines of their radii
+    Returns: (n,) bool
+    """
     S, C, cosr = (np.ascontiguousarray(x, dtype=float) for x in (S, C, cosr))
     got = _fast("in_discs", lambda k: k["in_discs"](S, C, cosr)) if len(S) and len(C) else None
     if got is None or mode() == "verify":
@@ -132,7 +182,11 @@ def in_discs(S, C, cosr):
 
 
 def near_site(b, ev, lat, lon, reach_km, min_alt):
-    """shadowtrack.near_site through the chosen engine (same arguments, same result)."""
+    """shadowtrack.near_site through the chosen engine (same arguments, same result).
+
+    (as shadowtrack.near_site: b, ev, lat, lon, reach_km, min_alt)
+    Returns: (c,) bool
+    """
     def run(k):
         rho = np.broadcast_to(np.asarray(ev["r_km"].astype(float) + ev["err"].astype(float) + reach_km + ST.TOL_KM,
                                          float), (len(b),))
@@ -149,7 +203,11 @@ def near_site(b, ev, lat, lon, reach_km, min_alt):
 
 
 def site_mask(spice, ev, lat, lon, ele_m, reach_km, min_alt, max_sun_alt):
-    """shadowtrack.site_mask through the chosen engine (same arguments, same result)."""
+    """shadowtrack.site_mask through the chosen engine (same arguments, same result).
+
+    (as shadowtrack.site_mask: spice, ev, lat, lon, ele_m, reach_km, min_alt, max_sun_alt)
+    Returns: (c,) bool
+    """
     def run(k):
         from pysyzygos import screen as SC
         site = SC.Site(spice, lat, lon, ele_m)
@@ -183,13 +241,22 @@ def site_mask(spice, ev, lat, lon, ele_m, reach_km, min_alt, max_sun_alt):
 
 
 def _same_frame(a, b):
+    """Two DataFrames equal column by column (verify mode).
+
+    a, b: pandas DataFrame
+    Returns: bool
+    """
     return len(a) == len(b) and all(np.array_equal(a[c].to_numpy(), b[c].to_numpy()) for c in a.columns)
 
 
 def find_candidates(stars, path, margin_km, slack=1.05, block_cells=2.5e7):
     """corridor.find_candidates through the chosen engine (same arguments, same DataFrame). The Numba scan finds the
     same (star, sample) local minima star by star, put in the original's order (star blocks of block_cells/20,
-    sample blocks of block_cells/stars), then the original _refine_candidates."""
+    sample blocks of block_cells/stars), then the original _refine_candidates.
+
+    (as corridor.find_candidates: stars, path, margin_km, slack, block_cells)
+    Returns: pandas DataFrame (star, j, et_guess, d_km)
+    """
     from pysyzygos import corridor as CO
 
     def run(k):

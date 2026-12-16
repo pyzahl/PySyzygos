@@ -27,6 +27,10 @@ _table = None
 
 
 def _load():
+    """The table (data/gaia_dr3_rv_fast.npy: source_id, rv, rv_error), loaded once; an empty one without the file.
+
+    Returns: numpy structured array
+    """
     global _table
     if _table is None:
         _table = np.load(FILE) if os.path.isfile(FILE) else np.zeros(0, DTYPE)
@@ -34,7 +38,11 @@ def _load():
 
 
 def rv_for(source_ids):
-    """Radial velocities (km/s, float array) for these Gaia DR3 source ids; 0 where the table has none."""
+    """Radial velocities (km/s, float array) for these Gaia DR3 source ids; 0 where the table has none.
+
+    source_ids: (n,) int, Gaia DR3 source ids
+    Returns: (n,) float, km/s
+    """
     ids = np.asarray(source_ids, dtype=np.int64).ravel()
     t = _load()
     out = np.zeros(len(ids))
@@ -47,13 +55,25 @@ def rv_for(source_ids):
 
 
 def perspective_mas(pm, rv, parallax, years):
-    """Size of the position change from the radial velocity (mas) after `years`: pm x zeta x t^2."""
+    """Size of the position change from the radial velocity (mas) after `years`: pm x zeta x t^2.
+
+    pm: float or ndarray, mas/yr, the total proper motion
+    rv: float or ndarray, km/s, the radial velocity
+    parallax: float or ndarray, mas
+    years: float or ndarray, years since the catalog epoch
+    Returns: float or ndarray, mas
+    """
     zeta = np.abs(rv) / 4.740470463 * np.asarray(parallax) * np.pi / 648e6          # 1/yr
     return np.asarray(pm) * zeta * np.asarray(years) ** 2
 
 
 def build(csv_path, out=FILE):
-    """data/gaia_dr3_rv_fast.npy from the archive query's CSV (source_id, radial_velocity, radial_velocity_error)."""
+    """data/gaia_dr3_rv_fast.npy from the archive query's CSV (source_id, radial_velocity, radial_velocity_error).
+
+    csv_path: str, the archive query's CSV
+    out: str, the .npy written
+    Returns: int, rows written
+    """
     import pandas as pd
     df = pd.read_csv(csv_path).drop_duplicates("source_id").sort_values("source_id")
     a = np.zeros(len(df), DTYPE)
@@ -67,6 +87,11 @@ def build(csv_path, out=FILE):
 
 
 def main(argv=None):
+    """CLI: python -m pysyzygos.starrv build CSV (the table from an archive query's result).
+
+    argv: list of str or None (sys.argv[1:])
+    Returns: None
+    """
     a = sys.argv[1:] if argv is None else argv
     if len(a) == 2 and a[0] == "build":
         print(f"wrote {FILE}: {build(a[1])} stars")

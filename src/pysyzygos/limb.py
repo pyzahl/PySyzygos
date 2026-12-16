@@ -39,11 +39,21 @@ DEFAULT_GRID = 64
 
 
 def folder(home="."):
+    """The limb data's folder in the data folder (moon/).
+
+    home: str, the data folder
+    Returns: str
+    """
     return os.path.join(home, DIR)
 
 
 # ----------------------------------------------------------------------------------------------- data
 def status(home="."):
+    """What is installed: the lunar kernels and each LOLA grid.
+
+    home: str, the data folder
+    Returns: dict(kernels bool, grids {ppd int: bool}, ok bool)
+    """
     d = folder(home)
     k = [os.path.isfile(os.path.join(d, f)) for f in KERNELS]
     g = {ppd: os.path.isfile(os.path.join(d, x["file"])) and os.path.getsize(os.path.join(d, x["file"])) == x["bytes"]
@@ -52,11 +62,22 @@ def status(home="."):
 
 
 def installed(home="."):
+    """True if the kernels and at least one grid are installed.
+
+    home: str, the data folder
+    Returns: bool
+    """
     return status(home)["ok"]
 
 
 def add(home=".", ppd=DEFAULT_GRID, log=print):
-    """Download the lunar kernels and the LOLA grid (resumable; the grid is checked by its size)."""
+    """Download the lunar kernels and the LOLA grid (resumable; the grid is checked by its size).
+
+    home: str, the data folder
+    ppd: int, pixels per degree of the grid (GRIDS key)
+    log: callable(str), progress lines
+    Returns: None
+    """
     from pysyzygos.gaia_local import _fetch_resume
     from pysyzygos import net
     d = folder(home)
@@ -84,11 +105,22 @@ def add(home=".", ppd=DEFAULT_GRID, log=print):
 
 
 def remove(home="."):
+    """Delete the limb data (the whole moon/ folder).
+
+    home: str, the data folder
+    Returns: None
+    """
     import shutil
     shutil.rmtree(folder(home), ignore_errors=True)
 
 
 def load_kernels(spice, home="."):
+    """Load the lunar orientation kernels (MOON_ME frame) into SPICE.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    home: str, the data folder
+    Returns: None
+    """
     for k in KERNELS:
         spice.furnsh(os.path.join(folder(home), k))
 
@@ -98,11 +130,21 @@ class Grid:
     """A global LOLA grid (simple cylindrical, pixel registered), memory-mapped; heights in km above R0_KM."""
 
     def __init__(self, path, ppd, lines, samples):
+        """Memory-map one LOLA grid file.
+
+        path: str, the .img file (int16 little-endian, 0.5 m units)
+        ppd: int, pixels per degree
+        lines, samples: int, the grid's rows and columns
+        """
         self.ppd, self.lines, self.samples = ppd, lines, samples
         self.a = np.memmap(path, dtype="<i2", mode="r", shape=(lines, samples))
 
     def height(self, lon_deg, lat_deg):
-        """Bilinear height (km) at east longitudes / latitudes in degrees (arrays)."""
+        """Bilinear height (km) at east longitudes / latitudes in degrees (arrays).
+
+        lon_deg, lat_deg: float or ndarray, deg (east longitude)
+        Returns: float ndarray (as the inputs), km above R0_KM
+        """
         x = (np.mod(lon_deg, 360.0) * self.ppd) - 0.5                 # sample coordinate (pixel centres)
         y = (90.0 - np.asarray(lat_deg, float)) * self.ppd - 0.5      # line coordinate
         y = np.clip(y, 0.0, self.lines - 1.000001)
@@ -121,11 +163,21 @@ class Heights:
     """Layered height sources (finest first); now the global grid only."""
 
     def __init__(self, home=".", ppd=DEFAULT_GRID):
+        """The height sources of the data folder (now the one global grid).
+
+        home: str, the data folder
+        ppd: int, pixels per degree of the grid
+        """
         g = GRIDS[ppd]
         self.sources = [Grid(os.path.join(folder(home), g["file"]), ppd, g["lines"], g["samples"])]
         self.name = f"LOLA LDEM_{ppd}"
 
     def height(self, lon_deg, lat_deg):
+        """Height (km above R0_KM) from the finest source (now the global grid).
+
+        lon_deg, lat_deg: float or ndarray, deg (east longitude)
+        Returns: float ndarray, km
+        """
         return self.sources[0].height(lon_deg, lat_deg)
 
 
@@ -133,6 +185,11 @@ _HEIGHTS = {}
 
 
 def heights(home="."):
+    """The Heights of the data folder, opened once per process.
+
+    home: str, the data folder
+    Returns: Heights
+    """
     if home not in _HEIGHTS:
         _HEIGHTS[home] = Heights(home)
     return _HEIGHTS[home]
@@ -140,7 +197,11 @@ def heights(home="."):
 
 # ----------------------------------------------------------------------------------------------- profile
 def sky_axes(s):
-    """North and east unit vectors in the plane perpendicular to the direction s (as lunar.sky_axes)."""
+    """North and east unit vectors in the plane perpendicular to the direction s (as lunar.sky_axes).
+
+    s: (3,) float, J2000 direction (any length)
+    Returns: (north, east): two (3,) float unit vectors
+    """
     s = np.asarray(s, float) / np.linalg.norm(s)
     e = np.cross([0.0, 0.0, 1.0], s)
     e /= np.linalg.norm(e)
@@ -148,7 +209,14 @@ def sky_axes(s):
 
 
 def orientation(spice, obs, et):
-    """J2000 -> MOON_ME rotation at the time the light left the Moon (light time from the observer)."""
+    """J2000 -> MOON_ME rotation at the time the light left the Moon (light time from the observer).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    et: float, ET (TDB seconds past J2000) at the observer
+    Returns: (3, 3) float rotation
+    """
     M = obs.target("MOON", et)
     lt = float(np.linalg.norm(M)) / C_KM_S
     return np.asarray(spice.pxform("J2000", FRAME, et - lt), float)
@@ -157,7 +225,16 @@ def orientation(spice, obs, et):
 # Math: ML.1, ML.2 (slide ML): the limb = the highest terrain along the line of sight, per position angle.
 def profile(H, R, s, pa_deg, dmax_deg=DMAX_DEG, d_step_deg=None):
     """Limb radius (km from the centre of mass, in the plane perpendicular to s) at the position angles pa_deg
-    (array, deg): max over D of (R0 + h) cos D. R: J2000 -> MOON_ME rotation; s: the star's direction (J2000)."""
+    (array, deg): max over D of (R0 + h) cos D. R: J2000 -> MOON_ME rotation; s: the star's direction (J2000).
+
+    H: Heights, the layered height sources
+    R: (3, 3) float, rotation J2000 -> MOON_ME (orientation)
+    s: (3,) float, J2000 unit vector toward the star (corrected direction: astrometry.corrected_star_dir)
+    pa_deg: (n,) float, deg, position angles
+    dmax_deg: float, deg, the libration-in-depth range searched (+-)
+    d_step_deg: float or None, deg, its step (None: one grid pixel)
+    Returns: (radius (n,) float km, D (n,) float deg of the highest point)
+    """
     pa = np.radians(np.atleast_1d(np.asarray(pa_deg, float)))
     step = d_step_deg or 1.0 / H.sources[0].ppd                     # one grid pixel
     D = np.radians(np.arange(-dmax_deg, dmax_deg + 1e-9, step))
@@ -176,13 +253,25 @@ def profile(H, R, s, pa_deg, dmax_deg=DMAX_DEG, d_step_deg=None):
 
 
 def limb_height(H, R, s, pa_deg):
-    """Limb height (km) above the 1737.4 km sphere at the position angle(s)."""
+    """Limb height (km) above the 1737.4 km sphere at the position angle(s).
+
+    H: Heights, the layered height sources
+    R: (3, 3) float, rotation J2000 -> MOON_ME (orientation)
+    s: (3,) float, J2000 unit vector toward the star (corrected direction: astrometry.corrected_star_dir)
+    pa_deg: float or (n,) float, deg
+    Returns: float or (n,) float, km
+    """
     r, _ = profile(H, R, s, pa_deg)
     return r - R0_KM
 
 
 # ----------------------------------------------------------------------------------------------- CLI
 def main(argv=None):
+    """CLI: pysyzygos limb status|add|remove.
+
+    argv: list of str or None (sys.argv[1:])
+    Returns: int, 0
+    """
     import argparse
     ap = argparse.ArgumentParser(prog="pysyzygos limb", description=__doc__.split("\n\n")[0])
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")

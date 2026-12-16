@@ -32,7 +32,12 @@ _CUR = {"dir": None, "ids": None, "rows": None, "epoch": 2017.5}
 
 # Math: NS.1 (slide NS): Thiele-Innes elements of the photocenter orbit from the Campbell elements.
 def thiele_innes(a0, inc_deg, omega_deg, node_deg):
-    """(A, B, F, G) in mas from a0 (mas), inclination, argument of periastron and position angle of the node (deg)."""
+    """(A, B, F, G) in mas from a0 (mas), inclination, argument of periastron and position angle of the node (deg).
+
+    a0: float or ndarray, mas, the photocenter orbit's semi-major axis
+    inc_deg, omega_deg, node_deg: float or ndarray, deg
+    Returns: (A, B, F, G): floats or ndarrays, mas
+    """
     i, w, O = (np.radians(np.asarray(x, float)) for x in (inc_deg, omega_deg, node_deg))
     a0 = np.asarray(a0, float)
     A = a0 * (np.cos(w) * np.cos(O) - np.sin(w) * np.sin(O) * np.cos(i))
@@ -43,7 +48,13 @@ def thiele_innes(a0, inc_deg, omega_deg, node_deg):
 
 
 def kepler(M, e, n=12):
-    """Eccentric anomaly E for mean anomaly M (rad) and eccentricity e (Newton, vectorized)."""
+    """Eccentric anomaly E for mean anomaly M (rad) and eccentricity e (Newton, vectorized).
+
+    M: float or ndarray, rad, mean anomaly
+    e: float or ndarray, eccentricity
+    n: int, Newton iterations
+    Returns: float or ndarray, rad
+    """
     M, e = np.asarray(M, float), np.asarray(e, float)
     E = M + e * np.sin(M)
     for _ in range(n):
@@ -53,7 +64,12 @@ def kepler(M, e, n=12):
 
 # Math: NS.2 (slide NS): the photocenter's offset at time t (days from the reference epoch).
 def orbit_offset(r, t_days):
-    """(d_ra_cosdec, d_dec, phase_sigma) in mas, rad for rows r (DT) at t_days from the catalog epoch."""
+    """(d_ra_cosdec, d_dec, phase_sigma) in mas, rad for rows r (DT) at t_days from the catalog epoch.
+
+    r: structured array of DT rows (period, tp, ecc, A, B, F, G, period_err, ...)
+    t_days: float or ndarray, days since the catalog epoch
+    Returns: (d_ra_cosdec mas, d_dec mas, phase_sigma rad): ndarrays
+    """
     P = np.asarray(r["period"], float)
     M = 2.0 * np.pi * (t_days - np.asarray(r["tp"], float)) / P
     e = np.asarray(r["ecc"], float)
@@ -67,16 +83,31 @@ def orbit_offset(r, t_days):
 
 
 def paths(d):
+    """The NSS files of catalog folder d: (ids, rows, meta).
+
+    d: str, the catalog folder
+    Returns: (nss_ids.npy, nss.npy, nss.json) paths, str
+    """
     return os.path.join(d, "nss_ids.npy"), os.path.join(d, "nss.npy"), os.path.join(d, "nss.json")
 
 
 def installed(d):
+    """True if catalog folder d has all three NSS files.
+
+    d: str, the catalog folder
+    Returns: bool
+    """
     ids, rows, meta = paths(d)
     return all(os.path.isfile(p) for p in (ids, rows, meta))
 
 
 def use(d, epoch=2017.5):
-    """Make catalog folder d's NSS data current for this process (StarCatalog calls it); none there: off."""
+    """Make catalog folder d's NSS data current for this process (StarCatalog calls it); none there: off.
+
+    d: str or None, the catalog folder
+    epoch: float, Julian year of the catalog's positions
+    Returns: None (sets _CUR)
+    """
     if d == _CUR["dir"]:
         return
     _CUR.update(dir=d, ids=None, rows=None, epoch=float(epoch))
@@ -87,11 +118,19 @@ def use(d, epoch=2017.5):
 
 
 def active():
+    """True while a catalog's NSS data are in use (use()).
+
+    Returns: bool
+    """
     return _CUR["ids"] is not None and len(_CUR["ids"]) > 0
 
 
 def _rows(source_ids):
-    """(mask, rows) of the source ids found in the current NSS data."""
+    """(mask, rows) of the source ids found in the current NSS data.
+
+    source_ids: (n,) int, Gaia DR4 source ids
+    Returns: (mask (n,) bool, rows: DT records of the found ones)
+    """
     sid = np.asarray(source_ids, np.int64)
     ids = _CUR["ids"]
     at = np.clip(np.searchsorted(ids, sid), 0, len(ids) - 1)
@@ -103,7 +142,12 @@ def _rows(source_ids):
 
 
 def offset(source_ids, jyear):
-    """(d_ra_cosdec, d_dec) in mas to add to the propagated positions (0 where nothing applies)."""
+    """(d_ra_cosdec, d_dec) in mas to add to the propagated positions (0 where nothing applies).
+
+    source_ids: (n,) int, Gaia DR4 source ids
+    jyear: float, Julian year of the event
+    Returns: (d_ra_cosdec, d_dec): two (n,) float arrays, mas
+    """
     n = len(source_ids)
     if not active() or not n:
         return np.zeros(n), np.zeros(n)
@@ -120,7 +164,12 @@ def offset(source_ids, jyear):
 
 # Math: NS.3 (slide NS): the uncertainty left: orbits by their phase, accelerations by their curvature.
 def sigma_mas(source_ids, jyear):
-    """The star's extra position uncertainty (mas, 1 sigma) from its non-single-star motion; 0 where none."""
+    """The star's extra position uncertainty (mas, 1 sigma) from its non-single-star motion; 0 where none.
+
+    source_ids: (n,) int, Gaia DR4 source ids
+    jyear: float, Julian year of the event
+    Returns: (n,) float, mas
+    """
     n = len(source_ids)
     if not active() or not n:
         return np.zeros(n)
@@ -141,7 +190,12 @@ def sigma_mas(source_ids, jyear):
 
 def describe(source_id, jyear):
     """'' or a short text for the record: 'orbit applied (+0.8, -1.1 mas; a0 1.5 mas, P 645 d)' / 'acceleration
-    0.15 mas/yr2: +-6.8 mas (not extrapolated)' / 'orbit, period too uncertain: +-1.5 mas'."""
+    0.15 mas/yr2: +-6.8 mas (not extrapolated)' / 'orbit, period too uncertain: +-1.5 mas'.
+
+    source_id: int, Gaia DR4 source id
+    jyear: float, Julian year of the event
+    Returns: str
+    """
     if not active():
         return ""
     hit, r = _rows([source_id])
@@ -162,7 +216,15 @@ def describe(source_id, jyear):
 
 def build_dr4(d, log=print, get=None, fetch_list=None, threads=4):
     """Fetch the NSS parameters of the catalog's FLAG_NSS stars from ESA's DR4 files (only the needed columns, file
-    by file) and write nss_ids.npy, nss.npy, nss.json in the catalog folder. Returns (accelerations, orbits)."""
+    by file) and write nss_ids.npy, nss.npy, nss.json in the catalog folder. Returns (accelerations, orbits).
+
+    d: str, the DR4 catalog folder (core.npy with FLAG_NSS)
+    log: callable(str), progress lines
+    get: callable or None, ranged HTTP reader for starcat_dr4.read_columns (None: its default; tests: a stand-in)
+    fetch_list: callable(url) -> str or None, ESA's file list text (None: downloaded)
+    threads: int, parallel file reads
+    Returns: (accelerations int, orbits int); raises RuntimeError without pyarrow
+    """
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from pysyzygos import starcat, starcat_dr4 as D4, urls as U
     try:

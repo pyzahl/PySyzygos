@@ -10,7 +10,12 @@ import math
 
 
 def cov(smaa, smia, pa_deg):
-    """Covariance (xx, xy, yy) in mas^2 of a 1-sigma ellipse with semi-axes smaa >= smia and its major axis at pa_deg."""
+    """Covariance (xx, xy, yy) in mas^2 of a 1-sigma ellipse with semi-axes smaa >= smia and its major axis at pa_deg.
+
+    smaa, smia: float, mas, the 1-sigma semi-axes
+    pa_deg: float, deg, the major axis' position angle (north through east)
+    Returns: (xx, xy, yy) floats, mas^2
+    """
     p = math.radians(pa_deg)
     ux, uy = math.sin(p), math.cos(p)                            # major axis direction (east, north)
     a2, b2 = smaa ** 2, smia ** 2
@@ -18,7 +23,11 @@ def cov(smaa, smia, pa_deg):
 
 
 def ellipse(c):
-    """(smaa, smia, pa_deg) of a covariance (xx, xy, yy)."""
+    """(smaa, smia, pa_deg) of a covariance (xx, xy, yy).
+
+    c: (xx, xy, yy) floats, mas^2 (x east, y north)
+    Returns: (smaa, smia, pa_deg): floats, mas, mas, deg (north through east)
+    """
     xx, xy, yy = c
     tr, det = xx + yy, xx * yy - xy * xy
     d = math.sqrt(max(tr * tr / 4 - det, 0.0))
@@ -28,6 +37,11 @@ def ellipse(c):
 
 
 def add(*covs):
+    """The sum of independent covariances (xx, xy, yy).
+
+    *covs: (xx, xy, yy) tuples, mas^2
+    Returns: (xx, xy, yy) floats, mas^2
+    """
     return tuple(sum(c[i] for c in covs) for i in range(3))
 
 
@@ -36,7 +50,12 @@ def star_ellipse(g, years):
     with ra_error, dec_error, pmra_error, pmdec_error and the correlations ra_dec_corr, pmra_pmdec_corr,
     ra_pmra_corr, ra_pmdec_corr, dec_pmra_corr, dec_pmdec_corr): position + years x proper motion, with their
     correlations (the parallax error is left out: 0.01-0.1 mas). None without errors (a 2-parameter source has no
-    proper motion errors: its position error then grows by the unknown motion and is not given)."""
+    proper motion errors: its position error then grows by the unknown motion and is not given).
+
+    g: mapping (a Gaia row or dict) with the error and correlation columns
+    years: float, years since the catalog epoch
+    Returns: (smaa, smia, pa_deg): floats, mas, mas, deg (north through east), or None
+    """
     def v(k, default=None):
         x = g.get(k) if hasattr(g, "get") else g[k]
         try:
@@ -64,7 +83,12 @@ TYPICAL = ((12.0, 0.015, 0.02), (15.0, 0.02, 0.025), (17.0, 0.05, 0.07), (19.0, 
 
 def typical_star(g, years):
     """A typical star's 1-sigma ellipse (s, s, 0) in mas for Gaia G at `years` after the Gaia epoch (circular:
-    position and proper-motion errors of a typical DR3 star of that G, interpolated in log)."""
+    position and proper-motion errors of a typical DR3 star of that G, interpolated in log).
+
+    g: float, G mag
+    years: float, years since the catalog epoch
+    Returns: (s, s, 0.0) floats, mas, mas, deg
+    """
     g = min(max(float(g), TYPICAL[0][0]), TYPICAL[-1][0])
     for (g0, p0, m0), (g1, p1, m1) in zip(TYPICAL, TYPICAL[1:]):
         if g <= g1:
@@ -76,7 +100,12 @@ def typical_star(g, years):
 
 
 def across_track(c, motion_ra, motion_dec):
-    """1-sigma (mas) of a covariance across the target's motion on the sky (what shifts the path on the ground)."""
+    """1-sigma (mas) of a covariance across the target's motion on the sky (what shifts the path on the ground).
+
+    c: (xx, xy, yy) floats, mas^2 (x east, y north)
+    motion_ra, motion_dec: float, the target's motion on the sky (RA x cos Dec, Dec; any unit)
+    Returns: float mas, or None (no motion)
+    """
     m = math.hypot(motion_ra, motion_dec)
     if not m:
         return None
@@ -86,7 +115,11 @@ def across_track(c, motion_ra, motion_dec):
 
 
 def _nice(x):
-    """A round scale-bar length (1, 2, 5 x 10^n) not above x."""
+    """A round scale-bar length (1, 2, 5 x 10^n) not above x.
+
+    x: float, > 0
+    Returns: float
+    """
     e = 10 ** math.floor(math.log10(x))
     return max(m * e for m in (1, 2, 5) if m * e <= x)
 
@@ -102,7 +135,21 @@ def svg(target=None, star=None, motion=None, size=300, labels=("Target", "Star",
     own (its legend line gets a "!" and this note). star_at = (east, north) mas: where the star stands relative to
     the target's centre as seen from the site at closest approach (its ellipse drawn there again, dashed, with its
     track relative to the target); disk_mas: the target's angular radius (its disk, outlined); star_at_note: legend
-    text for it. North up, east left, as the sky."""
+    text for it. North up, east left, as the sky.
+
+    target, star: (smaa, smia, pa_deg): floats, mas, mas, deg (north through east) or None
+    motion: (ra_rate, dec_rate) floats or None
+    size: int, px, the picture's width and height
+    labels: (str, str, str), the legend's names of target, star, combined
+    note: str, a last line
+    missing: dict {label: reason} or None
+    star_note: str, the star's ellipse is a typical one ('' = its own)
+    star_at: (east, north) floats mas or None
+    disk_mas: float or None, mas, the target's angular radius
+    star_at_note: str, legend text for star_at
+    title: str
+    Returns: str (SVG)
+    """
     ells = [(e, col, lab) for e, col, lab in ((target, "#2563eb", labels[0]), (star, "#16a34a", labels[1]))
             if e and e[0] > 0]
     comb = ellipse(add(*[cov(*e) for e, _, _ in ells])) if ells else None

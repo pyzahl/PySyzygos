@@ -2,8 +2,8 @@
 orbit_max_age_days old (never one of another asteroid or one too old); horizons_up() says False at once for a host that
 refuses connections and stays False for the run; a Horizons server fault (answer without SPK, e.g. "wldini(): missing
 required file") marks it down too and raises ConnectionError (so fetch_target_orbit takes cached files), while "No
-matches found" stays a per-object error. The functions are taken from search.py's source (it is not import-safe); no
-network, no SPICE."""
+matches found" stays a per-object error. The functions are those of targetorbits.py (import-safe since the split of
+search.py, with stand-ins set on the module); no network, no SPICE."""
 import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
 import ast, os, sys, tempfile, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
@@ -12,17 +12,13 @@ from types import SimpleNamespace
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'pysyzygos', 'search.py')
 tree = ast.parse(open(SRC, encoding="utf-8").read())
-WANT = {"_spk_file", "_spk_stale", "_fresh_spk", "horizons_up", "HORIZONS", "HORIZONS_FAULTS", "_horizons_spk", "horizons_command",
-        "WARNINGS", "OLD_ORBITS"}
-code = [n for n in tree.body if getattr(n, "name", None) in WANT
-        or isinstance(n, ast.Assign) and any(getattr(t, "id", None) in WANT for t in n.targets)]
-assert len(code) == len(WANT), [getattr(n, "name", None) for n in code]
+from pysyzygos import targetorbits as TO, searchstate as SS
 cache = tempfile.mkdtemp()
 config = SimpleNamespace(cache_path=cache, orbit_max_age_days=3)
 U = SimpleNamespace(URL_JPL_HORIZONS_API="https://127.0.0.1:1/api/horizons.api")      # port 1: refused at once
-ns = dict(config=config, Path=Path, time=time, os=os, U=U, print=lambda *a, **k: None, LOCAL_ONLY=False,
-          SITE_BODY="earth", SPACE=None, CENTER="EARTH")       # (search.py: the observer, observer.py)
-exec(compile(ast.Module(code, []), SRC, "exec"), ns)
+SS.config, SS.LOCAL_ONLY = config, False                   # the run state (search.py sets it: searchstate.py)
+TO.U, TO.print = U, (lambda *a, **k: None)
+ns = vars(TO)                                              # (HORIZONS, WARNINGS: searchstate's, imported there)
 
 
 def make(name, age_days=0.0):
@@ -94,10 +90,11 @@ assert ns["_horizons_spk"]("3200", ep) == b"xyz"
 print("ORBIT CACHE TESTS PASSED")
 
 # run warnings (report header, orange): every fallback and skip of the run, not only in the log
-W = {"WARNINGS", "OLD_ORBITS", "NOTED", "NOTE_TEXT", "run_note", "run_warnings", "SKIPPED"}
-wcode = [n for n in tree.body if getattr(n, "name", None) in W
-         or isinstance(n, ast.Assign) and any(getattr(t, "id", None) in W for t in n.targets)]
-wn = dict(sys=sys, EARTH_PCK={}, SITE_BODY="earth", SPACE=None, OBSERVER_EPHEM={})   # set at start-up
+wcode = [n for n in tree.body if getattr(n, "name", None) == "run_warnings"]       # (search.py's own)
+for c in (SS.WARNINGS, SS.OLD_ORBITS, SS.NOTED, SS.SKIPPED):                     # a fresh run (searchstate.py)
+    c.clear()
+wn = dict(sys=sys, EARTH_PCK={}, SITE_BODY="earth", SPACE=None, OBSERVER_EPHEM={},   # set at start-up
+          **{k: getattr(SS, k) for k in ("WARNINGS", "OLD_ORBITS", "NOTED", "NOTE_TEXT", "run_note", "SKIPPED")})
 exec(compile(ast.Module(wcode, []), SRC, "exec"), wn)
 assert wn["run_warnings"]() == []                                                  # a clean run: no line
 wn["WARNINGS"]["horizons"] = "JPL Horizons answered with a server error (wldini() ...)"

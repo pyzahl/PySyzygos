@@ -29,11 +29,23 @@ SORT_NAMES = {"mag": "brightest star", "date": "date", "margin": "observability 
 
 
 def _safe(site):
+    """A site name as a file-name part.
+
+    site: str
+    Returns: str
+    """
     return re.sub(r"[^\w.-]+", "_", str(site)).strip("_") or "site"
 
 
 def paths(site, start, days, folder=DIR):
-    """(targets .py, events .csv) of the saved pick for this site and window."""
+    """(targets .py, events .csv) of the saved pick for this site and window.
+
+    site: str, the site's name
+    start: str, YYYY-MM-DD
+    days: float, the window's length
+    folder: str, the picks folder
+    Returns: (py str, csv str) paths
+    """
     stem = os.path.join(folder, f"{_safe(site)}__{str(start)[:10]}_{float(days):g}d")
     return stem + ".py", stem + ".csv"
 
@@ -55,13 +67,21 @@ CLASS_NAMES = {"MBA": "Main-belt asteroid", "IMB": "Inner main-belt asteroid", "
 
 
 def group_of(cls):
-    """The group key of an SBDB orbit class ('other' for any class not in GROUPS)."""
+    """The group key of an SBDB orbit class ('other' for any class not in GROUPS).
+
+    cls: str, SBDB orbit class code ('MBA', 'APO', ...)
+    Returns: str
+    """
     c = str(cls or "").strip().upper()
     return next((k for k, v in GROUPS.items() if c in v), "other")
 
 
 def parse_groups(text):
-    """Group keys from 'all' or 'main,neo,...' (also the GROUP_NAMES); ValueError for an unknown one."""
+    """Group keys from 'all' or 'main,neo,...' (also the GROUP_NAMES); ValueError for an unknown one.
+
+    text: str, 'all' or comma-separated group keys / names
+    Returns: set of str; raises ValueError
+    """
     t = str(text or "all").strip().lower()
     if t in ("", "all"):
         return set(GROUP_NAMES)
@@ -77,18 +97,33 @@ def parse_groups(text):
 # ---------------------------------------------------------------- the asteroid selection of a pick or pre-screen
 def selection(groups=None, a_min=None, a_max=None, a_exclude=False):
     """The asteroid selection (pick --groups/--a-*, the same for a pre-screen build) as stored with a pre-screen:
-    dict(groups = sorted group keys or None for all, a_min, a_max (AU or None), a_exclude)."""
+    dict(groups = sorted group keys or None for all, a_min, a_max (AU or None), a_exclude).
+
+    groups: iterable of str or None (all)
+    a_min, a_max: float or None, AU
+    a_exclude: bool, leave the range out instead of keeping it
+    Returns: dict(groups, a_min, a_max, a_exclude)
+    """
     g = None if groups is None or set(groups) >= set(GROUP_NAMES) else sorted(groups)
     return dict(groups=g, a_min=a_min, a_max=a_max, a_exclude=bool(a_exclude) and (a_min, a_max) != (None, None))
 
 
 def restricted(sel):
-    """True if the selection leaves asteroids out (groups or a range)."""
+    """True if the selection leaves asteroids out (groups or a range).
+
+    sel: dict of selection() or None (all asteroids)
+    Returns: bool
+    """
     return bool(sel and (sel.get("groups") is not None or sel.get("a_min") is not None or sel.get("a_max") is not None))
 
 
 def select_rows(rows, sel):
-    """The pick.build_rows rows inside the selection (group and semi-major axis)."""
+    """The pick.build_rows rows inside the selection (group and semi-major axis).
+
+    rows: list of dict, pick.build_rows (group, a)
+    sel: dict of selection() or None (all asteroids)
+    Returns: list of dict
+    """
     g = set(sel["groups"]) if sel.get("groups") is not None else None
     lo = sel["a_min"] if sel.get("a_min") is not None else 0.0
     hi = sel["a_max"] if sel.get("a_max") is not None else float("inf")
@@ -98,7 +133,11 @@ def select_rows(rows, sel):
 
 
 def selection_text(sel):
-    """'groups NEO, TNO; a 3.7-4.2 AU' ('' for all asteroids)."""
+    """'groups NEO, TNO; a 3.7-4.2 AU' ('' for all asteroids).
+
+    sel: dict of selection() or None (all asteroids)
+    Returns: str
+    """
     out = []
     if sel and sel.get("groups") is not None:
         out.append("groups " + ", ".join(GROUP_NAMES[k] for k in GROUP_NAMES if k in sel["groups"]))
@@ -111,7 +150,11 @@ def selection_text(sel):
 
 
 def selection_tag(sel):
-    """A file-name part for a restricted selection ('neo-tno', 'trojan_a5-5.4', 'main_not-a2-3'); '' for all."""
+    """A file-name part for a restricted selection ('neo-tno', 'trojan_a5-5.4', 'main_not-a2-3'); '' for all.
+
+    sel: dict of selection() or None (all asteroids)
+    Returns: str
+    """
     out = []
     if sel and sel.get("groups") is not None:
         out.append("-".join(k for k in GROUP_NAMES if k in sel["groups"]))
@@ -123,7 +166,11 @@ def selection_tag(sel):
 
 
 def _a_inside(want, built):
-    """True if every semi-major axis the selection want lets through, built lets through too."""
+    """True if every semi-major axis the selection want lets through, built lets through too.
+
+    want, built: dict of selection()
+    Returns: bool
+    """
     inf = float("inf")
     if built.get("a_min") is None and built.get("a_max") is None:
         return True
@@ -140,7 +187,12 @@ def _a_inside(want, built):
 
 def selection_covers(built, want):
     """Problems (list of str) when the asteroids of selection want are not all in built (a pre-screen's selection):
-    then a pick with want could miss events. Both dicts as selection(); None = all asteroids."""
+    then a pick with want could miss events. Both dicts as selection(); None = all asteroids.
+
+    built: dict of selection() or None, the pre-screen's
+    want: dict of selection() or None, the pick's
+    Returns: list of str ([] = covered)
+    """
     built, want = built or selection(), want or selection()
     out = []
     if built.get("groups") is not None:
@@ -160,7 +212,11 @@ _COUNT = {}
 def count_index(cache_file):
     """H, a and group code (index in GROUP_NAMES) of every asteroid in the pick's cached SBDB list (the JSON written
     by pick.fetch_sbdb), as numpy arrays, plus the list's H limit ('hmax', None if all) and its date; the same rows
-    pick.build_rows keeps (H known, a > 0, e < 0.99). Read once per file version (~2 s for ~100 MB). None if missing."""
+    pick.build_rows keeps (H known, a > 0, e < 0.99). Read once per file version (~2 s for ~100 MB). None if missing.
+
+    cache_file: str, the pick's SBDB list cache JSON
+    Returns: dict(H, a, g (n,) ndarrays, hmax float or None, fetched) or None
+    """
     import json
     import numpy as np
     try:
@@ -189,7 +245,15 @@ def count_index(cache_file):
 
 def count(idx, hmax=None, groups=None, a_min=None, a_max=None, a_exclude=False):
     """(n, n_h): asteroids the pick screens with these settings (before a pre-screen and the site/star test), and
-    how many there are with the H limit alone. hmax None = all numbered (the list must hold them)."""
+    how many there are with the H limit alone. hmax None = all numbered (the list must hold them).
+
+    idx: dict of count_index
+    hmax: float or None, the H limit
+    groups: iterable of str or None
+    a_min, a_max: float or None, AU
+    a_exclude: bool
+    Returns: (n int, n_h int)
+    """
     import numpy as np
     m = np.ones(len(idx["H"]), bool) if hmax is None else idx["H"] < float(hmax)
     n_h = int(m.sum())
@@ -205,7 +269,11 @@ def count(idx, hmax=None, groups=None, a_min=None, a_max=None, a_exclude=False):
 
 
 def _read(py):
-    """dict(site, start, days, picked, targets, names, py, csv) of one saved pick, or None if unreadable."""
+    """dict(site, start, days, picked, targets, names, py, csv) of one saved pick, or None if unreadable.
+
+    py: str, a saved pick's targets .py
+    Returns: dict or None
+    """
     try:
         mod = runpy.run_path(py)
     except Exception:
@@ -226,7 +294,12 @@ def _read(py):
 
 
 def list_for(site=None, folder=DIR):
-    """Saved picks (of one site, or all), newest window first."""
+    """Saved picks (of one site, or all), newest window first.
+
+    site: str or None (all sites)
+    folder: str, the picks folder
+    Returns: list of dict (_read's)
+    """
     if not os.path.isdir(folder):
         return []
     out = []
@@ -239,18 +312,37 @@ def list_for(site=None, folder=DIR):
 
 
 def end_of(p):
+    """The pick window's end date.
+
+    p: dict of a saved pick (_read: site, start, days, picked, targets, names, py, csv, ...)
+    Returns: str, YYYY-MM-DD
+    """
     return (date.fromisoformat(p["start"]) + timedelta(days=p["days"])).isoformat()
 
 
 def moved(p, lat, lon, tol_deg=0.01):
-    """True if the pick was made for another position of the site (by more than ~1 km)."""
+    """True if the pick was made for another position of the site (by more than ~1 km).
+
+    p: dict of a saved pick (_read: site, start, days, picked, targets, names, py, csv, ...)
+    lat, lon: float or None, deg, the site's position now
+    tol_deg: float, deg
+    Returns: bool
+    """
     return (None not in (lat, lon, p.get("lat"), p.get("lon"))
             and max(abs(p["lat"] - lat), abs((p["lon"] - lon + 180) % 360 - 180)) > tol_deg)
 
 
 def best_for(site, start, days, folder=DIR, lat=None, lon=None):
     """The saved pick of this site whose window covers start .. start+days (newest pick first), or None. With lat/lon,
-    picks made before the site was moved are skipped."""
+    picks made before the site was moved are skipped.
+
+    site: str, the site's name
+    start: str, YYYY-MM-DD
+    days: float, the window's length
+    folder: str, the picks folder
+    lat, lon: float or None, deg, the site's position now
+    Returns: dict (_read's) or None
+    """
     s0 = str(start)[:10]
     s1 = (date.fromisoformat(s0) + timedelta(days=float(days))).isoformat()
     cover = [p for p in list_for(site, folder) if p["start"] <= s0 and end_of(p) >= s1 and not moved(p, lat, lon)]
@@ -262,7 +354,11 @@ SIGMA_WARNING = "no sigma table"     # pick.py's warning when sigma_table.json w
 
 def warnings_of(p):
     """The saved pick's automatic fallbacks (pick.WARNINGS), with a note where one no longer holds: a pick made before
-    the sigma table was built says so (its targets were chosen with the fixed allowance; picking again uses the table)."""
+    the sigma table was built says so (its targets were chosen with the fixed allowance; picking again uses the table).
+
+    p: dict of a saved pick (_read: site, start, days, picked, targets, names, py, csv, ...)
+    Returns: list of str
+    """
     out = list(p.get("warnings") or [])
     if any(w.startswith(SIGMA_WARNING) for w in out):
         from pysyzygos import sigmatable
@@ -273,12 +369,21 @@ def warnings_of(p):
 
 
 def warnings_text(p):
-    """The saved pick's automatic fallbacks (pick.WARNINGS, e.g. an older asteroid list) as one line, '' if none."""
+    """The saved pick's automatic fallbacks (pick.WARNINGS, e.g. an older asteroid list) as one line, '' if none.
+
+    p: dict of a saved pick (_read: site, start, days, picked, targets, names, py, csv, ...)
+    Returns: str
+    """
     w = warnings_of(p)
     return "Warnings: " + "; ".join(w) if w else ""
 
 
 def describe(p):
+    """One line naming the saved pick for logs and run summaries.
+
+    p: dict of a saved pick (_read: site, start, days, picked, targets, names, py, csv, ...)
+    Returns: str
+    """
     g = p.get("groups")
     only = (f", groups {', '.join(GROUP_NAMES.get(k, k) for k in GROUP_NAMES if k in g)}"
             if g and set(g) != set(GROUP_NAMES) else "")
@@ -290,7 +395,13 @@ def describe(p):
 
 
 def import_current(targets_py="targets.py", events_csv="pick_events.csv", folder=DIR):
-    """Save an existing targets.py (+ pick_events.csv) under the site and window named in its header."""
+    """Save an existing targets.py (+ pick_events.csv) under the site and window named in its header.
+
+    targets_py: str, the targets .py
+    events_csv: str, its events CSV
+    folder: str, the picks folder
+    Returns: None
+    """
     p = _read(targets_py)
     if p is None:
         sys.exit(f"{targets_py}: no readable header line '# events <start> + <days> d, site <name>, ...'")
@@ -303,6 +414,11 @@ def import_current(targets_py="targets.py", events_csv="pick_events.csv", folder
 
 
 def _num(v):
+    """A CSV value as float (NaN for blanks and junk).
+
+    v: str or number or None
+    Returns: float
+    """
     try:
         return float(v)
     except (TypeError, ValueError):
@@ -311,7 +427,12 @@ def _num(v):
 
 def ranked(rows, sort="mag"):
     """The events (CSV rows) in pick.py's order for sort (its SORT_KEYS; missing values last), and the asteroids in
-    that order, each once (its best event)."""
+    that order, each once (its best event).
+
+    rows: list of dict, the pick CSV's rows
+    sort: str, a SORT_KEYS key
+    Returns: (rows list, best list): all events ranked, one per asteroid
+    """
     keys, asc = SORT_KEYS[sort], SORT_ASC[sort]
     ups = list(asc) if isinstance(asc, (list, tuple)) else [asc] * len(keys)   # (one direction per key, as pandas)
 
@@ -337,7 +458,14 @@ def retarget(py, top, sort="mag", merge=False):
     """Rewrite the saved pick's target list (py) with the best `top` asteroids of its CSV ranked by sort (pick.py's
     rules: each asteroid by its best event). merge: keep the current list (its lines as they are) and add those of
     the new top `top` not yet in it, at the end. Header lines and pick_meta are kept; meta top/sort/rankings updated,
-    'retargeted' added. Returns (targets in the list, asteroids in the pick, targets added)."""
+    'retargeted' added. Returns (targets in the list, asteroids in the pick, targets added).
+
+    py: str, the saved pick's targets .py
+    top: int, asteroids in the new list
+    sort: str, a SORT_KEYS key
+    merge: bool, add to the current list
+    Returns: (n_targets int, n_asteroids int, n_added int)
+    """
     import csv
     import datetime as dt
     with open(os.path.splitext(py)[0] + ".csv", newline="", encoding="utf-8") as f:
@@ -385,6 +513,10 @@ def retarget(py, top, sort="mag", merge=False):
 
 
 def main():
+    """CLI: pysyzygos picks list [SITE] | import | retarget PY [--top --sort --add].
+
+    Returns: None
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
     ap.add_argument("cmd", choices=["list", "import", "retarget"])

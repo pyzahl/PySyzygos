@@ -57,7 +57,12 @@ DIR = "prescreen"
 
 
 def L_replace(src, dst):
-    """Rename a finished file into place, retried on Windows' "file in use" (gaia_local.replace_file)."""
+    """Rename a finished file into place, retried on Windows' "file in use" (gaia_local.replace_file).
+
+    src: str, the finished temp file
+    dst: str, its final name
+    Returns: None
+    """
     from pysyzygos.gaia_local import replace_file
     replace_file(src, dst)
 FORMAT = 3                                   # 3: padded grid, 161-sample tracks, plane reach -> ground (ground_reach)
@@ -67,6 +72,12 @@ PAD_S = 2 * HALF_MAX_S                       # the build's time grid reaches thi
 
 # ---------------------------------------------------------------- region
 def region_box(lat_min, lat_max, lon_min, lon_max):
+    """A region box dict from its four edges.
+
+    lat_min, lat_max: float, deg
+    lon_min, lon_max: float, deg (east +; lon_min > lon_max crosses the date line)
+    Returns: dict(lat_min, lat_max, lon_min, lon_max)
+    """
     if not (-90 <= lat_min < lat_max <= 90):
         raise ValueError("region: need lat_min < lat_max within -90..90")
     return dict(lat_min=float(lat_min), lat_max=float(lat_max), lon_min=float(lon_min), lon_max=float(lon_max))
@@ -89,7 +100,11 @@ REGIONS = {
 
 
 def parse_region(text):
-    """A region box from a name of REGIONS or 'lat_min,lat_max,lon_min,lon_max'."""
+    """A region box from a name of REGIONS or 'lat_min,lat_max,lon_min,lon_max'.
+
+    text: str, a REGIONS name or four numbers
+    Returns: dict, a region box
+    """
     key = str(text).strip().lower()
     if key in REGIONS:
         return region_box(*REGIONS[key])
@@ -100,7 +115,12 @@ def parse_region(text):
 
 
 def box_around(lat, lon, km):
-    """A lat/lon box reaching km from (lat, lon) in every direction."""
+    """A lat/lon box reaching km from (lat, lon) in every direction.
+
+    lat, lon: float, deg, the center
+    km: float, km, the reach in every direction
+    Returns: dict, a region box
+    """
     dlat = km / KM_PER_DEG
     dlon = min(km / (KM_PER_DEG * max(math.cos(math.radians(lat)), 0.02)), 180.0)
     return region_box(max(lat - dlat, -90.0), min(lat + dlat, 90.0), lon - dlon, lon + dlon)
@@ -108,7 +128,12 @@ def box_around(lat, lon, km):
 
 def box_around_all(points, km):
     """A lat/lon box reaching km from every (lat, lon) point (e.g. all sites of sites.py): one pre-screen for them all.
-    Longitudes: the shortest arc holding all points (across the date line if that is shorter)."""
+    Longitudes: the shortest arc holding all points (across the date line if that is shorter).
+
+    points: iterable of (lat, lon) floats, deg
+    km: float, km
+    Returns: dict, a region box
+    """
     pts = [(float(a), float(b)) for a, b in points]
     if not pts:
         raise ValueError("no points")
@@ -133,7 +158,12 @@ in_box = ST.in_box
 
 
 def contains(meta, lat, lon):
-    """Is the site inside the pre-screen's region (or is it global)?"""
+    """Is the site inside the pre-screen's region (or is it global)?
+
+    meta: dict, a pre-screen's meta (read_meta: start, days, region, cam_limit, hmax, reach_km, built, ...)
+    lat, lon: float, deg, the site
+    Returns: bool
+    """
     box = meta.get("region")
     if not box:
         return True
@@ -145,6 +175,13 @@ _W = {}
 
 
 def _init(folder, catalog_dir, cam_limit):
+    """Worker start: chdir to the data folder, load SPICE kernels, open the bright-star index.
+
+    folder: str, the data folder
+    catalog_dir: str, the star catalog folder
+    cam_limit: float, G mag, the faintest star used
+    Returns: None (sets _W)
+    """
     import spiceypy as spice
     from pysyzygos import screen as SC, gaia_local as L
     os.chdir(folder)
@@ -158,7 +195,17 @@ def build_chunk(spice, rows, et0, et1, index, opt, step_s=600.0, n_track=ST.N_TR
     """The pre-screen events of these asteroids (pick.build_rows dicts). opt: cam_limit, min_drop, reach_km,
     max_sun_alt, min_alt, region (box dict, or None = global). A region build returns a list of event tuples (the
     events table), a global build a ST.DTYPE array (the shadow elements of every event that falls on the Earth in
-    the dark with the star up somewhere)."""
+    the dark with the star up somewhere).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    rows: list of dict, asteroids of pick.build_rows
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    index: the bright-star index (gaia_local.open_index)
+    opt: dict (cam_limit, min_drop, reach_km, max_sun_alt, min_alt, region box or None, ...)
+    step_s: float, s, orbit sample step
+    n_track: int, ground-track samples per event
+    Returns: list of event tuples (region build), or an ST.DTYPE array (global build)
+    """
     import pandas as pd
     from pysyzygos import orbits as O, screen as SC
     from pysyzygos.corridor import find_candidates, propagate_linear, pad_for_pm, _unit, EARTH_R_KM
@@ -275,7 +322,10 @@ MIN_CHUNK, MAX_CHUNK = 100, 2000  # MAX_CHUNK also sets how often progress is sa
 
 
 def _meminfo():
-    """{name: bytes} of /proc/meminfo (Linux), else {}."""
+    """{name: bytes} of /proc/meminfo (Linux), else {}.
+
+    Returns: dict {name: bytes}
+    """
     try:
         with open("/proc/meminfo") as f:
             return {k: int(v.split()[0]) * 1024 for k, v in (ln.split(":", 1) for ln in f) if v.split()}
@@ -285,7 +335,10 @@ def _meminfo():
 
 def mem_status():
     """(available, total, swap used) in bytes; None where the system does not tell (non-Linux: available = half of
-    the physical memory)."""
+    the physical memory).
+
+    Returns: (available, total, swap used): ints (bytes) or None
+    """
     m = _meminfo()
     if m:
         return m.get("MemAvailable"), m.get("MemTotal"), m.get("SwapTotal", 0) - m.get("SwapFree", 0)
@@ -308,7 +361,10 @@ def mem_status():
 
 
 def peak_rss():
-    """Peak resident memory of this process (bytes), None if unknown."""
+    """Peak resident memory of this process (bytes), None if unknown.
+
+    Returns: int (bytes) or None
+    """
     try:
         import resource
         r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -319,7 +375,10 @@ def peak_rss():
 
 def rss_anon():
     """Resident memory of this process that is not file-backed (bytes; Linux), None if unknown: the worker's own
-    arrays, without the pages of the memory-mapped star index (counted in peak_rss, but the system can drop them)."""
+    arrays, without the pages of the memory-mapped star index (counted in peak_rss, but the system can drop them).
+
+    Returns: int (bytes) or None
+    """
     try:
         with open("/proc/self/status") as f:
             for ln in f:
@@ -331,13 +390,25 @@ def rss_anon():
 
 
 def chunk_bytes(n, steps):
-    """Estimated peak of one chunk of n asteroids over this many time steps (numpy arrays of build_chunk)."""
+    """Estimated peak of one chunk of n asteroids over this many time steps (numpy arrays of build_chunk).
+
+    n: int, asteroids in the chunk
+    steps: int, time steps of the window
+    Returns: int, bytes
+    """
     return n * steps * BYTES_PER_STEP + CHUNK_FIXED
 
 
 def plan_chunks(n_rows, steps, workers, budget):
     """(workers, chunk): the largest chunk (<= MAX_CHUNK) that keeps workers x (base + chunk) within budget bytes;
-    fewer workers if even MIN_CHUNK does not fit; at least ~4 chunks per worker for an even load."""
+    fewer workers if even MIN_CHUNK does not fit; at least ~4 chunks per worker for an even load.
+
+    n_rows: int, asteroids to build
+    steps: int, time steps of the window
+    workers: int, the workers wanted
+    budget: float, bytes of memory allowed
+    Returns: (workers int, chunk int)
+    """
     per_ast = steps * BYTES_PER_STEP
     w = max(1, workers)
     while True:
@@ -350,15 +421,30 @@ def plan_chunks(n_rows, steps, workers, budget):
 
 
 def _gb(x):
+    """Bytes as 'N.N GB' ('?' for None).
+
+    x: int or None, bytes
+    Returns: str
+    """
     return "?" if x is None else f"{x / 1e9:.1f} GB"
 
 
 def _hms(s):
+    """Seconds as H:MM:SS.
+
+    s: int, s
+    Returns: str
+    """
     s = int(max(s, 0))
     return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
 
 
 def _chunk_job(args):
+    """Worker task: build_chunk of one chunk, with its memory and time.
+
+    args: (rows list of dict, et0 ET, et1 ET, opt dict)
+    Returns: (events, numbers list of int, peak RSS bytes, anonymous RSS bytes, seconds float)
+    """
     rows, et0, et1, opt = args
     t = time.time()
     ev = build_chunk(_W["spice"], rows, et0, et1, _W["index"], opt)
@@ -367,6 +453,16 @@ def _chunk_job(args):
 
 # ---------------------------------------------------------------- the build driver (checkpointed)
 def _settings(start, days, region, cam_limit, hmax, min_drop, reach_km, max_sun_alt, min_alt, catalog):
+    """The build's settings as stored in its progress file (a resume needs equal ones).
+
+    start: str, YYYY-MM-DD; days: float
+    region: dict or None (global)
+    cam_limit: float, G mag; hmax: float or None
+    min_drop: float, mag; reach_km: float, km
+    max_sun_alt, min_alt: float, deg
+    catalog: str, the catalog folder
+    Returns: dict
+    """
     return dict(start=start, days=days, region=region, cam_limit=cam_limit, hmax=hmax, min_drop=min_drop,
                 reach_km=reach_km, max_sun_alt=max_sun_alt, min_alt=min_alt, catalog=os.path.basename(str(catalog)),
                 format=FORMAT)
@@ -377,7 +473,13 @@ from pysyzygos.constants import PRESCREEN_EDGE_KM as EDGE_KM   # (constants.py)
 
 def open_partial(path, settings, fresh=False):
     """The progress file of a build (SQLite: events so far, done asteroid numbers, the settings). An existing one
-    with the same settings is resumed; with other settings it is refused unless fresh (then it starts over)."""
+    with the same settings is resumed; with other settings it is refused unless fresh (then it starts over).
+
+    path: str, the progress file (<out>.partial)
+    settings: dict of _settings (+ selection when restricted)
+    fresh: bool, discard an existing one
+    Returns: sqlite3.Connection; raises SystemExit on other settings
+    """
     if fresh and os.path.exists(path):
         os.remove(path)
     con = sqlite3.connect(path)
@@ -413,7 +515,24 @@ def build(start, days, region, cam_limit=16.0, hmax=17.0, min_drop=0.1, reach_km
     """Build a pre-screen and write it to out (SQLite). selection (picks.selection: asteroid groups, a range, as the
     pick's) restricts it to those asteroids: a much smaller file, used only by picks inside that selection (check). Progress is saved after every chunk in out + '.partial'; a
     rerun with the same settings resumes there. Chunk size and workers follow the free memory (max_mem bytes or
-    mem_frac of the available memory) unless chunk is given. Returns (path, n_events, n_asteroids)."""
+    mem_frac of the available memory) unless chunk is given. Returns (path, n_events, n_asteroids).
+
+    start: str, YYYY-MM-DD (00:00 UTC)
+    days: float, the window's length
+    region: dict or None, the region box (None: whole Earth)
+    cam_limit: float, G mag; hmax: float or None, H limit (None: all)
+    min_drop: float, mag; reach_km: float, km (whole Earth: the edge beyond the Earth)
+    max_sun_alt, min_alt: float, deg (whole Earth: SHARED_CUTS)
+    workers: int; out: str or None, the file written (None: from name)
+    catalog: str or None, the star catalog folder; sbdb_cache: str or None
+    name: str or None; chunk: int or None (None: plan_chunks)
+    mp_start: str, multiprocessing start method
+    max_mem: float or None, bytes; mem_frac: float, part of the free memory used
+    fresh: bool, discard a progress file
+    selection: dict of picks.selection or None
+    reach_sigma: int or None, the n of the reach (region builds)
+    Returns: (out str, events int, asteroids int)
+    """
     if region is None and (min_alt, max_sun_alt) != SHARED_CUTS:
         sys.exit(f"a whole-Earth pre-screen serves every site: star above {SHARED_CUTS[0]:g} deg and Sun below "
                  f"{SHARED_CUTS[1]:g} deg only (not {min_alt:g} / {max_sun_alt:g}); a site's own limits and horizon "
@@ -592,7 +711,13 @@ def build(start, days, region, cam_limit=16.0, hmax=17.0, min_drop=0.1, reach_km
 
 def _write_global(con, out, meta):
     """The chunks of a global build -> one ST.DTYPE array sorted by time (out, memory-mapped, so the parent never holds
-    all events at once) + its meta (out without .npy + .json). Returns (events, asteroids)."""
+    all events at once) + its meta (out without .npy + .json). Returns (events, asteroids).
+
+    con: sqlite3.Connection, the progress file (chunks)
+    out: str, the .global.npy written
+    meta: dict, the meta written next to it
+    Returns: (events int, asteroids int)
+    """
     n = con.execute("SELECT COALESCE(SUM(n), 0) FROM chunks").fetchone()[0]
     folder = os.path.dirname(os.path.abspath(out))
     tmp_u = os.path.join(folder, f".unsorted_{os.getpid()}.npy")
@@ -625,13 +750,21 @@ def _write_global(con, out, meta):
 
 # ---------------------------------------------------------------- use
 def is_global(path):
-    """A whole-Earth pre-screen: one file (.global.npy) or a local folder of its G/H slices (.slices)."""
+    """A whole-Earth pre-screen: one file (.global.npy) or a local folder of its G/H slices (.slices).
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    Returns: bool
+    """
     return str(path).endswith(".global.npy") or is_sliced(path)
 
 
 def is_sliced(path):
     """A whole-Earth pre-screen kept in its G/H slices (prescreen_slices.split into prescreen/, or a share folder):
-    <name>.slices/ with the slice files and SLICE_META (the entry); a pick reads only the slices it needs."""
+    <name>.slices/ with the slice files and SLICE_META (the entry); a pick reads only the slices it needs.
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    Returns: bool
+    """
     return str(path).rstrip("/").rstrip(os.sep).endswith(".slices")
 
 
@@ -639,6 +772,11 @@ SLICE_META = "meta.json"        # in a .slices folder: its entry (prescreen_slic
 
 
 def _sliced_meta(path):
+    """The meta (list entry) of a local .slices folder: its SLICE_META file, else the folder's list.
+
+    path: str, the .slices folder
+    Returns: dict
+    """
     path = str(path).rstrip("/").rstrip(os.sep)
     mp = os.path.join(path, SLICE_META)
     if os.path.exists(mp):
@@ -653,10 +791,20 @@ def _sliced_meta(path):
 
 
 def _meta_path(path):
+    """The meta file of a .global.npy (<name>.global.json).
+
+    path: str
+    Returns: str
+    """
     return str(path)[:-len(".npy")] + ".json"
 
 
 def read_meta(path):
+    """The meta of any pre-screen (.db meta table, .global.json, or a slices entry).
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    Returns: dict
+    """
     if is_sliced(path):
         return _sliced_meta(path)
     if is_global(path):
@@ -681,7 +829,14 @@ def numbers(path, et0, et1, gmax=None, progress=None):
     pre-screen, and the index visits the rows in random order (2026-11-26: a 1.1 GB file of 8.7 M events, 37 s with
     the file in RAM vs 4.6 s straight through; from a disk many minutes, the pick looked hung). It goes in blocks of
     NUMBERS_BLOCK rows by rowid (the table's own order: still one pass through the file); progress(fraction) is
-    called after each block."""
+    called after each block.
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder) (a region one)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    gmax: float or None, G mag, the pick's star limit
+    progress: callable or None
+    Returns: set of int, asteroid numbers
+    """
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     g = 99.0 if gmax is None else float(gmax) + 1e-4
     out = set()
@@ -706,7 +861,11 @@ SELECT_CHUNK = 2_000_000   # rows per read of select(): ~160 MB of events (+ 48 
 
 
 def _npy_layout(path):
-    """(rows, dtype, data offset) of a .npy file, from its header."""
+    """(rows, dtype, data offset) of a .npy file, from its header.
+
+    path: str, a .npy file
+    Returns: (rows int, dtype numpy.dtype, offset int)
+    """
     with open(path, "rb") as f:
         v = np.lib.format.read_magic(f)
         shape, _, dtype = (np.lib.format.read_array_header_1_0(f) if v == (1, 0) else
@@ -715,7 +874,14 @@ def _npy_layout(path):
 
 
 def _read_rows(path, layout, start, n):
-    """Rows start..start+n of a .npy file by a plain read (not memory-mapped: the process does not keep the pages)."""
+    """Rows start..start+n of a .npy file by a plain read (not memory-mapped: the process does not keep the pages).
+
+    path: str, a .npy file
+    layout: tuple of _npy_layout
+    start: int, first row
+    n: int, rows
+    Returns: structured ndarray
+    """
     rows, dtype, off = layout
     with open(path, "rb") as f:
         f.seek(off + start * dtype.itemsize)
@@ -725,7 +891,13 @@ def _read_rows(path, layout, start, n):
 def _row_of_et(path, layout, et):
     """First row with et >= et in a time-sorted .npy (np.searchsorted, side left) by bisection on single rows: ~27
     reads. (np.searchsorted on the memory-mapped field copies the strided column first and so reads every page of
-    the file: 6.4 GB of RSS for the 70-day file.)"""
+    the file: 6.4 GB of RSS for the 70-day file.)
+
+    path: str, a time-sorted .npy (field et)
+    layout: tuple of _npy_layout
+    et: float, ET (TDB seconds past J2000)
+    Returns: int, row
+    """
     rows, dtype, off = layout
     lo, hi = 0, rows
     with open(path, "rb") as f:
@@ -741,7 +913,12 @@ def _row_of_et(path, layout, et):
 
 def _sources(path, gmax=None, hmax=None):
     """[(events file, index file or None)] holding the events of a global pre-screen for stars to gmax, asteroids to
-    hmax: the file itself, or the needed slices of a sliced one (prescreen_slices.choose)."""
+    hmax: the file itself, or the needed slices of a sliced one (prescreen_slices.choose).
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder) (a global or sliced one)
+    gmax, hmax: float or None, the limits
+    Returns: list of (events path str, index path str or None)
+    """
     if not is_sliced(path):
         ip = _idx_path(path)
         return [(str(path), ip if os.path.exists(ip) else None)]
@@ -752,7 +929,13 @@ def _sources(path, gmax=None, hmax=None):
 
 def read_bytes(path, meta=None, opt=None):
     """Bytes a pick (opt: cam_limit, hmax) reads from this pre-screen at most: the needed slices of a sliced one, the
-    files of the others. best_fit prefers the smaller of equal builds."""
+    files of the others. best_fit prefers the smaller of equal builds.
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    meta: dict or None (read_meta)
+    opt: dict or None (cam_limit, hmax)
+    Returns: int, bytes
+    """
     opt = opt or {}
     if is_sliced(path):
         from pysyzygos import prescreen_slices as SL
@@ -767,7 +950,16 @@ def select(path, et0=None, et1=None, gmax=None, with_index=False, hmax=None, pro
     rows at a time by plain reads (one pass; memory = the result plus one chunk; until 2026-11-28 the whole window part
     was memory-mapped and gone through several times: 6.9 GB for 20 days of the 70-day file, the machine swapped).
     A sliced pre-screen reads only the slices for gmax and hmax (None: all H). with_index: also the index rows
-    (ST.IDX_DTYPE, or None without an index file). progress(fraction, bytes to read) after each chunk."""
+    (ST.IDX_DTYPE, or None without an index file). progress(fraction, bytes to read) after each chunk.
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder) (a global or sliced one)
+    et0, et1: float or None, ET, the window (None: all)
+    gmax: float or None, G mag
+    with_index: bool, also the index rows
+    hmax: float or None, H limit (sliced: which slices)
+    progress: callable or None
+    Returns: ST.DTYPE array, or (events, IDX_DTYPE array) with with_index
+    """
     srcs, parts = _sources(path, gmax, hmax), []
     for ep, ip in srcs:
         lay = _npy_layout(ep)
@@ -806,20 +998,40 @@ def select(path, et0=None, et1=None, gmax=None, with_index=False, hmax=None, pro
 
 
 def _idx_path(path):
+    """The index file of a .global.npy (<name>.global.idx.npy).
+
+    path: str
+    Returns: str
+    """
     return str(path)[:-len(".npy")] + ".idx.npy"
 
 
 def has_index(path):
+    """True if the global pre-screen has its index (sliced ones always do).
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    Returns: bool
+    """
     return is_sliced(path) or os.path.exists(_idx_path(path))
 
 
 def _index_job(args):
+    """Worker task: shadowtrack.bounds of one block of events.
+
+    args: (path str, i0 int, i1 int, reach_km float, min_alt float, max_sun_alt float)
+    Returns: (i0 int, IDX_DTYPE array)
+    """
     path, i0, i1, reach_km, min_alt, max_sun_alt = args
     ev = np.array(np.load(path, mmap_mode="r")[i0:i1])
     return i0, ST.bounds(_W["spice"], ev, reach_km, min_alt, max_sun_alt)
 
 
 def _init_spice(folder):
+    """Worker start: chdir to the data folder and load SPICE kernels.
+
+    folder: str, the data folder
+    Returns: None
+    """
     import spiceypy as spice
     from pysyzygos import screen as SC
     os.chdir(folder)
@@ -830,7 +1042,13 @@ def _init_spice(folder):
 def index(path, workers=4, block=100_000):
     """Write the index of a global pre-screen (<name>.global.idx.npy): per event the lat/lon box of its track's
     usable part (ST.bounds with the build's limits). Site and region queries then test only events whose box comes
-    near (about 1 in 20 for a site). Worker processes; minutes for a month."""
+    near (about 1 in 20 for a site). Worker processes; minutes for a month.
+
+    path: str, the .global.npy
+    workers: int, worker processes
+    block: int, events per task
+    Returns: str, the index's path
+    """
     import multiprocessing
     from concurrent.futures import ProcessPoolExecutor
     from pysyzygos.home import HOME
@@ -871,7 +1089,16 @@ def site_numbers(path, spice, et0, et1, lat, lon, ele_m, opt, log=None):
     the asteroid numbers to test (None: all). With an index, only events whose track box
     comes within reach of the site are tested. opt hmax: a sliced pre-screen reads only the slices up to it. log(text):
     progress lines every few seconds (a big window takes minutes: the pick must not look hung).
-    Returns (numbers set, events in the window, events tested)."""
+    Returns (numbers set, events in the window, events tested).
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder) (a global or sliced one)
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the pick's window
+    lat, lon: float, deg; ele_m: float, m (the site)
+    opt: dict of the pick's limits (cam_limit, hmax, reach_km, min_alt, max_sun_alt, selection, ...)
+    log: callable(str) or None
+    Returns: (numbers set of int, events in the window int, events tested int)
+    """
     from pysyzygos import fastkernels as FK                  # NumPy, or the optional Numba versions (same result)
     t0, last, warned = time.time(), [0.0], []
 
@@ -925,7 +1152,16 @@ def site_numbers(path, spice, et0, et1, lat, lon, ele_m, opt, log=None):
 def extract(path, box, out=None, start=None, days=None, gmax=None, name=None):
     """A region pre-screen (SQLite, like a region build) cut from a global one: the events whose ground track
     touches the box (ST.region_mask with the global build's limits), optionally for a shorter window and a brighter
-    star limit. Seconds instead of a build. Returns (out, events, asteroids)."""
+    star limit. Seconds instead of a build. Returns (out, events, asteroids).
+
+    path: str, the .global.npy
+    box: dict(lat_min, lat_max, lon_min, lon_max) deg
+    out: str or None, the .db written
+    start: str or None, YYYY-MM-DD; days: float or None (a shorter window)
+    gmax: float or None, G mag
+    name: str or None
+    Returns: (out str, events int, asteroids int)
+    """
     import spiceypy as spice
     from pysyzygos.home import HOME
     from pysyzygos import screen as SC
@@ -966,7 +1202,14 @@ def check(meta, et0, et1, lat, lon, opt):
     """Problems (list of str) using this pre-screen for a pick: window, region, and limits tighter than the pick's
     (then the pick could miss events the full screen finds). A whole-Earth pre-screen has no reach limit: inside the
     Earth's disk it holds every event at any reach; its reach_km is only the margin beyond the Earth's edge and the
-    day/night line (EDGE_KM, plane km), which covers grazes and edge cases, so the pick's own reach is used."""
+    day/night line (EDGE_KM, plane km), which covers grazes and edge cases, so the pick's own reach is used.
+
+    meta: dict, a pre-screen's meta (read_meta: start, days, region, cam_limit, hmax, reach_km, built, ...)
+    et0, et1: float, ET (TDB seconds past J2000), the pick's window
+    lat, lon: float, deg, the site
+    opt: dict of the pick's limits (cam_limit, hmax, reach_km, min_alt, max_sun_alt, selection, ...)
+    Returns: list of str ([] = fits)
+    """
     out = []
     if et0 < meta["et0"] - 1 or et1 > meta["et1"] + 1:
         out.append(f"window not covered (pre-screen {meta['start']} + {meta['days']:g} d)")
@@ -994,13 +1237,21 @@ def check(meta, et0, et1, lat, lon, opt):
 
 
 def meta_selection(meta):
-    """The asteroid selection a pre-screen was built with (picks.selection; all asteroids for older builds)."""
+    """The asteroid selection a pre-screen was built with (picks.selection; all asteroids for older builds).
+
+    meta: dict, a pre-screen's meta (read_meta: start, days, region, cam_limit, hmax, reach_km, built, ...)
+    Returns: dict of picks.selection
+    """
     from pysyzygos import picks as PK
     return PK.selection(meta.get("groups"), meta.get("a_min"), meta.get("a_max"), meta.get("a_exclude", False))
 
 
 def age_days(meta):
-    """Days since the build (orbits of that day: rebuild after a few weeks)."""
+    """Days since the build (orbits of that day: rebuild after a few weeks).
+
+    meta: dict, a pre-screen's meta (read_meta: start, days, region, cam_limit, hmax, reach_km, built, ...)
+    Returns: float or None, days
+    """
     try:
         import calendar
         return (time.time() - calendar.timegm(time.strptime(meta["built"][:19], "%Y-%m-%dT%H:%M:%S"))) / 86400
@@ -1009,7 +1260,11 @@ def age_days(meta):
 
 
 def counts(path):
-    """(events, asteroids) of a pre-screen file."""
+    """(events, asteroids) of a pre-screen file.
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    Returns: (events, asteroids): ints or None
+    """
     if is_global(path):
         m = read_meta(path)
         return m.get("n_events"), m.get("n_asteroids")
@@ -1022,7 +1277,14 @@ def counts(path):
 
 def best_fit(et0, et1, lat, lon, opt, folder=DIR):
     """The pre-screen to use for a pick: (path, meta) of the newest build that fits (check() empty), or (None, None);
-    plus [(path, meta, problems)] of the others, for the message."""
+    plus [(path, meta, problems)] of the others, for the message.
+
+    et0, et1: float, ET (TDB seconds past J2000), the pick's window
+    lat, lon: float, deg, the site
+    opt: dict of the pick's limits (cam_limit, hmax, reach_km, min_alt, max_sun_alt, selection, ...)
+    folder: str, the pre-screen folder
+    Returns: (path, meta, others list of (path, meta, problems)) ((None, None, others) without a fit)
+    """
     fits, other = [], []
     for p, m in list_files(folder):
         bad = check(m, et0, et1, lat, lon, opt)
@@ -1035,7 +1297,13 @@ def best_fit(et0, et1, lat, lon, opt, folder=DIR):
 
 def preference(path, meta, opt=None):
     """Order of the fitting pre-screens (the largest is used): the newest build, then the shorter window, then the
-    fewest bytes to read (a local sliced copy or a smaller fetched one before the full file of the same build)."""
+    fewest bytes to read (a local sliced copy or a smaller fetched one before the full file of the same build).
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    meta: dict, a pre-screen's meta (read_meta: start, days, region, cam_limit, hmax, reach_km, built, ...)
+    opt: dict or None (cam_limit, hmax)
+    Returns: tuple, a sort key (larger = preferred)
+    """
     try:
         nb = read_bytes(path, meta, opt)
     except (OSError, ValueError, KeyError):
@@ -1044,7 +1312,11 @@ def preference(path, meta, opt=None):
 
 
 def list_files(folder=DIR):
-    """[(path, meta)] of the region (.db) and global (.global.npy + .json) pre-screens in folder."""
+    """[(path, meta)] of the region (.db) and global (.global.npy + .json) pre-screens in folder.
+
+    folder: str, the pre-screen folder
+    Returns: list of (path str, meta dict)
+    """
     out = []
     paths = glob.glob(os.path.join(folder, "*.db")) + \
         [p for p in glob.glob(os.path.join(folder, "*.global.npy")) if os.path.exists(_meta_path(p))] + \
@@ -1058,7 +1330,11 @@ def list_files(folder=DIR):
 
 
 def remove(path):
-    """Delete a pre-screen (a global one with its meta file; a sliced one: its folder and list entry)."""
+    """Delete a pre-screen (a global one with its meta file; a sliced one: its folder and list entry).
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    Returns: None
+    """
     if is_sliced(path):
         from pysyzygos import prescreen_slices as SL
         path = str(path).rstrip("/").rstrip(os.sep)
@@ -1079,11 +1355,20 @@ SHARE_KEYS = ("start", "days", "et0", "et1", "region", "cam_limit", "hmax", "min
 
 def _files(path):
     """The files of a global pre-screen to share: events, index, then the meta file (list_files sees a pre-screen
-    only once its .json is there, so a fetch writes it last)."""
+    only once its .json is there, so a fetch writes it last).
+
+    path: str, the .global.npy
+    Returns: list of str, paths
+    """
     return [p for p in (path, _idx_path(path)) if os.path.exists(p)] + [_meta_path(path)]
 
 
 def _sha(path):
+    """SHA-256 hex digest of a file (read in blocks).
+
+    path: str
+    Returns: str
+    """
     import hashlib
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -1094,7 +1379,13 @@ def _sha(path):
 
 def _tar_xz(folder, names, dst):
     """Pack the files names (in folder, no directory part) into dst (.tar.xz): tar + the xz program on all cores if
-    both are there, else Python's tarfile with lzma (same format)."""
+    both are there, else Python's tarfile with lzma (same format).
+
+    folder: str, where the files are
+    names: list of str, file names in it
+    dst: str, the .tar.xz written
+    Returns: None
+    """
     import shutil, subprocess, tarfile
     tmp = dst + ".part"
     if shutil.which("tar") and shutil.which("xz"):
@@ -1113,7 +1404,11 @@ def _tar_xz(folder, names, dst):
 
 def catalog_info(name):
     """What the pre-screen's catalog was: {'folder', 'format', 'build_id', 'gmax', 'pm_epoch'} from its catalog.json
-    (the folder itself, or the same name without .new / .old after an upgrade swapped it in), else {'folder': name}."""
+    (the folder itself, or the same name without .new / .old after an upgrade swapped it in), else {'folder': name}.
+
+    name: str, the catalog folder
+    Returns: dict
+    """
     out = {"folder": name}
     for d in (name, name.rsplit(".", 1)[0] if name.endswith((".new", ".old")) else None):
         p = os.path.join(d, "catalog.json") if d else None
@@ -1132,7 +1427,14 @@ def publish(path, dest=SHARE_DIR, log=print, remote=None):
     folder, and its entry in the folder's prescreens.json (settings, catalog, the archive's and each file's size and
     SHA-256; replaces an entry of the same name). The list starts from the share folder's and the mirror's current
     one (remote: mirror folders, default mirrors(); [] for none), so a pre-screen built on another machine keeps its
-    entry. Upload those to the mirror's pre-screen folder (world-prescreens/). Returns the entry."""
+    entry. Upload those to the mirror's pre-screen folder (world-prescreens/). Returns the entry.
+
+    path: str, the .global.npy
+    dest: str, the share folder
+    log: callable(str), progress lines
+    remote: list of str or None, mirror URLs whose list is merged (None: mirrors(); []: none)
+    Returns: dict, the entry
+    """
     if not is_global(path):
         sys.exit("only global (whole-Earth) pre-screens are shared: a region one is cut from them in seconds")
     if is_sliced(path):
@@ -1185,7 +1487,13 @@ def publish(path, dest=SHARE_DIR, log=print, remote=None):
 def withdraw(name, dest=SHARE_DIR, log=print):
     """Take a shared pre-screen off the share folder (the upload folder, or the mirror's synced copy): its .tar.xz
     and .sha256 deleted, its entry dropped from the folder's prescreens.json. Returns True if it was listed or there.
-    (A share folder that is not synced: delete the two files on the mirror by hand and upload the list.)"""
+    (A share folder that is not synced: delete the two files on the mirror by hand and upload the list.)
+
+    name: str, the pre-screen's name
+    dest: str, the share folder
+    log: callable(str), progress lines
+    Returns: bool
+    """
     name = name[:-len(".tar.xz")] if name.endswith(".tar.xz") else name
     mp = os.path.join(dest, MANIFEST)
     man = load_manifest(mp) or dict(prescreens=[])
@@ -1206,7 +1514,11 @@ def withdraw(name, dest=SHARE_DIR, log=print):
 
 
 def load_manifest(src):
-    """A prescreens.json from a file or a URL (http(s):// or file://), or None if it cannot be read."""
+    """A prescreens.json from a file or a URL (http(s):// or file://), or None if it cannot be read.
+
+    src: str, path or URL
+    Returns: dict or None
+    """
     try:
         if "://" in src:
             return json.loads(_get(src))
@@ -1218,7 +1530,11 @@ def load_manifest(src):
 
 def merge_manifests(mans):
     """One list of shared pre-screens from several (None ones skipped): each pre-screen once; listed more than once,
-    the one published last wins (an equal time: the later list). Sorted by start, then name."""
+    the one published last wins (an equal time: the later list). Sorted by start, then name.
+
+    mans: list of dict or None
+    Returns: dict
+    """
     by = {}
     for man in mans:
         for e in (man or {}).get("prescreens", []):
@@ -1231,6 +1547,12 @@ def merge_manifests(mans):
 
 
 def write_manifest(man, path):
+    """Write a list file atomically (temp file + os.replace).
+
+    man: dict, a shared pre-screens list (prescreens.json: format, prescreens [entries], ...)
+    path: str
+    Returns: None
+    """
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path + ".tmp", "w") as f:
         json.dump(man, f, indent=1)
@@ -1242,7 +1564,11 @@ GONE_STATUS = (404, 410)              # the mirror's answers that mean an archiv
 
 def archive_state(url):
     """'there', 'gone' (the mirror says it does not exist) or 'unknown: <why>' (no clear answer: network error,
-    timeout, a server error, an unexpected status) for one archive (a one-byte request)."""
+    timeout, a server error, an unexpected status) for one archive (a one-byte request).
+
+    url: str, the archive's URL (http(s) or file://)
+    Returns: str
+    """
     if url.startswith("file://"):
         return "there" if os.path.isfile(url[len("file://"):]) else "gone"
     try:
@@ -1259,7 +1585,14 @@ def archive_state(url):
 
 def check_archives(man, mirror, log=print, unknown=None):
     """Names of the listed pre-screens whose archive is not on the mirror (a one-byte request each). Only a clear
-    'not found' counts; archives without a clear answer are listed in `unknown` (a list, if given), not as missing."""
+    'not found' counts; archives without a clear answer are listed in `unknown` (a list, if given), not as missing.
+
+    man: dict, a shared pre-screens list (prescreens.json: format, prescreens [entries], ...)
+    mirror: str, the mirror's base URL
+    log: callable(str), progress lines
+    unknown: list or None, gets the names without a clear answer
+    Returns: list of str, names
+    """
     missing = []
     for e in man.get("prescreens", []):
         st = archive_state(mirror + e["archive"])
@@ -1273,7 +1606,13 @@ def check_archives(man, mirror, log=print, unknown=None):
 
 def on_mirror(man, mirror, log=print):
     """The mirror's list without the pre-screens whose archive is not on the mirror (deleted there: a clear 'not
-    found'; an archive that could not be checked stays in the list, with a warning)."""
+    found'; an archive that could not be checked stays in the list, with a warning).
+
+    man: dict, a shared pre-screens list (prescreens.json: format, prescreens [entries], ...)
+    mirror: str, the mirror's base URL
+    log: callable(str), progress lines
+    Returns: dict, the list
+    """
     unknown = []
     gone = set(check_archives(man, mirror, log=lambda *a: None, unknown=unknown))
     for name in sorted(gone):
@@ -1286,18 +1625,31 @@ def on_mirror(man, mirror, log=print):
 
 
 def synced_remote(dest):
-    """The mirror list for a share folder that is the mirror's own folder (synced copy): the folder itself."""
+    """The mirror list for a share folder that is the mirror's own folder (synced copy): the folder itself.
+
+    dest: str, the share folder
+    Returns: list of str, one file:// URL
+    """
     return ["file://" + os.path.abspath(dest).rstrip(os.sep) + "/"]
 
 
 def mirrors():
-    """Mirror folders of shared pre-screens: env PYSYZYGOS_PRESCREEN_MIRROR (comma-separated) first, then urls.py."""
+    """Mirror folders of shared pre-screens: env PYSYZYGOS_PRESCREEN_MIRROR (comma-separated) first, then urls.py.
+
+    Returns: list of str, base URLs ending in '/'
+    """
     from pysyzygos import urls as U
     env = [m.strip() for m in os.environ.get("PYSYZYGOS_PRESCREEN_MIRROR", "").split(",") if m.strip()]
     return [m if m.endswith("/") else m + "/" for m in env + list(U.URL_PRESCREEN_MIRRORS)]
 
 
 def _get(url, timeout=90):
+    """Download a URL (file:// or http(s)) as bytes.
+
+    url: str
+    timeout: float, s
+    Returns: bytes
+    """
     if url.startswith("file://"):
         with open(url[len("file://"):], "rb") as f:
             return f.read()
@@ -1308,7 +1660,12 @@ def _get(url, timeout=90):
 
 
 def remote_list(mirror_list=None, log=print):
-    """(mirror, manifest) of the first mirror that answers, or (None, None)."""
+    """(mirror, manifest) of the first mirror that answers, or (None, None).
+
+    mirror_list: list of str or None, mirror base URLs (None: mirrors())
+    log: callable(str), progress lines
+    Returns: (mirror str, list dict) or (None, None)
+    """
     for m in (mirrors() if mirror_list is None else mirror_list):
         try:
             return m, json.loads(_get(m + MANIFEST))
@@ -1318,6 +1675,12 @@ def remote_list(mirror_list=None, log=print):
 
 
 def _choose(items, name):
+    """The list entry of that name, or for 'latest' the newest window.
+
+    items: list of dict, list entries
+    name: str, a name (with or without .global.npy) or 'latest'
+    Returns: dict or None
+    """
     if name in (None, "", "latest"):
         return max(items, key=lambda e: (e.get("start") or "", e.get("built") or "")) if items else None
     return next((e for e in items if e["name"] == name or e["name"] + ".global.npy" == name), None)
@@ -1326,7 +1689,14 @@ def _choose(items, name):
 def fetch(name="latest", folder=DIR, mirror_list=None, log=print):
     """Download a shared pre-screen into folder: its .tar.xz (resumable), SHA-256 checked, then only the listed files
     unpacked (by name; nothing else in the archive is written), each checked again, the meta file last. Nothing is
-    downloaded when the files are already there and intact. Returns the .global.npy path."""
+    downloaded when the files are already there and intact. Returns the .global.npy path.
+
+    name: str, the entry's name or 'latest'
+    folder: str, the local pre-screen folder
+    mirror_list: list of str or None, mirror base URLs (None: mirrors())
+    log: callable(str), progress lines
+    Returns: str, the .global.npy path
+    """
     import shutil, tarfile
     from pysyzygos import gaia_local as GL
     m, man = remote_list(mirror_list, log)
@@ -1379,6 +1749,12 @@ def fetch(name="latest", folder=DIR, mirror_list=None, log=print):
 
 
 def describe(path, meta=None):
+    """One line describing a pre-screen (window, region, limits, counts, age) for lists and logs.
+
+    path: str, a pre-screen (region .db, whole-Earth .global.npy, or a .slices folder)
+    meta: dict or None (read_meta)
+    Returns: str
+    """
     m = meta or read_meta(path)
     reg = m.get("region")
     where = "whole Earth" if not reg else (f"lat {reg['lat_min']:.1f}..{reg['lat_max']:.1f}, "
@@ -1391,6 +1767,11 @@ def describe(path, meta=None):
 
 
 def main(argv=None):
+    """CLI: pysyzygos prescreen build|list|show|extract|index|query|publish|manage|merge|remote|fetch|split ...
+
+    argv: list of str or None (sys.argv[1:])
+    Returns: int exit code (0 ok, 1 failed, 2 refused, 130 interrupted)
+    """
     cfg = {}
     try:
         from pysyzygos import config as C
@@ -1663,7 +2044,11 @@ def main(argv=None):
 
 
 def _sliced_only(name):
-    """True if `name` (or latest) is published in slices (and not newer as an archive): fetch only what is needed."""
+    """True if `name` (or latest) is published in slices (and not newer as an archive): fetch only what is needed.
+
+    name: str, an entry's name or 'latest'
+    Returns: bool
+    """
     from pysyzygos import prescreen_slices as SL
     _, sman = SL.remote_list(log=lambda *x: None)
     if not sman:
@@ -1675,6 +2060,14 @@ def _sliced_only(name):
 
 
 def _build_cli(a, c, region, name):
+    """The build command's arguments passed on to build().
+
+    a: argparse.Namespace of main
+    c: callable(key) -> the config's value or None
+    region: dict or None, the region box
+    name: str or None
+    Returns: None
+    """
     from pysyzygos.picks import parse_groups
     build(a.start, a.days, region, a.cam_limit, None if a.all else a.hmax, a.min_drop, a.reach, a.max_sun_alt,
           a.min_alt, a.workers, a.output, a.catalog, os.path.join(c("cache") or tempfile.gettempdir(),

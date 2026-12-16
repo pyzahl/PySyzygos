@@ -36,7 +36,12 @@ _DR4 = None
 
 
 def _files(src, want):
-    """{basename: bytes} of the files in a zip or folder whose names match the regex want."""
+    """{basename: bytes} of the files in a zip or folder whose names match the regex want.
+
+    src: str, a zip file or a folder
+    want: str, regex on the base names
+    Returns: dict {basename: bytes}
+    """
     out = {}
     if zipfile.is_zipfile(src):
         with zipfile.ZipFile(src) as z:
@@ -53,6 +58,11 @@ def _files(src, want):
 
 
 def _num(x):
+    """A table value as float; None for blanks and the -9.99 'no value' marks.
+
+    x: str or number
+    Returns: float or None
+    """
     try:
         v = float(x)
     except (TypeError, ValueError):
@@ -61,7 +71,11 @@ def _num(x):
 
 
 def read_compilation(src):
-    """[dict] of the companions in Johnston's compilation (fixed-width table, layout from its PDS4 label)."""
+    """[dict] of the companions in Johnston's compilation (fixed-width table, layout from its PDS4 label).
+
+    src: str, Johnston's PDS archive (zip or folder)
+    Returns: list of dict
+    """
     f = _files(src, r"^binarytable\.(tab|xml)$")
     label = f["binarytable.xml"].decode("utf-8", errors="replace")
     fields = {}
@@ -80,7 +94,11 @@ def read_compilation(src):
 
 
 def read_occultations(src):
-    """[dict] of satellites seen in occultations (Asteroid_<date>.psv of the occultations archive)."""
+    """[dict] of satellites seen in occultations (Asteroid_<date>.psv of the occultations archive).
+
+    src: str, the occultations archive (zip or folder)
+    Returns: list of dict
+    """
     f = _files(src, r"^Asteroid_\d.*\.psv$")
     if not f:
         raise ValueError(f"Asteroid_*.psv not found in {src}")
@@ -99,7 +117,13 @@ def read_occultations(src):
 
 
 def build(compilation_src, occultations_src, out=FILE):
-    """Write the compact JSON from both archives. Returns the number of systems."""
+    """Write the compact JSON from both archives. Returns the number of systems.
+
+    compilation_src: str, Johnston's archive
+    occultations_src: str, the occultations archive
+    out: str, the JSON written
+    Returns: int
+    """
     systems = {}
     for c in read_compilation(compilation_src):
         if not c["number"].isdigit() or c["number"] == "0":
@@ -122,6 +146,12 @@ def build(compilation_src, occultations_src, out=FILE):
 
 
 def _r(x, nd=3):
+    """A value rounded to nd decimals; None for None/NaN or what is not a number.
+
+    x: number or None
+    nd: int, decimals
+    Returns: float or None
+    """
     try:
         v = float(x)
     except (TypeError, ValueError):
@@ -131,7 +161,13 @@ def _r(x, nd=3):
 
 def build_dr4(detections, phys, out=DR4_FILE):
     """Write the compact JSON of Gaia DR4's satellite candidates from the two Parquet tables. Returns the number of
-    asteroids."""
+    asteroids.
+
+    detections: str, the satellite detection windows Parquet table
+    phys: str, the physical model Parquet table
+    out: str, the JSON written
+    Returns: int
+    """
     import pyarrow.parquet as pq
     det = pq.read_table(detections).to_pylist()
     mod = pq.read_table(phys).to_pylist()
@@ -161,6 +197,11 @@ def build_dr4(detections, phys, out=DR4_FILE):
 
 
 def load_dr4(path=DR4_FILE):
+    """Gaia DR4's satellite candidates (data/gaia_dr4_satellites.json), loaded once.
+
+    path: str, the JSON
+    Returns: dict(systems {number: entry}, ...)
+    """
     global _DR4
     if _DR4 is None:
         try:
@@ -172,25 +213,41 @@ def load_dr4(path=DR4_FILE):
 
 
 def dr4(number):
-    """Gaia DR4's satellite candidate entry of an asteroid number ({r_km, windows, models}), or None."""
+    """Gaia DR4's satellite candidate entry of an asteroid number ({r_km, windows, models}), or None.
+
+    number: str or int, the asteroid number
+    Returns: dict or None
+    """
     return load_dr4()["systems"].get(str(number).strip())
 
 
 def dr4_p(e):
-    """The smallest noise-only probability (%) of a DR4 entry's windows, None without windows."""
+    """The smallest noise-only probability (%) of a DR4 entry's windows, None without windows.
+
+    e: dict, a DR4 entry (r_km, windows, models)
+    Returns: float or None, %
+    """
     ps = [w[5] for w in (e or {}).get("windows", []) if w[5] is not None]
     return min(ps) if ps else None
 
 
 def dr4_strong(number):
-    """The DR4 entry if its best window's noise-only probability is at most DR4_P_MAX, else None."""
+    """The DR4 entry if its best window's noise-only probability is at most DR4_P_MAX, else None.
+
+    number: str or int, the asteroid number
+    Returns: dict or None
+    """
     e = dr4(number)
     p = dr4_p(e)
     return e if p is not None and p <= DR4_P_MAX else None
 
 
 def dr4_zone_km(e):
-    """Satellite distance plus radius from DR4's model (the larger of its two intervals; km), or None."""
+    """Satellite distance plus radius from DR4's model (the larger of its two intervals; km), or None.
+
+    e: dict, a DR4 entry (r_km, windows, models)
+    Returns: float or None, km
+    """
     r, best = (e or {}).get("r_km"), None
     if not r:
         return None
@@ -204,7 +261,11 @@ def dr4_zone_km(e):
 
 def dr4_text(e):
     """'Gaia DR4 candidate (astrometric wobble): 2 windows, period 13.6 h, 5.7 mas, SNR 6.6, noise 0.0 %;
-    satellite ~4.8 primary radii (~1040 km) out, size ratio 0.14 or 0.93' or ''."""
+    satellite ~4.8 primary radii (~1040 km) out, size ratio 0.14 or 0.93' or ''.
+
+    e: dict, a DR4 entry (r_km, windows, models) or None
+    Returns: str
+    """
     if not e:
         return ""
     ws = sorted(e.get("windows", []), key=lambda w: (w[5] if w[5] is not None else 1e9))
@@ -226,6 +287,11 @@ def dr4_text(e):
 
 
 def load(path=FILE):
+    """The known satellites (data/binaries.json), loaded once.
+
+    path: str, the JSON
+    Returns: dict(systems {number: system dict}, ...)
+    """
     global _DATA
     if _DATA is None:
         try:
@@ -237,13 +303,21 @@ def load(path=FILE):
 
 
 def lookup(number):
-    """The system of an asteroid number ({name, sats, occ}), or None if no satellite is known."""
+    """The system of an asteroid number ({name, sats, occ}), or None if no satellite is known.
+
+    number: str or int, the asteroid number
+    Returns: dict or None
+    """
     return load()["systems"].get(str(number).strip())
 
 
 def zone_km(number):
     """Half-width added to the primary's shadow for the satellite zone: the largest known distance plus that
-    satellite's radius (km); without a measured orbit Gaia DR4's model of a flagged candidate; else None."""
+    satellite's radius (km); without a measured orbit Gaia DR4's model of a flagged candidate; else None.
+
+    number: str or int, the asteroid number
+    Returns: float or None, km
+    """
     s = lookup(number)
     best = None
     for c in (s or {}).get("sats", []):
@@ -256,7 +330,11 @@ def zone_km(number):
 
 
 def short(number):
-    """'+moon' / '+2 moons' for the asteroid label, '+moon?' if only reported in occultations, '' if none known."""
+    """'+moon' / '+2 moons' for the asteroid label, '+moon?' if only reported in occultations, '' if none known.
+
+    number: str or int, the asteroid number
+    Returns: str
+    """
     s = lookup(number)
     if not s:
         return "+moon?" if dr4_strong(number) else ""            # a Gaia DR4 candidate (astrometric wobble)
@@ -267,7 +345,11 @@ def short(number):
 
 def text(number):
     """'Satellites: Linus D 28 km, 1099 km from the primary, period 3.60 d (Johnston 2019); seen in occultations:
-    2021-10-02 at 32 mas' (+ Gaia DR4's candidate line) or '' if none known."""
+    2021-10-02 at 32 mas' (+ Gaia DR4's candidate line) or '' if none known.
+
+    number: str or int, the asteroid number
+    Returns: str
+    """
     s = lookup(number)
     g = dr4_text(dr4(number))
     if not s:
@@ -290,6 +372,10 @@ def text(number):
 
 
 def main():
+    """CLI: python -m pysyzygos.binaries build COMPILATION OCCULTATIONS | dr4 DETECTIONS PHYS.
+
+    Returns: int, 0
+    """
     if len(sys.argv) < 4 or sys.argv[1] not in ("build", "dr4"):
         sys.exit(__doc__)
     if sys.argv[1] == "dr4":

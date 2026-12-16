@@ -25,11 +25,9 @@ cases = {"2026 ED138": ["2026 ED138"],
 for text, want in cases.items():
     assert S.split_targets(text) == want, (text, S.split_targets(text))
 
-# search.py is not import-safe (kernels at import): its horizons_command on its own
-src = open(os.path.join(os.path.dirname(S.__file__), "search.py")).read()
-fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "horizons_command")
-ns = {}
-exec(ast.get_source_segment(src, fn), ns)
+# the search's orbit downloads (targetorbits.py, import-safe since the split of search.py): the Horizons COMMAND
+from pysyzygos import targetorbits
+ns = vars(targetorbits)
 assert ns["horizons_command"]("218001") == "218001;"
 assert ns["horizons_command"]("2026 ED138") == "'DES=2026 ED138;'"          # unquoted: 'missing COMMAND content'
 

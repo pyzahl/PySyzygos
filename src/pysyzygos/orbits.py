@@ -27,11 +27,24 @@ from pysyzygos.constants import DAY_S as DAY   # (constants.py)
 
 
 def jd_to_et(jd):
+    """ET (TDB seconds past J2000) of a TDB Julian date.
+
+    jd: float or ndarray, Julian date (TDB)
+    Returns: float ndarray (as jd), ET
+    """
     return (np.asarray(jd, float) - 2451545.0) * DAY
 
 
 def elements_to_state(a, e, i, om, w, ma, epoch_jd):
-    """Heliocentric equatorial J2000 state (AU, AU/day) from SBDB heliocentric ecliptic J2000 elements (deg, AU)."""
+    """Heliocentric equatorial J2000 state (AU, AU/day) from SBDB heliocentric ecliptic J2000 elements (deg, AU).
+
+    a: (N,) float, AU, semi-major axis
+    e: (N,) float, eccentricity
+    i, om, w: (N,) float, deg, inclination, longitude of the node, argument of perihelion (ecliptic J2000)
+    ma: (N,) float, deg, mean anomaly at the epoch
+    epoch_jd: (N,) float, JD TDB of the elements (not used in the state; kept for the call's symmetry)
+    Returns: (r, v): two (N, 3) float arrays, AU and AU/day, heliocentric equatorial J2000
+    """
     a, e = np.asarray(a, float), np.asarray(e, float)
     i, om, w, M = (np.radians(np.asarray(x, float)) for x in (i, om, w, ma))
     E = M + e * np.sin(M)
@@ -53,7 +66,12 @@ def elements_to_state(a, e, i, om, w, ma, epoch_jd):
 
 
 def _bodies(spice, et):
-    """Barycentric positions (AU) of the Sun and barycentres 1..9 at times et: (T, 10, 3), and their GMs (10,)."""
+    """Barycentric positions (AU) of the Sun and barycentres 1..9 at times et: (T, 10, 3), and their GMs (10,).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et: (T,) float, ET
+    Returns: (pos (T, 10, 3) float AU, gm (10,) float AU^3/day^2)
+    """
     ids = [10] + list(GM_BODIES)
     pos = np.stack([np.asarray(spice.spkpos(str(b), et, "J2000", "NONE", "0")[0]) for b in ids], axis=1) / AU_KM
     return pos, np.array([GM_SUN] + list(GM_BODIES.values()))
@@ -65,7 +83,14 @@ C_AU_DAY = C_KM_S * DAY / AU_KM                     # speed of light, AU/day
 # Math: AS.3 (slide AS): the Sun's 1PN (Schwarzschild) acceleration added to the Newtonian sum.
 def _accel(r, bp, gm, v=None):
     """r (N,3) barycentric AU; bp (B,3), bp[0] = Sun; gm (B,) -> (N,3) AU/day^2. With v (N,3) AU/day: + the Sun's
-    relativistic term (1PN, Schwarzschild, heliocentric r and v; the Sun's own velocity ~0.01 km/s is neglected)."""
+    relativistic term (1PN, Schwarzschild, heliocentric r and v; the Sun's own velocity ~0.01 km/s is neglected).
+
+    r: (N, 3) float, AU, barycentric positions
+    bp: (B, 3) float, AU, the bodies' positions (bp[0] = the Sun)
+    gm: (B,) float, AU^3/day^2
+    v: (N, 3) float AU/day or None (no relativistic term)
+    Returns: (N, 3) float, AU/day^2
+    """
     d = r[:, None, :] - bp[None, :, :]
     a = -np.einsum("b,nbk->nk", gm, d / np.linalg.norm(d, axis=2, keepdims=True) ** 3)
     if v is None:
@@ -85,7 +110,13 @@ def step_for(a, e, step_days=0.5):
     """RK4 step (days) per asteroid: the base step, halved until it is <= step_days x (q / Q_REF_AU)^1.5 (the orbital
     time scale at perihelion). With 0.5 d for all, an orbit through a perihelion inside ~0.5 AU drifted: Phaethon
     (q 0.14 AU, perihelion 2026-09) 9,200 km off at its 2026-11-02 events, so pick and pre-screens missed them; at
-    q 0.17 18,500 km after 120 days. Measured with 0.01 d as reference: no change for q > 0.55 AU."""
+    q 0.17 18,500 km after 120 days. Measured with 0.01 d as reference: no change for q > 0.55 AU.
+
+    a: (N,) float, AU, semi-major axis
+    e: (N,) float, eccentricity
+    step_days: float, days, the base step
+    Returns: (N,) float, days
+    """
     q = np.asarray(a, float) * (1 - np.asarray(e, float))
     ratio = np.clip(q / Q_REF_AU, 1e-3, 1.0) ** 1.5
     return step_days / 2.0 ** np.ceil(np.maximum(-np.log2(ratio), 0.0))
@@ -94,7 +125,14 @@ def step_for(a, e, step_days=0.5):
 def propagate(spice, el, et_out, step_days=0.5):
     """Barycentric states at the times et_out (s, sorted) for N asteroids with elements el (dict of arrays a, e, i, om,
     w, ma, epoch [JD TDB]). Asteroids are grouped by epoch and step (`step_for`: step_days, shorter for small
-    perihelion distances). Returns r, v: (N, T, 3) in AU and AU/day."""
+    perihelion distances). Returns r, v: (N, T, 3) in AU and AU/day.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    el: dict of (N,) float arrays a, e, i, om, w, ma (deg), epoch (JD TDB)
+    et_out: (T,) float, ET, sorted
+    step_days: float, days, the base RK4 step
+    Returns: (r, v): two (N, T, 3) float arrays, AU and AU/day, barycentric J2000
+    """
     et_out = np.asarray(et_out, float)
     N, T = len(el["a"]), len(et_out)
     r_out, v_out = np.empty((N, T, 3)), np.empty((N, T, 3))
@@ -139,7 +177,13 @@ def propagate(spice, el, et_out, step_days=0.5):
 
 
 def hermite(grid, R, V, A, t):
-    """Quintic Hermite interpolation of positions/velocities (from r, v, a at the grid nodes) at times t."""
+    """Quintic Hermite interpolation of positions/velocities (from r, v, a at the grid nodes) at times t.
+
+    grid: (G,) float, ET of the nodes
+    R, V, A: (N, G, 3) float, positions (AU), velocities (AU/day), accelerations (AU/day^2) at the nodes
+    t: (T,) float, ET to interpolate at
+    Returns: (r, v): two (N, T, 3) float arrays, AU and AU/day
+    """
     order = np.argsort(grid)
     grid, R, V, A = grid[order], R[:, order], V[:, order], A[:, order]
     k = np.clip(np.searchsorted(grid, t) - 1, 0, len(grid) - 2)
@@ -160,7 +204,15 @@ def hermite(grid, R, V, A, t):
 def astrometric(spice, r_bary, v_bary, et, center="EARTH"):
     """Astrometric geocentric vectors (km) at times et from barycentric asteroid states (N,T,3) AU / AU/day:
     light-time corrected (asteroid at t - tau), no aberration - the 'CN' convention of the solver. center: the
-    observer's body (observer.py: 'EARTH', 'MARS', a spacecraft's SPICE name)."""
+    observer's body (observer.py: 'EARTH', 'MARS', a spacecraft's SPICE name).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    r_bary: (N, T, 3) float, AU, barycentric positions (propagate)
+    v_bary: (N, T, 3) float, AU/day, barycentric velocities
+    et: (T,) float, ET
+    center: str, SPICE name of the observer's body
+    Returns: (N, T, 3) float, km, J2000 vectors observer's body -> asteroid
+    """
     earth = np.asarray(spice.spkpos(center, et, "J2000", "NONE", "0")[0]) / AU_KM       # (T,3)
     g = r_bary - earth[None]
     for _ in range(2):

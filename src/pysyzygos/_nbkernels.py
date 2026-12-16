@@ -10,6 +10,13 @@ from pysyzygos.shadowtrack import EARTH_R_KM
 
 @njit(cache=True, inline="always")
 def ground_reach(sin_h, rho_km, sin_min):              # = shadowtrack.ground_reach, one value
+    """shadowtrack.ground_reach for one value (Numba).
+
+    sin_h: float, sine of the star's altitude at the axis point
+    rho_km: float, km, plane distance
+    sin_min: float, sine of the lowest star altitude
+    Returns: float, km
+    """
     R = EARTH_R_KM
     q = rho_km / R
     cA = math.sqrt(max(1.0 - sin_h * sin_h, 0.0))
@@ -23,7 +30,15 @@ def ground_reach(sin_h, rho_km, sin_min):              # = shadowtrack.ground_re
 
 @njit(cache=True, parallel=True)
 def near_site(lat_lo, lat_hi, lon_w, lon_width, sin_lo, sin_hi, rho, sin_min, lat, lon, n_pad):
-    """= shadowtrack.near_site with _reach_pad (n_pad points + 3 %), per event."""
+    """= shadowtrack.near_site with _reach_pad (n_pad points + 3 %), per event.
+
+    lat_lo, lat_hi, lon_w, lon_width, sin_lo, sin_hi: (c,) float, the index rows' columns (IDX_DTYPE)
+    rho: (c,) float, km, radius + reach (+ TOL_KM) per event
+    sin_min: float, sine of the lowest star altitude
+    lat, lon: float, deg, the site
+    n_pad: int, altitude samples of _reach_pad
+    Returns: (c,) bool
+    """
     c = len(rho)
     out = np.zeros(c, np.bool_)
     for i in prange(c):
@@ -49,6 +64,15 @@ def near_site(lat_lo, lat_hi, lon_w, lon_width, sin_lo, sin_hi, rho, sin_min, la
 
 @njit(cache=True, inline="always")
 def interp3(g, t0, step, t, out):                       # = shadowtrack.interp (cubic Lagrange), one time
+    """shadowtrack.interp at one time: cubic Lagrange of g on a uniform grid, written into out.
+
+    g: (T, 3) float, values on the grid
+    t0: float, ET of the first node
+    step: float, s, the grid step
+    t: float, ET
+    out: (3,) float, the result (written)
+    Returns: None
+    """
     x = (t - t0) / step
     j = int(math.floor(x)) - 1
     j = min(max(j, 0), g.shape[0] - 4)
@@ -64,7 +88,21 @@ def interp3(g, t0, step, t, out):                       # = shadowtrack.interp (
 def site_mask(et, half, x0, y0, vx, vy, ax, ay, sdir, ex, ny, thr, lin, pos, up, g0, gstep, sun, s0, sstep,
               sin_alt, sin_sun):
     """= shadowtrack.site_mask's loop body, per event: the first segment between samples that comes within thr
-    while the star is up and the Sun down at one of its ends ends the event's test."""
+    while the star is up and the Sun down at one of its ends ends the event's test.
+
+    et, half: (c,) float, the events' centers (ET) and half spans (s)
+    x0, y0, vx, vy, ax, ay: (c,) float, the quadratic shadow elements (shadowtrack DTYPE)
+    sdir: (c, 3) float, star unit vectors
+    ex, ny: (c, 3) float, the plane's east and north axes per event
+    thr: (c,) float, km, the distance threshold per event
+    lin: (s,) float, sample positions in -1..1 over each event's span
+    pos, up: (G, 3) float, the site's position (km) and vertical on the 60-s grid
+    g0, gstep: float, ET of that grid's first node, its step (s)
+    sun: (H, 3) float, the Sun's unit vectors on the 600-s grid
+    s0, sstep: float, ET of that grid's first node, its step (s)
+    sin_alt, sin_sun: float, sines of the altitude limits (widened by TOL_DEG)
+    Returns: (c,) bool
+    """
     c = len(et)
     n = len(lin)
     keep = np.zeros(c, np.bool_)
@@ -103,6 +141,14 @@ def site_mask(et, half, x0, y0, vx, vy, ax, ay, sdir, ex, ny, thr, lin, pos, up,
 
 @njit(cache=True, inline="always")
 def _d2(S, U, D2, i, j):                                # = corridor.find_candidates' squared plane distance
+    """Squared plane distance (km^2) of star i from the path at sample j (corridor.find_candidates' formula).
+
+    S: (n, 3) float, star unit vectors
+    U: (m, 3) float, path unit vectors
+    D2: (m,) float, km^2, the path's squared distances
+    i, j: int, star and sample
+    Returns: float, km^2
+    """
     return max(2.0 - 2.0 * (S[i, 0] * U[j, 0] + S[i, 1] * U[j, 1] + S[i, 2] * U[j, 2]), 0.0) * D2[j]
 
 
@@ -110,7 +156,15 @@ def _d2(S, U, D2, i, j):                                # = corridor.find_candid
 def _scan_star(S, U, D2, mc2, i, out_j, k0):
     """Local minima of star i's squared distance along the path below mc2 (corridor.find_candidates' rule: <= the
     previous sample, < the next, the path's ends padded with inf). Writes their sample indices from out_j[k0] when
-    out_j is not empty; returns how many."""
+    out_j is not empty; returns how many.
+
+    S, U, D2: as _d2
+    mc2: float, km^2, the coarse cut (margin_c^2)
+    i: int, the star
+    out_j: (k,) int, output (written from k0; empty: count only)
+    k0: int, the first output index
+    Returns: int, the number of minima
+    """
     m = U.shape[0]
     prev = np.inf
     cur = _d2(S, U, D2, i, 0)
@@ -129,7 +183,14 @@ def _scan_star(S, U, D2, mc2, i, out_j, k0):
 @njit(cache=True, parallel=True)
 def scan_minima(S, U, D2, mc2):
     """All (star, sample) local minima of corridor.find_candidates, star by star (no (stars x samples) arrays):
-    pairs (k, 2) ordered by star, then sample."""
+    pairs (k, 2) ordered by star, then sample.
+
+    S: (n, 3) float, star unit vectors
+    U: (m, 3) float, path unit vectors
+    D2: (m,) float, km^2
+    mc2: float, km^2, the coarse cut
+    Returns: (k, 2) int, (star, sample) pairs
+    """
     n = S.shape[0]
     counts = np.zeros(n, np.int64)
     none = np.empty(0, np.int64)
@@ -152,6 +213,13 @@ def scan_minima(S, U, D2, mc2):
 
 @njit(cache=True, parallel=True)
 def in_discs(S, C, cosr):                               # = gaia_local.near_path_mask's disc test (S @ C.T >= cosr)
+    """gaia_local.near_path_mask's disc test with an early exit per star (Numba, parallel).
+
+    S: (n, 3) float, star unit vectors
+    C: (m, 3) float, disc center unit vectors
+    cosr: (m,) float, cosines of the disc radii
+    Returns: (n,) bool
+    """
     n = S.shape[0]
     out = np.zeros(n, np.bool_)
     for i in prange(n):

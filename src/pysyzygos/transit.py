@@ -44,7 +44,11 @@ from pysyzygos.observer import Centre as GeoObserver     # the Earth's centre (p
 
 def front(target):
     """The body in front of the Sun: Mercury, Venus (PLANETS), from a Mars site also the Earth and the Moon
-    (MARS_PLANETS) or Phobos and Deimos (mars.MOONS)."""
+    (MARS_PLANETS) or Phobos and Deimos (mars.MOONS).
+
+    target: str, the body in front ('P:Mercury', 'P:Venus', 'P:Earth', 'L:Moon', 'M:Phobos', 'M:Deimos')
+    Returns: dict(name, spice, naif, ...)
+    """
     if target in MARS_PLANETS:
         return MARS_PLANETS[target]
     from pysyzygos import mars
@@ -53,18 +57,38 @@ def front(target):
 
 def pole_of(obs, et):
     """The north pole of the observer's sky pictures and position angles: Mars' for a Mars site, else None (the
-    celestial pole)."""
+    celestial pole).
+
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    et: float, ET (TDB seconds past J2000)
+    Returns: (3,) float J2000 unit vector, or None
+    """
     return obs.pole(et) if hasattr(obs, "pole") else None
 
 
 def radius_km(spice, target):
+    """Equatorial radius (km) of the body in front (pck RADII).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    target: str, the body in front ('P:Mercury', 'P:Venus', 'P:Earth', 'L:Moon', 'M:Phobos', 'M:Deimos')
+    Returns: float, km
+    """
     return float(spice.bodvcd(front(target)["naif"], "RADII", 3)[1][0])
 
 
 # Math: TR.1 (slide TR): the planet's closest geocentric approaches to the Sun's centre.
 def conjunctions(spice, et0, et1, target, center="EARTH", max_s=MAX_S):
     """[(et, separation deg)]: the planet's closest approaches to the Sun's centre within NEAR_DEG, seen from the
-    centre of the observer's body (the Earth, or Mars)."""
+    centre of the observer's body (the Earth, or Mars).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    target: str, the body in front ('P:Mercury', 'P:Venus', 'P:Earth', 'L:Moon', 'M:Phobos', 'M:Deimos')
+    center: str, SPICE name of the observer's body
+    max_s: float, s, the longest transit (pads the window)
+    Returns: list of (et float ET, separation float deg)
+    """
     from scipy.optimize import minimize_scalar
     n = front(target)["spice"]
     ets = np.arange(et0 - 2 * SCAN_STEP_S - 0.5 * max_s, et1 + 2 * SCAN_STEP_S + 0.5 * max_s, SCAN_STEP_S)
@@ -85,14 +109,32 @@ def conjunctions(spice, et0, et1, target, center="EARTH", max_s=MAX_S):
 # Math: TR.2 (slide TR): the four contacts with the planet in front.
 def solve(obs, target, et_guess, r_sun, r_planet, max_s=MAX_S):
     """moonbodies.solve with the planet in front of the Sun: c1..c4, et_ca, sep, rho_moon (= the planet's),
-    rho_target (= the Sun's); type 'annular' = a full transit (C2/C3), 'partial' = the planet only touches the edge."""
+    rho_target (= the Sun's); type 'annular' = a full transit (C2/C3), 'partial' = the planet only touches the edge.
+
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    target: str, the body in front ('P:Mercury', 'P:Venus', 'P:Earth', 'L:Moon', 'M:Phobos', 'M:Deimos')
+    et_guess: float, ET (TDB seconds past J2000)
+    r_sun: float, km, the Sun's radius
+    r_planet: float, km, the front body's radius
+    max_s: float, s, the farthest contact searched
+    Returns: dict of moonbodies.solve, or None
+    """
     return B.solve(obs, SUN, r_sun, et_guess, 3 * 3600.0, moon_km=r_planet, front=front(target)["spice"], max_s=max_s)
 
 
 # Math: TR.3 (slide TR): where on the Sun's disk: P from its north, V from its top.
 def on_disk(obs, target, et, r_sun):
     """The planet relative to the Sun's centre at et: x (east), y (north) in solar radii, P and V (deg), the Sun's
-    altitude and azimuth."""
+    altitude and azimuth.
+
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    target: str, the body in front ('P:Mercury', 'P:Venus', 'P:Earth', 'L:Moon', 'M:Phobos', 'M:Deimos')
+    et: float, ET (TDB seconds past J2000)
+    r_sun: float, km, the Sun's radius
+    Returns: dict(x, y solar radii, P, V deg, alt, az deg)
+    """
     T, S = obs.target(front(target)["spice"], et), obs.target(SUN, et)
     pole = pole_of(obs, et)
     n, e = lunar.sky_axes(S, pole)
@@ -111,7 +153,14 @@ def on_disk(obs, target, et, r_sun):
 
 
 def seen(obs, sol, step_s=SEEN_STEP_S):
-    """(part of the transit with the Sun's centre above the horizon 0..1, the Sun's highest altitude then)."""
+    """(part of the transit with the Sun's centre above the horizon 0..1, the Sun's highest altitude then).
+
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    sol: dict of solve (moonbodies.solve's: et_ca, c1..c4, sep, rho_moon, rho_target, type)
+    step_s: float, s, sample step
+    Returns: (part float 0..1, highest altitude float deg)
+    """
     ts = np.arange(sol["c1"], sol["c4"] + 1e-6, step_s)
     alts = np.array([obs.alt_az(t, obs.target(SUN, t))[0] for t in ts])
     return float((alts > 0).mean()), float(alts.max())
@@ -119,7 +168,18 @@ def seen(obs, sol, step_s=SEEN_STEP_S):
 
 def event(obs, spice, target, sol, r_sun, r_planet, geo_sol=None):
     """The transit as an event of lunar.search's kind (D = C1, R = C4; for lunar.record and the Moon layout), with
-    ev['body'] (moonbodies') and ev['transit']."""
+    ev['body'] (moonbodies') and ev['transit'].
+
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    target: str, the body in front ('P:Mercury', 'P:Venus', 'P:Earth', 'L:Moon', 'M:Phobos', 'M:Deimos')
+    sol: dict of solve (moonbodies.solve's: et_ca, c1..c4, sep, rho_moon, rho_target, type)
+    r_sun: float, km, the Sun's radius
+    r_planet: float, km
+    geo_sol: dict of solve for the Earth's center, or None (the geocentric contacts of published tables)
+    Returns: event dict (lunar.star_event's keys, 'body', 'transit')
+    """
     utc = lambda t: "" if t is None else spice.et2utc(t, "ISOC", 2)
     sname = front(target)["spice"]
     part, top = seen(obs, sol)
@@ -153,7 +213,21 @@ def search(spice, obs, et0, et1, r_sun=None, keep_all=False, targets=tuple(PLANE
            center="EARTH", max_s=MAX_S):
     """Transits of Mercury and Venus at obs in [et0, et1]: only those with some of them above the horizon unless
     keep_all; sorted by C1. earth: every transit, each at the point with the Sun overhead at greatest transit
-    (ev['obs'], ev['site_name'], ev['earth']; obs unused)."""
+    (ev['obs'], ev['site_name'], ev['earth']; obs unused).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    r_sun: float or None, km (None: eclipse.sun_radius_km())
+    keep_all: bool, also transits below the horizon
+    targets: iterable of str, front bodies (PLANETS keys; Mars: MARS_PLANETS)
+    log: callable(str), progress lines
+    earth: bool, anywhere on Earth
+    center: str, SPICE name of the observer's body
+    max_s: float, s, the longest transit
+    Returns: list of event dicts
+    """
     r_sun = r_sun or E.sun_radius_km()
     geo = GeoObserver(spice, center.lower())            # the body's centre: the published tables' times
     out = []
@@ -185,7 +259,11 @@ def search(spice, obs, et0, et1, r_sun=None, keep_all=False, targets=tuple(PLANE
 
 
 def record_fields(ev):
-    """The extra record fields of a transit (lunar.record adds them at the end; target and kind are the planet's)."""
+    """The extra record fields of a transit (lunar.record adds them at the end; target and kind are the planet's).
+
+    ev: event dict
+    Returns: dict ({} without ev['transit'])
+    """
     t = ev.get("transit")
     if not t:
         return {}
@@ -202,6 +280,11 @@ def record_fields(ev):
 
 
 def _mars_fields(ev):
+    """The Mars-time record fields of a transit seen from Mars (mars.record_fields), {} otherwise.
+
+    ev: event dict
+    Returns: dict
+    """
     if not ev.get("mars"):
         return {}
     from pysyzygos import mars
@@ -211,7 +294,15 @@ def _mars_fields(ev):
 # ----------------------------------------------------------------------------------------------- the picture
 def track(obs, spice, ev, n=200):
     """Numbers for `track_svg`: the planet's path across the Sun (solar radii, x east, y north), the contacts, hour
-    marks, the Sun's altitude along it."""
+    marks, the Sun's altitude along it.
+
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    ev: event dict of event()
+    n: int, path points
+    Returns: dict (name, date, site, x, y, alt lists, marks, views, companion, contacts table, ...)
+    """
     b, t = ev["body"], ev["transit"]
     target, r_sun = b["target"], t["r_sun"]
     t0, t1 = b["c1"][0], b["c4"][0]
@@ -265,7 +356,18 @@ PAIRS = {"P:Earth": "L:Moon", "L:Moon": "P:Earth"}      # seen from Mars the Ear
 
 def _companion(obs, spice, target, ts, views, ev, r_sun):
     """The Earth's Moon beside the Earth (and the Earth beside the Moon) in the picture: its path over the same span
-    (solar radii) where on or near the Sun, its disk at the contacts; None for other bodies."""
+    (solar radii) where on or near the Sun, its disk at the contacts; None for other bodies.
+
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    target: str, the body in front ('P:Mercury', 'P:Venus', 'P:Earth', 'L:Moon', 'M:Phobos', 'M:Deimos')
+    ts: (n,) float, ET of the path points
+    views: list of dict, track()'s contact views
+    ev: event dict
+    r_sun: float, km, the Sun's radius
+    Returns: dict(name, ratio, x, y, at, ...) or None
+    """
     other = PAIRS.get(target)
     if not other:
         return None
@@ -281,6 +383,11 @@ def _companion(obs, spice, target, ts, views, ev, r_sun):
 
 
 def _hm(s):
+    """A duration as 'H h MM min'.
+
+    s: int, s
+    Returns: str
+    """
     s = int(round(s))
     return f"{s // 3600} h {s % 3600 // 60:02d} min"
 
@@ -288,7 +395,11 @@ def _hm(s):
 def track_svg(d):
     """SVG of a transit at a site: the Sun (north up, east left) with the planet's path, its disk at true size at the
     contacts and the greatest transit, hour marks; the part with the Sun below the horizon greyed; a table of the
-    contacts (site and geocentric)."""
+    contacts (site and geocentric).
+
+    d: dict of track()
+    Returns: str (SVG)
+    """
     W, H, R = 900, 590, 210.0
     cx, cy = 260.0, 330.0
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
@@ -391,7 +502,16 @@ MAP_GRID_DEG = 2.0
 # Math: TR.4 (slide TR): where an event is seen: the body's altitude over its span, on a grid.
 def alt_range(spice, body, t0, t1, grid_deg=MAP_GRID_DEG, step_s=600.0, parallax=False):
     """(lat, lon, lowest, highest altitude of the body's centre over [t0, t1]) on a grid; parallax: lower it by the
-    body's horizontal parallax x cos(alt) (the Moon: ~1 deg)."""
+    body's horizontal parallax x cos(alt) (the Moon: ~1 deg).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    body: str, SPICE name ('SUN', 'MOON')
+    t0, t1: float, ET (TDB seconds past J2000), the span
+    grid_deg: float, deg, the map grid
+    step_s: float, s, time step
+    parallax: bool, lower by the horizontal parallax (the Moon)
+    Returns: (lat (I,), lon (J,), lowest (I, J), highest (I, J)) float arrays, deg
+    """
     lat = np.arange(-90.0, 90.0 + 1e-9, grid_deg)
     lon = np.arange(-180.0, 180.0 + 1e-9, grid_deg)
     LA, LO = np.meshgrid(np.radians(lat), np.radians(lon), indexing="ij")
@@ -409,7 +529,18 @@ def alt_range(spice, body, t0, t1, grid_deg=MAP_GRID_DEG, step_s=600.0, parallax
 
 
 def areas_kml(spice, body, t0, t1, title, names, site=None, grid_deg=MAP_GRID_DEG, parallax=False):
-    """KML of two areas: the body up during all of [t0, t1] (names[0]) and during part of it (names[1])."""
+    """KML of two areas: the body up during all of [t0, t1] (names[0]) and during part of it (names[1]).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    body: str, SPICE name
+    t0, t1: float, ET (TDB seconds past J2000), the span
+    title: str, the document's name
+    names: (str, str), the two areas' names
+    site: dict(name, lat, lon) or None
+    grid_deg: float, deg
+    parallax: bool
+    Returns: str (KML)
+    """
     from pysyzygos import moonmap as MM
     lat, lon, lo, hi = alt_range(spice, body, t0, t1, grid_deg, parallax=parallax)
     pm = []
@@ -430,6 +561,14 @@ def areas_kml(spice, body, t0, t1, title, names, site=None, grid_deg=MAP_GRID_DE
 
 
 def kml(spice, ev, site=None, grid_deg=MAP_GRID_DEG):
+    """The world map of a transit: where the Sun is up during all of it, and during part of it (geocentric C1..C4).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    ev: event dict (transit.geo c1, c4)
+    site: dict(name, lat, lon) or None
+    grid_deg: float, deg
+    Returns: str (KML)
+    """
     g = ev["transit"]["geo"]
     return areas_kml(spice, SUN, spice.str2et(g["c1"]), spice.str2et(g["c4"]),
                      f"Transit of {ev['name']} {ev['body']['c1'][1][:10]}",
@@ -438,6 +577,17 @@ def kml(spice, ev, site=None, grid_deg=MAP_GRID_DEG):
 
 # ----------------------------------------------------------------------------------------------- the run
 def summary(C, start, years, events, warnings, t0, r_arcsec):
+    """The run summary of a transit search (db runs table, report header).
+
+    C: the loaded config module (map_dir, site_name, LAT, LON, ...)
+    start: str, window start (UTC, as given)
+    years: float, window length
+    events: list of event dicts
+    warnings: list of str
+    t0: float, time.time() at the start
+    r_arcsec: float, arcsec, the Sun's radius at 1 AU used
+    Returns: dict (kind 'transit', ...)
+    """
     s = C.site
     return dict(kind="transit", version=__version__, run_utc=time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
                 window_start=start, window_days=round(years * 365.25, 1), window_years=years, events=len(events),
@@ -449,7 +599,15 @@ def summary(C, start, years, events, warnings, t0, r_arcsec):
 
 
 def write_files(spice, obs, events, C):
-    """The track picture (D preview) and the world map of each transit into C.map_dir."""
+    """The track picture (D preview) and the world map of each transit into C.map_dir.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    obs: observer (observer.Site, Centre or Space): obs.target(name, et) -> (3,) float km J2000 vector
+        observer -> body, light time 'CN' from the observer (events with their own 'obs' use it)
+    events: list of event dicts; ev['D']['preview'], ev['map_kml'], ev['global_utc'] set in place
+    C: the loaded config module (map_dir, site_name, LAT, LON, ...)
+    Returns: None
+    """
     from pysyzygos import report
     os.makedirs(C.map_dir, exist_ok=True)
     for ev in events:
@@ -478,6 +636,11 @@ def write_files(spice, obs, events, C):
 
 
 def main(argv=None):
+    """CLI: pysyzygos transits [--start --years --all --earth --add --no-save].
+
+    argv: list of str or None (sys.argv[1:])
+    Returns: int exit code (0 ok, 2 refused)
+    """
     import argparse
     ap = argparse.ArgumentParser(prog="pysyzygos transits",
                                  description="Transits of Mercury and Venus across the Sun at the site")
@@ -533,7 +696,16 @@ def main(argv=None):
 
 
 def main_mars(spice, C, a, start, et0, et1, t0):
-    """The run at a site on Mars (site key body "mars"): Phobos and Deimos across the Sun."""
+    """The run at a site on Mars (site key body "mars"): Phobos and Deimos across the Sun.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    C: the loaded config module (map_dir, site_name, LAT, LON, ...)
+    a: argparse.Namespace of main
+    start: str, the window's start (UTC)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    t0: float, time.time() at the start
+    Returns: int exit code
+    """
     from pysyzygos import mars
     if a.earth:
         print("Transits: 'anywhere on Earth' does not apply to a site on Mars")

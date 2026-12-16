@@ -33,7 +33,13 @@ def body_alias(spice, name, code):
     the kernel pool (NAIF_BODY_NAME / NAIF_BODY_CODE, as a text kernel would set them). Not boddef: CSPICE N0067 holds
     853 name/code pairs, ~692 of them built in, so boddef fails after ~161 names (SPICE(TOOMANYPAIRS); a search of 400
     targets, 2026-10-19); the pool takes thousands. The pool variable is replaced as a whole, so the full list is set
-    each time; a later spice.kclear() empties it (call this again after loading). Pool names win over built-in ones."""
+    each time; a later spice.kclear() empties it (call this again after loading). Pool names win over built-in ones.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    name: str, the new name ('218001', '617+S1', 'OBSERVER JWST')
+    code: int, the body's NAIF id
+    Returns: None
+    """
     name = str(name).strip()
     if _ALIASES.get(name) == int(code):
         try:
@@ -47,7 +53,11 @@ def body_alias(spice, name, code):
 
 
 def lsk_file(folder="."):
-    """The newest local leap-second kernel (path): naifNNNN.tls with the highest NNNN, else LSK."""
+    """The newest local leap-second kernel (path): naifNNNN.tls with the highest NNNN, else LSK.
+
+    folder: str, the kernel folder (the data folder)
+    Returns: str, path
+    """
     try:
         names = [n for n in os.listdir(folder) if LSK_RE.fullmatch(n)]
     except OSError:
@@ -56,7 +66,13 @@ def lsk_file(folder="."):
 
 
 def _curl(url, out=None, timeout=60):
-    """Text of url (out None) or a download to out (via .part); None/False on any failure."""
+    """Text of url (out None) or a download to out (via .part); None/False on any failure.
+
+    url: str
+    out: str or None, the file to write (None: return the text)
+    timeout: float, s
+    Returns: str or None (text), or bool (download)
+    """
     try:
         if out is None:
             r = subprocess.run(["curl", "-s", "-f", "-L", "-A", "Mozilla/5.0", "--max-time", str(timeout), url],
@@ -74,7 +90,13 @@ def _curl(url, out=None, timeout=60):
 
 def refresh_lsk(folder=".", max_age_days=7, fetch=_curl):
     """Look for a newer leap-second kernel on NAIF's server (at most once per max_age_days; offline: nothing) and
-    download it next to the old one. Returns the new file's name, or None. Never raises."""
+    download it next to the old one. Returns the new file's name, or None. Never raises.
+
+    folder: str, the kernel folder (the data folder)
+    max_age_days: float, days between checks
+    fetch: callable(url, out=None) as _curl (tests: a stand-in)
+    Returns: str or None
+    """
     marker = os.path.join(folder, LSK_MARKER)
     try:
         if max_age_days >= 0 and os.path.isfile(marker) and \
@@ -98,13 +120,21 @@ def refresh_lsk(folder=".", max_age_days=7, fetch=_curl):
 
 
 def historic_earth_pck(folder="."):
-    """The newest local historic Earth orientation file (path), or None."""
+    """The newest local historic Earth orientation file (path), or None.
+
+    folder: str, the kernel folder (the data folder)
+    Returns: str path, or None
+    """
     files = sorted(glob.glob(os.path.join(folder, EARTH_HISTORIC_GLOB)))
     return files[-1] if files else None
 
 
 def earth_kernels(folder="."):
-    """The Earth orientation files to load, in load order: the historic one (if any) first, then EARTH_PCK."""
+    """The Earth orientation files to load, in load order: the historic one (if any) first, then EARTH_PCK.
+
+    folder: str, the kernel folder (the data folder)
+    Returns: list of str, paths
+    """
     h = historic_earth_pck(folder)
     return ([h] if h else []) + [os.path.join(folder, EARTH_PCK)]
 
@@ -112,7 +142,12 @@ def earth_kernels(folder="."):
 def window_coverage(spans, et0, et1):
     """Which loaded Earth orientation files cover a window. spans: [(name, start_et, stop_et)] in LOAD ORDER (the last
     loaded wins where they overlap). Returns (ok, problem): ok when every time in et0..et1 lies in some file's span;
-    problem: a short text when the window starts before or ends after what the files cover together."""
+    problem: a short text when the window starts before or ends after what the files cover together.
+
+    spans: list of (name str, start_et float, stop_et float)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    Returns: (ok bool, problem str)
+    """
     if not spans:
         return False, "no Earth orientation file loaded"
     lo, hi = min(s[1] for s in spans), max(s[2] for s in spans)
@@ -132,7 +167,11 @@ def window_coverage(spans, et0, et1):
 
 def download_historic_earth_pck(folder="."):
     """Download NAIF's newest earth_1962_*_combined.bpc (Earth orientation from 1962, ~31 MB) into folder, found in the
-    PCK directory listing. Returns its path, or None (offline: a message is printed)."""
+    PCK directory listing. Returns its path, or None (offline: a message is printed).
+
+    folder: str, the kernel folder (the data folder)
+    Returns: str path, or None
+    """
     import urllib.request
     try:
         from pysyzygos import net
@@ -164,7 +203,11 @@ def download_historic_earth_pck(folder="."):
 def refresh_earth_pck(folder="."):
     """Download earth_latest_high_prec.bpc again now, whatever its age (System tab, setup --refresh-earth), and
     NAIF's newest long-term file (earth_1962_*_combined.bpc) if one is used here. True when the high-precision file
-    was replaced; on a failure the old copy stays."""
+    was replaced; on a failure the old copy stays.
+
+    folder: str, the kernel folder (the data folder)
+    Returns: bool
+    """
     dst = os.path.join(folder, EARTH_PCK)
     part = dst + ".part"
     old = pck_comment_dates(dst)
@@ -194,7 +237,13 @@ def long_term_check(spice, folder, et1):
     """A window ending at et1 against the Earth orientation predictions (LSK loaded). (True, None): EARTH_PCK covers
     it. (True, warning): after EARTH_PCK's end (~3 months ahead) the long-term prediction of the combined file
     covers it, up to LONG_TERM_MAX_DAYS after that file's last measured value; the warning goes to the run's
-    Warnings. (False, reason): neither."""
+    Warnings. (False, reason): neither.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    folder: str, the kernel folder (the data folder)
+    et1: float, ET (TDB seconds past J2000), the window's end
+    Returns: (ok bool, text str or None)
+    """
     stop = pck_span(spice, os.path.join(folder, EARTH_PCK))[1]
     if et1 <= stop:
         return True, None
@@ -219,7 +268,13 @@ def long_range_check(spice, folder, et0, et1):
     """A long window (Moon tab, transits: years or decades) against the loaded Earth orientation files (screen.load_kernels).
     (False, reason): part of it has no Earth orientation at all (the site's position is unknown there). (True, warning):
     covered, but past the long-term prediction's LONG_TERM_MAX_DAYS (the asteroid search's limit) the clock times rest on
-    the forecast of the Earth's rotation: warning for the run's Warnings. (True, None): fine."""
+    the forecast of the Earth's rotation: warning for the run's Warnings. (True, None): fine.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    folder: str, the kernel folder (the data folder)
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    Returns: (ok bool, text str or None)
+    """
     day = lambda et: spice.et2utc(et, "ISOC", 0)[:10]
     spans = [(os.path.basename(p), *pck_span(spice, p)) for p in earth_kernels(folder) if os.path.isfile(p)]
     ok, why = window_coverage(spans, et0, et1)
@@ -241,7 +296,13 @@ def long_range_check(spice, folder, et0, et1):
 
 
 def pck_span(spice, path, frame=3000):
-    """(start_et, stop_et) of an Earth orientation PCK (frame 3000 = ITRF93)."""
+    """(start_et, stop_et) of an Earth orientation PCK (frame 3000 = ITRF93).
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    path: str, the PCK file
+    frame: int, the frame's class id
+    Returns: (start, stop) floats, ET
+    """
     cover = spice.cell_double(2000) if hasattr(spice, "cell_double") else spice.stypes.SPICEDOUBLE_CELL(2000)
     spice.pckcov(path, frame, cover)
     n = spice.wncard(cover)
@@ -249,6 +310,12 @@ def pck_span(spice, path, frame=3000):
 
 
 def check_file_age(file_path_str, days=-1):
+    """Is the file there and at most `days` days old (by its modification time; days < 0: any age)?
+
+    file_path_str: str, path
+    days: float, days (< 0: age not checked)
+    Returns: bool (False: missing or too old)
+    """
     file_path = Path(file_path_str)
     if not file_path.is_file(): ## does not exist => False
         #print(f"Error: The file '{file_path_str}' does not exist.")
@@ -279,7 +346,11 @@ def check_file_age(file_path_str, days=-1):
 
 def pck_comment_dates(path="earth_latest_high_prec.bpc"):
     """{'created', 'last_datum'} from the comment block of NAIF's Earth PCK (ISO strings, None if not found). Values
-    after the last datum (measured Earth orientation) up to the file's coverage end are predictions."""
+    after the last datum (measured Earth orientation) up to the file's coverage end are predictions.
+
+    path: str, the Earth PCK
+    Returns: dict(created, last_datum): str ISO or None
+    """
     import re
     try:
         with open(path, "rb") as f:
@@ -295,7 +366,12 @@ def pck_comment_dates(path="earth_latest_high_prec.bpc"):
 # Basic Kerenls and Data
 def download_kernels(earth_pck_max_age=7, refresh=True):
     """The base kernels in the data folder (missing ones downloaded; the Earth file refreshed after earth_pck_max_age
-    days, -1 never). refresh False: no leap-second check either (search with local data only)."""
+    days, -1 never). refresh False: no leap-second check either (search with local data only).
+
+    earth_pck_max_age: float, days (-1: never refreshed)
+    refresh: bool, check NAIF for a newer leap-second kernel
+    Returns: bool (False: a kernel is missing and could not be downloaded)
+    """
     urls = {
         # fname: [url, maxage]
         "naif0012.tls": [U.URL_NAIF_LSK, -1],

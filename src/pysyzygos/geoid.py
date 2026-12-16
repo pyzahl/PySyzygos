@@ -24,6 +24,10 @@ _grid = None
 
 
 def _load():
+    """The EGM96 grid (data/egm96_30min.npy), loaded once, in metres.
+
+    Returns: (361, 720) float ndarray, m (rows from 90 N, columns from 0 E, 0.5 deg)
+    """
     global _grid
     if _grid is None:
         _grid = np.load(GRID).astype(float) / 100.0                 # metres
@@ -31,7 +35,11 @@ def _load():
 
 
 def height(lat, lon):
-    """Geoid height N (m) above the WGS84 ellipsoid at geodetic lat, lon (degrees, east-positive), bilinear."""
+    """Geoid height N (m) above the WGS84 ellipsoid at geodetic lat, lon (degrees, east-positive), bilinear.
+
+    lat, lon: float, deg, WGS84 geodetic (east +)
+    Returns: float, m
+    """
     g = _load()
     r = (90.0 - float(lat)) / STEP
     c = (float(lon) % 360.0) / STEP
@@ -45,7 +53,11 @@ def height(lat, lon):
 
 def fill(site):
     """Set site["geoid_m"] (rounded to 0.1 m) from its lat/lon, or 0 for a height above the ellipsoid
-    (ele_ref "ellipsoid"). Returns the site."""
+    (ele_ref "ellipsoid"). Returns the site.
+
+    site: dict, a sites.py entry (lat, lon deg, ele_ref)
+    Returns: dict, the same site with geoid_m
+    """
     if site.get("ele_ref") == "ellipsoid" or str(site.get("body", "earth")).lower() != "earth":   # (Mars: no geoid)
         site["geoid_m"] = 0.0
     else:
@@ -54,7 +66,11 @@ def fill(site):
 
 
 def fill_all(sites):
-    """fill() every site of a sites dict (recomputed: a moved site gets its new value)."""
+    """fill() every site of a sites dict (recomputed: a moved site gets its new value).
+
+    sites: dict {name: site dict}
+    Returns: dict, the same sites
+    """
     for s in sites.values():
         fill(s)
     return sites
@@ -62,7 +78,12 @@ def fill_all(sites):
 
 def build(pgm_path, out=GRID):
     """data/egm96_30min.npy from GeographicLib's egm96-15.pgm (P5, 1440 x 721, from 90 N 0 E, value = Offset + Scale x
-    raw, big-endian 16 bit): every second row and column, in centimetres."""
+    raw, big-endian 16 bit): every second row and column, in centimetres.
+
+    pgm_path: str, GeographicLib's egm96-15.pgm
+    out: str, the .npy written
+    Returns: (shape tuple, min m, max m)
+    """
     raw = open(pgm_path, "rb").read()
     parts, pos, offset, scale = [], 0, None, None
     while len(parts) < 4:
@@ -87,6 +108,11 @@ def build(pgm_path, out=GRID):
 
 
 def main(argv=None):
+    """CLI: python -m pysyzygos.geoid build PGM | LAT LON.
+
+    argv: list of str or None (sys.argv[1:])
+    Returns: None
+    """
     a = sys.argv[1:] if argv is None else argv
     if len(a) == 2 and a[0] == "build":
         shape, lo, hi = build(a[1])

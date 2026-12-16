@@ -33,21 +33,41 @@ G_TOL = 1e-4                                # as PS.select: a star of exactly th
 
 
 def _fmt(x):
+    """A band edge for a slice key ('' for an open end).
+
+    x: float or None
+    Returns: str
+    """
     return "" if x is None else f"{x:g}"
 
 
 def slice_key(g_lo, g_hi, h_lo, h_hi):
+    """The slice's key ('G13-14_H-17').
+
+    g_lo, g_hi: float or None, G mag, the star band (None: open)
+    h_lo, h_hi: float or None, the H band (None: open)
+    Returns: str
+    """
     return f"G{_fmt(g_lo)}-{_fmt(g_hi)}_H{_fmt(h_lo)}-{_fmt(h_hi)}"
 
 
 def bands(edges, cam_limit):
-    """[(lo, hi)] magnitude bands: (None, e0), (e0, e1), ..., the last up to max(last edge, cam_limit)."""
+    """[(lo, hi)] magnitude bands: (None, e0), (e0, e1), ..., the last up to max(last edge, cam_limit).
+
+    edges: iterable of float, G mag
+    cam_limit: float, G mag, the build's star limit
+    Returns: list of (lo float or None, hi float)
+    """
     e = sorted(float(x) for x in edges if float(x) < float(cam_limit) - 1e-9) + [float(cam_limit)]
     return list(zip([None] + e[:-1], e))
 
 
 def h_by_number(cache=None):
-    """float32 array: H of each numbered asteroid (NaN where unknown), from the SBDB bulk list (pick's cache)."""
+    """float32 array: H of each numbered asteroid (NaN where unknown), from the SBDB bulk list (pick's cache).
+
+    cache: str or None, the SBDB list cache (None: in the temp folder)
+    Returns: (n,) float32 ndarray, indexed by asteroid number
+    """
     import tempfile
     from pysyzygos import pick as P
     fields, data, _ = P.fetch_sbdb(None, cache or os.path.join(tempfile.gettempdir(), "PySyzygos_sbdb_cache.json"))
@@ -66,10 +86,22 @@ def h_by_number(cache=None):
 
 
 def _sha(b):
+    """SHA-256 hex digest of bytes.
+
+    b: bytes
+    Returns: str
+    """
     return hashlib.sha256(b).hexdigest()
 
 
 def _data_offset(path, rows, itemsize):
+    """The byte offset of the data in a .npy file (its header's length).
+
+    path: str, the .npy file
+    rows: int, rows in it
+    itemsize: int, bytes per row
+    Returns: int
+    """
     return os.path.getsize(path) - rows * itemsize
 
 
@@ -79,7 +111,19 @@ def split(path, dest, g_edges=G_EDGES, h_split=H_SPLIT, h_of=None, sbdb_cache=No
     """Cut a whole-Earth pre-screen into slices (G bands x H < h_split / >= h_split) in dest/<name>.slices/, and add its
     entry to dest/prescreen_slices.json (replacing one of the same name). h_of: array of H by asteroid number
     (default: the SBDB list); an unknown H counts as small H (the slice every user takes). synced: dest is the mirror's
-    own folder (its list is the mirror's: entries whose folder is gone are left out). Returns the entry."""
+    own folder (its list is the mirror's: entries whose folder is gone are left out). Returns the entry.
+
+    path: str, the whole-Earth pre-screen (.global.npy)
+    dest: str, a share folder (or the local pre-screen folder)
+    g_edges: iterable of float, G band edges
+    h_split: float, H edge
+    h_of: (n,) float ndarray or None, H by asteroid number
+    sbdb_cache: str or None, the SBDB list cache (for h_of)
+    block_rows: int, rows per checksummed block
+    synced: bool, dest is the mirror's synced folder
+    log: callable(str), progress lines
+    Returns: dict, the entry
+    """
     if not PS.is_global(path):
         sys.exit("only whole-Earth pre-screens (.global.npy) are sliced")
     m = PS.read_meta(path)
@@ -182,20 +226,42 @@ def split(path, dest, g_edges=G_EDGES, h_split=H_SPLIT, h_of=None, sbdb_cache=No
 
 
 def load(src):
+    """A slices list (prescreen_slices.json) from a file or URL.
+
+    src: str, path or URL
+    Returns: dict(prescreens [entries], ...)
+    """
     return PS.load_manifest(src)
 
 
 def merge(mans):
+    """Several slices lists as one (each name once, the later published wins).
+
+    mans: list of dict, slices lists
+    Returns: dict
+    """
     out = PS.merge_manifests(mans)
     return dict(out, about="PySyzygos shared pre-screens in slices: pysyzygos prescreen fetch NAME --gmax G --start D --days N")
 
 
 def write(man, path):
+    """Write a slices list (atomically).
+
+    man: dict, a slices list
+    path: str
+    Returns: None
+    """
     PS.write_manifest(man, path)
 
 
 def folder_state(dest, e):
-    """'ok' (every slice file there with its size), 'incomplete' (some there) or 'missing' in a local share folder."""
+    """'ok' (every slice file there with its size), 'incomplete' (some there) or 'missing' in a local share folder.
+
+    dest: str, a share folder (or the local pre-screen folder)
+    e: dict, a sliced pre-screen's list entry (name, start, days, et0, built, slices [dict(key, g_lo, g_hi, h_lo,
+        h_hi, file, idx_file, rows, offset, day_rows, blocks, ...)], ...)
+    Returns: str
+    """
     d = os.path.join(dest, e["folder"])
     if not os.path.isdir(d):
         return "missing"
@@ -205,11 +271,24 @@ def folder_state(dest, e):
 
 
 def folder_ok(dest, e):
+    """True if any of the entry's slice files is in the folder.
+
+    dest: str, a share folder (or the local pre-screen folder)
+    e: dict, a sliced pre-screen's list entry (name, start, days, et0, built, slices [dict(key, g_lo, g_hi, h_lo,
+        h_hi, file, idx_file, rows, offset, day_rows, blocks, ...)], ...)
+    Returns: bool
+    """
     return folder_state(dest, e) != "missing"
 
 
 def withdraw(name, dest, log=print):
-    """Drop a sliced pre-screen from dest's list and delete its folder. Returns True if anything was there."""
+    """Drop a sliced pre-screen from dest's list and delete its folder. Returns True if anything was there.
+
+    name: str, the pre-screen's name
+    dest: str, a share folder (or the local pre-screen folder)
+    log: callable(str), progress lines
+    Returns: bool
+    """
     mp = os.path.join(dest, MANIFEST)
     man = load(mp) or dict(prescreens=[])
     keep = [e for e in man.get("prescreens", []) if e.get("name") != name]
@@ -226,7 +305,12 @@ def withdraw(name, dest, log=print):
 
 # ---------------------------------------------------------------------------------------------- user
 def remote_list(mirror_list=None, log=print):
-    """(mirror, sliced list) of the first mirror that has one, or (None, None)."""
+    """(mirror, sliced list) of the first mirror that has one, or (None, None).
+
+    mirror_list: list of str or None, mirror base URLs (None: the configured ones)
+    log: callable(str), progress lines
+    Returns: (mirror str, list dict) or (None, None)
+    """
     for mr in (PS.mirrors() if mirror_list is None else mirror_list):
         try:
             return mr, json.loads(PS._get(mr + MANIFEST))
@@ -236,7 +320,14 @@ def remote_list(mirror_list=None, log=print):
 
 
 def _range(url, start, length, retries=3):
-    """length bytes of url from start (file:// or HTTP Range)."""
+    """length bytes of url from start (file:// or HTTP Range).
+
+    url: str, file:// or http(s)
+    start: int, byte offset
+    length: int, bytes
+    retries: int
+    Returns: bytes
+    """
     if url.startswith("file://"):
         with open(url[len("file://"):], "rb") as f:
             f.seek(start)
@@ -261,7 +352,14 @@ def _range(url, start, length, retries=3):
 
 def choose(e, gmax=None, hmax=None):
     """The slices of entry e a pick with star limit gmax and H limit hmax (None: all) needs, and the merged file's
-    (cam_limit, hmax)."""
+    (cam_limit, hmax).
+
+    e: dict, a sliced pre-screen's list entry (name, start, days, et0, built, slices [dict(key, g_lo, g_hi, h_lo,
+        h_hi, file, idx_file, rows, offset, day_rows, blocks, ...)], ...)
+    gmax: float or None, G mag, the pick's star limit
+    hmax: float or None, its H limit
+    Returns: (slices list of dict, cam_limit float, hmax float or None)
+    """
     gmax = float(e["cam_limit"]) if gmax is None else min(float(gmax), float(e["cam_limit"]))
     out = [s for s in e["slices"] if (s["g_lo"] is None or s["g_lo"] < gmax - 1e-9)
            and (hmax is None or s["h_lo"] is None or s["h_lo"] < float(hmax) - 1e-9)]
@@ -273,18 +371,38 @@ def choose(e, gmax=None, hmax=None):
 
 
 def window_et(e, start, days):
-    """ET of the requested window (start: UTC date) from the entry's et0 (whole days from its start)."""
+    """ET of the requested window (start: UTC date) from the entry's et0 (whole days from its start).
+
+    e: dict, a sliced pre-screen's list entry (name, start, days, et0, built, slices [dict(key, g_lo, g_hi, h_lo,
+        h_hi, file, idx_file, rows, offset, day_rows, blocks, ...)], ...)
+    start: str, YYYY-MM-DD
+    days: float
+    Returns: (w0, w1) floats, ET
+    """
     d0 = (dt.date.fromisoformat(str(start)) - dt.date.fromisoformat(str(e["start"]))).days
     w0 = float(e["et0"]) + d0 * 86400.0
     return w0, w0 + float(days) * 86400.0
 
 
 def out_name(start, days, gmax, hmax):
+    """The merged local file's name ('global__2026-12-14_20d_G15_H17').
+
+    start: str, YYYY-MM-DD
+    days: float
+    gmax: float, G mag
+    hmax: float or None
+    Returns: str
+    """
     return f"global__{start}_{float(days):g}d_G{float(gmax):g}" + ("" if hmax is None else f"_H{float(hmax):g}")
 
 
 def span(e):
-    """(first day, end day) of an entry's window (UTC dates)."""
+    """(first day, end day) of an entry's window (UTC dates).
+
+    e: dict, a sliced pre-screen's list entry (name, start, days, et0, built, slices [dict(key, g_lo, g_hi, h_lo,
+        h_hi, file, idx_file, rows, offset, day_rows, blocks, ...)], ...)
+    Returns: (first, end) datetime.date
+    """
     s0 = dt.date.fromisoformat(str(e["start"]))
     return s0, s0 + dt.timedelta(days=float(e["days"]))
 
@@ -292,7 +410,15 @@ def span(e):
 def plan_fetch(e, start=None, days=None, gmax=None, hmax=None):
     """What a fetch of entry e downloads: (start, days, slices, cam_limit, hmax of the merged file, w0, w1, plan
     [(slice, first block, last block + 1)], bytes). start/days default to the whole window (days: to its end);
-    ValueError for a window outside it. Also the GUI's size estimate."""
+    ValueError for a window outside it. Also the GUI's size estimate.
+
+    e: dict, a sliced pre-screen's list entry (name, start, days, et0, built, slices [dict(key, g_lo, g_hi, h_lo,
+        h_hi, file, idx_file, rows, offset, day_rows, blocks, ...)], ...)
+    start: str or None, YYYY-MM-DD
+    days: float or None
+    gmax, hmax: float or None, the limits
+    Returns: (start, days, slices, cam_limit, hmax, w0, w1, plan, bytes int)
+    """
     e_start, e_end = span(e)
     start = dt.date.fromisoformat(str(start)) if start else e_start
     days = float(days) if days else float((e_end - start).days)
@@ -317,7 +443,14 @@ def plan_fetch(e, start=None, days=None, gmax=None, hmax=None):
 
 
 def fit_window(e, start, days):
-    """The pick's window clipped to entry e's: (start, days), or None if they do not overlap."""
+    """The pick's window clipped to entry e's: (start, days), or None if they do not overlap.
+
+    e: dict, a sliced pre-screen's list entry (name, start, days, et0, built, slices [dict(key, g_lo, g_hi, h_lo,
+        h_hi, file, idx_file, rows, offset, day_rows, blocks, ...)], ...)
+    start: str, YYYY-MM-DD
+    days: float
+    Returns: (start str, days float) or None
+    """
     e_start, e_end = span(e)
     try:
         s0 = dt.date.fromisoformat(str(start))
@@ -331,7 +464,17 @@ def fit_window(e, start, days):
 def fetch(name="latest", start=None, days=None, gmax=None, hmax=None, folder=PS.DIR, mirror_list=None, log=print):
     """Download the slices of a shared sliced pre-screen a pick needs (stars to gmax, asteroids to hmax (None: all),
     the window start + days, default the whole one) and merge them into one local whole-Earth pre-screen. Blocks are
-    checked against their SHA-256 and kept until the merge (a rerun resumes). Returns the .global.npy path."""
+    checked against their SHA-256 and kept until the merge (a rerun resumes). Returns the .global.npy path.
+
+    name: str, the entry's name, or 'latest'
+    start: str or None, YYYY-MM-DD
+    days: float or None
+    gmax, hmax: float or None, the limits
+    folder: str, the local pre-screen folder
+    mirror_list: list of str or None, mirror base URLs
+    log: callable(str), progress lines
+    Returns: str, path of the merged .global.npy
+    """
     mr, man = remote_list(mirror_list, log)
     if not man:
         sys.exit("no mirror has sliced pre-screens (offline?)")

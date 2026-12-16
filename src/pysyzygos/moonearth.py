@@ -29,7 +29,14 @@ from pysyzygos.observer import Centre as GeoObserver     # the Earth's centre (o
 # Math: ME.1 (slide ME): the event's best point on the Earth.
 def ground_point(spice, P, w, et):
     """(lat, lon) WGS84 where the line through P (geocentric J2000, km) along -w (w: unit vector towards the background
-    body) meets the Earth; where it misses, the Earth's point nearest it."""
+    body) meets the Earth; where it misses, the Earth's point nearest it.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    P: (3,) float, km, a point on the line (geocentric J2000: the front body)
+    w: (3,) float, J2000 unit vector toward the background body
+    et: float, ET (TDB seconds past J2000)
+    Returns: (lat, lon) floats, deg (WGS84 geodetic, east +)
+    """
     from pysyzygos import earth
     R = np.asarray(spice.pxform("J2000", "ITRF93", float(et)), float)
     P, w = np.asarray(P, float), lunar.unit(w)
@@ -43,12 +50,27 @@ def ground_point(spice, P, w, et):
 
 
 def site_at(spice, lat, lon):
+    """An observer at a ground point, named by geo.earth_site ('lat N, lon E' + ' (ocean)').
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    lat, lon: float, deg
+    Returns: (lunar.SiteObserver, site dict(name, lat, lon, ...))
+    """
     from pysyzygos import geo
     s = geo.earth_site(lat, lon)
     return lunar.SiteObserver(spice, lat, lon, 0.0, name=s["name"]), s
 
 
 def _mark(ev, obs, site, et_geo, span=None):
+    """Tag an event as one seen anywhere on Earth: its observer, site name and point.
+
+    ev: event dict (changed in place)
+    obs: lunar.SiteObserver at the point
+    site: dict(name, lat, lon)
+    et_geo: float, ET (TDB seconds past J2000) of the geocentric event
+    span: (start, end) ISO UTC str or None
+    Returns: dict, ev
+    """
     ev["obs"], ev["site_name"] = obs, site["name"]
     ev["earth"] = dict(lat=site["lat"], lon=site["lon"], geo_utc=obs.spice.et2utc(et_geo, "ISOC", 0),
                        span=span or ("", ""))
@@ -56,12 +78,27 @@ def _mark(ev, obs, site, et_geo, span=None):
 
 
 def _no_limits(limits):
+    """The limits without the site's altitude, Sun and daylight cuts (the point is chosen for the event).
+
+    limits: dict of the Moon limits (lunar.limits_from_config)
+    Returns: dict
+    """
     return dict(limits, moon_min_alt=-90.0, moon_max_sun_alt=90.0, moon_daylight_mag=99.0)
 
 
 # ----------------------------------------------------------------------------------------------- stars
 def stars(spice, cat, et0, et1, limits, heights=None, log=print, n_stars=None):
-    """Occultations of catalog stars (G <= the limits') seen anywhere on Earth."""
+    """Occultations of catalog stars (G <= the limits') seen anywhere on Earth.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    cat: starcat.StarCatalog
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    limits: dict of the Moon limits (lunar.limits_from_config)
+    heights: limb.Heights or None (smooth limb)
+    log: callable(str), progress lines
+    n_stars: list or None; gets the number of stars near the path
+    Returns: list of event dicts (lunar.star_event's + _mark's fields)
+    """
     from pysyzygos import astrometry, corridor
     geo = GeoObserver(spice)
     lim = _no_limits(limits)
@@ -107,7 +144,18 @@ def stars(spice, cat, et0, et1, limits, heights=None, log=print, n_stars=None):
 
 # ----------------------------------------------------------------------------------------------- planets
 def planets(spice, et0, et1, limits, cache_dir, folder=".", heights=None, log=print, warnings=None):
-    """Occultations of the planets and their larger moons seen anywhere on Earth."""
+    """Occultations of the planets and their larger moons seen anywhere on Earth.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    limits: dict of the Moon limits (lunar.limits_from_config)
+    cache_dir: str, the ephemeris cache folder
+    folder: str, the kernel folder
+    heights: limb.Heights or None
+    log: callable(str), progress lines
+    warnings: list or None
+    Returns: list of event dicts
+    """
     from pysyzygos import moonbodies as B
     geo = GeoObserver(spice)
     lim = _no_limits(limits)
@@ -134,7 +182,14 @@ def planets(spice, et0, et1, limits, cache_dir, folder=".", heights=None, log=pr
 
 # ----------------------------------------------------------------------------------------------- eclipses
 def solar_eclipses(spice, et0, et1, r_sun, log=print):
-    """Solar eclipses (all of them: each is seen somewhere), at the point of greatest eclipse."""
+    """Solar eclipses (all of them: each is seen somewhere), at the point of greatest eclipse.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    r_sun: float, km, the Sun's radius
+    log: callable(str), progress lines
+    Returns: list of event dicts
+    """
     from scipy.optimize import minimize_scalar
     from pysyzygos import eclipse as E
     geo = GeoObserver(spice)
@@ -159,7 +214,15 @@ def solar_eclipses(spice, et0, et1, r_sun, log=print):
 
 
 def lunar_eclipses(spice, et0, et1, r_sun=None, penumbral=True, log=print):
-    """Lunar eclipses, at the point with the Moon overhead at greatest eclipse."""
+    """Lunar eclipses, at the point with the Moon overhead at greatest eclipse.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    et0, et1: float, ET (TDB seconds past J2000), the window
+    r_sun: float or None, km
+    penumbral: bool, include penumbral-only eclipses
+    log: callable(str), progress lines
+    Returns: list of event dicts
+    """
     from pysyzygos import lunareclipse as LE
     geo = GeoObserver(spice)
     events = []

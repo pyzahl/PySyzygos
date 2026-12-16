@@ -31,17 +31,30 @@ ID_RE = re.compile(r"^(\d+)\+(P|S\d)$")             # a body as a search target:
 
 
 def is_component(target):
+    """True for a binary body's target id ('617+P', '617+S1').
+
+    target: str, a target id ('617', '617+P', '617+S1')
+    Returns: bool
+    """
     return bool(ID_RE.match(str(target).strip()))
 
 
 def system(target):
-    """'617' for '617+S1' (any other target unchanged): SBDB data, orbit class and path uncertainty are the system's."""
+    """'617' for '617+S1' (any other target unchanged): SBDB data, orbit class and path uncertainty are the system's.
+
+    target: str, a target id ('617', '617+P', '617+S1')
+    Returns: str
+    """
     m = ID_RE.match(str(target).strip())
     return m.group(1) if m else str(target).strip()
 
 
 def kind_of(target):
-    """'primary' / 'satellite I' / ... of a body target, '' otherwise."""
+    """'primary' / 'satellite I' / ... of a body target, '' otherwise.
+
+    target: str, a target id ('617', '617+P', '617+S1')
+    Returns: str
+    """
     m = ID_RE.match(str(target).strip())
     if not m:
         return ""
@@ -49,7 +62,11 @@ def kind_of(target):
 
 
 def known(cache_dir=None):
-    """The asteroid numbers with per-body ephemerides: KNOWN and those the cache found (pick margins: no network)."""
+    """The asteroid numbers with per-body ephemerides: KNOWN and those the cache found (pick margins: no network).
+
+    cache_dir: str or None, the cache folder (None: config cache_path)
+    Returns: set of str, asteroid numbers
+    """
     out = set(KNOWN)
     try:
         if cache_dir is None:
@@ -64,14 +81,23 @@ def known(cache_dir=None):
 
 def pick_margin_km(number):
     """Extra screening margin for a binary whose bodies are searched separately: the farthest moon's distance plus
-    its radius (binaries.zone_km); 0 for any other asteroid."""
+    its radius (binaries.zone_km); 0 for any other asteroid.
+
+    number: str or int, the system's asteroid number
+    Returns: float, km
+    """
     from pysyzygos import binaries
     return float(binaries.zone_km(number) or 0.0) if str(number) in known() else 0.0
 
 
 def body_size(target, system_size):
     """The search's size dict of a body (r_km, r_min_km, r_max_km, source, H, G): Johnston's diameter (+-10 %), the
-    system's H shared by area (each body's light: its share of the summed cross-sections); None if no size."""
+    system's H shared by area (each body's light: its share of the summed cross-sections); None if no size.
+
+    target: str, the body's target id ('617+S1')
+    system_size: dict of targetinfo.get_asteroid_size for the system (H, G)
+    Returns: dict(r_km, r_min_km, r_max_km, H, G, source) or None
+    """
     number, kind = system(target), kind_of(target)
     rad = sizes(number)
     r = rad.get(kind)
@@ -88,18 +114,33 @@ OUT = "binary"                                    # favorites/<key>/binary/
 
 
 def naif_id(number, k):
-    """JPL's id of a binary's body: k = 9 primary, 1, 2, ... satellites (k * 1e8 + 2e7 + number)."""
+    """JPL's id of a binary's body: k = 9 primary, 1, 2, ... satellites (k * 1e8 + 2e7 + number).
+
+    number: str or int, the system's asteroid number
+    k: int, 9 primary, 1, 2, ... satellites
+    Returns: int
+    """
     return k * 10 ** 8 + 2 * 10 ** 7 + int(number)
 
 
 def alias(number, kind):
-    """The body's SPICE name: '617+P' (primary), '617+S1' (satellite I), ..."""
+    """The body's SPICE name: '617+P' (primary), '617+S1' (satellite I), ...
+
+    number: str or int, the system's asteroid number
+    kind: str, 'primary' or 'satellite I', 'satellite II', ...
+    Returns: str
+    """
     k = dict(KINDS)[kind]
     return f"{number}+P" if k == 9 else f"{number}+S{k}"
 
 
 def _horizons_name(naif, timeout=60):
-    """The body's name in Horizons ('(617) Patroclus I Menoetius'), or None when Horizons has no such body."""
+    """The body's name in Horizons ('(617) Patroclus I Menoetius'), or None when Horizons has no such body.
+
+    naif: int, the body's JPL id
+    timeout: float, s
+    Returns: str or None
+    """
     import requests
     from pysyzygos import urls as U
     r = requests.get(U.URL_JPL_HORIZONS_API, params=dict(format="json", COMMAND=f"'{naif}'", OBJ_DATA="YES",
@@ -114,7 +155,13 @@ def _horizons_name(naif, timeout=60):
 
 def available(number, cache_dir=None, log=print):
     """[dict(kind, naif, name)] of the bodies JPL has ephemerides for (primary first), [] if none; asked once per
-    CACHE_DAYS (cache file in cache_path)."""
+    CACHE_DAYS (cache file in cache_path).
+
+    number: str or int, the system's asteroid number
+    cache_dir: str or None, the cache folder
+    log: callable(str), progress lines
+    Returns: list of dict(kind, naif, name)
+    """
     number = str(number).strip()
     if not number.isdigit() or int(number) >= 10 ** 7:
         return []
@@ -148,7 +195,15 @@ def available(number, cache_dir=None, log=print):
 
 def ensure_kernel(spice, number, body, et0, et1, cache_dir):
     """Load the body's ephemeris for et0..et1 (Horizons vectors relative to the Sun, 20-min steps, as a type-13 SPK,
-    cached) and set its SPICE name alias(number, kind). Returns the alias."""
+    cached) and set its SPICE name alias(number, kind). Returns the alias.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    number: str or int, the system's asteroid number
+    body: dict(kind, naif, name) of available()
+    et0, et1: float, ET (TDB seconds past J2000), the span
+    cache_dir: str, the cache folder
+    Returns: str, the alias ('617+S1')
+    """
     from pysyzygos import bodies, kernels
     t0 = spice.et2utc(et0 - bodies.PAD_DAYS * 86400.0, "ISOC", 0)[:10]
     t1 = spice.et2utc(et1 + bodies.PAD_DAYS * 86400.0, "ISOC", 0)[:10]
@@ -170,7 +225,11 @@ def ensure_kernel(spice, number, body, et0, et1, cache_dir):
 
 
 def sizes(number):
-    """{kind: radius km} from W. R. Johnston's compilation (binaries.py): primary d1, each satellite its d2."""
+    """{kind: radius km} from W. R. Johnston's compilation (binaries.py): primary d1, each satellite its d2.
+
+    number: str or int, the system's asteroid number
+    Returns: dict {kind: radius float km}
+    """
     from pysyzygos import binaries
     s = binaries.lookup(number) or {}
     out = {}
@@ -183,7 +242,12 @@ def sizes(number):
 
 
 def short_name(body, number=None):
-    """'Menoetius' from '(617) Patroclus I Menoetius'; for the primary its name from Johnston's list ('Patroclus')."""
+    """'Menoetius' from '(617) Patroclus I Menoetius'; for the primary its name from Johnston's list ('Patroclus').
+
+    body: dict(kind, naif, name) of available()
+    number: str or int or None, the system (for the primary's name)
+    Returns: str
+    """
     n = re.sub(r"^\(\d+\)\s*", "", body.get("name") or "").strip()
     if body["kind"] == "primary":
         from pysyzygos import binaries
@@ -196,7 +260,16 @@ def short_name(body, number=None):
 # ------------------------------------------------------------------------------------------- one event
 # Math: OB.1, LT.1, FP.1, FP.2, CA.1 (slides OB, LT, FP, CA): each body seen from the site, its closest approach.
 def site_pass(spice, name, star_dir, site_itrf, t_guess, span_s=1800.0):
-    """(t_ca, d_km, v_kms) of the body's shadow axis at the site (light time from the site), plane through the site."""
+    """(t_ca, d_km, v_kms) of the body's shadow axis at the site (light time from the site), plane through the site.
+
+    spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
+    name: str, the body's SPICE name
+    star_dir: (3,) float, J2000 unit vector toward the star
+    site_itrf: (3,) float, km, the site in ITRF93
+    t_guess: float, ET (TDB seconds past J2000)
+    span_s: float, s, search half width
+    Returns: (t_ca float ET, d_km float km, v_kms float km/s)
+    """
     from scipy.optimize import minimize_scalar
     from pysyzygos.paths import plane_basis
     x_ax, y_ax, _ = plane_basis(star_dir)
@@ -212,7 +285,13 @@ def site_pass(spice, name, star_dir, site_itrf, t_guess, span_s=1800.0):
 
 def event(key, folder=None, log=print):
     """Each body of the favorite's binary asteroid for its event: writes favorites/<key>/binary/ and the favorite's
-    'binary' field. Returns the summary dict."""
+    'binary' field. Returns the summary dict.
+
+    key: str, the favorite's key
+    folder: str or None, the favorites folder (None: the default)
+    log: callable(str), progress lines
+    Returns: dict (version, made, key, name, event_utc, site, bodies [...], kml, ...)
+    """
     import spiceypy as spice
     from pysyzygos import config, earth, favorites, kernels, obscheck, paths, screen
     from pysyzygos.pathcheck import entry_of
@@ -296,6 +375,15 @@ def event(key, folder=None, log=print):
 
 
 def _write_kml(lines, path, title, observer, site_name):
+    """Write the bodies' path lines and the observer pin as KML.
+
+    lines: list of (name str, points list of (et, lon_deg, lat_deg, dur))
+    path: str, the KML file
+    title: str, the document's name
+    observer: (lon_deg, lat_deg) floats or None
+    site_name: str, the pin's description
+    Returns: None
+    """
     from xml.sax.saxutils import escape
     col = {"Body 1": "ffeb6325", "Body 2": "ff27180f", "Body 3": "ff88940d", "Body 4": "ff0953b4"}   # as report.LINE_STYLES
     parts = []
@@ -315,7 +403,11 @@ def _write_kml(lines, path, title, observer, site_name):
 
 
 def markdown(out):
-    """The summary as a Markdown table (Favorites panel)."""
+    """The summary as a Markdown table (Favorites panel).
+
+    out: dict of event()
+    Returns: str (Markdown)
+    """
     rows = ["| Body | Offset from the system point (km E, N) | Closest at the site (UT) | Distance (km) | "
             "Radius (km) | At the site |", "|---|---|---|---:|---:|---|"]
     for b in out["bodies"]:
@@ -330,6 +422,11 @@ def markdown(out):
 
 
 def main(argv=None):
+    """CLI: pysyzygos binary <favorite key> | --list.
+
+    argv: list of str or None (sys.argv[1:])
+    Returns: int, 0
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
     ap.add_argument("key", nargs="?", help="the favorite's key (favorites/<key>/)")

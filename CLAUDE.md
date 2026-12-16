@@ -69,6 +69,23 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `CHANGELOG.md` entry (Keep a Changelog style, newest first) (semver; keep CITATION.cff `version` and the README line in step);
   every module imports it, tools have `--version`, GUI header, run summary/report, picks and favorites record it.
 - `pysyzygos/search.py`: main search script. Kernel setup runs at import time (not import-safe). Driver is the `__main__` block.
+  Split 2026-12-15 (user: keep the search entries and their math, move the helpers out): search.py keeps the
+  kernel prologue, the observer set-up, the solver (besselian_offsets, star_test, earth_point, ground_distance,
+  observable, event_context/metrics, contact_times), handle_star, finish_pending, wrap_steps, run_summary/warnings,
+  the drivers. Helpers in import-safe modules, imported into search.py under the same names (notes below saying
+  `search.<fn>` mean these): `targetorbits` (Horizons SPK cache/download/fallbacks, horizons_up, NIMA, search_bodies,
+  load_orbit), `targetinfo` (get_asteroid_name, sbdb_phys, get_asteroid_size + _occultation_size/_shape_range,
+  asteroid_class, prefetch_sizes, apparent_mag_HG), `pathsigma` (path uncertainty caches, prefetch_sigmas,
+  target_sigma1_km, across_sigma_km, reach_widening, reach_for, with_nss_sigma), `searchstars` (windows-mode Gaia
+  cone, online_double_check, star_info_check), `searchmaps` (write_preview, write_globe, save_path_debug, site_lle,
+  other_bodies). Run state in `searchstate.py`: containers (WARNINGS, NOTED, OLD_ORBITS, SKIPPED, _loaded, NIMA_USED,
+  REACH, SIGMA_FUT, BODIES, OBSERVER_EPHEM, ...; imported by name, changed in place, never rebound), `_site`, run_note,
+  and the scalars the helpers read as `S.<name>` (config, SITE_BODY, SURFACE, CENTER, SPACE, LOCAL_ONLY, EARTH, LOCAL,
+  DB, T_START): search.py's `_share_state()` copies them after every place it sets one. A new scalar a helper needs:
+  add it there. Tests import the helper modules and set stand-ins on them (test_orbit_cache, test_local_only,
+  test_sizecache, test_designations); test_patch still execs search.py's excerpt with the helpers added to its ns.
+  Checked: all 78 functions identical by AST (only the three cache_dir defaults now None -> config cache_path at
+  call time); observer baseline A, B, C, I identical (owc_refs/observer_baseline/out_presplit vs out_split).
 - `sites.py` (private, not in git, in HOME; layout `pysyzygos/templates/sites_example.py`): named observing sites with view (min_alt, max_sun_alt,
   reach_km) and equipment (aperture_cm, frames, mag_adjust, extinction, ...); `pysyzygos_config.py` derives `LAT`, `LON`,
   `ELE`, `MIN_STAR_ALT`, `MAX_SUN_ALT`, `MAG_MIN`, `pick_*` from `default_site` or env `PYSYZYGOS_SITE`. Never put real coordinates in tracked files.
@@ -1584,8 +1601,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   order `name: type, shape, unit, meaning` (e.g. `s: (3,) float, J2000 unit vector toward the star`, `et: float, ET
   (TDB seconds past J2000)`) and a `Returns:` line (also None / raises). Docstrings only, no code change; `# Math:`
   comments stay right above the def. Done (2026-12-15): lunar, astrometry, paths, corridor, observer, screen,
-  eclipse, lunareclipse, moonbodies, beads, graze, mars. Next: search.py (78 functions; maybe split it into modules
-  first), then the rest (low priority); new or changed functions get the lines at once.
+  eclipse, lunareclipse, moonbodies, beads, graze, mars, reach, search (after its split) + searchstate, targetorbits,
+  targetinfo, pathsigma, searchstars, searchmaps; orbits, ellipses, starrv, geoid, horizon, nssorbits, limb, moonearth,
+  shadowtrack, moonmap, moonpreview, transit, spacecraft, nima, kernels, components, bodies, binaries, fastkernels,
+  _nbkernels, pick, picks, prescreen, prescreen_slices. Then the rest (low priority); new or changed functions get the
+  lines at once.
 
 ## Status
 - Validated 2026-10-02 (`pysyzygos owc-check`, 16 OWC events at the user's site, Oct 2-9): all 16 found, same

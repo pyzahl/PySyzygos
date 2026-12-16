@@ -1,23 +1,16 @@
 from pysyzygos.constants import MAS_PER_PI   # (constants.py)
 from pysyzygos.version import __version__
-from pysyzygos import urls as U
-import sys, base64, functools, math, os, re, threading, time
+import sys, math, os, time
 T_START = time.time()                    # run statistics: start-up time is measured from here
 from datetime import datetime
 import numpy as np
-import requests
-import json
-import subprocess
 import pandas as pd
-from pathlib import Path
 
 from scipy.optimize import minimize_scalar
 import spiceypy as spice
 from spiceypy.utils.exceptions import NotFoundError
 from astropy import units as u
-from astropy.time import Time
 from astropy.coordinates import EarthLocation
-from astropy.coordinates import SkyCoord
 import astropy.units as u
 
 # to Silence Warnings:
@@ -32,23 +25,10 @@ SITE_BODY = str((getattr(config, "site", None) or {}).get("body", "earth") if is
 SURFACE = _obs.surface(spice, "earth")            # the site's body: its centre, body-fixed frame and ellipsoid
 CENTER = SURFACE.center                           # SPICE name of the site's body ('EARTH'); others: after the kernels
 SPACE = None                                      # an observer in space (observer.Space), set after the kernels
-OBSERVER_EPHEM = {}                               # in space: the worst event position beyond the measured trajectory
-_SITES = {}
+EARTH = getattr(config, "search_scope", "site") == "earth" and SITE_BODY == "earth"   # anywhere on Earth (no site, no limits)
 
 
-def _site(obs_geo):
-    """The observer.Site of an obs_geo dict (lat, lon in radians, alt in km; optional 'body'), cached: the same
-    numbers as the search used before (np trig, explicit north)."""
-    key = (float(obs_geo["lat"]), float(obs_geo["lon"]), float(obs_geo["alt"]), obs_geo.get("body") or SITE_BODY)
-    if key[3] == "space":                        # in space: the one observer of the run
-        return SPACE
-    s = _SITES.get(key)
-    if s is None:
-        if len(_SITES) > 10000:
-            _SITES.clear()
-        s = _SITES[key] = _obs.Site.from_geo(spice, obs_geo, body=key[3], north="explicit", trig="numpy")
-    return s
-from pysyzygos.paths import shadow_path, path_sigma3_km, path_error, write_shadow_kml, site_probability, height_shift_km, \
+from pysyzygos.paths import shadow_path, path_error, write_shadow_kml, site_probability, height_shift_km, \
     ground_scale
 from pysyzygos import corridor
 from pysyzygos import doubles          # close and double stars at an event
@@ -62,15 +42,36 @@ from pysyzygos import binaries         # known asteroid satellites
 from pysyzygos import components       # a binary's bodies with their own JPL ephemerides ('617+P', '617+S1')
 from pysyzygos import astrometry
 from pysyzygos import reach            # the reach from the path's n-sigma limit
-from pysyzygos import sbdb as sbdb_cache
 from pysyzygos import screen          # OWC observability formula, extinction
+from pysyzygos import searchstate as S
+from pysyzygos.searchstate import (WARNINGS, OLD_ORBITS, NOTED, NOTE_TEXT, SKIPPED, _loaded, NIMA_USED, REACH,
+                                   OBSERVER_EPHEM, _site, run_note)
+from pysyzygos.targetorbits import load_orbit, horizons_up, prefetch_orbits, search_bodies, get_asteroid_ra_dec
+from pysyzygos.targetinfo import get_asteroid_name, get_asteroid_size, asteroid_class, prefetch_sizes, apparent_mag_HG
+from pysyzygos.pathsigma import (cached_path_error, save_hit_sigmas, prefetch_sigmas, save_sigmas, reach_n,
+                                 across_sigma_km, reach_widening, reach_for, _sigma_warning, with_nss_sigma, nss_text)
+from pysyzygos.searchstars import fetch_and_propagate_stars, online_double_check, star_info_check
+from pysyzygos.searchmaps import write_preview, write_globe, save_path_debug, site_lle, other_bodies
 
+
+def _share_state():
+    """Hand this process's run state to the helper modules (searchstate.py: S.config, the observer, ...): called
+    wherever search.py sets one of them.
+
+    Returns: None
+    """
+    for k in ("config", "SITE_BODY", "SURFACE", "CENTER", "SPACE", "LOCAL_ONLY", "EARTH", "LOCAL", "DB", "T_START"):
+        if k in globals():
+            setattr(S, k, globals()[k])
 
 
 def local_only():
     """Search with local data only (no look-ups at all): env PYSYZYGOS_LOCAL_ONLY (1/0), else config local_only (GUI
     Search tab checkbox: a run override). Orbits, sizes and path uncertainties then come from the caches and the
-    offline copies, the star checks from the local catalog and local WDS/VSX copies."""
+    offline copies, the star checks from the local catalog and local WDS/VSX copies.
+
+    Returns: bool
+    """
     v = (os.environ.get("PYSYZYGOS_LOCAL_ONLY") or "").strip().lower()
     if v:
         return v in ("1", "on", "true", "yes")
@@ -78,6 +79,7 @@ def local_only():
 
 
 LOCAL_ONLY = local_only()
+_share_state()
 if LOCAL_ONLY:
     from pysyzygos import net as _net
     _net.block("search with local data only")
@@ -101,14 +103,12 @@ if config.force_cleanup:
 spice.clpool()
 
 
-
-from pysyzygos.kernels import check_file_age, download_kernels, pck_comment_dates
+from pysyzygos.kernels import download_kernels, pck_comment_dates
 
 
 # ==========================================
 # KERNEL DOWNLOADING UTILITY
 # ==========================================
-
 
 
 EARTH_PCK = {}                                     # coverage of the Earth orientation file (run summary)
@@ -200,18 +200,32 @@ if SITE_BODY != "earth":
     CENTER = SURFACE.center
     print(f"* observer: {SPACE.name if SPACE else config.site_name + ' on ' + SITE_BODY.capitalize()} "
           f"(SPICE {CENTER})")
-
-
+_share_state()                                    # the observer, for the helper modules
 
 
 ### NOW OCCULT CALC AND STAR+ASTEROID EPH MANAGEMENT
 
 # Math: OB.1, OB.2 (slide OB): the site (WGS84, georec) turned to J2000 by R(t) = pxform.
 def observer_j2000(et, obs_geo):
+    """The site's position from its body's center, J2000 (km), at et.
+
+    et: float, ET (TDB seconds past J2000)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    Returns: (3,) float, km
+    """
     s = _site(obs_geo)
     return spice.pxform(s.frame, 'J2000', et) @ s.itrf
 
 def moon_info(et, star_dir, obs_geo):
+    """The Moon at the event: its distance from the star, altitude, illuminated part and age.
+
+    et: float, ET (TDB seconds past J2000)
+    star_dir: (3,) float, J2000 direction toward the star
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    Returns: dict(moon_sep_deg, moon_alt_deg deg, moon_illum_pct %, moon_age_deg deg (elongation along the ecliptic))
+    """
     moon_geo, _ = spice.spkpos('MOON', et, 'J2000', 'LT+S', CENTER)
     moon_topo = moon_geo - observer_j2000(et, obs_geo)
     sep = np.degrees(spice.vsep(moon_topo, star_dir))
@@ -228,846 +242,26 @@ def moon_info(et, star_dir, obs_geo):
     return dict(moon_sep_deg=sep, moon_alt_deg=alt_deg(et, moon_topo, obs_geo),
                 moon_illum_pct=illum, moon_age_deg=age)
 
-def gaia_cone(ra_deg, dec_deg, radius_arcmin, mag_limit):
-    """Archive cone query, used only by the old "windows" search mode (the corridor mode reads the local Gaia copy).
-    Not cached. Async: the sync launch_job silently truncates at 2000 rows."""
-    query = f"""
-    SELECT 
-        source_id, ra, dec, parallax, pmra, pmdec, phot_g_mean_mag, ruwe, radial_velocity
-    FROM gaiadr3.gaia_source
-    WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {ra_deg}, {dec_deg}, {radius_arcmin / 60.0}))
-    AND phot_g_mean_mag <= {mag_limit}
-    AND pmra IS NOT NULL AND pmdec IS NOT NULL -- Required for propagation
-    AND ruwe < 1.4
-    """
-    ok, why = doubles.archive_status()
-    if not ok:
-        print(f"An error occurred: {why}")
-        return None
-    try:
-        from astroquery.gaia import Gaia        # here only: importing it contacts the Gaia archive (7 s, 2026-10-16)
-        return Gaia.launch_job_async(query).get_results().to_pandas()
-    except Exception as e:
-        print(f"An error occurred: {e}")
-        return None
-
-# fetch_and_propagate_stars(): df = gaia_cone(...).copy(); then your existing SkyCoord /
-# apply_space_motion block, unchanged. Never cache that part.
-
-def fetch_and_propagate_stars(
-    ra_deg, dec_deg, event_time_str, radius_arcmin=10.0, mag_limit=16.0
-):
-    """Fetches Gaia DR3 stars and propagates their RA/Dec to a specific event time.
-
-    Parameters:
-    ra_deg (float): Center RA in decimal degrees (ICRS)
-    dec_deg (float): Center Dec in decimal degrees (ICRS)
-    event_time_str (str): Target date/time in ISO format (e.g., '2026-11-05
-    12:00:00')
-    radius_arcmin (float): Cone search radius in arcminutes
-    mag_limit (float): Faintest G-band magnitude to include
-    """
-    # Parse target time and define reference epochs
-    target_time = Time(event_time_str, scale="utc")
-    gaia_epoch = Time("2016-01-01T12:00:00", scale="tcb")  # Gaia DR3 J2016.0 reference
-    # gaia_cone(...)      -> raw Gaia table (epoch 2016.0)
-    # propagate(df, time) -> adds ra_YYYYMMDD / dec_YYYYMMDD, never cached
-    
-    print(
-        f"Querying Gaia DR3 & propagating positions to: {target_time.iso} UTC..."
-    )
-
-    df = gaia_cone(ra_deg, dec_deg, radius_arcmin, mag_limit)
-    if df is None:
-        return None
-        
-    # Handle missing or negative parallaxes safely by clipping them to 0 (very distant stars)
-    #safe_parallax = np.where(
-    #    df["parallax"].isna() | (df["parallax"] < 0), 0, df["parallax"]
-    #)
-    safe_parallax = np.clip(df["parallax"].fillna(0.0).to_numpy(), 0.01, None)   # mas, i.e. 100 kpc max
-    
-    # Initialize SkyCoord array at the native Gaia J2016.0 epoch
-    stars_j2016 = SkyCoord(
-        ra=df["ra"].values * u.deg,
-        dec=df["dec"].values * u.deg,
-        distance=CoordinateDistance(safe_parallax),
-        pm_ra_cosdec=corridor.gaia_pm(df, getattr(config, "gaia_pm_bias", True))[0] * u.mas / u.yr,
-        pm_dec=corridor.gaia_pm(df, getattr(config, "gaia_pm_bias", True))[1] * u.mas / u.yr,
-        radial_velocity=(np.nan_to_num(df["radial_velocity"].to_numpy(float)) if getattr(config, "star_rv", True)
-                         and "radial_velocity" in df else np.zeros(len(df))) * u.km / u.s,
-        obstime=gaia_epoch,
-        frame="icrs",
-    )
-    
-    # Apply 3D space motion propagation to the target event epoch
-    # This handles proper motion and positional changes accurately
-    stars_target_epoch = stars_j2016.apply_space_motion(
-        new_obstime=target_time
-    )
-    
-    # Append the new highly precise computed coordinates back into the table
-    df[f"ra_{target_time.datetime.strftime('%Y%m%d')}"] = (
-        stars_target_epoch.ra.deg
-    )
-    df[f"dec_{target_time.datetime.strftime('%Y%m%d')}"] = (
-        stars_target_epoch.dec.deg
-    )
-
-    print(f"Successfully processed {len(df)} stars.")
-    return df
-
-
-
-def CoordinateDistance(parallax_mas):
-    """Helper to convert parallax safely to distance."""
-    # Where parallax is 0, place the star effectively at infinity (100,000 parsecs)
-
-    # Create a mask for where the parallax is safe
-    condition = parallax_mas > 0
-
-    # Compute safely: out fills the fallback value, where restricts execution
-    distance_pc = np.divide(1000.0, parallax_mas, out=np.full_like(parallax_mas, 100000.0), where=condition)
-    return distance_pc * u.pc
-
 
     
     
-
-
-def get_asteroid_name(spk_id):
-    """Full name ("218001 (2001 XQ72)") from the SBDB size cache (fetched and cached if missing); the number if SBDB
-    cannot be reached. Accepts the asteroid number or its SPK id (20000000 + number), an unnumbered one's provisional
-    designation ('2026 ED138'); a major body: its name."""
-    if bodies.is_body(spk_id):
-        return bodies.name(spk_id)
-    if components.is_component(spk_id):                   # a binary's body: JPL's name of it
-        b = next((x for x in components.available(components.system(spk_id), config.cache_path)
-                  if x["kind"] == components.kind_of(spk_id)), None)
-        return (b or {}).get("name") or f"({components.system(spk_id)}) {components.kind_of(spk_id)}"
-    if not str(spk_id).strip().isdigit():
-        n = str(spk_id).strip()
-        return ((sbdb_phys(n) or {}).get("_fullname") or "").strip() or f"({n})"
-    n = int(spk_id)
-    n = n - 20000000 if n >= 20000000 else n
-    phys = sbdb_phys(n)
-    return ((phys or {}).get("_fullname") or "").strip() or f"({n})"
-
-
-
-_loaded = {}    # asteroid number -> NAIF id
-
-def load_orbit(target_id, epochs):
-    """fetch_target_orbit for the run loop: True when the orbit is loaded; False, with a one-line reason, when JPL
-    Horizons has no such object (e.g. a mistyped number) or cannot be reached, so the run goes on with the others."""
-    try:
-        fetch_target_orbit(target_id, epochs)
-        return True
-    except (RuntimeError, requests.RequestException, ValueError) as ex:
-        print(f"{target_id}: no orbit from JPL Horizons ({str(ex).strip()[:200]}), skipping")
-        SKIPPED.append(str(target_id))
-        return False
-
-
-SKIPPED = []                                             # targets without an orbit (run summary)
-
-
-def _spk_file(target_id, epochs, cache_dir=config.cache_path):
-    return Path(cache_dir) / f"PySyzygos_asteroid_{target_id}_{epochs['start']}_{epochs['stop']}.bsp"
-
-
-def _spk_stale(fn):
-    """Missing, or older than orbit_max_age_days: to be downloaded."""
-    max_age = float(getattr(config, "orbit_max_age_days", 7)) * 86400.0
-    return not fn.is_file() or time.time() - fn.stat().st_mtime > max_age
-
-
-def _fresh_spk(target_id, epochs, cache_dir=config.cache_path):
-    """A cached orbit file of this asteroid, at most orbit_max_age_days old, whose span covers this window: the
-    window's own file, else the newest one downloaded for another window that includes it (e.g. a longer search
-    before). Path or None (then it is downloaded)."""
-    fn = _spk_file(target_id, epochs, cache_dir)
-    if not _spk_stale(fn):
-        return fn
-    from pysyzygos import offline
-    start, stop = str(epochs['start'])[:10], str(epochs['stop'])[:10]
-    hits = []
-    for f in Path(cache_dir).glob(f"PySyzygos_asteroid_{target_id}_*.bsp"):
-        m = offline.SPK_RE.search(f.name)
-        if m and m[1] == str(target_id) and m[2] <= start and stop <= m[3] and not _spk_stale(f):
-            hits.append((f.stat().st_mtime, str(f)))
-    return Path(max(hits)[1]) if hits else None
-
-
-HORIZONS = {}            # "up": whether JPL Horizons takes connections in this run (horizons_up; False after a failure)
-WARNINGS = {}            # problems of this run for the report header: key -> text (run_summary "warnings")
-OLD_ORBITS = {}          # target -> date of an older cached orbit file used because Horizons failed
-NOTED = {}               # kind -> [targets]: per-target fallbacks and skips (run_note, NOTE_TEXT)
-NOTE_TEXT = {"size_stale": "with size data from an older cache (JPL SBDB did not answer)",
-             "size_offline": "with size data from the offline copy (JPL SBDB did not answer)",
-             "skip_size": "skipped without size data",
-             "skip_body": "skipped without an ephemeris",
-             "nima_failed": "on JPL's orbit: the NIMA ephemeris could not be loaded"}
-
-
-def run_note(kind, item):
-    """Record an automatic fallback or skip of this run (NOTE_TEXT kinds), so it reaches the run summary and the
-    report header (orange), not only the log, where it is easily overlooked."""
-    NOTED.setdefault(kind, [])
-    if str(item) not in NOTED[kind]:
-        NOTED[kind].append(str(item))
-# Answer texts of a broken Horizons server (not of one object): seen 2026-10-26 for every request, while the
-# connection worked: "wldini(): missing required file LTKERNL ERROR in VLRDC: Var not declared: IP_ADDR"
-HORIZONS_FAULTS = ("missing required file", "Var not declared", "wldini()", "ERROR in ")
-
-
-def horizons_up(connect_s=10):
-    """Whether JPL Horizons accepts connections: probed once per run (connect_s at most), False from the first failed
-    connection on. When it does not, the run takes cached orbit files and the default path uncertainty at once instead
-    of waiting for every request (an outage cost ~1 min per target before). Network only: safe in threads."""
-    if "up" not in HORIZONS and LOCAL_ONLY:
-        HORIZONS["up"] = False
-        WARNINGS["local_only"] = ("local data only (no network): orbits, sizes and path uncertainties from the caches "
-                                  "and offline copies, no Gaia online check, WDS/VSX from local copies only")
-        print("Local data only: orbits from cached files that cover the window (any age), path uncertainties from "
-              "the caches", flush=True)
-    if "up" not in HORIZONS:
-        import socket
-        from urllib.parse import urlparse
-        host = urlparse(U.URL_JPL_HORIZONS_API).hostname
-        try:
-            socket.create_connection((host, 443), timeout=connect_s).close()
-            HORIZONS["up"] = True
-        except OSError as e:
-            HORIZONS["up"] = False
-            WARNINGS["horizons"] = f"JPL Horizons did not answer ({type(e).__name__})"
-            print(f"WARNING: JPL Horizons ({host}) does not answer ({type(e).__name__}: {str(e)[:60]}): orbits from "
-                  f"cached files that cover the window, default path uncertainties", flush=True)
-    return HORIZONS["up"]
-
-
-def horizons_command(target_id):
-    """Horizons COMMAND for a small body: the number ('218001;') or, unnumbered, the provisional designation, quoted
-    for its space ("'DES=2026 ED138;'"; unquoted Horizons answers 'missing COMMAND content')."""
-    t = str(target_id).strip()
-    return t + ";" if t.isdigit() else f"'DES={t};'"
-
-
-def _horizons_spk(target_id, epochs, timeout=60):
-    """The asteroid's SPK from JPL Horizons as bytes (network only, no SPICE: safe in threads). Raises
-    requests.RequestException (network) or RuntimeError (no such object, no SPK). A connection that fails, or an
-    answer that is a server fault (HORIZONS_FAULTS, raised as requests.ConnectionError), marks Horizons as down for
-    the rest of the run (horizons_up), so fetch_target_orbit takes cached files."""
-    for k in range(3):                                        # Horizons answers 503 to too many requests at once
-        try:
-            resp = requests.get(U.URL_JPL_HORIZONS_API,
-                                params={'format': 'json', 'COMMAND': horizons_command(target_id), 'EPHEM_TYPE': 'SPK',
-                                        'MAKE_EPHEM': 'YES', 'START_TIME': epochs['start'],
-                                        'STOP_TIME': epochs['stop'], 'OBJ_DATA': 'NO'},
-                                timeout=(10, timeout))         # connect within 10 s, the answer within timeout
-        except requests.ConnectionError as e:                 # refused or connect timeout: no more requests this run
-            HORIZONS["up"] = False
-            WARNINGS["horizons"] = f"JPL Horizons did not answer ({type(e).__name__})"
-            raise
-        if resp.status_code != 503 or k == 2:
-            break
-        time.sleep(1.0 + k)
-    resp.raise_for_status()
-    data = resp.json()
-    if 'spk' not in data:
-        text = " ".join(str(data.get('result', data)).split())
-        if "out of bounds" in text or "No matches found" in text:
-            raise RuntimeError(f"no such object in Horizons: {text[:160]}")
-        if any(s in text for s in HORIZONS_FAULTS):            # Horizons itself is broken: down for the run
-            if HORIZONS.get("up", True):
-                print(f"WARNING: JPL Horizons answers with a server error ({text[:120]}): orbits from cached files "
-                      f"that cover the window, default path uncertainties", flush=True)
-            HORIZONS["up"] = False
-            WARNINGS["horizons"] = f"JPL Horizons answered with a server error ({text[:40].strip()} ...)"
-            raise requests.ConnectionError(f"JPL Horizons server error: {text[:120]}")
-        raise RuntimeError(f"Horizons gave no SPK: {text[:200]}")
-    return base64.b64decode(data['spk'])
-
-
-def _save_spk(fn, blob):
-    from pysyzygos import offline
-    tmp = Path(str(fn) + f".{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_bytes(blob)
-    os.replace(tmp, fn)                                        # atomic: never a half-written orbit file
-    offline.keep_spk(fn)                                       # a copy for offline use, if switched on
-
-
-def prefetch_orbits(targets, epochs, workers=2):
-    """Download the missing or stale orbit files of these asteroids in parallel (network only, threads; SPICE loads
-    them later in the main thread). Failures are left to fetch_target_orbit (fallbacks, messages). Returns the count."""
-    from concurrent.futures import ThreadPoolExecutor
-    todo = [str(t) for t in targets if not bodies.is_body(t) and _fresh_spk(t, epochs) is None]
-    if len(todo) < 2 or not horizons_up():
-        return 0
-
-    def one(t):
-        if not HORIZONS["up"]:                                # failed meanwhile: the rest from the cache at once
-            return 0
-        try:
-            _save_spk(_spk_file(t, epochs), _horizons_spk(t, epochs))
-            return 1
-        except Exception as e:
-            print(f"orbits: {t}: no answer from JPL Horizons ({type(e).__name__}: {str(e)[:80]})", flush=True)
-            return 0
-    print(f"orbits: asking JPL Horizons for {len(todo)} orbit file(s), {workers} at a time "
-          f"(a request waits up to 60 s if Horizons does not answer) ...", flush=True)
-    t0 = time.time()
-    with ThreadPoolExecutor(max_workers=min(workers, len(todo))) as ex:
-        n = sum(ex.map(one, todo))
-    print(f"orbits: {n} of {len(todo)} downloaded from JPL Horizons in {time.time() - t0:.1f} s ({workers} at a time)")
-    return n
-
-
-def fetch_target_orbit(target_id, epochs, cache_dir=config.cache_path):
-    target_id = str(target_id)
-    fn = _fresh_spk(target_id, epochs, cache_dir) or _spk_file(target_id, epochs, cache_dir)
-    from pysyzygos import offline
-    blob = None
-    if _spk_stale(fn):                                         # none recent enough that covers the window
-        err = requests.ConnectionError("JPL Horizons does not answer in this run")
-        if horizons_up():
-            print(f"orbit of {target_id}: asking JPL Horizons ...", flush=True)
-            try:
-                blob = _horizons_spk(target_id, epochs)
-            except requests.RequestException as e:
-                err = e
-        if blob is None:                                       # no network: this file even if old, else a copy
-            old = str(fn) if fn.is_file() else offline.spk_fallback(target_id, str(epochs['start'])[:10],
-                                                                   str(epochs['stop'])[:10], (cache_dir,))
-            if old is None:
-                raise err
-            print(f"WARNING: JPL Horizons not reachable ({str(err)[:60]}): orbit of {target_id} from "
-                  f"{os.path.basename(old)} (downloaded {time.strftime('%Y-%m-%d', time.gmtime(os.path.getmtime(old)))})")
-            fn = Path(old)
-            OLD_ORBITS[target_id] = time.strftime('%Y-%m-%d', time.gmtime(os.path.getmtime(old)))
-    if blob is not None:                                       # downloaded now
-        _save_spk(fn, blob)
-    if target_id not in _loaded:
-        spice.furnsh(str(fn))
-        _loaded[target_id] = int(spice.spkobj(str(fn))[0])
-        from pysyzygos import kernels as K_
-        K_.body_alias(spice, target_id, _loaded[target_id])     # the number as a SPICE name (not boddef: ~161 max)
-        nima_orbit(target_id, _loaded[target_id])
-    return _loaded[target_id]                           # NAIF id, safe to use directly in spkpos
-
-
-NIMA_USED = {}           # target -> dict(version, reason, det): the targets on a NIMA ephemeris (Lucky Star) this run
-NIMA_STATE = {}          # "index": the NIMA list (once per run), "mode"
-REACH = {}               # target -> dict(n, used, ast_sigma1_km, dist_km): the reach from the n-sigma limit (reach.py)
-SIGMA_FUT = {}           # target -> Future (or cached dict) of its Horizons path uncertainty at the window's middle
-SIGMA_CACHE = "PySyzygos_path_sigma.json"   # in cache_path: per target and day, kept orbit_max_age_days
-
-
-def _sigma_cache(any_age=False):
-    path = os.path.join(config.cache_path, SIGMA_CACHE)
-    try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, ValueError):
-        return {}
-    if any_age:
-        return data
-    keep = time.time() - 86400.0 * float(getattr(config, "orbit_max_age_days", 7))
-    return {k: v for k, v in data.items() if v.get("t", 0) > keep}
-
-
-from pysyzygos.constants import SIGMA_NEAR_DAYS   # (constants.py)
-_SIGMA_TABLE = []          # sigmatable.load(), once
-
-
-def cached_path_error(target_id, utc):
-    """The path uncertainty without JPL Horizons (outage, local data only): the cached Horizons answer of the same
-    target nearest in date (within SIGMA_NEAR_DAYS, any age; sigma3_km scaled to the distance at utc, the ellipse in
-    mas as it was), else the sigma table's 1 sigma (sigmatable.py: non-main-belt targets; no ellipse), else None
-    (the default). The dict carries 'from' (cache <date> | table) for the run warning."""
-    sysid = components.system(target_id)
-    day = str(utc)[:10]
-    best = None
-    for k, v in _sigma_cache(any_age=True).items():
-        t, _, d = k.partition("|")
-        if t != sysid or not d:
-            continue
-        try:
-            gap = abs((datetime.fromisoformat(d) - datetime.fromisoformat(day)).days)
-        except ValueError:
-            continue
-        if gap <= SIGMA_NEAR_DAYS and (best is None or gap < best[0]):
-            best = (gap, d, v)
-    if best:
-        out = {k: v for k, v in best[2].items() if k != "t"}
-        try:                                                  # km at the target: its distance then vs now
-            d_now = np.linalg.norm(spice.spkpos(str(target_id), spice.str2et(str(utc)), 'J2000', 'CN', CENTER)[0])
-            d_then = np.linalg.norm(spice.spkpos(str(target_id), spice.str2et(f"{best[1]}T00:00:00"), 'J2000', 'CN',
-                                                 CENTER)[0])
-            out["sigma3_km"] = float(out["sigma3_km"]) * float(d_now / d_then)
-        except Exception:                                     # outside the orbit file: as cached
-            pass
-        out["from"] = f"cache {best[1]}"
-        return out
-    if not _SIGMA_TABLE:
-        from pysyzygos import sigmatable
-        try:
-            _SIGMA_TABLE.append(sigmatable.load())
-        except Exception:                                     # noqa: BLE001 - no table: the default
-            _SIGMA_TABLE.append({})
-    s1 = _SIGMA_TABLE[0].get(int(sysid)) if str(sysid).isdigit() else None
-    if s1:
-        return dict(sigma3_km=3.0 * float(s1), smaa_mas=None, smia_mas=None, pa_deg=None, **{"from": "table"})
-    return None
-
-
-def save_hit_sigmas(pairs):
-    """Keep the per-hit Horizons answers [(target, utc, perr)] in the cache too (key target|day of the event), so a
-    later run without network finds them."""
-    got = [(components.system(t), str(u)[:10], p) for t, u, p in pairs if p and "from" not in p]
-    if not got:
-        return
-    path, now = os.path.join(config.cache_path, SIGMA_CACHE), time.time()
-    cache = _sigma_cache(any_age=True)
-    for t, d, p in got:
-        cache[f"{t}|{d}"] = dict(p, t=now)
-    try:
-        tmp = f"{path}.{os.getpid()}.tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(cache, fh)
-        os.replace(tmp, path)
-    except OSError as ex:
-        print(f"path uncertainty cache not written ({ex})")
-
-
-def prefetch_sigmas(targets, et_mid, workers=2):
-    """The reach from the n-sigma limit needs every target's path uncertainty before its corridor is planned: the
-    Horizons queries (network only) start here in threads, after the orbit downloads, while pass 1 works through
-    the targets; cached per target and day (SIGMA_CACHE). Returns the executor (None when not needed)."""
-    if EARTH or reach_n() == 0:
-        return None
-    from concurrent.futures import ThreadPoolExecutor
-    from pysyzygos import paths as _paths                  # unwrapped: the step timer is not thread-safe
-    utc = spice.et2utc(et_mid, "ISOC", 0)
-    cache = _sigma_cache()
-    ex = ThreadPoolExecutor(max_workers=workers)
-    n_ask = 0
-    for t in targets:
-        t = str(t).strip()
-        if bodies.is_body(t):
-            continue
-        key = f"{components.system(t)}|{utc[:10]}"
-        if key in cache:
-            SIGMA_FUT[t] = cache[key]
-        elif not horizons_up():                               # outage or local data only: the caches
-            SIGMA_FUT[t] = cached_path_error(t, utc)
-        else:
-            SIGMA_FUT[t] = ex.submit(_paths.path_error, components.system(t), utc)
-            n_ask += 1
-    if n_ask:
-        print(f"path uncertainties (reach from the {reach_n()}-sigma limit): asking JPL Horizons for {n_ask} "
-              f"target(s), {workers} at a time, while pass 1 runs ...", flush=True)
-    return ex
-
-
-def save_sigmas(et_mid):
-    """Write the path uncertainties of this run into the cache (atomic)."""
-    utc = spice.et2utc(et_mid, "ISOC", 0)
-    cache, now = _sigma_cache(), time.time()
-    for t, f in SIGMA_FUT.items():
-        if hasattr(f, "done") and f.done() and not f.exception() and f.result():
-            cache[f"{components.system(t)}|{utc[:10]}"] = dict(f.result(), t=now)
-    path = os.path.join(config.cache_path, SIGMA_CACHE)
-    try:
-        tmp = f"{path}.{os.getpid()}.tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(cache, fh)
-        os.replace(tmp, path)
-    except OSError as ex:
-        print(f"path uncertainty cache not written ({ex})")
-
-
-def reach_n():
-    """n of the reach from the n-sigma limit: config reach_sigma (the site's key reach_sigma, else the template's)."""
-    return reach.n_sigma(getattr(config, "reach_sigma", 0))
-
-
-def motion_on_sky(target_id, et, dt=600.0):
-    """(east, north) motion of the target on the sky over +-dt (radians; geocentric, astrometric): the direction of
-    its path in the fundamental plane."""
-    def radec(t):
-        _, ra, de = spice.recrad(spice.spkpos(str(target_id), t, 'J2000', 'CN', CENTER)[0])
-        return ra, de
-    (a0, d0), (a1, d1) = radec(et - dt), radec(et + dt)
-    return ((a1 - a0 + math.pi) % (2 * math.pi) - math.pi) * math.cos(0.5 * (d0 + d1)), d1 - d0
-
-
-def across_sigma_km(target_id, et, perr, star_mas, d_km):
-    """The path's 1 sigma ACROSS its track (km at the target): the target's error ellipse (perr: smaa/smia/pa in mas,
-    Horizons or NIMA) plus the star's circle (star_mas), perpendicular to the target's motion on the sky. Horizons'
-    RSS is the whole ellipse (sqrt(a^2 + b^2)), mostly along the track, which only shifts the time. None without an
-    ellipse (then the RSS is used)."""
-    if not perr or perr.get("smaa_mas") is None or perr.get("smia_mas") is None:
-        return None
-    from pysyzygos import ellipses
-    c = ellipses.add(ellipses.cov(float(perr["smaa_mas"]), float(perr["smia_mas"]), float(perr.get("pa_deg") or 0.0)),
-                     ellipses.cov(float(star_mas or 0.0), float(star_mas or 0.0), 0.0))
-    x = ellipses.across_track(c, *motion_on_sky(target_id, et))
-    return None if x is None else x * d_km * math.pi / MAS_PER_PI
-
-
-def target_sigma1_km(target_id, et):
-    """The target's 1-sigma path uncertainty (km at the target) at et, for the reach: NIMA's table on a NIMA orbit,
-    the rough per-body value for planets and moons, else JPL Horizons (one query), else the default."""
-    from pysyzygos import nima
-    utc = spice.et2utc(et, "ISOC", 0)
-    if bodies.is_body(target_id):
-        return float(bodies.sigma3_km(target_id)) / 3.0
-    d_km = float(np.linalg.norm(spice.spkpos(str(target_id), et, 'J2000', 'CN', CENTER)[0]))
-    nu = NIMA_USED.get(components.system(target_id))
-    if nu:
-        pe = nima.path_error(nu["det"], utc, d_km)
-        if pe:
-            return across_sigma_km(target_id, et, pe, 0.0, d_km) or pe["sigma3_km"] / 3.0
-    f = SIGMA_FUT.get(str(target_id))                         # queried in the background (prefetch_sigmas)
-    if f is None:
-        pe = path_error(components.system(target_id), utc) if horizons_up() else cached_path_error(target_id, utc)
-    elif hasattr(f, "result"):
-        try:
-            pe = f.result()
-        except Exception:
-            pe = None
-    else:
-        pe = f
-    try:                                                      # across the track (the part that moves the path)
-        acr = across_sigma_km(target_id, et, pe, 0.0, d_km)
-    except Exception:
-        acr = None
-    return acr or ((pe or {}).get("sigma3_km") or config.default_sigma3_km) / 3.0
-
-
-def reach_widening(target_id, size, et0, et1):
-    """Pass 1, per target: how much wider than r + reach the corridor must be for the reach from the n-sigma limit
-    (reach.py; every target when n > 0). Fills REACH[target]; 0 when the rule does not apply.
-    The corridor allows for the asteroid's sigma (at the window's middle, + 20 %) and a star of up to STAR_CAP_MAS;
-    each candidate then gets its own star's uncertainty (handle_star). Once per target and run (windows mode asks
-    per window)."""
-    if str(target_id) in REACH:
-        return REACH[str(target_id)].get("widening_km", 0.0)
-    n = reach_n()
-    REACH[str(target_id)] = dict(n=n, used=False, ast_sigma1_km=0.0, dist_km=0.0, widening_km=0.0)
-    if EARTH or not reach.applies(n):
-        return 0.0
-    et = 0.5 * (et0 + et1)
-    try:
-        s1 = 1.2 * target_sigma1_km(target_id, et)
-        d_km = float(np.linalg.norm(spice.spkpos(str(target_id), et, 'J2000', 'CN', CENTER)[0]))
-    except Exception as ex:                                  # never stops the search: the plain reach then
-        print(f"{target_id}: reach from the {n}-sigma limit not used ({str(ex)[:120]})")
-        return 0.0
-    star_km = reach.STAR_CAP_MAS * d_km * np.pi / MAS_PER_PI
-    try:                                                     # TNOs, Centaurs: sigma not capped (reach.FAR_AU)
-        from pysyzygos import picks                          # (light module; asteroid groups)
-        code = asteroid_class(target_id)[0]
-        group = picks.group_of(code) if code else None
-    except Exception:
-        group = None
-    far = reach.is_far(group=group, delta_km=d_km)
-    w = reach.widening_km(n, float(np.hypot(s1, star_km)), reach.cap_for(far, group))
-    REACH[str(target_id)] = dict(n=n, used=True, ast_sigma1_km=s1, dist_km=d_km, widening_km=w, far=far, group=group)
-    print(f"{target_id}: reach {config.max_shadow_dist:g} km from the {n}-sigma limit (asteroid 1 sigma ~{s1 / 1.2:.0f} km): "
-          f"corridor {w:.0f} km wider")
-    return w
-
-
-def reach_for(target_id, row, et):
-    """The reach for one candidate (km beyond the shadow's edge): the plain reach, + n x the path's 1 sigma
-    (asteroid and this star) for targets the n-sigma rule applies to."""
-    rw = REACH.get(str(target_id))
-    if not rw or not rw["used"]:
-        return float(config.max_shadow_dist)
-    s_mas = gaia_local.star_sigma_mas(int(getattr(row, "star_kind", 0) or 0), getattr(row, "ruwe", None),
-                                      getattr(row, "pos_err", None), getattr(row, "pm_err", None),
-                                      2000.0 + et / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
-    s_mas = with_nss_sigma(s_mas, row, et)
-    s_km = (s_mas or 0.0) * rw["dist_km"] * np.pi / MAS_PER_PI
-    return float(config.max_shadow_dist) + reach.widening_km(rw["n"], float(np.hypot(rw["ast_sigma1_km"], s_km)),
-                                                             reach.cap_for(rw.get("far"), rw.get("group")))
-
-
-def nima_mode():
-    """off | auto | always: env PYSYZYGOS_NIMA (GUI System tab), else config orbit_nima."""
-    m = (os.environ.get("PYSYZYGOS_NIMA") or getattr(config, "orbit_nima", "off") or "off").strip().lower()
-    return m if m in ("off", "auto", "always") else "off"
-
-
-def nima_orbit(target_id, naif):
-    """Load the NIMA ephemeris (nima.py) of this target over JPL's when the mode and the data choose it (auto: the
-    newer last observation). Same body id as JPL's file, loaded after it: SPICE then takes NIMA. Never fatal: any
-    problem keeps JPL (printed, and a run note). Returns True when NIMA is used."""
-    mode = nima_mode()
-    if mode == "off" or bodies.is_body(target_id):
-        return False
-    from pysyzygos import nima
-    try:
-        if "index" not in NIMA_STATE:
-            NIMA_STATE["index"] = nima.index(config.cache_path)
-        entry = NIMA_STATE["index"].get(str(target_id))
-        if not entry:
-            return False
-        use, why = nima.choose(mode, entry["last_obs"], nima.jpl_last_obs(sbdb_phys(target_id)))
-        if not use:
-            print(f"orbit of {target_id}: JPL Horizons ({why})", flush=True)
-            return False
-        det = nima.details(entry, config.cache_path)
-        path = nima.kernel(str(target_id), entry, det, config.cache_path)
-        if int(spice.spkobj(path)[0]) != int(naif):
-            raise ValueError(f"its body id {int(spice.spkobj(path)[0])} is not JPL's {naif}")
-        spice.furnsh(path)
-        NIMA_USED[str(target_id)] = dict(version=det.get("version") or f"NIMAv{entry['version']}", reason=why, det=det)
-        print(f"orbit of {target_id}: {NIMA_USED[str(target_id)]['version']} (Lucky Star) instead of JPL: {why}",
-              flush=True)
-        return True
-    except Exception as e:
-        print(f"orbit of {target_id}: NIMA not used ({type(e).__name__}: {str(e)[:100]}); JPL Horizons", flush=True)
-        run_note("nima_failed", target_id)
-        return False
-
-SIZE_OVERRIDES = {}   # curate best values here: {"19": (r_km, r_sigma_km, "source note")}; they take priority
-
-# Size bounds: r_km is the nominal radius; r_min_km / r_max_km are about +/-3 sigma, or the albedo range for H-only
-# objects, widened by the tri-axial extent if given. They reflect size uncertainty only, not ephemeris uncertainty.
-
-def sbdb_phys(target_id, timeout=30):
-    """Raw SBDB physical parameters {name: {value, sigma, ref, ...}} plus '_fullname', from the shared cache
-    (sbdb.py; also filled by pick.py) or the SBDB API. Returns None if SBDB cannot be reached and
-    nothing is cached (failures are not cached)."""
-    n = str(target_id).strip()
-    hit, fresh = sbdb_cache.get(n, config.cache_path, getattr(config, "sbdb_max_age_days", 30))
-    if fresh and "_class" in hit["phys"]:                       # entries from before the orbit class: once more
-        return hit["phys"]
-    try:
-        resp = requests.get(U.URL_JPL_SBDB_API, params={"sstr": n, "phys-par": 1}, timeout=timeout)
-        resp.raise_for_status()
-        entry = sbdb_cache.entry_from_api(resp.json())
-    except (requests.RequestException, ValueError) as e:
-        print(f"SBDB lookup failed for {n}: {e}")
-        if hit:
-            run_note("size_stale", n)
-            return hit["phys"]                                    # stale data beats none
-        from pysyzygos import offline                             # without network: the copies kept for offline use
-        old = offline.phys_fallback(n)
-        if old:
-            print(f"  size data of {n} from the offline copy")
-            run_note("size_offline", n)
-            return old["phys"]
-        return None
-    sbdb_cache.put({n: entry}, config.cache_path)
-    return entry["phys"]
-
-
-# Sizes, best source first (2026-12-11, user: "use the best we can from all sources"): your SIZE_OVERRIDES; the
-# occultation archive (Occult's add-on when installed, else the PDS extract): the shape-model diameter scaled by
-# occultations, then the best profile of quality 3+ (equivalent diameter of its ellipse); SBDB's diameter (NEOWISE,
-# AKARI, IRAS, ...); Occult's diameter compilation (add-on); H with SBDB's albedo, Gaia DR4's taxonomy albedo
-# (gaiasso.py), else 0.14. Gaia DR4's elongation (b/a) widens the size range for every source.
-from pysyzygos.constants import OCC_MIN_QUALITY   # (constants.py)
-
-
-def _occultation_size(n):
-    """(D, sigma, r_min, r_max, source) from the occultation archive, or None."""
-    try:
-        from pysyzygos import occultations
-        a = occultations.lookup(n)
-    except Exception:                                             # noqa: BLE001 - reference data only
-        return None
-    if not a:
-        return None
-    sd = a.get("shape_dia") or {}
-    if sd.get("d"):
-        D, u = float(sd["d"]), float(sd.get("u") or 0.05 * float(sd["d"]))
-        models = ", ".join(sd.get("models") or [])
-        return D, u, None, None, (f"occultations: shape-model diameter ({models}, {sd.get('events', 0)} events)"
-                                  if models else f"occultations: shape-model diameter ({sd.get('events', 0)} events)")
-    b = a.get("best") or {}
-    if b.get("major") and b.get("minor") and int(b.get("q") or 0) >= OCC_MIN_QUALITY:
-        M, m = float(b["major"]), float(b["minor"])
-        D = (M * m) ** 0.5
-        u = max(0.5 * ((b.get("major_u") or 0) + (b.get("minor_u") or 0)), 0.05 * D)
-        return D, u, m / 2, M / 2, f"occultation profile {b.get('date', '')}: {M:.1f} x {m:.1f} km (quality {b['q']})"
-    return None
-
-
-def _shape_range(out, n):
-    """Widen r_min/r_max by Gaia DR4's elongation b/a (a prolate body of the nominal radius' volume)."""
-    try:
-        from pysyzygos import gaiasso
-        sh = gaiasso.shape(n)
-    except Exception:                                             # noqa: BLE001
-        sh = None
-    if sh and out["r_km"]:
-        a, b, _ = gaiasso.semi_axes(out["r_km"], sh)
-        out["r_min_km"], out["r_max_km"] = min(out["r_min_km"], b), max(out["r_max_km"], a)
-        out["source"] += f"; range with Gaia DR4 elongation b/a {sh:.2f}"
-    return out
-
-
-@functools.lru_cache(maxsize=None)
-# Math: SZ.1-SZ.3 (slide SZ): the size: curated, else the occultation archive's, SBDB's diameter, Occult's compilation,
-# else from H and the albedo (SBDB's, Gaia DR4's taxonomy cluster, or 0.14); the range widened by Gaia's shape.
-def get_asteroid_size(target_id, timeout=30):
-    """Return dict(r_km, r_min_km, r_max_km, source, H, G), or None if nothing usable."""
-    n = str(target_id).strip()
-    pp = sbdb_phys(n, timeout)                 # also for overrides: H and G for the asteroid magnitude
-
-    def num(name, key="value"):
-        try:
-            return float(pp[name][key])
-        except (KeyError, TypeError, ValueError):
-            return None
-
-    H, G = (num("H"), num("G")) if pp else (None, None)
-    if n in SIZE_OVERRIDES:
-        r, sg, src = SIZE_OVERRIDES[n]
-        return dict(r_km=r, r_min_km=max(r - 3*sg, 0.0), r_max_km=r + 3*sg, source=src, H=H, G=G)
-    occ = _occultation_size(n) if n.isdigit() else None
-    if occ:
-        D, sg, rmin, rmax, src = occ
-        out = dict(r_km=D/2, r_min_km=max((D - 3*sg)/2, 0.0), r_max_km=(D + 3*sg)/2, source=src, H=H, G=G)
-        if rmin:
-            out["r_min_km"], out["r_max_km"] = min(out["r_min_km"], rmin), max(out["r_max_km"], rmax)
-        return _shape_range(out, n)
-    if pp is None:
-        return None
-
-    D = num("diameter")
-    if D:
-        sg = num("diameter", "sigma") or num("diameter_sigma") or 0.15 * D   # assume 15% if absent
-        out = dict(r_km=D/2, r_min_km=max((D - 3*sg)/2, 0.0), r_max_km=(D + 3*sg)/2,
-                   source=f"SBDB diameter (ref {pp['diameter'].get('ref', '?')})", H=H, G=G)
-        ext = [float(x) for x in re.findall(r"[\d.]+", str(pp.get("extent", {}).get("value", "")))]
-        if len(ext) >= 2:                      # tri-axial full dimensions -> semi-axes
-            out["r_min_km"] = min(out["r_min_km"], min(ext)/2)
-            out["r_max_km"] = max(out["r_max_km"], max(ext)/2)
-        return _shape_range(out, n)
-    if n.isdigit():
-        try:
-            from pysyzygos import occultdata
-            od = occultdata.diameter(n)
-        except Exception:                                         # noqa: BLE001 - optional add-on
-            od = None
-        if od and od.get("d") and not od.get("from_h"):
-            D, sg = float(od["d"]), float(od.get("u") or 0.15 * float(od["d"]))
-            out = dict(r_km=D/2, r_min_km=max((D - 3*sg)/2, 0.0), r_max_km=(D + 3*sg)/2,
-                       source="Occult diameters (infrared surveys, weighted)", H=H, G=G)
-            return _shape_range(out, n)
-
-    if H is None:
-        return None                            # no diameter and no H: no size estimate possible
-
-    Dp = lambda p: 1329.0 / np.sqrt(p) * 10**(-H/5)
-    p = num("albedo")
-    if p:
-        out = dict(r_km=Dp(p)/2, r_min_km=Dp(min(p*1.5, 1))/2, r_max_km=Dp(p/1.5)/2, source="H + SBDB albedo", H=H, G=G)
-        return _shape_range(out, n)
-    try:
-        from pysyzygos import gaiasso
-        ga = gaiasso.albedo(n) if n.isdigit() else None
-    except Exception:                                             # noqa: BLE001
-        ga = None
-    if ga:
-        p, lo, hi, txt = ga
-        out = dict(r_km=Dp(p)/2, r_min_km=Dp(hi)/2, r_max_km=Dp(lo)/2, source=f"H + albedo {p:.2f} from {txt}",
-                   H=H, G=G)
-        return _shape_range(out, n)
-    out = dict(r_km=Dp(0.14)/2, r_min_km=Dp(0.30)/2, r_max_km=Dp(0.05)/2, source="H only, albedo assumed", H=H, G=G)
-    return _shape_range(out, n)
-
-
-
-def get_asteroid_ra_dec(target_id, utc_time, observer="EARTH", ref_frame="J2000", abcorr="LT+S"):
-    """Calculates the high-precision RA and Dec of an asteroid using SPICE.
-
-    Parameters:
-    target_id (str): SPICE ID of the asteroid (e.g., '2000433' for Eros)
-    utc_time (str): Target timestamp (e.g., '2026-11-05 04:15:30')
-    observer (str): Observer location frame ('EARTH' or a topocentric ID)
-    ref_frame (str): Inertial reference frame (typically 'J2000' or 'ICRF')
-    abcorr (str): Aberration correction. Use 'LT+S' for occultations.
-    """
-    # 1. Load the essential SPICE kernels into the pool
-    # Make sure these files are downloaded to your local working directory
-    #try:
-    #    spice.furnsh("naif0012.tls")  # Leapseconds kernel
-    #    spice.furnsh("de440.bsp")  # Planetary ephemeris kernel
-        # spice.furnsh("your_asteroid.bsp") # Uncomment and add your asteroid SPK here
-    #except Exception as e:
-    #    print(f"Kernel loading error: {e}")
-    #    print(
-    #        "Please ensure 'naif0012.tls' and 'de440.bsp' exist in this path."
-    #    )
-    #    return
-
-    try:
-        # 2. Convert human-readable UTC to Ephemeris Time (seconds past J2000)
-        et = spice.str2et(utc_time)
-
-        # 3. Compute the relative state vector (position and velocity)
-        # Returns a 6-element list [x, y, z, vx, vy, vz] and light time
-        state, lt = spice.spkezr(target_id, et, ref_frame, abcorr, observer)
-
-        # Extract the rectangular position component vector [x, y, z]
-        position = state[0:3]
-
-        # 4. Convert rectangular coordinates to Spherical (Range, RA, Dec)
-        # Output angles are explicitly returned in radians
-        range_km, ra_rad, dec_rad = spice.recrad(position)
-
-        # Convert the radian dimensions cleanly to degrees
-        ra_deg = ra_rad * spice.dpr()
-        dec_dec = dec_rad * spice.dpr()
-
-        # Print clean results matrix
-        print(f"Target SPICE ID   : {target_id}")
-        print(f"Observation Time  : {utc_time} UTC")
-        print(f"Ephemeris Time(ET): {et:.6f}")
-        print("-" * 45)
-        print(f"Right Ascension   : {ra_deg:12.6f}°")
-        print(f"Declination       : {dec_dec:12.6f}°")
-        print(f"Distance (Range)  : {range_km:12.3f} km")
-        print(f"One-way Light Time: {lt:12.6f} seconds")
-
-        return {"ra": ra_deg, "dec": dec_dec, "range": range_km, "et": et}
-
-    except spice.utils.support_types.SpiceyError as e:
-        print(f"\nSPICE Processing Error: {e}")
-        print(
-            f"Note: If it says target '{target_id}' was not found, you need to load"
-        )
-        print("the specific asteroid's .bsp kernel file via spice.furnsh().")
-        sys.exit('Exiting as of error.')
-
-
 
 
 from pysyzygos.constants import AU_KM   # (constants.py)
-
-def apparent_mag_HG(et, target, H, G=0.15):
-    ast_from_earth, _ = spice.spkpos(target, et, 'J2000', 'LT', CENTER)
-    ast_from_sun, _   = spice.spkpos(target, et, 'J2000', 'LT', 'SUN')
-    delta = np.linalg.norm(ast_from_earth) / AU_KM
-    r     = np.linalg.norm(ast_from_sun) / AU_KM
-    alpha = spice.vsep(ast_from_sun, ast_from_earth)      # phase angle at the asteroid, rad
-    t = np.tan(alpha / 2)
-    phi1, phi2 = np.exp(-3.33 * t**0.63), np.exp(-1.87 * t**1.22)
-    return H + 5*np.log10(r * delta) - 2.5*np.log10((1 - G)*phi1 + G*phi2)
 
 
 # Math: OB.1, OB.2, LT.1, LT.2, FP.1, FP.2 (slides OB, LT, FP): rho with the light time from the
 # site (spkcpo 'CN'), the plane axes x, y, z = s, and the offsets xi, eta.
 def besselian_offsets(et, star_vector, observer_geo, asteroid_target):
     """Offsets (km) of the shadow axis from the observer on the fundamental plane.
-    x points east, y points celestial north; the value is asteroid axis minus observer."""
+    x points east, y points celestial north; the value is asteroid axis minus observer.
+
+    et: float, ET (TDB seconds past J2000)
+    star_vector: (3,) float, J2000 direction toward the star (any length)
+    observer_geo: dict(lat, lon rad, alt km[, body]): the observer (as obs_geo)
+    asteroid_target: str, the target's SPICE name
+    Returns: (x, y): floats, km
+    """
     # Plane basis: z toward the star, x east, y north
     z_axis = star_vector / np.linalg.norm(star_vector)
     x_axis = np.cross([0.0, 0.0, 1.0], z_axis)
@@ -1092,13 +286,28 @@ def besselian_offsets(et, star_vector, observer_geo, asteroid_target):
 
 # Math: FP.2 (slide FP): d = |(xi, eta)|.
 def get_besselian_miss_distance(*args):
+    """The miss distance (km): |besselian_offsets(...)|.
+
+    *args: besselian_offsets' arguments (et, star_vector, observer_geo, asteroid_target)
+    Returns: float, km
+    """
     return np.hypot(*besselian_offsets(*args))
 
 def event_context(et, star_dir, target, r_km, m_star, m_ast):
     """Event data as OWC's event page shows it (favorites panel): the target's distance (au) and its motion on the sky
     ("/h, RA x cos Dec and Dec, geocentric), the star's elongation from the Sun, the combined magnitude before the
     event, and the times the shadow is on the Earth (shadow_from_utc / shadow_to_utc: the shadow's centre within one
-    Earth radius + the body's radius of the Earth's centre, i.e. any part of the shadow touching the Earth)."""
+    Earth radius + the body's radius of the Earth's centre, i.e. any part of the shadow touching the Earth).
+
+    et: float, ET (TDB seconds past J2000) of the event
+    star_dir: (3,) float, J2000 unit vector toward the star (corrected direction)
+    target: str, the target's SPICE name
+    r_km: float, km, its radius
+    m_star: float, G mag
+    m_ast: float or None, V mag of the target
+    Returns: dict(dist_au, motion_ra_ash, motion_dec_ash ("/h), sun_elong_deg, m_combined, shadow_from_utc,
+        shadow_to_utc str)
+    """
     from scipy.optimize import brentq
     def geo(t):
         return np.asarray(spice.spkpos(target, t, 'J2000', 'CN', CENTER)[0])
@@ -1139,7 +348,18 @@ def event_context(et, star_dir, target, r_km, m_star, m_ast):
 def contact_times(et_ca, miss_km, r_km, speed_kms, star_dir, obs_geo, target):
     """(et_D, et_R): disappearance and reappearance at the site, where the distance from the shadow axis equals r_km,
     on both sides of the closest approach et_ca; None if the site is outside the shadow. For major bodies, whose
-    events last minutes to hours (asteroids: the closest approach is enough)."""
+    events last minutes to hours (asteroids: the closest approach is enough).
+
+    et_ca: float, ET (TDB seconds past J2000) of the closest approach at the site
+    miss_km: float, km, the site's distance from the shadow axis then
+    r_km: float, km, the body's radius
+    speed_kms: float, km/s, the shadow's speed relative to the site
+    star_dir: (3,) float, J2000 unit vector toward the star (corrected direction)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    target: str, the target's SPICE name
+    Returns: (et_D, et_R) floats ET, or None
+    """
     from scipy.optimize import brentq
     if not (miss_km < r_km) or not speed_kms or speed_kms <= 0:
         return None
@@ -1162,6 +382,19 @@ def contact_times(et_ca, miss_km, r_km, speed_kms, star_dir, obs_geo, target):
 
 # Math: OV.2, OV.3 (slide OV): speed from +-1 s, chord, duration, magnitude drop.
 def event_metrics(et, star_dir, obs_geo, target, r_km, m_star, m_ast, dt=1.0):
+    """Shadow speed, chord, duration and magnitude drop at the site at et (the closest approach).
+
+    et: float, ET (TDB seconds past J2000)
+    star_dir: (3,) float, J2000 unit vector toward the star (corrected direction)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    target: str, the target's SPICE name
+    r_km: float, km, the body's radius
+    m_star: float, G mag
+    m_ast: float, V mag of the target
+    dt: float, s, half the interval for the speed
+    Returns: dict(speed_kms km/s, chord_km km, duration_s s, mag_drop mag)
+    """
     dx0, dy0 = besselian_offsets(et - dt, star_dir, obs_geo, target)
     dx1, dy1 = besselian_offsets(et + dt, star_dir, obs_geo, target)
     dx,  dy  = besselian_offsets(et,      star_dir, obs_geo, target)
@@ -1172,9 +405,15 @@ def event_metrics(et, star_dir, obs_geo, target, r_km, m_star, m_ast, dt=1.0):
     return dict(speed_kms=v, chord_km=chord, duration_s=chord/v, mag_drop=drop)
 
 
-
 # Math: OV.1 (slide OV): the local vertical u (geodetic normal) in J2000.
 def _up_j2000(et, obs_geo):
+    """The site's local vertical (ellipsoid normal) as a J2000 unit vector at et.
+
+    et: float, ET (TDB seconds past J2000)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    Returns: (3,) float
+    """
     s = _site(obs_geo)
     return spice.pxform(s.frame, 'J2000', et) @ s.up_itrf
 
@@ -1183,7 +422,17 @@ def _up_j2000(et, obs_geo):
 def ground_distance(et, star_dir, obs_geo, target_id, d_km):
     """k: the site's distance from the center line on the ground is k x d_km (its plane distance at the closest
     approach et). paths.ground_scale at the ground point halfway to the center line (the horizontal direction that
-    reduces the plane offset fastest). NaN if the star is too low there."""
+    reduces the plane offset fastest). NaN if the star is too low there.
+
+    et: float, ET (TDB seconds past J2000) of the closest approach
+    star_dir: (3,) float, J2000 unit vector toward the star (corrected direction)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    target_id: str, the target's SPICE name (an asteroid number aliased by kernels.body_alias, '2026 ED138',
+        '617+S1', 'P:Jupiter')
+    d_km: float, km, the plane distance from the center line
+    Returns: float k (1 in space), or NaN
+    """
     from pysyzygos import earth
     from pysyzygos.paths import plane_basis
     if _site(obs_geo).kind == "space":            # in space the plane distance is the distance
@@ -1211,19 +460,41 @@ def ground_distance(et, star_dir, obs_geo, target_id, d_km):
 
 
 def sun_alt_deg(et, obs_geo):
+    """The Sun's geometric altitude (deg) at the site (in space: -90, as 'Sun far below').
+
+    et: float, ET (TDB seconds past J2000)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    Returns: float, deg
+    """
     if _site(obs_geo).kind == "space":            # no horizon, no sky brightness: as "Sun far below"
         return -90.0
     sun, _ = spice.spkpos('SUN', et, 'J2000', 'LT+S', _site(obs_geo).center)
     return np.degrees(np.arcsin(_up_j2000(et, obs_geo) @ (sun / np.linalg.norm(sun))))
 
 def alt_deg(et, direction, obs_geo):
+    """The geometric altitude (deg) of a J2000 direction at the site (in space: 90).
+
+    et: float, ET (TDB seconds past J2000)
+    direction: (3,) float, J2000 direction (any length)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    Returns: float, deg
+    """
     if _site(obs_geo).kind == "space":            # no horizon: as "overhead"
         return 90.0
     return np.degrees(np.arcsin(_up_j2000(et, obs_geo) @ (direction / np.linalg.norm(direction))))
 
 def az_deg(et, direction, obs_geo):
     """Azimuth (deg, from north through east) of a J2000 direction at the site: the local east and north turned to
-    J2000 with the Earth's real rotation (UT1, polar motion), as alt_deg."""
+    J2000 with the Earth's real rotation (UT1, polar motion), as alt_deg.
+
+    et: float, ET (TDB seconds past J2000)
+    direction: (3,) float, J2000 direction (any length)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    Returns: float, deg (0 in space)
+    """
     s = _site(obs_geo)
     if s.kind == "space":
         return 0.0
@@ -1236,6 +507,16 @@ def az_deg(et, direction, obs_geo):
 
 # Math: OV.1 (slide OV): star above h_min and Sun below h_sun,max at the site.
 def observable(et, star_dir, obs_geo, min_star_alt=config.MIN_STAR_ALT, max_sun_alt=config.MAX_SUN_ALT):
+    """Can the event be seen: the star above min_star_alt and the Sun below max_sun_alt (in space: the Sun's
+    elongation and no body in front).
+
+    et: float, ET (TDB seconds past J2000)
+    star_dir: (3,) float, J2000 unit vector toward the star (corrected direction)
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    min_star_alt, max_sun_alt: float, deg (config's)
+    Returns: (ok bool, star_alt deg, sun_alt deg): always index it
+    """
     s = _site(obs_geo)
     if s.kind == "space":                         # in space: the Sun's elongation, no Earth/Moon/body in front
         ok, _elong, _blocked = s.visible(et, star_dir)
@@ -1245,6 +526,18 @@ def observable(et, star_dir, obs_geo, min_star_alt=config.MIN_STAR_ALT, max_sun_
     return bool(star_alt > min_star_alt and sun_alt < max_sun_alt), star_alt, sun_alt
 
 def window_is_observable(et0, span, obs_geo, target_id, min_star_alt=config.MIN_STAR_ALT, max_sun_alt=config.MAX_SUN_ALT, alt_margin=config.ALT_MARGIN):
+    """Early gate: is the target up (min_star_alt - alt_margin) with the Sun below max_sun_alt at the
+    start, middle or end of the window (always True in space).
+
+    et0: float, ET (TDB seconds past J2000), the window's middle
+    span: float, s, the window's length
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    target_id: str, the target's SPICE name (an asteroid number aliased by kernels.body_alias, '2026 ED138',
+        '617+S1', 'P:Jupiter')
+    min_star_alt, max_sun_alt, alt_margin: float, deg (config's)
+    Returns: bool
+    """
     if _site(obs_geo).kind == "space":
         return True
     for e in (et0 - span/2, et0, et0 + span/2):
@@ -1253,8 +546,6 @@ def window_is_observable(et0, span, obs_geo, target_id, min_star_alt=config.MIN_
                 alt_deg(e, ast, obs_geo) > min_star_alt - alt_margin):
             return True
     return False
-
-
 
 
 # ==========================================
@@ -1273,6 +564,19 @@ def star_test (loc = EarthLocation(lat=40.7128*u.deg, lon=-74.0060*u.deg, height
     #star_ra = np.radians(68.98)   # RA in radians
     #star_dec = np.radians(16.50)  # Dec in radians
     
+    """The exact solve for one star: the closest approach of the shadow axis to the site within
+    center_time_utc +- time_span/2 (bounded Brent on the offset, 1 ms), a hit when inside r_asteroid_km +
+    r_search_km.
+
+    loc: astropy EarthLocation of the site, or (off the Earth) the obs_geo dict
+    center_time_utc: str, ISO UTC, the guess
+    time_span: float, s, the bracket's full width
+    star_ra, star_dec: float, rad, the star's (corrected) direction
+    asteroid_id: str, the target's SPICE name
+    r_asteroid_km: float, km, its (largest) radius
+    r_search_km: float, km, the reach
+    Returns: dict(best_utc str, best_et ET, min_distance km, observable 'yes' | 'no' | '... in search range') or None
+    """
     # Unit vector pointing to the star
     star_direction = np.array([
         np.cos(star_dec) * np.cos(star_ra),
@@ -1352,8 +656,18 @@ def star_test (loc = EarthLocation(lat=40.7128*u.deg, lon=-74.0060*u.deg, height
     return None
 
 
-
 def screen_stars(ra_deg, dec_deg, target, et0, span, margin_km, step=60.0):
+    """Windows mode: the stars whose plane distance from the target's geocentric path gets below margin_km in the
+    window (a chord approximation on a step grid).
+
+    ra_deg, dec_deg: (n,) float, deg, the stars
+    target: str, the target's SPICE name
+    et0: float, ET (TDB seconds past J2000), the window's middle
+    span: float, s, its length
+    margin_km: float, km
+    step: float, s, the grid step
+    Returns: (k,) int, indices of the stars kept
+    """
     ets = np.arange(et0 - span/2, et0 + span/2 + step, step)
     ast, _ = spice.spkpos(target, ets, 'J2000', 'CN', CENTER)      # astrometric, matches Gaia
     dist = np.linalg.norm(ast, axis=1)
@@ -1364,11 +678,17 @@ def screen_stars(ra_deg, dec_deg, target, et0, span, margin_km, step=60.0):
     return np.where((chord * dist).min(axis=1) < margin_km)[0]          # ~plane distance, km
 
 
-
-
 _seen = {}
 
 def is_new_hit(target_id, star_id, et, tol=300.0):
+    """False for a hit of this target and star within tol of one already found (overlapping windows).
+
+    target_id: str, the target
+    star_id: int, the star's source_id
+    et: float, ET (TDB seconds past J2000) of the hit
+    tol: float, s
+    Returns: bool
+    """
     ets = _seen.setdefault((target_id, star_id), [])
     if any(abs(et - e) < tol for e in ets):
         return False
@@ -1376,6 +696,18 @@ def is_new_hit(target_id, star_id, et, tol=300.0):
     return True
 
 def target_test(loc, event_time_utc, time_span, target_id, size, mag_lim=20.0, max_shadow_distance=0.0):
+    """Windows mode, one window: the Gaia cone around the target, the screen, then handle_star per star.
+
+    loc: astropy EarthLocation of the site
+    event_time_utc: str, ISO UTC, the window's middle
+    time_span: float, s, the window's length
+    target_id: str, the target's SPICE name (an asteroid number aliased by kernels.body_alias, '2026 ED138',
+        '617+S1', 'P:Jupiter')
+    size: dict of targetinfo.get_asteroid_size (r_km, r_min_km, r_max_km, H, G, ...)
+    mag_lim: float, G mag, the faintest star
+    max_shadow_distance: float, km (not used: config max_shadow_dist)
+    Returns: None
+    """
     obs_geo = {'lon': loc.lon.to(u.rad).value, 'lat': loc.lat.to(u.rad).value,
                'alt': loc.height.to(u.km).value}
     r_search = size['r_max_km']
@@ -1412,7 +744,10 @@ PATH_ERROR_WORKERS = 2   # parallel Horizons queries for the path uncertainties 
 def finish_pending():
     """Finish the collected asteroid hits: their path uncertainties from JPL Horizons, PATH_ERROR_WORKERS at a time
     (network only: threads), a failed one asked again once on its own, then each hit completed in the order found, in
-    the main thread (SPICE). Returns the number of hits logged."""
+    the main thread (SPICE). Returns the number of hits logged.
+
+    Returns: int
+    """
     if not PENDING:
         return 0
     from concurrent.futures import ThreadPoolExecutor
@@ -1443,61 +778,6 @@ def finish_pending():
     return sum(bool(fin(perr)) for (_, _, fin), perr in zip(items, perrs))
 
 
-def _sigma_warning(perrs, why):
-    """Run warning: where the path uncertainties of hits without a fresh Horizons answer came from."""
-    n_cache = sum(1 for p in perrs if p and str(p.get("from", "")).startswith("cache"))
-    n_table = sum(1 for p in perrs if p and p.get("from") == "table")
-    n_def = sum(1 for p in perrs if not p)
-    parts = ([f"{n_cache} from cached Horizons values (nearest day within {SIGMA_NEAR_DAYS:g} d)"] if n_cache else []) \
-        + ([f"{n_table} from the sigma table (no ellipse)"] if n_table else []) \
-        + ([f"{n_def} default ({config.default_sigma3_km:g} km 3-sigma)"] if n_def else [])
-    text = f"path uncertainty of {len(perrs)} hit(s) without JPL Horizons ({why}): " + ", ".join(parts)
-    print(f"path uncertainties: {text}", flush=True)
-    WARNINGS["path_error"] = text
-
-
-def _phys_fresh(n, age):
-    """A cached SBDB entry recent enough and with the orbit class (older entries lack it: fetched once more)."""
-    hit, fresh = sbdb_cache.get(n, config.cache_path, age)
-    return fresh and "_class" in hit["phys"]
-
-
-def asteroid_class(target_id):
-    """(code, name) of the asteroid's JPL orbit class (MBA, TJN, APO, TNO, ...; '' if unknown, a planet or moon)."""
-    if bodies.is_body(target_id):
-        return "", ""
-    c = ((sbdb_phys(components.system(target_id)) or {}).get("_class")) or {}
-    return c.get("value", ""), c.get("title", "")
-
-
-def prefetch_sizes(targets, workers=4):
-    """Fetch the SBDB data of the targets whose cached copy is missing or stale, several at a time (network only:
-    threads); the cache file is then written once, here in the calling thread. sbdb_phys finds them afterwards."""
-    from concurrent.futures import ThreadPoolExecutor
-    age = getattr(config, "sbdb_max_age_days", 30)
-    todo = [str(t).strip() for t in targets if not bodies.is_body(t) and not _phys_fresh(str(t).strip(), age)]
-    if len(todo) < 2:
-        return 0
-
-    def one(n):
-        for k in range(2):                                    # a busy server: once more after a pause
-            try:
-                resp = requests.get(U.URL_JPL_SBDB_API, params={"sstr": n, "phys-par": 1}, timeout=30)
-                resp.raise_for_status()
-                return n, sbdb_cache.entry_from_api(resp.json())
-            except (requests.RequestException, ValueError) as e:
-                err = e
-                time.sleep(1.0)
-        print(f"sizes: {n}: no answer from JPL SBDB ({type(err).__name__}: {str(err)[:80]})", flush=True)
-        return n, None                                        # sbdb_phys tries again (messages, fallbacks)
-    print(f"sizes: asking JPL SBDB for {len(todo)} asteroid(s), {workers} at a time ...", flush=True)
-    t0 = time.time()
-    with ThreadPoolExecutor(max_workers=min(workers, len(todo))) as ex:
-        got = {n: e for n, e in ex.map(one, todo) if e}
-    if got:
-        sbdb_cache.put(got, config.cache_path)
-    print(f"sizes: {len(got)} of {len(todo)} from JPL SBDB in {time.time() - t0:.1f} s ({workers} at a time)")
-    return len(got)
 from pysyzygos.steps import Steps
 STEPS = Steps("search")                  # where the time goes, per step (table + GUI run summary; wrap_steps)
 P1, P2 = "asteroid data (pass 1)", "stars, scan and solve (pass 2)"
@@ -1505,7 +785,10 @@ P1, P2 = "asteroid data (pass 1)", "stars, scan and solve (pass 2)"
 
 def wrap_steps():
     """Time the corridor run's steps: the functions each step calls are replaced by timed versions (steps.py); the
-    callers stay as they are. Parts of pass 1 and 2 are listed under them; per-hit work is marked 'hit:'."""
+    callers stay as they are. Parts of pass 1 and 2 are listed under them; per-hit work is marked 'hit:'.
+
+    Returns: None (rebinds this module's step functions)
+    """
     global prefetch_orbits, prefetch_sizes, load_orbit, get_asteroid_size, window_is_observable, star_test, path_error
     global event_context, online_double_check, star_info_check
     W = STEPS.wrap
@@ -1536,182 +819,13 @@ DB, RUN_ID = None, None  # results database (db.py) and this run's id, set by th
 LOCAL = None             # the local Gaia catalog (set by the driver), for the event previews
 
 
-def write_preview(record, target_id, stem):
-    """Event preview SVG (preview.py): stars of the local catalog around the target star at the event date,
-    camera frame, asteroid track +/- 1 h; a planet or moon as a disk with its system's bodies, zoomed to them.
-    Written to <map_dir>/<stem>.svg next to the KML."""
-    from pysyzygos import preview
-    fov = preview.camera_fov_arcmin(config.camera_focal_mm, config.camera_sensor_mm)
-    field = max(config.preview_field_factor * max(fov), 10.0)
-    et = record["best_et"]
-    disks, sub, name, zoom_field = None, None, None, None
-    if bodies.is_body(target_id):                        # the planet or moon as a disk, with its system's bodies
-        b, disks, name = bodies.parse(target_id), [], bodies.name(target_id)
-        for t in [t for t in bodies.GROUPS.get(b["group"], [target_id]) if t in bodies.LOADED]:
-            try:                                         # bodies of this run (their kernels are loaded)
-                v = np.asarray(spice.spkpos(bodies.parse(t)["alias"], et, 'J2000', 'CN', CENTER)[0])
-                r_km = float(np.asarray(spice.bodvcd(int(bodies.parse(t)["naif"]), "RADII", 3)[1]).max())
-            except Exception:
-                continue
-            _, a_, d_ = spice.recrad(v)
-            disks.append(dict(ra=np.degrees(a_), dec=np.degrees(d_), r_arcsec=np.degrees(r_km / np.linalg.norm(v)) * 3600,
-                              label=bodies.name(t), main=(bodies.parse(t)["naif"] == b["naif"]),
-                              moon=bodies.parse(t)["kind"] == "moon"))
-        # zoom: the system's bodies near the target (within 15'), at least 8 disk diameters, 2' minimum
-        u0 = np.array([math.cos(math.radians(record["star_dec"])) * math.cos(math.radians(record["star_ra"])),
-                       math.cos(math.radians(record["star_dec"])) * math.sin(math.radians(record["star_ra"])),
-                       math.sin(math.radians(record["star_dec"]))])
-        seps, near_other = [], False
-        for dk in disks:
-            u = np.array([math.cos(math.radians(dk["dec"])) * math.cos(math.radians(dk["ra"])),
-                          math.cos(math.radians(dk["dec"])) * math.sin(math.radians(dk["ra"])), math.sin(math.radians(dk["dec"]))])
-            sep = math.degrees(math.acos(float(np.clip(u @ u0, -1, 1)))) * 60 + dk["r_arcsec"] / 60
-            if sep <= 15.0:
-                seps.append(sep)
-                near_other |= not dk["main"]
-        main_r = max([dk["r_arcsec"] for dk in disks if dk["main"]] or [1.0]) / 60
-        # a point-like body alone (a small moon: disk < 1", no other body of its system within 15'): the camera-based
-        # field and the magnifier as for asteroids (the 2' minimum zoom showed no star but the occulted one)
-        if near_other or main_r * 60 >= 1.0:
-            zoom_field = float(max(2.4 * max(seps or [0.0]), 16 * main_r, 2.0))
-            field = zoom_field
-        dur = record.get("duration_s") or 0.0
-        sub = (f"{corridor.GAIA_RELEASE} {record['star']} \u00b7 G {record['mag']:.2f} \u00b7 "
-               + (f"D {record['d_utc'][11:21]} \u00b7 R {record['r_utc'][11:21]} UT \u00b7 " + (f"{dur / 60:.1f} min" if dur >= 120 else f"{dur:.2f} s")
-                  if record.get("d_utc") else f"passes {record['min_distance'] - record['r_km']:.0f} km outside the limb"))
-    stars = LOCAL.cone(record["star_ra"], record["star_dec"], field / 60 * 0.75, config.preview_mag_limit)
-    ra, de = corridor.propagate_linear(stars, 2000.0 + et / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
-    def radec(t):
-        _, a, d = spice.recrad(spice.spkpos(target_id, t, 'J2000', 'CN', CENTER)[0])
-        return np.degrees(a), np.degrees(d)
-    # track span: about a quarter of the field, between 30 min and 12 h each side
-    (a0, d0), (a1, d1) = radec(et - 600.0), radec(et + 600.0)
-    rate = np.hypot((a1 - a0) * np.cos(np.radians(d0)), d1 - d0) * 60 / 20.0            # arcmin per minute
-    span = int(np.clip(field / 4 / max(rate, 1e-9), 30 if zoom_field is None else 2, 720))
-    track = []                                       # points beyond the orbit file's span are left out
-    for m in np.linspace(-span, span, 13):
-        try:
-            track.append((m, *radec(et + 60.0 * m)))
-        except spice.utils.exceptions.SpiceyError:
-            continue
-    # the searched strip (corridor.plan_corridor): Earth radius + body radius + reach, at the event distance
-    corr_km = corridor.EARTH_R_KM + float(record.get("r_max_km") or record.get("r_km") or 0.0) + float(config.max_shadow_dist)
-    delta = float(np.linalg.norm(spice.spkpos(target_id, et, 'J2000', 'CN', CENTER)[0]))
-    zoom = None
-    if getattr(config, "preview_zoom", True) and zoom_field is None:   # magnifier on the target star (asteroids,
-                                                                       # point-like moons)
-        try:
-            zs = LOCAL.cone(record["star_ra"], record["star_dec"], 40.0 / 3600.0)   # every star of the catalog
-            zra, zde = corridor.propagate_linear(zs, 2000.0 + et / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
-            zg = zs.phot_g_mean_mag.to_numpy().astype(float)
-            sep = np.hypot(((zra - record["star_ra"] + 180.0) % 360.0 - 180.0) * np.cos(np.radians(record["star_dec"])), zde - record["star_dec"]) * 3600
-            others = sep[~((sep < 0.05) & (np.abs(zg - record["mag"]) < 0.3))]     # not the target star itself
-            fa = preview.zoom_field_arcsec(float(others.min()) if len(others) else None,
-                                           getattr(config, "preview_zoom_arcsec", None))
-            # the track across the box: about 1.2 box widths, ticks in whole seconds
-            half = max(1, int(np.ceil(0.6 * fa / max(rate, 1e-6))))   # rate: arcmin/min = arcsec/s
-            step_s = next((x for x in (1, 2, 5, 10, 30, 60, 120, 300, 600) if half / x <= 6), 600)
-            half = int(np.ceil(half / step_s)) * step_s
-            # seen from the site (the geocentric track is off by the parallax, arcseconds at this scale)
-            lon_, lat_, ele_ = site_lle(record)
-            zsite = _site(dict(lat=math.radians(lat_), lon=math.radians(lon_), alt=ele_ / 1000.0))
-            def radec_site(t):
-                v = spice.spkcpo(target_id, t, 'J2000', 'OBSERVER', 'CN', zsite.itrf, zsite.center, zsite.frame)[0][:3]
-                _, a, d = spice.recrad(v)
-                return np.degrees(a), np.degrees(d)
-            ztrack = [(float(t_), *radec_site(et + t_)) for t_ in np.arange(-half, half + step_s, step_s)]
-            zoom = dict(stars=dict(ra=zra, dec=zde, g=zg, bp_rp=_bp_rp(zs)), field_arcsec=fa, track=ztrack, delta_km=delta,
-                        r_km=float(record.get("r_km") or 0.0), seeing_arcsec=getattr(config, "preview_seeing_arcsec", 2.0))
-        except Exception as ex:                                         # the preview without it
-            print(f" --- no zoom in the preview: {ex}")
-    svg = preview.render_svg(dict(ra=ra, dec=de, g=stars.phot_g_mean_mag.to_numpy(), bp_rp=_bp_rp(stars)),
-                             dict(ra=record["star_ra"], dec=record["star_dec"], g=record["mag"]), track, fov,
-                             config.preview_field_factor,
-                             title=f"{record['target_name']}  {record['best_utc'][:19].replace('T', ' ')} UT",
-                             subtitle=sub or (f"{corridor.GAIA_RELEASE} {record['star']} \u00b7 G {record['mag']:.2f} \u00b7 drop "
-                                      f"{record['mag_drop']:.2f} mag \u00b7 max {record['max_duration_s']:.2f} s \u00b7 "
-                                      f"miss {record['min_distance']:.1f} km"), disks=disks, body_name=name,
-                             field_arcmin=zoom_field, corridor_arcsec=np.degrees(corr_km / delta) * 3600, corridor_km=corr_km,
-                             zoom=zoom, style=getattr(config, "preview_style", "photo"))
-    os.makedirs(config.map_dir, exist_ok=True)
-    with open(f"{config.map_dir}/{stem}.svg", "w", encoding="utf-8") as f:
-        f.write(svg)
-
-
-def _bp_rp(df):
-    """BP-RP of the cone's stars (the catalog's extras part), NaN where unknown or without that part."""
-    if "phot_bp_mean_mag" in df and "phot_rp_mean_mag" in df:
-        return (df["phot_bp_mean_mag"].to_numpy(float) - df["phot_rp_mean_mag"].to_numpy(float))
-    return np.full(len(df), np.nan)
-
-
-def write_globe(record, target_id, stem, star_dir, paths, sigma3, size, corr):
-    """Whole-Earth view of the event (globe.py) as <map_dir>/<stem>_globe.svg."""
-    from pysyzygos import globe
-    stars = None
-    if LOCAL is not None:
-        cat = LOCAL.cone(record["star_ra"], record["star_dec"], 1.42, min(float(record["mag"]) + 1.5, 13.0))
-        ra, de = corridor.propagate_linear(cat, 2000.0 + record["best_et"] / (365.25 * 86400) - corridor.GAIA_EPOCH_YEAR)
-        stars = (ra, de, cat.phot_g_mean_mag.to_numpy())
-    of_date = None
-    try:
-        from astropy.coordinates import TETE
-        c = SkyCoord(ra=record["star_ra"] * u.deg, dec=record["star_dec"] * u.deg, frame="icrs").transform_to(
-            TETE(obstime=Time(record["best_utc"], scale="utc")))
-        of_date = (float(c.ra.deg), float(c.dec.deg))
-    except Exception:
-        pass
-    d = globe.globe_data(spice, record, target_id, star_dir, paths, sigma3,
-                         site=(*site_lle(record)[:2], "event point" if EARTH else config.site.get("name", config.site_name)), stars=stars,
-                         size=size, run_utc=datetime.fromtimestamp(T_START).strftime("%Y-%m-%dT%H:%M:%S"),
-                         corrections=corr, of_date=of_date, style=getattr(config, "globe_style", "color"),
-                         page=getattr(config, "globe_page", "A4"))
-    with open(f"{config.map_dir}/{stem}_globe.svg", "w", encoding="utf-8") as f:
-        f.write(globe.render_svg(d))
-
-
-def save_path_debug(fname, paths, record, target_id, star_dir, sigma3):
-    """Debug (config debug_save_paths): the event's geodetic shadow path as NumPy .npz, for later verification.
-    Arrays: one per line of paths.shadow_path ('center', 'edge_plus', 'edge_minus', 'sigma1_plus', ...), each (n, 4)
-    float64: ET (s, TDB), longitude (deg, east +), latitude (deg, geodetic on the WGS84 ellipsoid at height 0 m, as
-    Occult's default output; Earth orientation ITRF93), centre-line duration (s,
-    NaN where none); and the event: target_id, target_name, star (Gaia DR3 source_id), star_ra / star_dec (deg, the
-    corrected direction the path uses), star_dir (J2000 unit vector), mag, best_utc, best_et, r_km, sigma3_km,
-    min_distance_km, site (lon, lat, ele m), version; 'center_height' is the centre line at the site's height (ele);
-    a binary's other bodies (components.py) as 'body_1', ... with their names in body_labels. Read: d = np.load(fname);
-    d['center'][:, 1:3]; str(d['best_utc'])."""
-    plain = {k: v for k, v in paths.items() if k not in ("pm_alts", "bodies", "center_height_name")}
-    plain.update({f"pm_{i}": pts for i, (_, pts) in enumerate(paths.get("pm_alts") or [], 1)})   # other proper motions
-    plain.update({f"body_{i}": pts for i, (_, pts) in enumerate(paths.get("bodies") or [], 1)})  # a binary's other bodies
-    lines = {name: np.array([(et, lon, lat, np.nan if dur is None else dur) for et, lon, lat, dur in pts], float)
-             .reshape(-1, 4) for name, pts in plain.items()}
-    np.savez(fname, **lines, line_names=np.array(list(plain)),
-             pm_labels=np.array([lab for lab, _ in paths.get("pm_alts") or []] or [""]),
-             body_labels=np.array([lab for lab, _ in paths.get("bodies") or []] or [""]), columns=np.array(["et", "lon_deg", "lat_deg", "dur_s"]),
-             target_id=np.array(str(target_id)), target_name=np.array(str(record.get("target_name", ""))),
-             star=np.array(int(record["star"]), dtype=np.int64), star_ra=float(record["star_ra"]),
-             star_dec=float(record["star_dec"]), star_dir=np.asarray(star_dir, float), mag=float(record["mag"]),
-             best_utc=np.array(str(record["best_utc"])), best_et=float(record["best_et"]), r_km=float(record["r_km"]),
-             sigma3_km=float(sigma3), min_distance_km=float(record["min_distance"]),
-             site=np.array(site_lle(record), float), version=np.array(__version__),
-             ellipsoid=np.array("WGS84 a=6378.137 km f=1/298.257223563"), height_m=0.0)
-
-
 def owc_opt():
-    """The chosen site's equipment for screen.owc_limit / extinction_loss (from pysyzygos_config, i.e. sites.py)."""
+    """The chosen site's equipment for screen.owc_limit / extinction_loss (from pysyzygos_config, i.e. sites.py).
+
+    Returns: dict(aperture cm, frames int, mag_adjust mag, extinction mag per airmass)
+    """
     return dict(aperture=config.pick_aperture_cm, frames=config.pick_frames, mag_adjust=config.pick_mag_adjust,
                 extinction=config.pick_extinction)
-
-
-EARTH = getattr(config, "search_scope", "site") == "earth" and SITE_BODY == "earth"   # anywhere on Earth (no site, no limits)
-
-
-def site_lle(record):
-    """(lon, lat, ele_m) the event is described for: the site, or (search anywhere on Earth) the event's own point
-    on the center line at the closest approach to the Earth's center, at height 0."""
-    if EARTH and record.get("ground_lon") is not None:
-        return float(record["ground_lon"]), float(record["ground_lat"]), 0.0
-    return config.LON, config.LAT, config.ELE
 
 
 # Math: FP.1, FP.2 (slide FP): the plane through the geocentre (an observer at the Earth's centre); PL.2, PL.3 (slide
@@ -1724,7 +838,16 @@ def earth_point(target_id, star_dir, et_guess, bracket_s, r_km):
     Returns None (misses the Earth) or dict(et, x, y, miss (km, plane), lon, lat (deg: the axis point on the ground
     at et, with that point's own light time (paths.ground_point, PL.3: on the center line, as the path lines; with
     the geocentric light time alone it was ~0.3 km beside it); for a shadow touching only with its edge, the ground
-    point just inside the Earth's outline nearest the axis), central (the axis itself meets the Earth))."""
+    point just inside the Earth's outline nearest the axis), central (the axis itself meets the Earth)).
+
+    target_id: str, the target's SPICE name (an asteroid number aliased by kernels.body_alias, '2026 ED138',
+        '617+S1', 'P:Jupiter')
+    star_dir: (3,) float, J2000 unit vector toward the star (corrected direction)
+    et_guess: float, ET (TDB seconds past J2000), the scan's guess
+    bracket_s: float, s, the bracket's full width
+    r_km: float, km, the shadow's radius
+    Returns: dict(et ET, x, y, miss km, lon, lat deg, central bool) or None
+    """
     from pysyzygos import earth
     from pysyzygos.paths import plane_basis, ground_point, bary_velocity
     x_ax, y_ax, z_ax = plane_basis(star_dir)
@@ -1760,76 +883,29 @@ def earth_point(target_id, star_dir, et_guess, bracket_s, r_km):
                 lat=math.degrees(lat), central=bool(k <= 1.0))
 
 
-BODIES = {}                                              # system number -> [(target id, size)] of its bodies
-
-
-def search_bodies(t, et0, et1, system_size):
-    """A binary asteroid with JPL ephemerides of its bodies (components.py): [(target id, size)] to search instead of
-    the system point ('617+P', '617+S1'; kernels loaded), [] for any other asteroid or when they cannot be had (a
-    run warning; the system is searched then)."""
-    if not getattr(config, "binary_bodies", True) or not str(t).isdigit() or binaries.short(t) in ("", "+moon?"):
-        return []
-    try:
-        found = components.available(t, config.cache_path)
-        out = []
-        tids = [components.ensure_kernel(spice, t, b, et0, et1, config.cache_path) for b in found]
-        primary = next((b["naif"] for b in found if b["kind"] == "primary"), None)
-        if str(t) in NIMA_USED and primary:                # NIMA for the system: every body moved with it
-            from pysyzygos import nima
-            pad = (bodies.PAD_DAYS - 1.0) * 86400.0        # inside the bodies' files (they end on whole days)
-            nima.shift_components(spice, [b["naif"] for b in found], primary, _loaded[str(t)], et0 - pad, et1 + pad,
-                                  config.cache_path, NIMA_USED[str(t)]["version"])
-        for tid in tids:
-            size = components.body_size(tid, system_size)
-            if size:
-                out.append((tid, size))
-    except Exception as ex:
-        WARNINGS[f"bodies:{t}"] = (f"{t}: its bodies' ephemerides not available ({' '.join(str(ex).split())[:120]}): "
-                                   f"the system searched")
-        return []
-    BODIES[str(t)] = out
-    return out
-
-
-def other_bodies(target_id, star_dir, et, sigma3):
-    """The other bodies' path lines of a binary for this hit's map: [(name, points)] as 'Body n center <name>',
-    'Body n limit <name> A/B' (n: the body's place, primary 1; report.LINE_STYLES colors)."""
-    out = []
-    for i, (tid, size) in enumerate(BODIES.get(components.system(target_id), []), 1):
-        if tid == target_id:
-            continue
-        try:
-            nm = re.sub(r"^\(?\d+\)?\s*", "", get_asteroid_name(tid)).strip() or tid
-            bp = shadow_path(tid, star_dir, et, size["r_km"], sigma3, surface=SURFACE)
-            out += [(f"Body {i} center {nm}", bp["center"]), (f"Body {i} limit {nm} A", bp["edge_plus"]),
-                    (f"Body {i} limit {nm} B", bp["edge_minus"])]
-        except Exception as ex:
-            print(f" --- no path for {tid}: {ex}")
-    return out
-
-
 # Math: ST2 (slide ST2, via astrometry.corrected_star_dir), CA.2 (bracket-edge minima rejected), then
 # OV.1-OV.3 and the path uncertainty for the hit.
-def with_nss_sigma(s_mas, row, et):
-    """The star's position uncertainty (mas) with its non-single-star motion added (nssorbits: an orbit's phase, an
-    acceleration not extrapolated); unchanged where the catalog has none."""
-    sid = getattr(row, "source_id", None)
-    if sid is None or not nssorbits.active():
-        return s_mas
-    extra = float(nssorbits.sigma_mas([int(sid)], 2000.0 + et / 31557600.0)[0])
-    return float(np.hypot(s_mas or 0.0, extra)) if extra > 0 else s_mas
-
-
-def nss_text(row, et):
-    sid = getattr(row, "source_id", None)
-    return nssorbits.describe(int(sid), 2000.0 + et / 31557600.0) if sid is not None and nssorbits.active() else ""
-
-
 def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, bracket_s, r_search, win_lo, win_hi,
                 t_start=None):
     """Refine one candidate star with the exact solver, log it (CSV, KML map) if it is a real, observable hit.
     The solver searches et_guess +/- bracket_s/2. win_lo / win_hi: ET limits of the run (an event outside them
-    belongs to a neighbouring run). t_start: when work on this candidate began (for calc_s). Returns True if logged."""
+    belongs to a neighbouring run). t_start: when work on this candidate began (for calc_s). Returns True if logged.
+
+    loc: astropy EarthLocation of the site, or (off the Earth) the obs_geo dict
+    obs_geo: dict(lat, lon float rad, alt float km[, body str]): the observer (searchstate._site turns it into
+        an observer.Site; in space the run's observer.Space)
+    target_id: str, the target's SPICE name (an asteroid number aliased by kernels.body_alias, '2026 ED138',
+        '617+S1', 'P:Jupiter')
+    size: dict of targetinfo.get_asteroid_size (r_km, r_min_km, r_max_km, H, G, ...)
+    row: the candidate star's catalog row (namedtuple: source_id, ra/dec columns, parallax, phot_g_mean_mag, ...)
+    ra_col, dec_col: str, the row's fields of the star's place at the event date (ra_YYYYMMDD, deg)
+    et_guess: float, ET (TDB seconds past J2000), the scan's guess
+    bracket_s: float, s, the solver's bracket (full width)
+    r_search: float, km, the body's largest radius
+    win_lo, win_hi: float, ET (TDB seconds past J2000), the run's window
+    t_start: float or None, time.time() when work on this candidate began
+    Returns: bool (hit logged, or queued in PENDING)
+    """
     t_start = t_start or time.time()
     RUN["solves"] += 1
     ra, dec = np.radians(getattr(row, ra_col)), np.radians(getattr(row, dec_col))
@@ -2167,7 +1243,10 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
 def run_warnings():
     """Problems of this run, short texts for the run summary and the report header (orange): Horizons down or
     broken, orbits from older cached files, skipped targets, stale size data, default path uncertainties, online
-    checks not done. Every automatic fallback or skip belongs here (run_note / WARNINGS), not only in the log."""
+    checks not done. Every automatic fallback or skip belongs here (run_note / WARNINGS), not only in the log.
+
+    Returns: list of str
+    """
     out = [WARNINGS["horizons"]] if "horizons" in WARNINGS else []
     if SPACE is not None and OBSERVER_EPHEM.get("worst"):   # events beyond the spacecraft's measured trajectory
         from pysyzygos import spacecraft as _SCR
@@ -2200,7 +1279,14 @@ def run_warnings():
 
 def run_summary(mode, t_main, t_pass1, t_pass2, n_targets):
     """Print the run statistics and the site/limits, and append them as one JSON line to <hits log>.runs.jsonl
-    (read by report.py for the page header)."""
+    (read by report.py for the page header).
+
+    mode: str, 'corridor' or 'windows'
+    t_main: float, time.time() when the driver started
+    t_pass1, t_pass2: float, s, the passes' durations
+    n_targets: int, targets searched
+    Returns: dict, the run summary (also in the results database and the .runs.jsonl export)
+    """
     t_end = time.time()
     n_ok = max(n_targets, 1)
     s = dict(run_utc=datetime.fromtimestamp(T_START, tz=__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"), mode=mode, local_only=LOCAL_ONLY,
@@ -2265,76 +1351,20 @@ def run_summary(mode, t_main, t_pass1, t_pass2, n_targets):
     return s
 
 
-def online_double_check(records):
-    """After the search: Gaia archive check of this run's event stars (doubles.py; config gaia_online_check), one
-    query for all; updates their rows in the hit log. Skipped quietly when off, offline or slow."""
-    if not records or not getattr(config, "gaia_online_check", True):
-        return
-    if LOCAL_ONLY:
-        print(f"* Gaia online check: local data only, not asked ({len(records)} event star(s))")
-        return
-    if not corridor.is_dr3():                    # the archive check matches Gaia DR3 source ids
-        print(f"* Gaia online check: {corridor.GAIA_RELEASE} catalog (experimental): not asked (the check uses DR3 "
-              f"ids); its own flags are in the catalog's quality part ({len(records)} event star(s))")
-        return
-    # a format-2 catalog with its quality part has the star's flags, and every neighbour that matters (up to DMAG
-    # fainter) when it reaches that deep with all stars (supplement on): the archive adds nothing for such events
-    local_all = (LOCAL is not None and getattr(LOCAL, "quality", None) is not None and getattr(LOCAL, "sup", False))
-    if local_all:
-        skip = [r for r in records if float(r["mag"]) + doubles.DMAG <= LOCAL.gmax]
-        records = [r for r in records if float(r["mag"]) + doubles.DMAG > LOCAL.gmax]
-        if skip:
-            print(f"* Gaia online check: {len(skip)} event star(s) fully covered by the local catalog (G <= "
-                  f"{LOCAL.gmax:g} with Gaia's flags), not asked")
-        if not records:
-            return
-        why = (f"stars fainter than G {LOCAL.gmax - doubles.DMAG:g}: neighbours up to {doubles.DMAG:g} mag fainter go "
-               f"beyond the catalog's G {LOCAL.gmax:g}; Gaia's flags of the stars are local already")
-    elif LOCAL is not None and hasattr(LOCAL, "quality") and LOCAL.quality is None:
-        why = "the catalog has no quality part: Gaia's flags and neighbours from the archive"
-    elif LOCAL is not None and hasattr(LOCAL, "quality"):
-        why = "the high-RUWE stars are switched off: neighbours among them from the archive"
-    else:
-        why = "an old-format catalog (no Gaia flags in it): flags and neighbours from the archive"
-    rad = float(getattr(config, "companion_radius_arcsec", 4.0))
-    print(f"* Gaia online check of {len(records)} event star(s) (close and double stars; {why}) ...")
-    archive = doubles.fetch_online([(r["star_ra"], r["star_dec"]) for r in records], rad)
-    if archive is None:
-        WARNINGS["online_check"] = (f"Gaia online check of {len(records)} event star(s) not done "
-                                    f"({doubles.LAST_SKIP.get('why', 'archive offline or slow')}): close/double-star "
-                                    f"notes from the local catalog only")
-        return
-    upd = doubles.online_fields(records, rad, archive)
-    n = db.update_events(DB, records, upd, lst=getattr(config, "results_list", "main"))
-    flagged = sum(1 for u in upd if u["double_hint"])
-    print(f"* Gaia online check: {n} event(s) updated, {flagged} with a close or double star note")
-
-
-def star_info_check(records):
-    """After the search: known double stars (WDS) and variables (AAVSO VSX) at the event stars (starinfo.py; config
-    star_info / GUI System checkbox), local copies or VizieR; updates their rows in the results database."""
-    from pysyzygos import starinfo
-    how = starinfo.mode()
-    if not records or how == "off":
-        return
-    if LOCAL_ONLY:
-        how = "local"                                             # the local copies only (none installed: nothing)
-    try:
-        upd, note = starinfo.check(records, how=how)
-    except Exception as ex:                                       # noqa: BLE001 - reference data, never fatal
-        upd, note = [], f"WDS/VSX look-up failed ({str(ex)[:120]})"
-    if note:
-        WARNINGS["star_info"] = note
-    if upd:
-        for r, u in zip(records, upd):
-            r.update(u)
-        db.update_events(DB, records, upd, lst=getattr(config, "results_list", "main"))
-
-
 def target_test_corridor(loc, plan, target_id, size, local=None, stars_cands=None):
     """Replacement for the per-window target_test(): one call per asteroid for the whole run.
     plan = corridor.plan_corridor(...) (needs SPICE, build serially). local = gaia_local.LocalGaia.
-    stars_cands = (stars, candidates) if already computed. Returns the number of logged hits."""
+    stars_cands = (stars, candidates) if already computed. Returns the number of logged hits.
+
+    loc: astropy EarthLocation of the site, or (off the Earth) the obs_geo dict
+    plan: dict of corridor.plan_corridor
+    target_id: str, the target's SPICE name (an asteroid number aliased by kernels.body_alias, '2026 ED138',
+        '617+S1', 'P:Jupiter')
+    size: dict of targetinfo.get_asteroid_size (r_km, r_min_km, r_max_km, H, G, ...)
+    local: gaia_local.LocalGaia / starcat.StarCatalog, or None (with stars_cands)
+    stars_cands: (stars DataFrame, candidates DataFrame) or None
+    Returns: int
+    """
     obs_geo = loc if isinstance(loc, dict) else \
         {'lon': loc.lon.to(u.rad).value, 'lat': loc.lat.to(u.rad).value, 'alt': loc.height.to(u.km).value}
     r_search = size['r_max_km']
@@ -2367,7 +1397,10 @@ def target_test_corridor(loc, plan, target_id, size, local=None, stars_cands=Non
 
 def resolve_targets():
     """targets_source "auto": the saved pick of this site covering the search window (picks), else the
-    config list (targets.py or the manual one). Sets config.targets; returns a description for the run summary."""
+    config list (targets.py or the manual one). Sets config.targets; returns a description for the run summary.
+
+    Returns: str
+    """
     if getattr(config, "targets_source", "auto") != "auto":
         return f"list ({len(config.targets)} targets)"
     from pysyzygos import picks
@@ -2389,6 +1422,7 @@ def resolve_targets():
 if __name__ == "__main__":
     t_main = time.time()
     DB = db.connect(getattr(config, "results_db", db.DEFAULT))       # results database (db.py)
+    _share_state()
     if db.import_log(DB, config.hits_output_cvs_file):               # an older hit log, once
         print(f"* imported {config.hits_output_cvs_file} into {getattr(config, 'results_db', db.DEFAULT)}")
     RUN_ID, _ = db.start_run(DB, getattr(config, "search_mode", "corridor"),
@@ -2436,6 +1470,7 @@ if __name__ == "__main__":
     from pysyzygos import gaia_local
     local = gaia_local.LocalGaia(config.gaia_local_dir)         # raises if the catalog is incomplete
     LOCAL = local
+    _share_state()
     print(f"Using local Gaia catalog {config.gaia_local_dir} (G <= {local.gmax})")
     if not corridor.is_dr3():                    # EXPERIMENTAL (2026-12-02): a Gaia DR4 catalog
         WARNINGS["gaia_dr4"] = (f"star catalog {config.gaia_local_dir}: {corridor.GAIA_RELEASE} (experimental, epoch "

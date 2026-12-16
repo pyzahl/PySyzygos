@@ -5,9 +5,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from pysyzygos import sbdb as pysyzygos_sbdb
 from pysyzygos import offline as _offline
 _offline.use_dir(tempfile.mkdtemp())          # never the data folder's real offline copies
-# sbdb_phys + get_asteroid_size from pysyzygos.py (not importable: kernel setup at import), with a stand-in SBDB
-src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'pysyzygos', 'search.py')).read()
-code = src[src.index("SIZE_OVERRIDES = {}"):src.index("def get_asteroid_ra_dec(")]
+# sbdb_phys + get_asteroid_size of the search (targetinfo.py, import-safe since the split of search.py), with a
+# stand-in SBDB
+from pysyzygos import targetinfo as TI, searchstate as SS
 
 calls = []
 class RequestException(Exception): pass
@@ -26,11 +26,11 @@ def get(url, params, timeout):
     return Resp(DB[params["sstr"]])
 cache_dir = tempfile.mkdtemp()
 cfg = types.SimpleNamespace(cache_path=cache_dir, sbdb_max_age_days=30)
-ns = dict(U=__import__('pysyzygos.urls', fromlist=['urls']), np=np, re=re, json=json, time=time, os=os, Path=Path, functools=functools, config=cfg, sbdb_cache=pysyzygos_sbdb,
-          requests=types.SimpleNamespace(get=get, RequestException=RequestException),
-          run_note=lambda kind, item: NOTES.append((kind, item)))   # search's run warnings (stale size data)
+SS.config = cfg                                   # the run's config (search.py sets it: searchstate.py)
+TI.requests = types.SimpleNamespace(get=get, RequestException=RequestException)
+TI.run_note = lambda kind, item: NOTES.append((kind, item))   # search's run warnings (stale size data)
 NOTES = []
-exec(code, ns)
+ns = vars(TI)
 # the archive and Gaia data are controlled here (the shipped extracts know real asteroids such as 19 Fortuna)
 from pysyzygos import occultations as _occ, gaiasso as _gs, occultdata as _od
 _occ._DATA = dict(meta={}, asteroids={})
