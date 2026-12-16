@@ -22,7 +22,9 @@ def opener(req, timeout=30, context=None):
     calls.append((req.get_method(), url, h, req.data))
     if url.startswith("https://s3.example/"):
         assert "x-api-key" not in h, "the key must never go to the upload URL"
-        assert b'name="key"' in req.data and (b'filename="report.json"' in req.data or b'filename="lc.csv"' in req.data)
+        body_ = b"".join(iter(lambda: req.data.read(7), b""))                     # the body is streamed from disk
+        assert len(body_) == len(req.data) == int(h["content-length"])
+        assert b'name="key"' in body_ and (b'filename="report.json"' in body_ or b'filename="lc.csv"' in body_)
         return Resp(b"")
     assert h.get("x-api-key") == "iotahub_abcdef123456_SECRET"
     if url.endswith("/public/v1/events?limit=2") or "cursor=c1" in url:
@@ -75,6 +77,32 @@ ex = H.HubError(422, "validation_error", "no match", "see details",
                 dict(errors=[dict(loc=["body", "files", 0, "sha256"], msg="not base64")], slot="report"))
 assert str(ex) == "IOTA Hub 422 validation_error: no match: body.files.0.sha256: not base64; slot report", str(ex)
 assert str(H.HubError(404, "x", "m", "h")) == "IOTA Hub 404 x: m (h)"
+
+# the streamed upload over real HTTP: a local server gets the whole body, the file's bytes unchanged
+import http.server, threading
+got = {}
+
+
+class Srv(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        got.update(body=self.rfile.read(int(self.headers["Content-Length"])), te=self.headers.get("Transfer-Encoding"))
+        self.send_response(204)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Srv)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+big = os.path.join(d, "big.lc")
+blob = os.urandom(3_000_001)
+open(big, "wb").write(blob)
+H.Hub(api_key="k", base_url="http://x")._s3_upload(dict(upload_url=f"http://127.0.0.1:{srv.server_port}/up", fields=dict(
+    key="a/b", policy="p")), "big.lc", big)
+srv.shutdown()
+assert got["te"] is None and got["body"].count(blob) == 1 and got["body"].index(b'name="policy"') < got["body"].index(blob)
+assert got["body"].endswith(b"--\r\n") and b"X-API-Key" not in got["body"]
 
 # the key file: mode 600, masked display, removal
 kf = os.path.join(d, "cfg", "iota_hub.json")

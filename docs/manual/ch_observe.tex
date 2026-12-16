@@ -216,21 +216,31 @@ There are three ways, and the first one needs nothing from you:
       \item Give PyStarLight a token: \cmd{pysyzygos gui -{}-new-token PyStarLight}. The token can only send
         results; it cannot open the pages.
     \end{itemize}
-  \item \textbf{By hand}, in the Report form: \gui{Find PyStarLight analysis} searches your PyStarLight
+  \item \textbf{By hand}, in the Report form: \gui{Find PyStarLight analysis} searches your recording
     folders for this date and asteroid. Or upload the \file{.event.json} directly.
 \end{enumerate}
 Any other program can send a Tangra JSON report the same way. The interface is described in
 \file{docs/observation\_interface.md}.
 
-\begin{note}[Being completed]
-  Analyses sent as \file{event.json} are listed under \tab{Events} and open in the Report form; a
-  \file{<movie>.report.json} beside them is used for the Tangra JSON report. Reports sent to \cmd{/api/obs/v1/report}
-  are received, stored, completed and checked; listing them under \tab{Events} on their own is being finished.
-\end{note}
+\subsection*{Your movie folders stay the master}
+The video and all results stay in the movie's folder. PySyzygos only reads it and keeps a reference: the name of a
+\emph{recording folder} and the path below it.
+\begin{itemize}
+  \item \tab{System} \then \textbf{Recording folders}: name each place where your movies are, once per computer. If
+    an archive moves or gets another drive letter, change its path and keep its name; everything is found again.
+  \item Only the small files are copied (report, analysis, light curve, log), so a report opens and uploads while the
+    drive is not connected.
+  \item Each recording has one entry, however often it is sent. After a new analysis the earlier one is kept as a
+    version.
+  \item The Report form lists the recording's files and where they are. \gui{Locate\ldots} points to a moved folder;
+    \gui{Find moved recordings} in the \tab{System} tab searches for all of them.
+  \item \gui{Take over the old inbox\ldots} turns what was received with versions before 1.10.6 into recordings.
+    Nothing is deleted.
+\end{itemize}
 
 \section{Step 3: the report}
 \begin{enumerate}
-  \item \tab{Events} \then \gui{Events from}: \gui{Received from PyStarLight} (or your favorites) \then choose the
+  \item \tab{Events} \then \gui{Events from}: \gui{Recordings from PyStarLight} (or your favorites) \then choose the
     event \then \gui{Open the report form}. The analysis is matched to your favorite of the same asteroid and night.
   \item The form fills itself, and every field says where its value came from:
     \begin{itemize}
@@ -272,8 +282,8 @@ prediction in one table. Here an event without observed times: the station was o
         timing source and device: they are filled from the recording or that file, else from your defaults, and
         can be changed in the form (section \gui{Equipment}). The report is completed from the favorite and your defaults.
       \item It refuses while a required member is missing, and names it.
-      \item It asks before uploading, then sends the report with the light curve and the log found beside the
-        PyStarLight analysis, as a \emph{draft}. A draft is private and can be deleted.
+      \item It asks before uploading, then sends the report with the recording's light curve, log, aperture
+        record (Tangra \file{.lc}, if there is one) and plots, as a \emph{draft}. A draft is private and can be deleted.
       \item The box under the buttons shows the Hub's checks, findings and missing files, with \gui{Refresh},
         \gui{Open on iota-hub.com}, \gui{Delete draft} and \gui{Submit to IOTA Hub}. Submitting asks once more;
         the report then goes to the reviewers.
@@ -297,7 +307,7 @@ prediction in one table. Here an event without observed times: the station was o
 Fringilla's way from Section~\ref{sec:pslexample} to the report:
 \begin{enumerate}
   \item \textbf{Step 2.} \gui{Send} in PyStarLight. The result appears in the Observation Manager under
-    \tab{Events} \then \gui{Received from PyStarLight}. If the Manager wasn't running, the file waits in its inbox
+    \tab{Events} \then \gui{Recordings from PyStarLight}. If the Manager wasn't running, the file waits in its inbox
     until the next start.
   \item \textbf{Step 3.} \gui{Open the report form}.
     \begin{itemize}

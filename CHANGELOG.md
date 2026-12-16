@@ -6,15 +6,30 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.10.6] "Beyond Horizons" - 2026-12-16
+
 ### Added
 - Observation Manager: the report form and the report defaults have **Timing (IOTA Hub)** and **Timing device (IOTA
   Hub)** (Tangra JSON `reportData.timing.source` / `.device`, required by IOTA Hub): filled from the recording's time
   source, from PyStarLight's `<movie>.report.json` (beside the analysis, or uploaded), else from the defaults.
 - Observation Manager: a Tangra JSON report (`<movie>.report.json`) can be loaded into the report form.
+- Observation Manager: **recordings by reference** (`recordings.py`). Your movie folders stay the master: PySyzygos
+  keeps the name of a recording folder (System tab, set once per computer) and the relative path, and copies only the
+  small files (report, analysis, light curve, log). One entry per recording with its earlier analyses; moved archives
+  are found again by changing one path, moved folders by **Locate…** or **Find moved recordings**, checked by content.
+  The Report tab shows every file and its state. New API route `/api/obs/v1/reference`; reports sent with their files
+  become references too when the same files lie in a recording folder.
+- IOTA Hub draft: also uploads the aperture record (Tangra `.lc`, PyMovie `.pymovie`) and the plots, each can be
+  unticked; large files are streamed from disk. What was uploaded (with hashes) is noted in the recording.
+
+### Changed
+- Observation Manager: "Received from PyStarLight" is now "Recordings from PyStarLight"; the Report tab's "PyStarLight
+  folder(s)" setting became the named recording folders (taken over). **Take over the old inbox…** (System tab) turns
+  earlier entries into recordings; the old folders are moved to `observations/inbox/merged/`, nothing is deleted.
 
 ### Fixed
 - Observation Manager: reports PyStarLight sent with their light curve, log and plots were stored but not shown.
-  "Received from PyStarLight" lists them now; opening one fills the report form, and the Tangra JSON report and the
+  They are listed now; opening one fills the report form, and the Tangra JSON report and the
   IOTA Hub draft take its values, light curve and log. Fields changed by hand in the form win over the received ones.
 - IOTA Hub draft: the Hub refused every upload ("422 validation_error"): the files' checksums were sent as hex, the
   Hub expects base64. An error now names the field the Hub complains about. The same files can be uploaded again
@@ -2201,6 +2216,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
+[1.10.6]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.5]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.4]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
 [1.10.3]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main

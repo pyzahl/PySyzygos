@@ -25,7 +25,7 @@ from the network (--host 0.0.0.0 or --server) with the search GUI's login and pr
 `pysyzygos gui --set-password`, `pysyzygos gui --new-token PyStarLight`), a token may only use /api/obs/v1/.
 """
 from pysyzygos.version import __version__, __codename__, __author__, __copyright__, __license__, __url__
-from pysyzygos import chords, favorites, obsreport, observed, urls as U
+from pysyzygos import chords, favorites, obsreport, observed, recordings, urls as U
 from pysyzygos.home import HOME as ROOT, PKG
 import argparse, json, os, re, sqlite3, time
 
@@ -57,13 +57,26 @@ def save_state(**kw):
     os.replace(tmp, os.path.join(ROOT, STATE))
 
 
-def pystarlight_roots():
-    """Folders searched for PyStarLight analyses: the setting, else ../PyStarLight beside the data folder."""
-    s = load_state().get("pystarlight_dirs")
-    if s:
-        return [p for p in s if p]
+def size_text(n):
+    """A file size for the pages: '2 KB', '1.4 MB'.
+
+    n: int, bytes
+    Returns: str"""
+    return f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{max(1, round(n / 1e3))} KB"
+
+
+def recording_roots():
+    """This computer's named recording folders (recordings.load_roots). Never set: taken over once from the former
+    setting 'PyStarLight folder(s)', else ../PyStarLight beside the data folder, if there.
+
+    Returns: list of dict(name, path)"""
+    have = recordings.load_roots()
+    if have is not None:
+        return have
+    old = [p for p in load_state().get("pystarlight_dirs") or [] if p]
     guess = os.path.join(os.path.dirname(os.path.abspath(ROOT)), "PyStarLight")
-    return [guess] if os.path.isdir(guess) else []
+    new = [dict(path=p) for p in old or ([guess] if os.path.isdir(guess) else [])]
+    return recordings.save_roots(new) if new else []
 
 
 def sources():
@@ -73,7 +86,7 @@ def sources():
         out.append((f"list:{m['slug']}", f"List “{m['name']}” ({m['n']})"))
     st = observed.status()
     out.append(("archive", "Occult archive" + (f" ({st['events']} events)" if st else " (not installed)")))
-    out.append(("inbox", f"Received from PyStarLight ({len(obsreport.inbox(obsreport.DIR))})"))
+    out.append(("inbox", f"Recordings from PyStarLight ({len(obsreport.inbox(obsreport.DIR))})"))
     out.append(("reports", "Saved reports"))
     return out
 
@@ -130,9 +143,19 @@ def rows_for(src, query=""):
         return archive_rows(query)
     if src == "inbox":
         q = str(query or "").lower()
-        return [dict(id=r["path"], date=r["date"], asteroid=r["object"], star="", site=r["software"],
-                     status="received", note=f"received {r['received']} UT")
-                for r in obsreport.inbox(obsreport.DIR) if q in json.dumps(r).lower()]
+        roots, out = recording_roots(), []
+        for r in obsreport.inbox(obsreport.DIR):
+            if q not in json.dumps(r).lower():
+                continue
+            e = r.get("recording")
+            note = f"received {r['received']} UT"
+            if e:
+                n, hub = int(e.get("sends") or 1), [h for h in e.get("hub") or [] if h.get("status") != "deleted"]
+                note += (f", sent {n} times" if n > 1 else "") + (f"; IOTA Hub: {hub[-1]['status']}" if hub else "")
+            st = recordings.state(e, roots, quick=True) if e else None
+            out.append(dict(id=r["path"], date=r["date"], asteroid=r["object"], star="", site=r["software"],
+                            status=st["text"] if st else "old inbox", note=note))
+        return out
     if src == "reports":
         q = str(query or "").lower()
         return [dict(id=r["path"], date=r["date"], asteroid=r["asteroid"], star="", site=r["station"],
@@ -316,7 +339,7 @@ def status_lines():
     lists = favorites.lists()
     st = observed.status()
     reports = obsreport.saved(obsreport.DIR)
-    roots = pystarlight_roots()
+    roots = [f"{r['name']} = {r['path']}" for r in recording_roots()]
     return [
         ("PySyzygos", f"{__version__} (observation GUI)"),
         ("Data folder", ROOT),
@@ -325,9 +348,10 @@ def status_lines():
         ("Occult archive (observed events)",
          f"{st['events']} events until {st['events_until']}" if st else
          "not installed: System tab of the search GUI, Occult data, 'observations'"),
-        ("PyStarLight analyses searched in", ", ".join(roots) or "no folder set (Report tab, PyStarLight folder)"),
-        ("Received from PyStarLight", f"{len(obsreport.inbox(obsreport.DIR))} analyses and reports in "
-                                      f"{os.path.join(ROOT, obsreport.inbox_dir())} (API {API})"),
+        ("Recording folders", ", ".join(roots) or "none set (System tab)"),
+        ("Recordings from PyStarLight", f"{len(recordings.entries(obsreport.DIR))} in "
+                                        f"{os.path.join(ROOT, recordings.entries_dir(obsreport.DIR))}, "
+                                        f"{len(obsreport.old_inbox(obsreport.DIR))} in the old inbox (API {API})"),
         ("Saved reports", f"{len(reports)} in {os.path.join(ROOT, obsreport.DIR)}"),
         ("Connection for PyStarLight", f"{obsreport.api_file()} (address, key, inbox; read by PyStarLight)"),
     ]
@@ -381,6 +405,84 @@ def defaults_panel():
             save_state(report_defaults=d)
             ui.notify(f"Defaults saved ({len(d)} fields)")
         ui.button("Save defaults", on_click=save).props("outline dense")
+
+
+def folders_panel():
+    """System tab, recording folders: the named folders with the movies on this computer, the search for moved
+    recordings, and taking over the old inbox."""
+    from nicegui import run, ui
+    rows = [dict(r) for r in recording_roots()]
+    with ui.column().classes("w-full max-w-5xl gap-2 border rounded p-3 mb-3"):
+        ui.label("Recording folders").classes("text-lg font-semibold")
+        ui.label("Where your movies are on this computer, each archive with a short name. PySyzygos keeps references "
+                 "such as video-archive/2026/20260312 and copies only the small files (report, analysis, light curve, "
+                 "log); it never writes into these folders. Moved the whole archive, or another drive letter? Change "
+                 "its path here and keep its name. This list belongs to this computer (your settings folder), not to "
+                 "the data folder.").classes("text-sm text-slate-600")
+        box = ui.column().classes("w-full gap-1")
+
+        def draw():
+            box.clear()
+            with box:
+                for k, r in enumerate(rows):
+                    with ui.row().classes("w-full items-center no-wrap gap-2"):
+                        ui.input("Name", value=r.get("name", "")).classes("w-48").on_value_change(
+                            lambda e, r=r: r.update(name=e.value))
+                        ui.input("Folder", value=r.get("path", "")).classes("grow").on_value_change(
+                            lambda e, r=r: r.update(path=e.value))
+                        ok = os.path.isdir(os.path.expanduser(r.get("path") or ""))
+                        ui.label("found" if ok else "not connected" if r.get("path") else "").classes(
+                            "text-xs w-24 " + ("text-green-800" if ok else "text-amber-700"))
+                        ui.button(icon="delete", on_click=lambda k=k: (rows.pop(k), draw())).props(
+                            "flat dense round").tooltip("Take it off the list (nothing is deleted; Save to keep)")
+        draw()
+
+        def save():
+            rows[:] = [dict(r) for r in recordings.save_roots(rows)]
+            draw()
+            ui.notify(f"{len(rows)} recording folder(s) saved", type="positive")
+
+        async def find():
+            n_ = ui.notification("Looking for moved recordings in the recording folders…", spinner=True, timeout=None)
+            try:
+                n = await run.io_bound(recordings.find_moved, obsreport.DIR, recording_roots())
+            finally:
+                n_.dismiss()
+            ui.notify(f"{n} moved recording(s) found again" if n else "No moved recording found", type="positive" if n
+                      else "info")
+
+        async def merge():
+            old = recordings.old_inbox(obsreport.DIR)
+            if not old:
+                ui.notify("The old inbox is empty")
+                return
+            with ui.dialog() as dlg, ui.card().classes("w-[760px] max-w-full"):
+                ui.label(f"Take over {len(old)} old inbox entries?").classes("font-semibold")
+                ui.label("The same recording sent several times becomes one entry with its earlier versions. Where the "
+                         "same file lies in a recording folder, only the reference is kept. The old folders are moved "
+                         "to observations/inbox/merged; nothing is deleted.").classes("text-sm")
+                with ui.column().classes("gap-0 max-h-80 overflow-auto"):
+                    for x in old:
+                        ui.label(f"{x['date']}  {x['object']}  (received {x['received']} UT)").classes("text-sm")
+                with ui.row():
+                    ui.button("Take over", on_click=lambda: dlg.submit(True)).props("color=primary")
+                    ui.button("Cancel", on_click=lambda: dlg.submit(False)).props("flat")
+            if not await dlg:
+                return
+            n_ = ui.notification("Taking over the old inbox…", spinner=True, timeout=None)
+            try:
+                n, left = await run.io_bound(recordings.merge_inbox, obsreport.DIR, recording_roots())
+            finally:
+                n_.dismiss()
+            ui.notify(f"{n} taken over; now {len(recordings.entries(obsreport.DIR))} recording(s)"
+                      + ("; left: " + "; ".join(left) if left else ""), type="warning" if left else "positive",
+                      multi_line=True, timeout=10000)
+        with ui.row():
+            ui.button("Add folder", on_click=lambda: (rows.append(dict(name="", path="")), draw())).props("flat dense")
+            ui.button("Save folders", on_click=save).props("outline dense")
+            ui.button("Find moved recordings", on_click=find).props("flat dense").tooltip(
+                "Recordings whose folder is gone: looked for by name and content in all folders above")
+            ui.button("Take over the old inbox…", on_click=merge).props("flat dense")
 
 
 def hub_panel():
@@ -515,6 +617,7 @@ def build_page():
         t_system = ui.tab("System")
     with ui.tab_panels(tabs, value=t_events).classes("w-full"):
         with ui.tab_panel(t_system):
+            folders_panel()
             defaults_panel()
             hub_panel()
         with ui.tab_panel(t_events):
@@ -593,8 +696,8 @@ def build_page():
                     "Also write PySyzygos' own lines into the report form (Gaia DR3 id, personal equation, telescope "
                     "model, focal reducer, more events, and where each field came from). Off: only the form's lines")
                 extras_chk.on_value_change(lambda e: save_state(extras=bool(e.value)))
-            psl_in = ui.input("PyStarLight folder(s), comma separated",
-                              value=", ".join(pystarlight_roots())).classes("w-full")
+            files_box = ui.column().classes("w-full gap-0 border rounded p-2 bg-slate-50")
+            files_box.set_visibility(False)
             missing_lbl = ui.label("").classes("text-sm text-amber-700")
             hub_box = ui.column().classes("w-full gap-1 border rounded p-2 bg-sky-50")
             hub_box.set_visibility(False)
@@ -861,16 +964,16 @@ def build_page():
             ui.notify("Choose an event in the table first", type="warning")
             return
         src, S["imports"], S["report_path"], S["origin"], S["given"] = src_sel.value, [], None, {}, {}
-        S["psl_path"] = S["received"] = S["received_dir"] = None
+        S["psl_path"] = S["received"] = S["received_dir"] = S["rec"] = None
         psl = None
         if src == "inbox":
-            g, note, og = obsreport.from_received(S["sel"])
             use_received(S["sel"])
+            g, note, og = obsreport.from_received(S["sel"])
             entries = list_entries("favall") + [e for v, _ in sources() if v.startswith("list:")
                                                 for e in list_entries(v)]
             hit = obsreport.matching(g, entries)
             f = obsreport.from_favorite(hit[0], sites_dict()) if hit else obsreport.blank()
-            S["source"] = dict(kind="pystarlight inbox", file=os.path.basename(S["sel"]),
+            S["source"] = dict(kind="recording" if S["rec"] else "pystarlight inbox", file=os.path.basename(S["sel"]),
                                key=hit[0]["key"] if hit else "")
             psl = (g, note, og)
         elif src == "archive":
@@ -880,8 +983,12 @@ def build_page():
         elif src == "reports":
             r = obsreport.load(S["sel"])
             f, S["source"], S["report_path"] = r.get("fields") or {}, r.get("source") or {}, S["sel"]
-            if S["source"].get("kind") == "pystarlight inbox":
-                use_received(os.path.join(obsreport.inbox_dir(obsreport.DIR), str(S["source"].get("file") or "")))
+            name, old = str(S["source"].get("file") or ""), obsreport.inbox_dir(obsreport.DIR)
+            if name and S["source"].get("kind") == "recording":
+                use_received(os.path.join(recordings.entries_dir(obsreport.DIR), name))
+            elif name and S["source"].get("kind") == "pystarlight inbox":
+                use_received(next((p for p in (os.path.join(old, name), os.path.join(old, recordings.MERGED, name))
+                                   if os.path.exists(p)), os.path.join(old, name)))
         else:
             e = next((x for x in list_entries(src) if x["key"] == S["sel"]), None)
             if e is None:
@@ -894,7 +1001,8 @@ def build_page():
                                           "dist_center_km", "path_width_km") if f.get(k) not in ("", None)}
         set_fields({**obsreport.blank(), **f}, origin=pred)
         if psl:
-            apply_import(*psl, kind="pystarlight", software="" if S["received_dir"] else
+            e = recordings.load(S["rec"]) if S["rec"] else None
+            apply_import(*psl, kind="pystarlight", software=e["software"] if e else "" if S["received_dir"] else
                          obsreport.software_of(S["sel"]))
         elif not S["report_path"]:
             fill_defaults()
@@ -904,6 +1012,7 @@ def build_page():
             for k in S["origin"]:
                 if k in W:
                     mark(k)
+        show_files()
         f = get_fields()                                         # with the imports
         title.text = (f"({f.get('asteroid_number')}) " if f.get("asteroid_number") else "") + \
             f"{f.get('asteroid_name', '')} occults {f.get('star', '')} on {f.get('date', '')}" + \
@@ -912,13 +1021,93 @@ def build_page():
         tabs.value = t_report
 
     def use_received(path):
-        """Remember a pushed report (its folder in the inbox): the Tangra JSON report and the IOTA Hub draft take its
-        values and its light curve and log."""
+        """Remember a recording's entry (or a pushed report in the old inbox): the Tangra JSON report and the IOTA Hub
+        draft take its values and files."""
+        if recordings.is_entry(path):
+            e = recordings.rescan(recordings.load(path), obsreport.DIR, recording_roots())
+            rep = recordings.part_path(e, "report")
+            S["rec"], S["received"] = e["path"], obsreport.load(rep) if rep else None
+            return
         if os.path.isdir(path) and path.endswith(".report"):
             try:
                 S["received"], S["received_dir"] = obsreport.load(os.path.join(path, "report.json")), path
             except (OSError, ValueError) as ex:
                 ui.notify(f"{os.path.basename(path)}: not readable ({ex})", type="warning")
+
+    def show_files():
+        """The box with the opened recording's files: where they are, and what to do when they are not."""
+        e = recordings.load(S["rec"]) if S.get("rec") else None
+        files_box.set_visibility(bool(e))
+        files_box.clear()
+        if not e:
+            return
+        st = recordings.state(e, recording_roots())
+        look = dict(found=("check_circle", "text-green-700", "in the movie folder"),
+                    copy=("inventory_2", "text-sky-700", "kept copy"),
+                    changed=("change_circle", "text-amber-700", "changed in the movie folder since it was sent"),
+                    missing=("help", "text-red-700", "not found"))
+        with files_box:
+            with ui.row().classes("w-full items-center gap-2"):
+                ui.label("Recording").classes("font-semibold text-sm")
+                ui.label(st["text"]).classes("text-sm grow " + ("text-amber-700" if st["state"] in ("offline", "missing")
+                                                                else "text-slate-600"))
+                if any(f["state"] == "changed" and f["part"] == "event" for f in st["files"]):
+                    ui.button("Take over the new analysis", on_click=lambda: take_over(
+                        os.path.join(st["folder"], e["stem"] + recordings.EVENT))).props("dense outline").tooltip(
+                        "PyStarLight analysed this movie again: its values into the form; the former files are kept as "
+                        "an earlier version")
+                if st["state"] in ("offline", "missing"):
+                    ui.button("Locate…", on_click=lambda: locate_dialog(e)).props("dense outline")
+                ui.button(icon="refresh", on_click=lambda: (use_received(S["rec"]), show_files())).props(
+                    "flat dense round").tooltip("Look again (e.g. for a Tangra .lc made since)")
+            for f in st["files"]:
+                icon, css, tip = look[f["state"]]
+                with ui.row().classes("items-center gap-1 no-wrap"):
+                    ui.icon(icon).classes(css).tooltip(tip)
+                    ui.label(f"{recordings.PART_TEXT.get(f['part'], f['part'])}: {f['name']}"
+                             + (f" ({size_text(f['size'])})" if f["size"] else "")
+                             + ("" if f["state"] == "found" else f" \u2014 {tip}")).classes("text-xs")
+            for v in e.get("versions") or []:
+                ui.label(f"Earlier version, sent {v['sent'][:16].replace('T', ' ')} UT ({v.get('software', '')})").classes(
+                    "text-xs text-slate-500")
+            for h in e.get("hub") or []:
+                ui.label(f"IOTA Hub: {h['status']} {h['observation_id']}, uploaded {h['created'][:16].replace('T', ' ')} "
+                         f"UT ({len(h.get('files') or [])} files)").classes("text-xs text-slate-500")
+
+    def take_over(event_path):
+        """A recording's analysis in its movie folder into the entry and the form (Find, or made again)."""
+        try:
+            e = recordings.add(event_path, obsreport.DIR, recording_roots())
+        except (recordings.RefError, OSError) as ex:
+            ui.notify(str(ex), type="warning", multi_line=True)
+            return
+        use_received(e["path"])
+        S["source"] = dict(S.get("source") or {}, kind="recording", file=os.path.basename(e["path"]))
+        apply_import(*obsreport.from_received(e["path"]), kind="pystarlight", software=e["software"])
+        show_files()
+
+    def locate_dialog(e):
+        with ui.dialog() as dlg, ui.card().classes("w-[680px] max-w-full"):
+            ui.label(f"Where is {e.get('movie') or e['stem']} now?").classes("font-semibold")
+            ui.label("The movie's folder, inside one of your recording folders (System tab). It is checked by the files' "
+                     "content; other recordings that moved with it are found too. If a whole archive moved, change its "
+                     "path in the System tab instead.").classes("text-sm")
+            p_in = ui.input("Folder").classes("w-full")
+
+            async def go():
+                from nicegui import run
+                try:
+                    n = await run.io_bound(recordings.locate, e, p_in.value, obsreport.DIR, recording_roots())
+                except (recordings.RefError, OSError) as ex:
+                    ui.notify(str(ex), type="warning", multi_line=True)
+                    return
+                dlg.close()
+                ui.notify(f"{n} recording(s) found again", type="positive")
+                show_files()
+            with ui.row():
+                ui.button("Use this folder", on_click=go).props("color=primary")
+                ui.button("Cancel", on_click=dlg.close).props("flat")
+        dlg.open()
 
     def fill_defaults():
         """Empty fields from the defaults (System tab), marked 'from your defaults'."""
@@ -936,12 +1125,11 @@ def build_page():
 
     def find_psl():
         f = get_fields()
-        roots = [p.strip() for p in (psl_in.value or "").split(",") if p.strip()]
-        save_state(pystarlight_dirs=roots)
+        roots = [r["path"] for r in recording_roots()]
         found = obsreport.find_pystarlight(roots, f.get("date") or None, f.get("asteroid_number") or None,
                                            f.get("asteroid_name") or None)
         if not found:
-            ui.notify("No PyStarLight analysis of this date and asteroid in " + (", ".join(roots) or "no folder"),
+            ui.notify("No PyStarLight analysis of this date and asteroid in " + (", ".join(roots) or "no folder: name your recording folders in the System tab"),
                       type="warning")
             return
         with ui.dialog() as dlg, ui.card().classes("w-[760px] max-w-full"):
@@ -949,10 +1137,9 @@ def build_page():
             for p, obj, day in found:
                 with ui.row().classes("w-full items-center no-wrap"):
                     ui.label(f"{day} · {obj}").classes("grow")
-                    ui.label(os.path.relpath(p, roots[0]) if roots else p).classes("text-xs text-slate-500")
-                    ui.button("Use", on_click=lambda p=p: (dlg.close(), apply_import(
-                        *obsreport.from_pystarlight(p), kind="pystarlight", software=obsreport.software_of(p), path=p))
-                              ).props("dense")
+                    ui.label("/".join(recordings.to_ref(os.path.dirname(p), recording_roots()) or (p,))).classes(
+                        "text-xs text-slate-500")
+                    ui.button("Use", on_click=lambda p=p: (dlg.close(), take_over(p))).props("dense")
             ui.button("Close", on_click=dlg.close).props("flat")
         dlg.open()
 
@@ -1032,6 +1219,9 @@ def build_page():
 
     def psl_files():
         """[(slot, path)] of the light curve and the log beside the PyStarLight analysis (same movie name)."""
+        if S.get("rec"):
+            return [(x["slot"], x["path"]) for x in recordings.hub_files(recordings.load(S["rec"]),
+                                                                         recording_roots())[0]]
         if S.get("received_dir"):                                # a pushed report: the files sent with it
             try:
                 fs = obsreport.load(os.path.join(S["received_dir"], "received.json")).get("files") or []
@@ -1100,12 +1290,18 @@ def build_page():
         if probs:
             ui.notify("Not complete for IOTA Hub: " + "; ".join(probs), type="warning", multi_line=True, timeout=15000)
             return
-        files = psl_files()
+        files = await run.io_bound(psl_files)
+        left = recordings.hub_files(recordings.load(S["rec"]), recording_roots())[1] if S.get("rec") else []
+        ticks = []
         with ui.dialog() as dlg, ui.card().classes("w-[640px] max-w-full"):
             ui.label("Upload to IOTA Hub as a draft?").classes("font-semibold")
             ui.label(f"report: {stem}.json (Tangra JSON)").classes("text-sm")
             for slot, p in files:
-                ui.label(f"{slot}: {os.path.basename(p)}").classes("text-sm")
+                ticks.append(ui.checkbox(f"{recordings.PART_TEXT.get(slot, slot)}: {os.path.basename(p)} "
+                                         f"({size_text(os.path.getsize(p))})", value=True).props("dense").classes(
+                    "text-sm"))
+            for x in left:
+                ui.label("not uploaded: " + x).classes("text-xs text-amber-700")
             if not files and str(get_fields().get("outcome") or "").upper() == "POSITIVE":
                 ui.label("No light curve or log found beside the PyStarLight analysis: the Hub keeps the draft until "
                          "they are added (on its page).").classes("text-sm text-amber-700")
@@ -1115,6 +1311,7 @@ def build_page():
                 ui.button("Cancel", on_click=lambda: dlg.submit(False)).props("flat")
         if not await dlg:
             return
+        files = [x for x, c in zip(files, ticks) if c.value]
         tmp = tempfile.mkdtemp(prefix="pysyzygos-hub-")
         rp = os.path.join(tmp, stem + ".json")
         with open(rp, "w", encoding="utf-8") as fh:
@@ -1122,6 +1319,8 @@ def build_page():
         ui.notify("Uploading to IOTA Hub ...")
         try:
             obs = await run.io_bound(lambda: H.Hub().create_draft([("report", rp)] + files))
+            if S.get("rec") and obs.get("observation_id"):
+                recordings.note_hub(S["rec"], obs["observation_id"], "draft", [("report", rp)] + files)
         except Exception as ex:
             ui.notify(f"IOTA Hub: {ex}", type="negative", multi_line=True, timeout=15000)
             return
@@ -1129,6 +1328,7 @@ def build_page():
             import shutil
             shutil.rmtree(tmp, ignore_errors=True)
         save_state(**{"hub_last": dict(observation_id=obs.get("observation_id"), report=stem)})
+        show_files()
         show_hub(obs, "Draft created. The Hub runs its checks now: Refresh in a minute.")
 
     async def hub_submit(oid):
@@ -1143,6 +1343,9 @@ def build_page():
             return
         try:
             await run.io_bound(lambda: H.Hub().submit(oid))
+            if S.get("rec"):
+                recordings.note_hub(S["rec"], oid, "submitted")
+                show_files()
             show_hub(await run.io_bound(lambda: H.Hub().observation(oid)), "Submitted.")
         except Exception as ex:
             ui.notify(f"IOTA Hub: {ex}", type="negative", multi_line=True, timeout=15000)
@@ -1152,9 +1355,12 @@ def build_page():
         from pysyzygos import iotahub as H
         try:
             await run.io_bound(lambda: H.Hub().delete_draft(oid))
+            if S.get("rec"):
+                recordings.note_hub(S["rec"], oid, "deleted")
+                show_files()
+            ui.notify("Draft deleted")                         # before the box with the clicked button is cleared
             hub_box.clear()
             hub_box.set_visibility(False)
-            ui.notify("Draft deleted")
         except Exception as ex:
             ui.notify(f"IOTA Hub: {ex}", type="negative", multi_line=True)
 
@@ -1293,10 +1499,59 @@ def add_api(app, local=True):
     @app.get(API)
     def api_status():
         return dict(ok=True, app="PySyzygos observation GUI", version=__version__,
-                    inbox=len(obsreport.inbox(obsreport.DIR)), send=API + "analysis", report=API + "report")
+                    inbox=len(obsreport.inbox(obsreport.DIR)), send=API + "analysis", report=API + "report",
+                    reference=API + "reference")
+
+    def answer(path):
+        """What the sender is told: the entry, its matching favorites, what a report of it still lacks."""
+        from pysyzygos import tangra_report as TR
+        f, note, _ = obsreport.from_received(path)
+        entries = list_entries("favall") + [e for v, _ in sources() if v.startswith("list:") for e in list_entries(v)]
+        fav = obsreport.matching(f, entries)
+        e = recordings.load(path) if recordings.is_entry(path) else None
+        out = dict(ok=True, file=os.path.basename(path), asteroid=" ".join(
+            str(x) for x in (f.get("asteroid_number"), f.get("asteroid_name")) if x), date=f.get("date", ""),
+                   favorites=[x["key"] for x in fav])
+        if e:
+            out["msg"] = (f"received; its files stay in {e['root']}/{e['folder']}" if e.get("root") is not None else
+                          "received; its files are kept as copies (not in a recording folder of this computer)")
+        else:
+            out["msg"] = note
+        rep = recordings.part_path(e, "report") if e else None
+        if rep:
+            ff, _ = obsreport.apply_defaults(obsreport.from_favorite(fav[0], sites_dict()) if fav else
+                                             obsreport.blank(), load_state().get("report_defaults") or {})
+            done, _ = TR.complete(obsreport.load(rep), fav[0] if fav else None,
+                                  dict(aperture_cm=float(ff["aperture_cm"])) if ff.get("aperture_cm") not in ("", None)
+                                  else None, obsreport.tangra_settings(ff, load_state().get("report_defaults") or {}))
+            out["missing"] = TR.check(done)
+        return out
+
+    @app.post(API + "reference")
+    async def api_reference(request: Request):
+        """A recording by reference (docs/observation_interface.md 3a): JSON {event: absolute path of the event.json,
+        sha256: its hash}; only inside this computer's recording folders. ok false + code: send the files instead."""
+        from starlette.concurrency import run_in_threadpool
+        if local and not obsreport.api_key_ok(request.headers.get("authorization")):
+            return JSONResponse(dict(ok=False, msg=f"key missing or wrong: see {obsreport.api_file()}"),
+                                status_code=401)
+        try:
+            js = json.loads(await request.body())
+            path, sha = str(js["event"]), str(js["sha256"])
+        except (ValueError, KeyError, TypeError):
+            return JSONResponse(dict(ok=False, code="bad_request", msg="expected JSON with event and sha256"),
+                                status_code=400)
+        try:
+            e = await run_in_threadpool(recordings.add, path, obsreport.DIR, recording_roots(), sha)
+        except recordings.RefError as ex:
+            return JSONResponse(dict(ok=False, code=ex.code, msg=str(ex)), status_code=409)
+        except OSError as ex:
+            return JSONResponse(dict(ok=False, code="not_visible", msg=str(ex)), status_code=409)
+        return answer(e["path"])
 
     @app.post(API + "analysis")
     async def api_analysis(request: Request):
+        from starlette.concurrency import run_in_threadpool
         if local and not obsreport.api_key_ok(request.headers.get("authorization")):
             return JSONResponse(dict(ok=False, msg=f"key missing or wrong: see {obsreport.api_file()}"),
                                 status_code=401)
@@ -1305,22 +1560,18 @@ def add_api(app, local=True):
             return JSONResponse(dict(ok=False, msg="too large"), status_code=413)
         try:
             js = json.loads(body)
-            p = obsreport.store_analysis(js, obsreport.DIR)
+            p = await run_in_threadpool(recordings.receive_analysis, js, obsreport.DIR, recording_roots())
         except ValueError as ex:
             return JSONResponse(dict(ok=False, msg=str(ex)), status_code=400)
-        f, note, _ = obsreport.from_pystarlight(p)
-        entries = list_entries("favall") + [e for v, _ in sources() if v.startswith("list:") for e in list_entries(v)]
-        keys = [e["key"] for e in obsreport.matching(f, entries)]
-        return dict(ok=True, file=os.path.basename(p), asteroid=" ".join(
-            x for x in (f.get("asteroid_number"), f.get("asteroid_name")) if x), date=f.get("date", ""),
-                    favorites=keys, msg=note)
+        return answer(p)
 
     @app.post(API + "report")
     async def api_report(request: Request):
         """A Tangra JSON report (docs/observation_interface.md 2c) as multipart/form-data: part 'report' (the JSON),
-        'lightcurve' (.csv), 'log' (.txt), 'attachment' (any number). Stored in the inbox; the answer says which
-        favorites it belongs to and which required members are still missing after completing it from the first."""
-        from pysyzygos import tangra_report as TR
+        'lightcurve' (.csv), 'log' (.txt), 'aperture_record' (.lc, .pymovie), 'attachment' (any number). Entered as a
+        recording (recordings.receive); the answer says which favorites it belongs to and which required members are
+        still missing after completing it from the first."""
+        from starlette.concurrency import run_in_threadpool
         if local and not obsreport.api_key_ok(request.headers.get("authorization")):
             return JSONResponse(dict(ok=False, msg=f"key missing or wrong: see {obsreport.api_file()}"),
                                 status_code=401)
@@ -1341,22 +1592,10 @@ def add_api(app, local=True):
         if report is None:
             return JSONResponse(dict(ok=False, msg="no 'report' part"), status_code=400)
         try:
-            p = TR.store(report, files, obsreport.DIR)
+            e = await run_in_threadpool(recordings.receive, report, files, obsreport.DIR, recording_roots())
         except ValueError as ex:
             return JSONResponse(dict(ok=False, msg=str(ex)), status_code=400)
-        with open(os.path.join(p, "report.json"), encoding="utf-8") as fh:
-            js = json.load(fh)
-        f = TR.match_fields(js)
-        entries = list_entries("favall") + [e for v, _ in sources() if v.startswith("list:") for e in list_entries(v)]
-        fav = obsreport.matching(f, entries)
-        ff, _ = obsreport.apply_defaults(obsreport.from_favorite(fav[0], sites_dict()) if fav else obsreport.blank(),
-                                         load_state().get("report_defaults") or {})
-        done, _ = TR.complete(js, fav[0] if fav else None,
-                              dict(aperture_cm=float(ff["aperture_cm"])) if ff.get("aperture_cm") not in ("", None) else None,
-                              obsreport.tangra_settings(ff, load_state().get("report_defaults") or {}))
-        return dict(ok=True, file=os.path.basename(p), asteroid=" ".join(
-            x for x in (f.get("asteroid_number"), f.get("asteroid_name")) if x), date=f.get("date", ""),
-                    favorites=[e["key"] for e in fav], missing=TR.check(done))
+        return answer(e["path"])
 
 
 def main(argv=None):

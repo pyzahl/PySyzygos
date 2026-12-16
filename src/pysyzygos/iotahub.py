@@ -14,12 +14,59 @@ Facts checked 2026-11-29 with the user's key (GET only): events and observations
 others' station positions (report_site) are not.
 """
 from pysyzygos.version import __version__
-import base64, hashlib, json, os, tempfile, urllib.error, urllib.parse, urllib.request, uuid
+import base64, hashlib, io, json, os, tempfile, urllib.error, urllib.parse, urllib.request, uuid
 from pysyzygos import net, urls as U
 
 FILE = "iota_hub.json"
 API = "/public/v1"
 AGENT = f"PySyzygos/{__version__}"
+
+
+class _Parts:
+    """A request body of several parts read one after the other (bytes, or a file on disk by its path), so a 500 MB
+    aperture record is never in memory. len() = the whole size (Content-Length); read(n) as a file."""
+
+    def __init__(self, *parts):
+        self.parts = [p for p in parts if not isinstance(p, bytes) or p]
+        self.size = sum(len(p) if isinstance(p, bytes) else os.path.getsize(p) for p in self.parts)
+        self.todo, self.cur = list(self.parts), None
+
+    def __len__(self):
+        return self.size
+
+    def read(self, n=-1):
+        out = []
+        while n != 0:
+            if self.cur is None:
+                if not self.todo:
+                    break
+                p = self.todo.pop(0)
+                self.cur = io.BytesIO(p) if isinstance(p, bytes) else open(p, "rb")
+            b = self.cur.read(n)
+            if b:
+                out.append(b)
+                n = n - len(b) if n > 0 else n
+            if not b or n < 0:
+                self.cur.close()
+                self.cur = None
+        return b"".join(out)
+
+    def close(self):
+        if self.cur is not None:
+            self.cur.close()
+            self.cur = None
+
+
+def _sha256(path):
+    """The SHA-256 digest of a file, read in blocks.
+
+    path: str
+    Returns: bytes"""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for b in iter(lambda: fh.read(1 << 20), b""):
+            h.update(b)
+    return h.digest()
 
 
 class HubError(Exception):
@@ -166,40 +213,43 @@ class Hub:
     def create_draft(self, files, idem=None):
         """files: [(slot, path)] with slot report | lightcurve | log | vizier | aperture_record | attachment.
         Declares, uploads every file to its S3 URL and finalizes. Returns the observation (dict)."""
-        decl, paths = [], []
-        for slot, p in files:
-            with open(p, "rb") as fh:
-                data = fh.read()
-            decl.append(dict(slot=slot, filename=os.path.basename(p), size=len(data),
-                             sha256=base64.b64encode(hashlib.sha256(data).digest()).decode()))   # (base64, not hex)
-            paths.append((p, data))
+        decl = [dict(slot=slot, filename=os.path.basename(p), size=os.path.getsize(p),
+                     sha256=base64.b64encode(_sha256(p)).decode()) for slot, p in files]         # (base64, not hex)
         idem = idem or uuid.uuid4().hex     # per upload: the Hub answers a key used before (24 h) with its old answer,
         #                                     so the same files again would give a draft deleted meanwhile
         made = self._call("POST", "/observations/drafts", body=dict(files=decl, auto_submit_when_clean=False),
                           idem=idem)
         obs = made.get("observation") or {}
-        for up, (p, data) in zip(made.get("uploads") or [], paths):
-            self._s3_upload(up, os.path.basename(p), data)
+        for up, (_, p) in zip(made.get("uploads") or [], files):
+            self._s3_upload(up, os.path.basename(p), p)
         self._call("POST", f"/observations/{urllib.parse.quote(obs['observation_id'])}/finalize",
                    idem=idem + "-finalize")
         return self.observation(obs["observation_id"])
 
-    def _s3_upload(self, up, filename, data):
-        """POST multipart/form-data to the upload URL: every form field unchanged, the file last; never our key."""
+    def _s3_upload(self, up, filename, path):
+        """POST multipart/form-data to the upload URL: every form field unchanged, the file last; never our key.
+
+        up: dict, the Hub's upload target (upload_url, fields)
+        filename: str, as declared
+        path: str, the file (streamed)
+        Returns: None; raises HubError"""
         boundary = uuid.uuid4().hex
         parts = []
         for k, v in (up.get("fields") or {}).items():
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
-                     f"Content-Type: application/octet-stream\r\n\r\n".encode() + data + b"\r\n")
-        parts.append(f"--{boundary}--\r\n".encode())
-        req = urllib.request.Request(up["upload_url"], data=b"".join(parts), method="POST", headers={
-            "Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": AGENT})
+                     f"Content-Type: application/octet-stream\r\n\r\n".encode())
+        body = _Parts(b"".join(parts), path, f"\r\n--{boundary}--\r\n".encode())
+        req = urllib.request.Request(up["upload_url"], data=body, method="POST", headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": AGENT,
+            "Content-Length": str(len(body))})
         try:
             with self.open(req, timeout=max(self.timeout, 120)) as r:
                 r.read()
         except urllib.error.HTTPError as e:
             raise HubError(e.code, "upload_failed", f"{filename}: {e.read()[:200].decode('utf-8', 'replace')}")
+        finally:
+            body.close()
 
     def delete_draft(self, obs_id):
         return self._call("DELETE", f"/observations/{urllib.parse.quote(obs_id)}")

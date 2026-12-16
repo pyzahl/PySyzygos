@@ -46,17 +46,36 @@ the chord times. Its result, `<movie>.event.json`, is imported **directly**, wit
 
 1. **Sent by PyStarLight** (automatic): PyStarLight posts its Tangra JSON report with the light curve, log and plots
    (`POST /api/obs/v1/report`; older versions the analysis alone, `/analysis`) to the Observation Manager. The Tangra
-   JSON download and the IOTA Hub draft then use that report, light curve and log; what you change in the form wins. It appears in the Events tab under **Received from PyStarLight** and opens with the
+   JSON download and the IOTA Hub draft then use that report, light curve and log; what you change in the form wins. It
+   appears in the Events tab under **Recordings from PyStarLight** (next section) and opens with the
    matching favorite (same asteroid and night) and the analysis applied. On the same computer this sets itself up:
    the Observation Manager writes a connection file at every start, `observation_api.json` in your PySyzygos
    settings folder (Linux `~/.config/pysyzygos/`, macOS `~/Library/Application Support/PySyzygos/`, Windows
    `%APPDATA%\PySyzygos\`; readable by you only), with its address, the inbox and a key made at the first start.
    PyStarLight reads it; nothing to copy by hand. When the Observation Manager is not running, PyStarLight copies
    the analysis into its inbox folder instead, listed at the next start.
-2. **Found**: in the Report tab, **Find PyStarLight analysis** searches your PyStarLight and recording folders for
-   the `event.json` of that night and asteroid (links inside them are not followed: list a recordings drive's
+2. **Found**: in the Report tab, **Find PyStarLight analysis** searches your recording folders (System tab)
+   for the `event.json` of that night and asteroid (links inside them are not followed: name a recordings drive's
    folder itself).
 3. **Loaded by hand**: a `.event.json` file (upload in the Report tab).
+
+### Recordings: your movie folders stay the master
+
+The video, light curve, plots, Tangra `.lc` and all results stay in the movie's folder. PySyzygos only reads it and keeps
+a **reference**: the name of a **recording folder** plus the path below it, e.g. `video-archive/2026/20260312_Dommanget`.
+
+* **System > Recording folders**: give every place where your movies are a name, once per computer. Moved the whole
+  archive, another drive letter, another computer: change its path and keep its name; everything is found again.
+* **Copies of the small files** (report, analysis, light curve, log) are kept in `observations/recordings/`, so a report
+  opens and uploads while the drive is not connected. Plots, the `.lc` and the video are referenced only.
+* **One entry per recording**, however often it is sent. After a new analysis the former small files are kept as an
+  earlier version. The video is recognized by its content, so renaming or moving it does not make a new entry.
+* The Report tab lists the recording's files and where they are. **Locate…** points to a moved folder (checked by the
+  files' content; others that moved with it follow); **Find moved recordings** (System tab) searches for them. When
+  PyStarLight analysed the movie again, **Take over the new analysis** brings its values into the form.
+* Files sent from another computer are kept as copies, since its folders cannot be seen here.
+* **Take over the old inbox…** (System tab) turns what was received before 1.10.6 into recordings. The old folders are
+  moved to `observations/inbox/merged/`, nothing is deleted.
 
 Taken from the analysis file:
 
@@ -100,8 +119,8 @@ The exact keys, the connection file, the API and what the camera tool should sti
     beside its analysis takes precedence where it has values. IOTA Hub requires **Timing** and **Timing device**
     (form section Equipment): filled from the recording's time source or that file, else from your defaults; what
     you choose in the form counts.
-  * **IOTA Hub draft** uploads that report, with the light curve (`.csv`) and the log (`.txt`) found beside the
-    PyStarLight analysis, as a **draft** to IOTA Hub (it asks first). The Hub's checks and missing files are shown,
+  * **IOTA Hub draft** uploads that report, with the recording's light curve (`.csv`), log (`.txt`), aperture
+    record (Tangra `.lc`, if PyStarLight wrote one) and plots (untick what you do not want), as a **draft** to IOTA Hub (it asks first). The Hub's checks and missing files are shown,
     with **Refresh**, **Open on iota-hub.com**, **Submit to IOTA Hub** (asks again) and **Delete draft**.
   * **Check prediction** searches the event again at the report's station with today's orbit and shows one table:
     D, R, mid-time, duration and the distance from the center line, predicted against observed, the result, and the
@@ -198,11 +217,13 @@ Command line: `pysyzygos chords archive "135|2008-12-11T07:45:46"`, `pysyzygos c
 | What | Where |
 |---|---|
 | reports | `observations/<event>/<station>.json` and `..._IOTA-ES.txt` in the data folder (private, gitignored; `pysyzygos cleanup` never deletes them) |
-| analyses received | `observations/inbox/` |
+| recordings | `observations/recordings/<recording>/`: `recording.json` (the reference, hashes, versions, IOTA Hub drafts) and the small files' copies |
+| recording folders of this computer | `recording_folders.json` in the PySyzygos settings folder |
+| received before there were recordings, or while the Observation Manager was not running | `observations/inbox/` |
 | chords | `observations/chords/<event>/chords.json` (stations in the plane, fit, your choices) and `profile.svg` |
 | settings | `gui_observation_state.json` in the data folder |
 | connection for PyStarLight | `observation_api.json` in the PySyzygos settings folder (mode 600) |
-| code | `src/pysyzygos/gui_observation.py` (the app), `src/pysyzygos/obsreport.py` (fields, imports, report form, inbox; standard library only), `src/pysyzygos/chords.py` (chords, fit, plot), `tests/test_obsreport.py`, `tests/test_chords.py` |
+| code | `src/pysyzygos/gui_observation.py` (the app), `src/pysyzygos/obsreport.py` (fields, imports, report form, inbox; standard library only), `src/pysyzygos/recordings.py` (references, copies, moved folders), `src/pysyzygos/chords.py` (chords, fit, plot), `tests/test_obsreport.py`, `tests/test_recordings.py`, `tests/test_chords.py` |
 
 It only reads the favorites, the saved lists and the Occult archive; it never changes them, and it never writes into
 PyStarLight's folders.

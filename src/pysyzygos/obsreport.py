@@ -458,8 +458,20 @@ def from_tangra(js):
 def from_received(path):
     """(fields, note, origin) of an inbox entry (inbox()): a pushed report's folder or an analysis file.
 
-    path: str, <stamp>_<name>.report/ or <...>.event.json
+    path: str, a recording's entry (recordings.py), <stamp>_<name>.report/ or <...>.event.json
     Returns: as from_tangra / from_pystarlight"""
+    from pysyzygos import recordings
+    if recordings.is_entry(path):
+        e = recordings.load(path)
+        rep, ev = (recordings.part_path(e, p) for p in ("report", "event"))
+        f, note, origin = from_pystarlight(ev) if ev else ({}, "", {})
+        if rep:                                           # the report's values (they go to IOTA Hub); the analysis knows
+            g, n2, o2 = from_tangra(load(rep))            # more of the camera and the star's other names
+            for k in g:
+                if k not in ("camera", "star", "gaia_id") or k not in f:
+                    f[k], origin[k] = g[k], o2[k]
+            note = n2
+        return f, note, origin
     if os.path.isdir(path):
         return from_tangra(load(os.path.join(path, "report.json")))
     return from_pystarlight(path)
@@ -902,8 +914,23 @@ def store_analysis(js, folder=DIR):
 
 
 def inbox(folder=DIR):
-    """What PyStarLight sent, newest first: [dict(path, object, date, software, received)]: analyses (*.event.json)
-    and reports with their files (*.report/, tangra_report.store; also files, their number)."""
+    """What PyStarLight sent, newest first: the recordings (recordings.py), then what is still in the old inbox.
+
+    folder: str, the observations folder
+    Returns: list of dict(path, object, date, software, received[, recording (the entry)])"""
+    from pysyzygos import recordings
+    return [dict(path=e["path"], object=e.get("asteroid") or e.get("stem") or "", date=e.get("date") or "",
+                 software=e.get("software") or "", received=str(e.get("updated") or "")[:19].replace("T", " "),
+                 recording=e) for e in recordings.entries(folder)] + old_inbox(folder)
+
+
+def old_inbox(folder=DIR):
+    """What was received before there were recordings (observations/inbox/), newest first: analyses (*.event.json; also
+    dropped there by PyStarLight while the Observation Manager is not running) and reports with their files
+    (*.report/, tangra_report.store; also files, their number).
+
+    folder: str, the observations folder
+    Returns: list of dict(path, object, date, software, received[, files])"""
     out = []
     for p in glob.glob(os.path.join(glob.escape(inbox_dir(folder)), "*.event.json")):
         try:

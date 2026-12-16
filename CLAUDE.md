@@ -667,6 +667,17 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   per-site search: +-1 h, today's orbit, no limits, geoid for WGS84) + hit on the report's Gaia id + compare_report
   (circular shadow r_km of the search; path_sigma1_km across; implied distance r sqrt(1-(dur/central)^2), side
   unknown). check_event still has its own copy of the search call (could use search_at).
+- `pysyzygos/recordings.py` (2026-12-16, user: movie folders stay the master, no symlinks, relocatable, Win/macOS/Linux):
+  named recording folders per computer (`roots_file()` = home.config_dir()/recording_folders.json; GUI System tab
+  `folders_panel`, `recording_roots()` seeds it once from the old pystarlight_dirs), entries
+  observations/recordings/<key>/recording.json = root name + relative path ("/"), files with sha256 (video:
+  `fingerprint` = size + hash of the first MiB = the entry's id), copies of COPY_PARTS only (report, event,
+  lightcurve, log), versions/, hub (uploads). `add` (by event.json path; RefError codes), `receive` (pushed files:
+  `find_local` the same JSON content in the folders -> add, else copies, root None), `rescan` (new files while the
+  analysis is unchanged), `state`, `locate` / `find_moved` (neighbors follow), `hub_files`, `merge_inbox` (old inbox ->
+  entries, folders moved to inbox/merged). Only files inside the named folders (realpath): the API's key must not give
+  access to others. Never write into movie folders. API `/reference` (docs/observation_interface.md 3a); PyStarLight
+  does not use it yet (today's `/report` push becomes a reference by itself). tests/test_recordings.py.
 - `pysyzygos/tangra_report.py` + `pysyzygos/iotahub.py` (2026-11-30, user's request; plan in memory iota-hub-plan):
   the report as a Tangra JSON report v1 (spec URL_TANGRA_JSON_SPEC; contract docs/observation_interface.md 2c: the
   measuring program writes events/timing/generator, the Observation Manager `complete`s nulls from favorite/site/

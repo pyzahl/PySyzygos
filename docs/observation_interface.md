@@ -161,13 +161,42 @@ POST /api/obs/v1/analysis    body: the event.json (application/json, up to 20 MB
   `pysyzygos gui --new-token PyStarLight` (shown once). The program sends `Authorization: Bearer <token>`; that token
   can only use `/api/obs/v1/` (not the pages). See SERVER_MODE.md for HTTPS and access from outside.
 - **The report (section 2c):** `POST /api/obs/v1/report` as `multipart/form-data`: part
-  `report` = the Tangra JSON report (application/json), parts `lightcurve` (.csv), `log` (.txt) and any number of
-  `attachment` parts (plots). Same authorization as `analysis`. Answer as for `analysis`, plus `missing` (the
+  `report` = the Tangra JSON report (application/json), parts `lightcurve` (.csv), `log` (.txt), `aperture_record`
+  (Tangra .lc or PyMovie .pymovie) and any number of `attachment` parts (plots). Same authorization as `analysis`. Answer as for `analysis`, plus `missing` (the
   required `reportData` members still empty after completing from the favorite). Any program may send it; the
   existing `analysis` route stays for PyStarLight's event.json.
-- Stored in `observations/inbox/`; the Events tab lists them under "Received from PyStarLight" and opens the report
-  of the matching favorite (same asteroid and night) with the analysis applied. Dropping an `event.json` into that
-  folder by hand works as well.
+- Entered as a recording (`recordings.py`, `observations/recordings/`): when the same report lies in one of this
+  computer's recording folders, only a reference is kept (3a), else the files sent. The Events tab lists them under
+  "Recordings from PyStarLight" and opens the report
+  of the matching favorite (same asteroid and night) with the analysis applied. Dropping an `event.json` into
+  `observations/inbox/` by hand works as well.
+
+### 3a. By reference: the movie folder stays the master
+
+On the same computer nothing needs to be copied. The sender names its analysis, PySyzygos finds the other files
+beside it and keeps a relative reference:
+
+```
+POST /api/obs/v1/reference   {"event": "<absolute path of <stem>.event.json>", "sha256": "<hex digest of that file>"}
+     -> as for `report`: {"ok": true, "file": ..., "asteroid": ..., "favorites": [...], "missing": [...], "msg": ...}
+     409 {"ok": false, "code": ..., "msg": ...}    send the files (`/report`) instead, and show msg
+     404 / 405                                     an older PySyzygos without this route: the same
+```
+
+| `code` | Meaning |
+|---|---|
+| `not_visible` | no such file here: the sender runs on another computer |
+| `outside_folders` | in none of this computer's recording folders; the user can name one (Observation Manager, System tab) |
+| `changed` | a file of that name is here, with another content (another computer with the same path) |
+| `not_analysis` | not a readable `*.event.json` |
+
+- Send after all files are written. Expected beside `<stem>.event.json`: `<stem>.report.json`, `<stem>.csv`,
+  `<stem>.analysis-log.txt`, `<stem>.lc` (or `.pymovie`), `<stem>-summary-mag.png`, `-summary.png`, `-mag-hist.png`,
+  `-diffraction.png`, and the video named by event.json's `movie`. Files added later are found when the report is opened.
+- PySyzygos never writes into the movie folder. It accepts only files inside the named recording folders (links
+  resolved), as whoever holds the key could otherwise have any file uploaded.
+- The names and paths of the recording folders are in `recording_folders.json` beside the connection file:
+  `{"folders": [{"name": "video-archive", "path": "/media/usb/OTEVideo"}]}`; an entry stores name + relative path with `/`.
 
 ## 4. The report form
 

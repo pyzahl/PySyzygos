@@ -51,7 +51,7 @@ TELESCOPE_WORDS = {"1": "Refractor", "2": "Newtonian", "3": "SCT", "4": "Dobsoni
                    "7": "NoOpticalAid", "8": "Other"}
 TIME_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,7})?Z$")
 REPORT_SUFFIX = ".report"            # inbox folder per pushed report
-PART_EXT = {"lightcurve": (".csv",), "log": (".txt",), "attachment": None}
+PART_EXT = {"lightcurve": (".csv",), "log": (".txt",), "aperture_record": (".lc", ".pymovie"), "attachment": None}
 BLOCKED_EXT = {".exe", ".bat", ".cmd", ".sh", ".ps1", ".js", ".py", ".php", ".pl", ".rb", ".jar", ".msi", ".dll",
                ".so"}                 # as IOTA Hub refuses them
 
@@ -272,12 +272,13 @@ def _safe_name(name, default):
     return base or default
 
 
-def store(report_bytes, files=(), folder=None):
-    """Keep a pushed report and its files in observations/inbox/<stamp>_<name>.report/ (written to a temporary
-    folder, then renamed). files: [(part, filename, bytes)] with part lightcurve (.csv), log (.txt) or attachment.
-    Raises ValueError for a report that is not JSON / not a Tangra JSON report, a wrong extension or a blocked one.
-    Returns the folder."""
-    from pysyzygos import obsreport
+def check_push(report_bytes, files=()):
+    """The report of a push, checked with its files.
+
+    report_bytes: bytes or str, the Tangra JSON report
+    files: iterable of (part, filename, bytes), part lightcurve (.csv), log (.txt), aperture_record (.lc, .pymovie) or
+        attachment
+    Returns: dict, the report; raises ValueError (not JSON, not a Tangra JSON report, a wrong or blocked extension)"""
     try:
         js = json.loads(report_bytes.decode("utf-8-sig") if isinstance(report_bytes, bytes) else report_bytes)
     except (ValueError, UnicodeDecodeError) as ex:
@@ -287,7 +288,7 @@ def store(report_bytes, files=(), folder=None):
     seen = set()
     for part, fname, _ in files:
         if part not in PART_EXT:
-            raise ValueError(f"unknown part {part!r} (report, lightcurve, log, attachment)")
+            raise ValueError(f"unknown part {part!r} (report, lightcurve, log, aperture_record, attachment)")
         ext = os.path.splitext(str(fname))[1].lower()
         if ext in BLOCKED_EXT:
             raise ValueError(f"{fname}: this kind of file is not accepted")
@@ -296,6 +297,18 @@ def store(report_bytes, files=(), folder=None):
         if part != "attachment" and part in seen:
             raise ValueError(f"more than one {part}")
         seen.add(part)
+    return js
+
+
+def store(report_bytes, files=(), folder=None):
+    """Keep a pushed report and its files in observations/inbox/<stamp>_<name>.report/ (written to a temporary
+    folder, then renamed). Until 1.10.5; now recordings.receive, whose merge_inbox takes these folders over.
+
+    report_bytes, files: as check_push
+    folder: str or None, the observations folder
+    Returns: str, the folder; raises ValueError"""
+    from pysyzygos import obsreport
+    js = check_push(report_bytes, files)
     d = obsreport.inbox_dir(folder or obsreport.DIR)
     os.makedirs(d, exist_ok=True)
     rd = js["reportData"]
