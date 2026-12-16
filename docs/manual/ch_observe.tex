@@ -46,7 +46,8 @@ This chapter is the quick path from a recorded event to a submitted report. Thre
       \item observers, e-mail, station name;
       \item the nearest city and country code;
       \item datum, telescope type and description, focal length, reducer, mount;
-      \item camera, observing method, the usual conditions;
+      \item camera, observing method, \gui{Timing (IOTA Hub)} and \gui{Timing device (IOTA Hub)}, the usual
+        conditions;
       \item your \gui{IOTA region}.
     \end{itemize}
     Click \gui{Save defaults}. A report fills its empty fields from these, marked ``from your defaults''.
@@ -267,8 +268,9 @@ prediction in one table. Here an event without observed times: the station was o
     takes files only.
     \begin{enumerate}
       \item \gui{IOTA Hub draft} builds the Tangra JSON report from the form. A \file{<movie>.report.json} that
-        PyStarLight wrote beside its analysis takes precedence where it has values; the timing source and device
-        come from it. The report is completed from the favorite and your defaults.
+        PyStarLight wrote beside its analysis takes precedence where it has values. IOTA Hub requires a
+        timing source and device: they are filled from the recording or that file, else from your defaults, and
+        can be changed in the form (section \gui{Equipment}). The report is completed from the favorite and your defaults.
       \item It refuses while a required member is missing, and names it.
       \item It asks before uploading, then sends the report with the light curve and the log found beside the
         PyStarLight analysis, as a \emph{draft}. A draft is private and can be deleted.

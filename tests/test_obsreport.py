@@ -95,6 +95,7 @@ for src_text, code in (("GPS trigger pulse, GPS UTC", "a"), ("GPS trigger pulse,
         "INSTRUMENT-SHUTTER": "70000000", "TIMESTAMP-SOURCE": src_text}))
     json.dump(rv, open(os.path.join(d, "rv.event.json"), "w"))
     c, _, oc = R.from_pystarlight(os.path.join(d, "rv.event.json"))
+    assert (c["timing_source"], c["timing_device"]) == {"a": ("GpsTimeInserted", "GPS"), "b": ("Other", "Computer NTP")}[code]
     assert c["time_source"] == code and c["exp_time"] == 0.07 and oc["exp_time"] == "recording", (src_text, c)
     assert c["camera"] == "VEYE MV-MIPI-IMX178M, serial 1234; IMX178M", c
 os.remove(os.path.join(d, "rv.event.json"))
@@ -113,7 +114,15 @@ assert (c["observer1"], c["observer2"], c["more_obs"]) == ("A", "B", "C, D"), c
 assert (c["telescope"], c["focal_cm"], c["reducer"], c["method"], c["time_source"]) == ("3", 62.2, "0.4x", "a", "a")
 assert c["camera"] == "QHY174, 9, IMX174" and c["exp_time"] == 0.04 and c["pe_s"] == 0.0012, c
 assert all(oc[k] == "recording" for k in ("lat", "observer2", "camera", "exp_time", "pe_s"))
+assert (c["timing_source"], c["timing_device"], oc["timing_device"]) == ("GpsTimeInserted", "GPS", "recording"), c
 os.remove(os.path.join(d, "st.event.json"))
+# no time source in the recording: the report PyStarLight wrote beside the analysis
+assert "timing_source" not in g, g
+rp = pp.replace(".event.json", ".report.json")
+json.dump({"reportData": {"timing": {"source": "GpsOtherLinking", "device": "KIWI-OSD"}}}, open(rp, "w"))
+c, _, oc = R.from_pystarlight(pp)
+assert (c["timing_source"], c["timing_device"], oc["timing_source"]) == ("GpsOtherLinking", "KIWI-OSD", "analysis"), c
+os.remove(rp)
 # found by date and asteroid, not through a link (e.g. to the recordings on an external drive)
 other = os.path.join(tmp, "elsewhere")
 os.makedirs(other)

@@ -266,7 +266,7 @@ def archive_key_for(src, sel):
         return sel
     tid, utc = "", ""
     if src in ("reports", "inbox"):
-        f = (obsreport.load(sel).get("fields") or {}) if src == "reports" else obsreport.from_pystarlight(sel)[0]
+        f = (obsreport.load(sel).get("fields") or {}) if src == "reports" else obsreport.from_received(sel)[0]
         t = chords.report_time(f)
         tid, utc = str(f.get("asteroid_number") or "").strip(), t.strftime("%Y-%m-%dT%H:%M:%S") if t else ""
     else:
@@ -326,7 +326,7 @@ def status_lines():
          f"{st['events']} events until {st['events_until']}" if st else
          "not installed: System tab of the search GUI, Occult data, 'observations'"),
         ("PyStarLight analyses searched in", ", ".join(roots) or "no folder set (Report tab, PyStarLight folder)"),
-        ("Received from PyStarLight", f"{len(obsreport.inbox(obsreport.DIR))} analyses in "
+        ("Received from PyStarLight", f"{len(obsreport.inbox(obsreport.DIR))} analyses and reports in "
                                       f"{os.path.join(ROOT, obsreport.inbox_dir())} (API {API})"),
         ("Saved reports", f"{len(reports)} in {os.path.join(ROOT, obsreport.DIR)}"),
         ("Connection for PyStarLight", f"{obsreport.api_file()} (address, key, inbox; read by PyStarLight)"),
@@ -365,7 +365,7 @@ def defaults_panel():
                 lab = lab + (" \u25c6" if k in obsreport.TANGRA_PATH else "")
                 v = str(have.get(k) or "")
                 if kind == "choice":
-                    opts = {c: c for c in ch} if isinstance(ch, tuple) else {c: f"{c or '_'} {t}" for c, t in ch.items()}
+                    opts = {c: c for c in ch} if isinstance(ch, tuple) else {c: t if c == t else f"{c or '_'} {t}" for c, t in ch.items()}
                     opts = {"": "\u2014", **opts} if "" not in opts else opts
                     W[k] = ui.select(opts, label=lab, value=v if v in opts else "")
                 else:
@@ -600,7 +600,8 @@ def build_page():
             hub_box.set_visibility(False)
             check_box = ui.column().classes("w-full gap-0 border rounded p-2 bg-slate-50")
             check_box.set_visibility(False)
-            ui.label("\u25c6 goes into the Tangra JSON report (IOTA Hub); all fields go into the IOTA-ES form. Empty "
+            ui.label("\u25c6 goes into the Tangra JSON report (IOTA Hub); all fields but those marked "
+                     "(IOTA Hub) go into the IOTA-ES form. Empty "
                      "fields are filled from your defaults (System tab), marked 'from your defaults'.").classes(
                 "text-xs text-slate-500")
             for sec in obsreport.SECTIONS:
@@ -612,7 +613,7 @@ def build_page():
                             lab = lab + (" \u25c6" if key in obsreport.TANGRA_PATH else "")
                             if kind == "choice":
                                 opts = ({c: c for c in choices} if isinstance(choices, tuple) else
-                                        {c: f"{c or '_'} {t}" for c, t in choices.items()})
+                                        {c: t if c == t else f"{c or '_'} {t}" for c, t in choices.items()})
                                 W[key] = ui.select({"": "—", **opts} if "" not in opts else opts, label=lab,
                                                    value="")
                             elif kind == "area":
@@ -860,10 +861,11 @@ def build_page():
             ui.notify("Choose an event in the table first", type="warning")
             return
         src, S["imports"], S["report_path"], S["origin"], S["given"] = src_sel.value, [], None, {}, {}
-        S["psl_path"] = None
+        S["psl_path"] = S["received"] = S["received_dir"] = None
         psl = None
         if src == "inbox":
-            g, note, og = obsreport.from_pystarlight(S["sel"])
+            g, note, og = obsreport.from_received(S["sel"])
+            use_received(S["sel"])
             entries = list_entries("favall") + [e for v, _ in sources() if v.startswith("list:")
                                                 for e in list_entries(v)]
             hit = obsreport.matching(g, entries)
@@ -878,6 +880,8 @@ def build_page():
         elif src == "reports":
             r = obsreport.load(S["sel"])
             f, S["source"], S["report_path"] = r.get("fields") or {}, r.get("source") or {}, S["sel"]
+            if S["source"].get("kind") == "pystarlight inbox":
+                use_received(os.path.join(obsreport.inbox_dir(obsreport.DIR), str(S["source"].get("file") or "")))
         else:
             e = next((x for x in list_entries(src) if x["key"] == S["sel"]), None)
             if e is None:
@@ -890,7 +894,8 @@ def build_page():
                                           "dist_center_km", "path_width_km") if f.get(k) not in ("", None)}
         set_fields({**obsreport.blank(), **f}, origin=pred)
         if psl:
-            apply_import(*psl, kind="pystarlight", software=obsreport.software_of(S["sel"]))
+            apply_import(*psl, kind="pystarlight", software="" if S["received_dir"] else
+                         obsreport.software_of(S["sel"]))
         elif not S["report_path"]:
             fill_defaults()
         if S["report_path"]:
@@ -905,6 +910,15 @@ def build_page():
             (f" {f['predict_time']} UT" if f.get("predict_time") else "") + \
             (f" \u00b7 {f['station'] or f.get('observer1', '')}" if f.get("station") or f.get("observer1") else "")
         tabs.value = t_report
+
+    def use_received(path):
+        """Remember a pushed report (its folder in the inbox): the Tangra JSON report and the IOTA Hub draft take its
+        values and its light curve and log."""
+        if os.path.isdir(path) and path.endswith(".report"):
+            try:
+                S["received"], S["received_dir"] = obsreport.load(os.path.join(path, "report.json")), path
+            except (OSError, ValueError) as ex:
+                ui.notify(f"{os.path.basename(path)}: not readable ({ex})", type="warning")
 
     def fill_defaults():
         """Empty fields from the defaults (System tab), marked 'from your defaults'."""
@@ -946,6 +960,14 @@ def build_page():
         data = (await e.file.read()).decode("utf-8", errors="replace")
         name = getattr(e.file, "name", "the file")
         if kind == "psl":
+            try:
+                js = json.loads(data)
+            except ValueError:
+                js = None
+            if isinstance(js, dict) and isinstance(js.get("reportData"), dict):      # its .report.json
+                S["received"], S["received_dir"] = js, None
+                apply_import(*obsreport.from_tangra(js), kind="tangra")
+                return
             tmp = os.path.join(ROOT, obsreport.DIR, ".upload.event.json")
             os.makedirs(os.path.dirname(tmp), exist_ok=True)
             with open(tmp, "w", encoding="utf-8") as fh:
@@ -975,9 +997,14 @@ def build_page():
         sent beside its analysis wins where it has values), completed from the favorite and the defaults."""
         from pysyzygos import tangra_report as TR
         f = get_fields()
-        received = None
+        received = S.get("received")
+        if received:                                             # (another event's report loaded before: not used)
+            m = TR.match_fields(received)
+            if any(m[k] and str(f.get(k) or "").strip() and str(m[k]) != str(f[k]).strip()
+                   for k in ("asteroid_number", "date")):
+                received = None
         pp = S.get("psl_path")
-        if pp:
+        if pp and not received:
             rj = re.sub(r"\.event\.json$", ".report.json", pp)
             if rj != pp and os.path.isfile(rj):
                 try:
@@ -986,7 +1013,8 @@ def build_page():
                 except (OSError, ValueError):
                     received = None
         defaults = load_state().get("report_defaults") or {}
-        js = TR.from_fields(f, received=received)
+        js = TR.from_fields(f, received=received,
+                            edited=[k for k, o in S["origin"].items() if str(o).startswith("edited")])
         site = dict(aperture_cm=float(f["aperture_cm"])) if TR._num_or_none(f.get("aperture_cm")) else None
         js, _ = TR.complete(js, favorite_of_report(), site, obsreport.tangra_settings(f, defaults))
         res = {"POSITIVE": "POS", "NEGATIVE": "NEG"}.get(str(f.get("outcome") or "").upper(), "UNS")
@@ -1004,6 +1032,14 @@ def build_page():
 
     def psl_files():
         """[(slot, path)] of the light curve and the log beside the PyStarLight analysis (same movie name)."""
+        if S.get("received_dir"):                                # a pushed report: the files sent with it
+            try:
+                fs = obsreport.load(os.path.join(S["received_dir"], "received.json")).get("files") or []
+            except (OSError, ValueError):
+                fs = []
+            fs = [(x["part"], os.path.join(S["received_dir"], os.path.basename(x["name"]))) for x in fs
+                  if x.get("part") in ("lightcurve", "log")]
+            return [x for x in fs if os.path.isfile(x[1])]
         pp = S.get("psl_path")
         if not pp:
             return []

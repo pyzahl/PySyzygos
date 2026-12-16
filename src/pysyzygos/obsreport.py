@@ -38,6 +38,16 @@ TRANSPARENCY = {"": "unstated", "1": "Clear", "2": "Fog", "3": "Thin cloud (< 2 
                 "7": "By averted vision"}
 STABILITY = {"": "unstated", "1": "Steady", "2": "Slight flickering", "3": "Strong flickering"}
 
+# The Tangra JSON report's timing members (IOTA Hub: "Timing" and "Timing device", both required): the spec's closed
+# lists (tangra_report.CLOSED), which do not match the IOTA-ES form's time sources, so fields of their own.
+TIMING_SOURCE = {"": "unstated", "GpsTimeInserted": "GPS time inserted in the recording",
+                 "GpsOtherLinking": "GPS, linked in another way", "VideoAudioTimeSignal": "Time signal on the video's audio",
+                 "TapeRecorderTimeSignal": "Tape recorder with time signal", "EyeEarTimeSignal": "Eye and ear, time signal",
+                 "Stopwatch": "Stopwatch", "RadioBroadcast": "Radio broadcast", "Other": "Other"}
+TIMING_DEVICE = {"": "unstated", **{d: d for d in (
+    "GPS", "IOTA-VTI", "KIWI-OSD", "GPS-ABC", "ADVS", "Computer NTP", "Cellphone", "WWV Radio Time", "Beeperbox",
+    "Stopwatch", "Other - Specify in Comments")}}
+
 # (key, label, section, kind, choices): kinds text / num / choice / area; the order is the form's
 FIELDS = [
     ("outcome", "Result", "Event", "choice", OUTCOMES),
@@ -71,6 +81,8 @@ FIELDS = [
     ("mount", "Mount", "Equipment", "text", None),
     ("method", "Observing method", "Equipment", "choice", METHOD),
     ("time_source", "Time source", "Equipment", "choice", TIME_SOURCE),
+    ("timing_source", "Timing (IOTA Hub)", "Equipment", "choice", TIMING_SOURCE),
+    ("timing_device", "Timing device (IOTA Hub)", "Equipment", "choice", TIMING_DEVICE),
     ("camera", "Camera", "Equipment", "text", None),
     ("start_obs", "Start of recording (UT)", "Observation", "text", None),
     ("end_obs", "End of recording (UT)", "Observation", "text", None),
@@ -121,6 +133,7 @@ TANGRA_PATH = {
     "country": "reportData.site.location", "lat": "reportData.site.latitude", "lon": "reportData.site.longitude",
     "alt_m": "reportData.site.altitudeMetres", "datum": "reportData.site.datum", "telescope": "reportData.telescope.type",
     "aperture_cm": "reportData.telescope.apertureCm", "method": "reportData.timing.method",
+    "timing_source": "reportData.timing.source", "timing_device": "reportData.timing.device",
     "camera": "optionalData.equipment.camera", "start_obs": "optionalData.recording.startUtc",
     "end_obs": "optionalData.recording.endUtc", "d_time": "reportData.events[].d.timeUtc",
     "d_acc": "reportData.events[].d.errorSeconds", "r_time": "reportData.events[].r.timeUtc",
@@ -131,7 +144,7 @@ TANGRA_PATH = {
 # prediction gives. Filled only where a report's field is still empty, marked as "your defaults".
 DEFAULT_KEYS = ("observer1", "observer2", "more_obs", "email", "address", "station", "nearest_city", "country",
                 "datum", "telescope", "telescope_text", "aperture_cm", "focal_cm", "reducer", "mount", "method",
-                "time_source", "camera", "exp_time", "pe_s", "transparency", "stability")
+                "time_source", "timing_source", "timing_device", "camera", "exp_time", "pe_s", "transparency", "stability")
 REGIONS = ("Australasia", "Europe", "NorthAmerica", "Other")     # the Tangra JSON's submission.region (no form field)
 
 
@@ -349,6 +362,109 @@ def _code_of(table, words, v):
         next((c for c, t in table.items() if c and t.lower() == low), "")
 
 
+def timing_words(time_source, recorder=""):
+    """The Tangra JSON report's timing source and device of a recording's time source, as PyStarLight writes them
+    (its json_report.timing_source): GPS -> the time inserted by the camera, NTP -> the computer's clock.
+
+    time_source: str, a TIME_SOURCE code ('a' GPS, 'b' NTP; others are not decided here)
+    recorder: str, the recorder's name ('ADVS' is a device of its own in the spec)
+    Returns: (source str, device str), ('', '') if not known"""
+    if time_source == "a":
+        return "GpsTimeInserted", "ADVS" if "ADVS" in str(recorder).upper() else "GPS"
+    return ("Other", "Computer NTP") if time_source == "b" else ("", "")
+
+
+def from_tangra(js):
+    """(fields, note, origin) from a Tangra JSON report (PyStarLight's <movie>.report.json, pushed or uploaded): the
+    site, observers, telescope, camera and timing (origin 'recording'; a time source PyStarLight only assumed:
+    'analysis'), the star, the result and the events (origin 'analysis'). Only the fields it has.
+
+    js: dict, the report
+    Returns: (fields dict, note str, origin dict {field: 'recording' | 'analysis'})"""
+    from pysyzygos import tangra_report as TR
+    rd, od = (js or {}).get("reportData") or {}, (js or {}).get("optionalData") or {}
+    f, origin = {}, {}
+
+    def put(key, value, where="recording"):
+        if value not in (None, ""):
+            f[key], origin[key] = value, where
+    code = lambda table, word: next((c for c, w in table.items() if w == word), "") if word else None
+    put("outcome", str(rd.get("result") or "").upper(), "analysis")
+    num = TR.get(rd, "asteroid.number")
+    put("asteroid_number", "" if num is None else str(num))
+    put("asteroid_name", TR.get(rd, "asteroid.name"))
+    cat, n = TR.get(rd, "star.catalogue"), TR.get(rd, "star.number")
+    if n:
+        put("star", f"{cat or ''} {n}".strip(), "analysis")
+        if cat == "Gaia DR3":
+            put("gaia_id", str(n), "analysis")
+    put("date", TR.match_fields(js)["date"])
+    put("predict_time", _hms(TR.get(rd, "event.predictedTimeAtSiteUtc"), 1), "prediction")
+    names = [str(o) for o in TR.get(rd, "observers.names") or [] if str(o or "").strip()]
+    for key, v in (("observer1", names[:1]), ("observer2", names[1:2]), ("more_obs", names[2:])):
+        put(key, ", ".join(v))
+    city, _, country = str(TR.get(rd, "site.location") or "").rpartition(",")
+    put("nearest_city", (city or country).strip())
+    put("country", country.strip() if city else "")
+    for key, m, nd in (("lat", "latitude", 6), ("lon", "longitude", 6), ("alt_m", "altitudeMetres", 1)):
+        put(key, _num(TR.get(rd, "site." + m), nd))
+    d = TR.get(rd, "site.datum")
+    if d:
+        f["datum"], origin["datum"] = code(TR.DATUM_WORDS, d), "recording"          # ('' = WGS84)
+    put("aperture_cm", _num(TR.get(rd, "telescope.apertureCm")))
+    put("telescope", code(TR.TELESCOPE_WORDS, TR.get(rd, "telescope.type")))
+    put("method", "a" if TR.get(rd, "timing.method") == "VideoFrameAnalysis" else "")
+    where = "analysis" if "assumed" in str(TR.get(od, "pyStarLight.timeSource") or "") else "recording"
+    src, dev = TR.get(rd, "timing.source"), TR.get(rd, "timing.device")
+    put("timing_source", src, where)
+    put("timing_device", dev, where)
+    put("time_source", "a" if str(src or "").startswith("Gps") else "b" if dev == "Computer NTP" else "", where)
+    put("exp_time", _num(TR.get(od, "timing.exposureSeconds")))
+    put("camera", TR.get(od, "equipment.cameraModelForDelays") or TR.get(od, "equipment.camera"))
+    put("station", TR.get(od, "submission.station"))
+    put("start_obs", _hms(TR.get(od, "recording.startUtc"), 3))
+    put("end_obs", _hms(TR.get(od, "recording.endUtc"), 3))
+    put("transparency", code(TR.TRANSPARENCY_WORDS, TR.get(rd, "conditions.transparency")))
+    put("stability", code(TR.STABILITY_WORDS, TR.get(rd, "conditions.stability")))
+    put("comments", rd.get("comments"))
+    events = [e for e in rd.get("events") or [] if isinstance(e, dict)]
+    extra = []
+    for k, e in enumerate(events):
+        for side in ("d", "r"):
+            tm, err = _hms(TR.get(e, side + ".timeUtc"), 3), _num(TR.get(e, side + ".errorSeconds"))
+            if not tm:
+                continue
+            c = side if e.get("secondStar") else side.upper()
+            if k:
+                extra.append(f"{c} {tm} {err}".strip())
+            else:
+                put(side + "_code", c, "analysis")
+                put(side + "_time", tm, "analysis")
+                put(side + "_acc", err, "analysis")
+    if events:
+        put("snr", _num(events[0].get("snr")), "analysis")
+        a, b = (_parse_utc(TR.get(events[0], s + ".timeUtc")) for s in ("d", "r"))
+        if a and b:
+            put("duration", round((b - a).total_seconds(), 3), "analysis")
+    put("extra_events", "\n".join(extra), "analysis")
+    g = od.get("generator") or {}
+    soft = " ".join(str(g.get(k) or "") for k in ("application", "version")).strip()
+    note = f"Tangra JSON report ({soft or 'unknown program'})" + ("" if events else "; no D/R event in it")
+    if where == "analysis":
+        note += "; time source: " + str(TR.get(od, "pyStarLight.timeSource"))
+    return f, note, origin
+
+
+def from_received(path):
+    """(fields, note, origin) of an inbox entry (inbox()): a pushed report's folder or an analysis file.
+
+    path: str, <stamp>_<name>.report/ or <...>.event.json
+    Returns: as from_tangra / from_pystarlight"""
+    if os.path.isdir(path):
+        return from_tangra(load(os.path.join(path, "report.json")))
+    return from_pystarlight(path)
+
+
 def from_pystarlight(path):
     """(fields, note, origin) from a PyStarLight analysis (<movie>.event.json of its viewer): the recording's
     metadata (site from the GPS, camera and sensor, telescope, observers, start/end; origin 'recording'), and from the
@@ -403,6 +519,18 @@ def from_pystarlight(path):
     for k, key, nd in (("LATITUDE", "lat", 6), ("LONGITUDE", "lon", 6), ("ALTITUDE", "alt_m", 1)):
         put(key, _num(meta.get(k), nd), "recording")
     _from_station(rec.get("station") or {}, put)
+    if origin.get("time_source") == "recording":
+        for key, v in zip(("timing_source", "timing_device"),
+                          timing_words(f["time_source"], (rec.get("station") or {}).get("recorder") or "")):
+            put(key, v, "recording")
+    if "timing_source" not in f or "timing_device" not in f:           # the report PyStarLight wrote beside it
+        try:
+            with open(re.sub(r"\.event\.json$", "", path) + ".report.json", encoding="utf-8") as fh:
+                for key, v in from_tangra(json.load(fh))[0].items():
+                    if key not in f:
+                        put(key, v, "analysis")
+        except (OSError, ValueError, AttributeError):
+            pass
     events, trans = fit.get("events") or [], fit.get("transitions") or []
     note = f"PyStarLight analysis {os.path.basename(path)} ({js.get('software', '?')}, {js.get('created_utc', '?')})"
     if events:
@@ -774,7 +902,8 @@ def store_analysis(js, folder=DIR):
 
 
 def inbox(folder=DIR):
-    """Analyses in the inbox, newest first: [dict(path, object, date, software, received)]."""
+    """What PyStarLight sent, newest first: [dict(path, object, date, software, received)]: analyses (*.event.json)
+    and reports with their files (*.report/, tangra_report.store; also files, their number)."""
     out = []
     for p in glob.glob(os.path.join(glob.escape(inbox_dir(folder)), "*.event.json")):
         try:
@@ -785,6 +914,9 @@ def inbox(folder=DIR):
                                                                              or ""),
                         software=str(js.get("software") or ""),
                         received=datetime.fromtimestamp(os.path.getmtime(p), timezone.utc).strftime("%Y-%m-%d %H:%M")))
+    from pysyzygos import tangra_report as TR                         # the reports pushed with their files
+    out += [dict(path=r["path"], object=r["asteroid"], date=r["date"], software=r["generator"],
+                 received=r["received"][:19].replace("T", " "), files=len(r["files"])) for r in TR.reports(folder)]
     return sorted(out, key=lambda x: x["received"], reverse=True)
 
 

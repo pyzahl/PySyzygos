@@ -375,11 +375,10 @@ def _star_parts(star, gaia_id):
     return ("Gaia DR3", g) if g else ("", s)
 
 
-def from_fields(f, received=None, generator=None):
+def from_fields(f, received=None, generator=None, edited=()):
     """A Tangra JSON report from the Observation Manager's report form (obsreport fields). received: a Tangra JSON
     report the measuring program sent (its values win: they come from the recording and the analysis; the form only
-    adds what it lacks). The timing source and device are left to the measuring program (the IOTA-ES form's time
-    source list does not match the spec's); without a received report they are missing (check names them)."""
+    adds what it lacks), except for the fields the observer changed by hand (edited: their keys): the form's value."""
     from pysyzygos import obsreport
     day = str(f.get("date") or "")[:10]
 
@@ -405,7 +404,7 @@ def from_fields(f, received=None, generator=None):
               telescope=dict(apertureCm=_num_or_none(f.get("aperture_cm")),
                              type=TELESCOPE_WORDS.get(str(f.get("telescope") or ""))),
               timing=dict(method="VideoFrameAnalysis" if str(f.get("method") or "") in VIDEO_METHODS else None,
-                          source=None, device=None),
+                          source=f.get("timing_source") or None, device=f.get("timing_device") or None),
               conditions=dict(stability=STABILITY_WORDS.get(str(f.get("stability") or "")),
                               transparency=TRANSPARENCY_WORDS.get(str(f.get("transparency") or ""))),
               comments=str(f.get("comments") or ""), events=[])
@@ -435,7 +434,18 @@ def from_fields(f, received=None, generator=None):
                 elif not _empty(v) or isinstance(v, bool) or v == 0:
                     dst[k] = v
         js = json.loads(json.dumps(js))
+        form = json.loads(json.dumps(js))
         merge(js, json.loads(json.dumps(received)))
+        for k in edited:
+            m = re.match(r"(reportData\.events)\[\]\.(.+)|([\w.]+)", obsreport.TANGRA_PATH.get(k, ""))
+            if m and m.group(1):                                   # the main event's D, R or SNR
+                a, b = form["reportData"]["events"], js["reportData"]["events"]
+                if a and b:
+                    put(b[0], m.group(2), get(a[0], m.group(2)))
+            elif m:
+                put(js, m.group(3), get(form, m.group(3)))
+        if "outcome" in edited and outcome != "POSITIVE":
+            js["reportData"]["events"] = []
     js = _prune(js)
     js.setdefault("reportData", {}).setdefault("asteroid", {}).setdefault("number", None)   # null = unnumbered
     return js

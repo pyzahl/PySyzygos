@@ -117,7 +117,7 @@ Who fills what:
 |---|---|---|
 | `reportData.events[]` | the analysis (PyStarLight) | `d`/`r` `timeUtc` final, all delays and corrections applied, the middle of the error interval; `errorSeconds` = **1 sigma** (68 %), at least 0.001; `snr`; `secondStar`; one entry per event (second star, satellite) |
 | `reportData.result` | the analysis | `Positive`, or `Negative` with `events: []` |
-| `reportData.timing.method/source/device` | the analysis, **from the video file's metadata** (any timing camera, ours included) | closed lists as in the spec; `method` is `VideoFrameAnalysis` |
+| `reportData.timing.method/source/device` | the analysis, **from the video file's metadata** (any timing camera, ours included) | closed lists as in the spec; `method` is `VideoFrameAnalysis`; shown in the report form (`timing_source`, `timing_device`), a choice there counts |
 | `optionalData.timing`, `equipment.camera`, `equipment.cameraModelForDelays`, `recording`, `lightCurve` | the analysis, from the video metadata and the fit | `videoSystem` `Digital` for digital cameras; `videoFileFormat` the extension (SER, FITS, RAVF, ...) |
 | `optionalData.generator` | the analysis | `application` "PyStarLight", `version`, `addin` optional |
 | `reportData.asteroid`, `star`, `event.date`, `event.predictedTimeAtSiteUtc` | the analysis if it knows them (from the recording's target metadata), else the Observation Manager from the matching favorite | predicted time at the SITE, not geocentric |

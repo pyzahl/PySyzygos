@@ -14,7 +14,7 @@ Facts checked 2026-11-29 with the user's key (GET only): events and observations
 others' station positions (report_site) are not.
 """
 from pysyzygos.version import __version__
-import hashlib, json, os, tempfile, urllib.error, urllib.parse, urllib.request, uuid
+import base64, hashlib, json, os, tempfile, urllib.error, urllib.parse, urllib.request, uuid
 from pysyzygos import net, urls as U
 
 FILE = "iota_hub.json"
@@ -23,11 +23,25 @@ AGENT = f"PySyzygos/{__version__}"
 
 
 class HubError(Exception):
-    """An API error: status, code (the Hub's error code), message, hint."""
+    """An API error: status, code (the Hub's error code), message, hint, details (dict: the fields it names)."""
 
-    def __init__(self, status, code="", message="", hint=""):
-        super().__init__(f"IOTA Hub {status} {code}: {message}" + (f" ({hint})" if hint else ""))
-        self.status, self.code, self.message, self.hint = status, code, message, hint
+    def __init__(self, status, code="", message="", hint="", details=None):
+        what = detail_text(details)
+        super().__init__(f"IOTA Hub {status} {code}: {message}" + (f": {what}" if what else f" ({hint})" if hint else ""))
+        self.status, self.code, self.message, self.hint, self.details = status, code, message, hint, details or {}
+
+
+def detail_text(details):
+    """The details of an API error as text: each schema error as 'field: what is wrong', other members as 'key value'.
+
+    details: dict or None, the error answer's details
+    Returns: str ('' without any)"""
+    if not isinstance(details, dict):
+        return ""
+    out = [f"{'.'.join(str(x) for x in e.get('loc') or [])}: {e.get('msg') or e.get('type') or '?'}"
+           if isinstance(e, dict) else str(e) for e in details.get("errors") or []]
+    out += [f"{k} {v}" for k, v in details.items() if k != "errors" and v not in (None, "", [], {})]
+    return "; ".join(out)[:800]
 
 
 def key_file():
@@ -113,7 +127,7 @@ class Hub:
             if e.code == 429:
                 err.setdefault("hint", f"retry after {e.headers.get('Retry-After', '?')} s")
             raise HubError(e.code, err.get("code", ""), err.get("message", raw[:200].decode("utf-8", "replace")),
-                           err.get("hint", ""))
+                           err.get("hint", ""), err.get("details"))
         return json.loads(raw) if raw.strip() else None
 
     # ---------------------------------------------------------------- read (permission: read)
@@ -157,9 +171,10 @@ class Hub:
             with open(p, "rb") as fh:
                 data = fh.read()
             decl.append(dict(slot=slot, filename=os.path.basename(p), size=len(data),
-                             sha256=hashlib.sha256(data).hexdigest()))
+                             sha256=base64.b64encode(hashlib.sha256(data).digest()).decode()))   # (base64, not hex)
             paths.append((p, data))
-        idem = idem or hashlib.sha256(b"".join(hashlib.sha256(d).digest() for _, d in paths)).hexdigest()[:40]
+        idem = idem or uuid.uuid4().hex     # per upload: the Hub answers a key used before (24 h) with its old answer,
+        #                                     so the same files again would give a draft deleted meanwhile
         made = self._call("POST", "/observations/drafts", body=dict(files=decl, auto_submit_when_clean=False),
                           idem=idem)
         obs = made.get("observation") or {}

@@ -145,4 +145,27 @@ assert TR.check(both) == [] and both["reportData"]["events"] == sent["reportData
 assert both["optionalData"]["generator"]["application"] == "PyStarLight"
 neg = TR.from_fields(dict(form, outcome="NEGATIVE"), received={"reportData": {"timing": sent["reportData"]["timing"]}})
 assert neg["reportData"]["events"] == [] and TR.check(neg) == [], TR.check(neg)
+# the form's timing source and device (IOTA Hub requires both): its own choice counts, lists as the spec's
+own = dict(form, timing_source="GpsTimeInserted", timing_device="IOTA-VTI")
+assert TR.check(TR.from_fields(own)) == []
+assert TR.from_fields(own, received=sent)["reportData"]["timing"] == sent["reportData"]["timing"]    # not edited
+assert TR.from_fields(own, received=sent, edited=["timing_source", "timing_device"])["reportData"]["timing"] == dict(
+    method="VideoFrameAnalysis", source="GpsTimeInserted", device="IOTA-VTI")
+assert set(O.TIMING_SOURCE) - {""} == set(TR.CLOSED["timing.source"])
+assert set(O.TIMING_DEVICE) - {""} == set(TR.CLOSED["timing.device"])
+ed = TR.from_fields(dict(own, d_time="23:59:59.700", comments="mine"), received=sent, edited=["d_time", "comments"])
+assert ed["reportData"]["events"][0]["d"] == dict(timeUtc="2026-11-29T23:59:59.700Z", errorSeconds=0.02), ed
+assert ed["reportData"]["events"][0]["snr"] == 10.0 and ed["reportData"]["comments"] == "mine"
+assert O.from_tangra({"reportData": {}})[0] == {}
+# a pushed report: form -> report -> the same form fields; listed in the inbox with the analyses and read from there
+g, note, og = O.from_tangra(dict(TR.from_fields(own)))
+for k in ("asteroid_number", "asteroid_name", "date", "observer1", "nearest_city", "country", "telescope", "method",
+          "timing_source", "timing_device", "d_time", "r_time", "transparency", "stability", "camera", "outcome"):
+    assert g[k] == own[k], (k, g.get(k), own[k])
+assert float(g["lat"]) == 41.5 and float(g["lon"]) == -73.25 and g["duration"] == 0.8 and g["datum"] == "", g
+assert og["d_time"] == "analysis" and og["lat"] == og["camera"] == "recording" and g["star"] == "UCAC4 339-098595"
+d2 = tempfile.mkdtemp()
+p2 = TR.store(json.dumps(TR.from_fields(own)).encode(), [("log", "a_log.txt", b"log")], d2)
+assert [(x["path"], x["object"], x["files"]) for x in O.inbox(d2)] == [(p2, "43169 1999 XE167", 1)], O.inbox(d2)
+assert O.from_received(p2)[0]["d_time"] == "23:59:59.600"
 print("test_tangra_report: from the form ok")

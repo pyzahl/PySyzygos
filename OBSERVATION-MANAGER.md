@@ -44,8 +44,9 @@ predicted times at your site and the prediction details.
 PyStarLight's viewer (`pystarlight-view`) analyses the video: it extracts the light curve, fits the steps and computes
 the chord times. Its result, `<movie>.event.json`, is imported **directly**, with no retyping, in three ways:
 
-1. **Sent by PyStarLight** (automatic): PyStarLight posts the analysis to the Observation Manager
-   (`POST /api/obs/v1/analysis`). It appears in the Events tab under **Received from PyStarLight** and opens with the
+1. **Sent by PyStarLight** (automatic): PyStarLight posts its Tangra JSON report with the light curve, log and plots
+   (`POST /api/obs/v1/report`; older versions the analysis alone, `/analysis`) to the Observation Manager. The Tangra
+   JSON download and the IOTA Hub draft then use that report, light curve and log; what you change in the form wins. It appears in the Events tab under **Received from PyStarLight** and opens with the
    matching favorite (same asteroid and night) and the analysis applied. On the same computer this sets itself up:
    the Observation Manager writes a connection file at every start, `observation_api.json` in your PySyzygos
    settings folder (Linux `~/.config/pysyzygos/`, macOS `~/Library/Application Support/PySyzygos/`, Windows
@@ -61,7 +62,7 @@ Taken from the analysis file:
 
 | From | Report fields |
 |---|---|
-| the recording's metadata (any format: RAVF, ADV, SER with its sidecar; or PyStarLight's common `recording.station` block) | latitude, longitude, altitude (GPS), datum, station, observers, telescope and type, aperture, focal length, focal reducer, mount, camera with serial and sensor, observing method, time source, exposure, camera delay, start and end of the recording |
+| the recording's metadata (any format: RAVF, ADV, SER with its sidecar; or PyStarLight's common `recording.station` block) | latitude, longitude, altitude (GPS), datum, station, observers, telescope and type, aperture, focal length, focal reducer, mount, camera with serial and sensor, observing method, time source (and from it the IOTA Hub timing source and device), exposure, camera delay, start and end of the recording |
 | the analysis (step fit) | result, D and R times with their 1-sigma accuracy, duration, signal/noise, the star (UCAC4, Gaia DR3), further dips ("More events": set their codes by hand) |
 
 The exact keys, the connection file, the API and what the camera tool should still provide:
@@ -96,7 +97,9 @@ The exact keys, the connection file, the API and what the camera tool should sti
   * **Tangra JSON (.json)** downloads the report as a Tangra JSON report, format version 1
     ([specification](http://www.hristopavlov.net/json-report-format.html), the file IOTA Hub reads), completed from
     the favorite and your defaults; what is still missing is shown. A `<movie>.report.json` that PyStarLight wrote
-    beside its analysis takes precedence where it has values (timing source and device come from it).
+    beside its analysis takes precedence where it has values. IOTA Hub requires **Timing** and **Timing device**
+    (form section Equipment): filled from the recording's time source or that file, else from your defaults; what
+    you choose in the form counts.
   * **IOTA Hub draft** uploads that report, with the light curve (`.csv`) and the log (`.txt`) found beside the
     PyStarLight analysis, as a **draft** to IOTA Hub (it asks first). The Hub's checks and missing files are shown,
     with **Refresh**, **Open on iota-hub.com**, **Submit to IOTA Hub** (asks again) and **Delete draft**.
@@ -104,7 +107,7 @@ The exact keys, the connection file, the API and what the camera tool should sti
     D, R, mid-time, duration and the distance from the center line, predicted against observed, the result, and the
     favorite's prediction; empty prediction fields of the form are filled from it.
 * **System**: **Report defaults** (observers, e-mail, station, nearest city and country, datum, telescope, camera,
-  method, conditions, IOTA region: filled into empty report fields) and **IOTA Hub** (your API key: masked, Save,
+  method, timing source and device, conditions, IOTA region: filled into empty report fields) and **IOTA Hub** (your API key: masked, Save,
   Remove, Test).
 
 ## Where every value came from

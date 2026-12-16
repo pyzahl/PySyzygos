@@ -675,8 +675,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   received.json, files), `reports()`. gui_observation `POST /api/obs/v1/report` (multipart report/lightcurve/log/
   attachment; answer favorites + missing). iotahub: key in home.config_dir()/iota_hub.json (save_key mode 600,
   masked), Hub(): pages/events/observations/check, create_draft (declare -> S3 form POST without the key ->
-  finalize, Idempotency-Key), submit (user's click only), delete_draft, report_files. Not yet: GUI (System-tab key,
-  Hub view, Report tab completion + upload of the COMPLETED report with Hub file names), live endpoint test.
+  finalize, Idempotency-Key), submit (user's click only), delete_draft, report_files. Received reports in the GUI (2026-12-15: they were
+  stored but never listed): `obsreport.inbox` lists *.event.json and *.report/, `from_received` -> `from_tangra` fills the
+  form, S["received"/"received_dir"] feed tangra_now and psl_files; `from_fields(received=, edited=)`: received wins
+  except fields edited by hand. Form fields timing_source / timing_device = reportData.timing.source / .device (IOTA
+  Hub requires both). Upload and submit: Report tab (hub_draft, hub_submit).
   tests/test_tangra_report.py, test_iotahub.py (stand-in server).
 - `pysyzygos/nima.py` (2026-11-06, user's request after a NIMA vs JPL check of our TNO targets: 2007 JJ43 56 mas
   apart, Achlys 103 mas, Quaoar 2.7): Lucky Star's NIMA ephemerides. `index` (URL_NIMA_INDEX page's `var Mtable`:

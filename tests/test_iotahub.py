@@ -2,7 +2,7 @@
 draft -> S3 form upload without the key -> finalize, errors with code/message/hint); the key file (mode 600,
 masked display). No network."""
 import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
-import io, json, os, stat, sys, tempfile, urllib.error
+import base64, io, json, os, stat, sys, tempfile, urllib.error
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 from pysyzygos import iotahub as H
 
@@ -33,6 +33,8 @@ def opener(req, timeout=30, context=None):
         body = json.loads(req.data)
         assert body["auto_submit_when_clean"] is False and body["files"][0]["slot"] == "report"
         assert h.get("idempotency-key")
+        for x in body["files"]:
+            assert len(base64.b64decode(x["sha256"], validate=True)) == 32, x            # base64 of the digest, not hex
         return Resp(json.dumps(dict(observation=dict(observation_id="o1"), uploads=[
             dict(slot=f["slot"], upload_url="https://s3.example/up", fields=dict(key="k/" + f["filename"]))
             for f in body["files"]])).encode())
@@ -65,6 +67,14 @@ assert obs["observation_id"] == "o1" and obs["submission_status"] == "draft"
 assert [c[1].split("/public/v1")[-1] if "/public/v1" in c[1] else c[1] for c in calls[-5:]] == [
     "/observations/drafts", "https://s3.example/up", "https://s3.example/up", "/observations/o1/finalize",
     "/observations/o1"], calls[-5:]
+
+k1 = next(c[2]["idempotency-key"] for c in calls if c[1].endswith("/drafts"))
+hub.create_draft([("report", rep)])                                   # the same file again: a new draft, not a replay
+assert [c for c in calls if c[1].endswith("/drafts")][-1][2]["idempotency-key"] != k1
+ex = H.HubError(422, "validation_error", "no match", "see details",
+                dict(errors=[dict(loc=["body", "files", 0, "sha256"], msg="not base64")], slot="report"))
+assert str(ex) == "IOTA Hub 422 validation_error: no match: body.files.0.sha256: not base64; slot report", str(ex)
+assert str(H.HubError(404, "x", "m", "h")) == "IOTA Hub 404 x: m (h)"
 
 # the key file: mode 600, masked display, removal
 kf = os.path.join(d, "cfg", "iota_hub.json")

@@ -6,6 +6,22 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Observation Manager: the report form and the report defaults have **Timing (IOTA Hub)** and **Timing device (IOTA
+  Hub)** (Tangra JSON `reportData.timing.source` / `.device`, required by IOTA Hub): filled from the recording's time
+  source, from PyStarLight's `<movie>.report.json` (beside the analysis, or uploaded), else from the defaults.
+- Observation Manager: a Tangra JSON report (`<movie>.report.json`) can be loaded into the report form.
+
+### Fixed
+- Observation Manager: reports PyStarLight sent with their light curve, log and plots were stored but not shown.
+  "Received from PyStarLight" lists them now; opening one fills the report form, and the Tangra JSON report and the
+  IOTA Hub draft take its values, light curve and log. Fields changed by hand in the form win over the received ones.
+- IOTA Hub draft: the Hub refused every upload ("422 validation_error"): the files' checksums were sent as hex, the
+  Hub expects base64. An error now names the field the Hub complains about. The same files can be uploaded again
+  after their draft was deleted.
+- Observation Manager: the timing source and device were missing in the Tangra JSON report when the PyStarLight
+  analysis had been uploaded through the browser or the report was opened again later.
+
 ## [1.10.5] "Beyond Horizons" - 2026-12-15
 
 ### Changed
