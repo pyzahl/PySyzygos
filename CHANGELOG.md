@@ -6,7 +6,15 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- `pysyzygos maps`: draws the map files (path, globe, preview) of saved results again, without a new search: those of
+  the last search, of any run (`--runs`, `--run N`), of the whole results list (`--all`), or of single events
+  (`pysyzygos maps 166@2026-12-17`). `--missing` makes only the files that are not there, so a search can run without
+  maps (`write_maps = False`) and they can follow later. It uses the orbits of the search; `--refresh-orbits` takes
+  JPL's newest. Events whose saved place no longer fits the orbit are named.
+
 ### Fixed
+- The globe's footer names the orbit used: NIMA's where it was (before: always JPL Horizons).
 - Results of several sites in one list (Automation): the page took the last run's site for every event. With a site on
   Mars searched last, all events were drawn on a Mars map. Each event now has its own map and pin, and KStars,
   Stellarium, the "clear of horizon" filter and the detection frames use its own site (before: the last run's, for any

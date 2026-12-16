@@ -15,12 +15,78 @@ import numpy as np
 import spiceypy as spice
 
 from pysyzygos.version import __version__
-from pysyzygos import bodies, components, corridor
-from pysyzygos.paths import shadow_path
+from pysyzygos import binaries, bodies, brightstars, components, corridor
+from pysyzygos.paths import shadow_path, write_shadow_kml
 from pysyzygos.searchstate import BODIES, _site
 from pysyzygos.targetinfo import get_asteroid_name
 
 from pysyzygos import searchstate as S
+
+
+KINDS = ("kml", "globe", "preview")
+
+
+def write_hit_maps(record, target_id, stem, star_dir, sigma3, size, corr, pm_alts=(), kinds=KINDS):
+    """The files of one hit in config map_dir: the path lines as KML (with debug_save_paths also as arrays), the globe
+    and the preview. Used by the search for a new hit and by `pysyzygos maps` (remaps.py) for a saved one.
+
+    record: dict, the hit's record
+    target_id: str, the target's SPICE name (its ephemeris loaded)
+    stem: str, file name without extension (report.map_stem)
+    star_dir: (3,) float, J2000 unit vector toward the star (corrected direction)
+    sigma3: float, km, the path's 3-sigma uncertainty (as the lines are drawn)
+    size: dict of targetinfo.get_asteroid_size
+    corr: dict of astrometry.corrected_star_dir (parallax_mas, deflection_mas)
+    pm_alts: list of dict(label, east, north mas), other proper motions of the star (pmcheck)
+    kinds: iterable of KINDS ('globe' needs the paths: they are computed for it too)
+    Returns: list of str, the kinds written
+    """
+    cfg, done = S.config, []
+    if kinds:
+        os.makedirs(cfg.map_dir, exist_ok=True)
+    if "kml" in kinds or "globe" in kinds:
+        paths = shadow_path(target_id, star_dir, record["best_et"], record["r_km"], sigma3,
+                            sat_km=binaries.zone_km(target_id),        # known satellite: its zone on the map
+                            height_km=site_lle(record)[2] / 1000.0,       # + the center line at the site's height
+                            surface=S.SURFACE)
+        paths["center_height_name"] = f"Center line at site height ({site_lle(record)[2]:.0f} m)"
+        if components.is_component(target_id):                        # a binary's body: the others too
+            paths["bodies"] = other_bodies(target_id, star_dir, record["best_et"], sigma3)
+        paths["pm_alts"] = []                                         # the centre line with each other proper motion
+        for e in pm_alts:
+            if abs(e["east"]) + abs(e["north"]) < 1.0:
+                continue
+            try:
+                from pysyzygos import pmcheck
+                alt = shadow_path(target_id, pmcheck.shifted_dir(star_dir, e["east"], e["north"]), record["best_et"],
+                                  record["r_km"], sigma3, surface=S.SURFACE)
+                paths["pm_alts"].append((e["label"], alt["center"]))
+            except Exception as ex:
+                print(f" --- no path for proper motion {e['label']}: {ex}")
+    if "kml" in kinds:
+        star = str(record.get("star") or "").strip()                  # (none: a star Gaia lacks, its Hipparcos number)
+        write_shadow_kml(paths, f"{cfg.map_dir}/{stem}.kml", f"{record['target_name']} / "
+                         + (f"Gaia {star}" if star else brightstars.star_name(int(record["star_hip"]))),
+                         observer=site_lle(record)[:2])
+        done.append("kml")
+        if getattr(cfg, "debug_save_paths", False):                   # debug: the geodetic path for later checks
+            try:
+                save_path_debug(f"{cfg.map_dir}/{stem}_path.npz", paths, record, target_id, star_dir, sigma3)
+            except Exception as ex:                                   # never stops the search
+                print(f" --- no path debug file: {ex}")
+    if "globe" in kinds:
+        try:
+            write_globe(record, target_id, stem, star_dir, paths, sigma3, size, corr)
+            done.append("globe")
+        except Exception as ex:                                       # a plot must never stop the search
+            print(f" --- no globe plot: {ex}")
+    if "preview" in kinds:
+        try:
+            write_preview(record, target_id, stem)
+            done.append("preview")
+        except Exception as ex:                                       # a preview must never stop the search
+            print(f" --- no preview: {ex}")
+    return done
 
 
 def write_preview(record, target_id, stem):

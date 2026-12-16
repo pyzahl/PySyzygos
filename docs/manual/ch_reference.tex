@@ -25,6 +25,9 @@ Everything the GUI does is also available on the command line, for scripts, auto
   \cmd{pysyzygos search} & the search, with the settings of \file{pysyzygos\_config.py} \\
   \cmd{pysyzygos run search '\{"days": 8\}'} & a run with settings changed for that run only \\
   \cmd{pysyzygos report hits\_log.csv} & the HTML report; \cmd{-{}-where "..."}, \cmd{-{}-sort}, \cmd{-{}-distance} \\
+  \cmd{pysyzygos maps} & draw the maps, globes and previews of the last search again, without a new search;
+    \cmd{maps 166@2026-12-17} one event, \cmd{-{}-all} the whole results list (a run over several sites),
+    \cmd{-{}-missing} only files that are not there, \cmd{-{}-dry-run} only list them \\
   \cmd{pysyzygos path-check run|export|compare|steps KEY} & the path tools of a favorite \\
   \cmd{pysyzygos stellarium RA DEC UTC [FOV]} & point Stellarium \\
   \cmd{pysyzygos catalog status|add|remove} & the star catalog's parts \\

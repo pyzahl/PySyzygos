@@ -51,7 +51,7 @@ from pysyzygos.targetinfo import get_asteroid_name, get_asteroid_size, asteroid_
 from pysyzygos.pathsigma import (cached_path_error, save_hit_sigmas, prefetch_sigmas, save_sigmas, reach_n,
                                  across_sigma_km, reach_widening, reach_for, _sigma_warning, with_nss_sigma, nss_text)
 from pysyzygos.searchstars import fetch_and_propagate_stars, online_double_check, star_info_check
-from pysyzygos.searchmaps import write_preview, write_globe, save_path_debug, site_lle, other_bodies
+from pysyzygos.searchmaps import write_hit_maps, site_lle
 
 
 def _share_state():
@@ -1193,44 +1193,14 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         # KML, preview, globe: <target>_<YYYYMMDDTHHMM>_at-<site>, so the same event at several sites of one list
         # (Automation) keeps each site's own files
         stem = map_stem(target_id, res['best_utc'], getattr(config, "site_name", ""))
+        kinds = []
         if config.write_maps and SITE_BODY != "space" and res['min_distance'] < r_search + reach_km:   # (no ground in space)
-            os.makedirs(config.map_dir, exist_ok=True)
-            paths = shadow_path(target_id, star_dir, res['best_et'], size['r_km'], sigma3,
-                                sat_km=binaries.zone_km(target_id),    # known satellite: its zone on the map
-                                height_km=site_lle(record)[2] / 1000.0,   # + the center line at the site's height
-                                surface=SURFACE)
-            paths["center_height_name"] = f"Center line at site height ({site_lle(record)[2]:.0f} m)"
-            if components.is_component(target_id):                        # a binary's body: the others too
-                paths["bodies"] = other_bodies(target_id, star_dir, res['best_et'], sigma3)
-            paths["pm_alts"] = []                                         # the centre line with each other proper motion
-            for e in pm_alts:
-                if abs(e["east"]) + abs(e["north"]) < 1.0:
-                    continue
-                try:
-                    from pysyzygos import pmcheck
-                    alt = shadow_path(target_id, pmcheck.shifted_dir(star_dir, e["east"], e["north"]), res['best_et'],
-                                      size['r_km'], sigma3, surface=SURFACE)
-                    paths["pm_alts"].append((e["label"], alt["center"]))
-                except Exception as ex:
-                    print(f" --- no path for proper motion {e['label']}: {ex}")
-            write_shadow_kml(paths, f"{config.map_dir}/{stem}.kml",
-                             f"{record['target_name']} / " + (brightstars.star_name(-int(row.source_id)) if int(row.source_id) < 0
-                                                                  else f"Gaia {row.source_id}"), observer=site_lle(record)[:2])
-            if getattr(config, "debug_save_paths", False):               # debug: the geodetic path for later checks
-                try:
-                    save_path_debug(f"{config.map_dir}/{stem}_path.npz", paths, record, target_id, star_dir, sigma3)
-                except Exception as ex:                                   # never stops the search
-                    print(f" --- no path debug file: {ex}")
+            kinds.append("kml")
             if getattr(config, "write_globes", True) and SITE_BODY == "earth":    # (the globe: the Earth's)
-                try:
-                    write_globe(record, target_id, stem, star_dir, paths, sigma3, size, corr)
-                except Exception as ex:                                   # a plot must never stop the search
-                    print(f" --- no globe plot: {ex}")
+                kinds.append("globe")
         if getattr(config, "write_previews", False) and LOCAL is not None:
-            try:
-                write_preview(record, target_id, stem)
-            except Exception as ex:                                       # a preview must never stop the search
-                print(f" --- no preview: {ex}")
+            kinds.append("preview")
+        write_hit_maps(record, target_id, stem, star_dir, sigma3, size, corr, pm_alts, kinds)   # ('pysyzygos maps' too)
         RUN["maps_s"] += time.time() - t_map
         return True
 

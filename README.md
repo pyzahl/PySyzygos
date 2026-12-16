@@ -126,6 +126,7 @@ everything: `pysyzygos` (the web interface) or `pysyzygos <command>`, e.g. `pysy
 | `pysyzygos/favorites.py` | the favorites list (`favorites/`, private): events starred in the report, with copies of map and preview; `list` |
 | `pysyzygos/weather.py` | cloud forecast for the favorites' sites and times (Open-Meteo; GUI Favorites "Cloud forecast") |
 | `pysyzygos/components.py` | a binary asteroid's bodies, each from JPL's own ephemeris, for one favorite on request (`pysyzygos binary`; GUI Favorites "Predict each body") |
+| `pysyzygos/remaps.py` | draws the map files of saved results again (`pysyzygos maps`) |
 | `pysyzygos/pathcheck.py` | path verification: a favorite's geodetic path, fresh, compared with Occult's path listing (`pysyzygos path-check`; GUI Favorites) |
 | `pysyzygos/setup.py` | one-time setup: SPICE kernels, the star catalog (download or build, its parts, the upgrade of an old one) |
 | `pysyzygos/starcat.py` | the star catalog (since 1.3.0): build from ESA's files, Zenodo download, parts, lookups (`pysyzygos catalog`) |
@@ -785,6 +786,7 @@ commands" at the top of Install). The site is
 | choose | `pysyzygos pick --start 2026-10-01 --days 20` | screen all asteroids for events at the site; writes `pick_events.csv`, `targets.py` and the saved pick in `picks/` |
 | predict | `pysyzygos search` | exact search for the targets (the saved pick of the site covering the window, else `targets.py`); adds the events to the current results list in `pysyzygos.db`, writes it as `hits_log.csv`, and `maps/` |
 | present | `pysyzygos report hits_log.csv` | HTML event list with maps and previews (`hits_report.html`) |
+| redraw | `pysyzygos maps` | draw the maps, globes and previews of saved results again, without a new search: the last search's, `--run N` (`--runs` lists them), `--all` (the whole list, e.g. of several sites), single events (`166`, `166@2026-12-17`); `--missing`: only files that are not there, e.g. after a search with `write_maps = False`; then rebuild the report |
 | Moon | `pysyzygos moon --start 2027-01-01 --days 30 --planets --eclipses --lunar-eclipses` | lunar occultations, grazes (`--grazes`), planets behind the Moon, solar and lunar eclipses at the site (`--earth`: anywhere on Earth); report `moon_report.html` |
 | binary stars | `pysyzygos catalog nss --dir gaia_dr4_g16` | Gaia DR4 catalogs: the binary-star orbits and accelerations (VERIFICATION.md 10) |
 | transits | `pysyzygos transits --years 50` | transits of Mercury and Venus at the site (`--earth`: all of them); at a site on Mars Phobos and Deimos |

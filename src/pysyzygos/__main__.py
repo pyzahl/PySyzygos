@@ -6,6 +6,7 @@
     pysyzygos pick ...                event finder over all asteroids (targets for the search)
     pysyzygos search                  the prediction for the targets (settings: pysyzygos_config.py)
     pysyzygos report hits_log.csv     results as an HTML or Markdown page
+    pysyzygos maps [EVENT ...]        draw the maps of saved results again (default: the last search's)
     pysyzygos owc-check               compare with an OWC search result (owc_reference.txt)
     pysyzygos gaia build|status|...   the local Gaia catalog
     pysyzygos picks list|import       saved picks
@@ -34,7 +35,7 @@ COMMANDS = {"gui": "gui", "gui-observation": "gui_observation", "setup": "setup"
             "path-check": "pathcheck", "offline": "offline", "info": "sysinfo", "occult-data": "occultdata", "star-info": "starinfo",
             "observed": "observed", "obs-check": "obscheck", "chords": "chords", "binary": "components",
             "update": "selfupdate", "sigmas": "sigmatable", "moon": "lunar", "transits": "transit", "hipparcos": "hipparcos", "limb": "limb",
-            "bright": "brightstars"}
+            "bright": "brightstars", "maps": "remaps"}
 SCRIPTS = {"search"}            # not import-safe (sets up SPICE at import): executed as a script
 
 

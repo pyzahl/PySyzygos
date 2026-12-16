@@ -1024,6 +1024,16 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   files (ELE = ele + geoid_m, also when the user file sets ELE = site["ele"]); `ele_ref: "ellipsoid"` (MPC codes,
   GUI select) -> geoid_m 0. Run summary site: ele (MSL, for KStars/Stellarium), geoid_m, ele_wgs84, ele_ref.
   `pysyzygos/sitesfile.py`: load_sites/save_sites (moved from gui.py). tests/test_geoid.py.
+- `pysyzygos/remaps.py` (2026-12-16, `pysyzygos maps`, CLI only; user: "rebuild for specific events or all of last
+  search", ahead of searches that skip maps): redraws KML/globe/preview of saved events from the db record (star_ra/dec
+  = corrected direction, best_et, r_km, path_sigma1_km x 3) through `searchmaps.write_hit_maps`, the search's own
+  function (kinds kml, globe, preview). `Redraw.setup` per run sets searchstate from the run summary (site, body, reach,
+  catalog, T_START) and the camera field from sites.py (not in the summary); orbits = the cached file of the run's window
+  at any age (NIMA only where orbit_source says so); `shift_km` > SHIFT_KM: the saved place no longer fits. Other
+  proper motions come from the record's text (`pm_alternatives`). Events EVENT@TIME; --run/--runs/--all/--list/--site/
+  --kinds/--missing/--refresh-orbits/--offline/--out/--dry-run. A new setting the drawings read: set it in setup() too.
+  Checked: 247 events (Earth + Mars runs): globes and previews identical, KML equal but for the last digit of 32.
+  Not the Moon list (`moon --map-event`). tests/test_remaps.py.
 - `pysyzygos/pathcheck.py` (2026-10-16, `pysyzygos path-check run|export|compare|keep <fav key>`): favorites/<key>/
   pathcheck/: `run` = search subprocess for that event only (ct = event - 1 h, 2 h, relaxed limits, debug_save_paths,
   map_dir/results_db/hits in pathcheck/run), path.npz of the favorite's star, the target's SPK files copied (a later
