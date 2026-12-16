@@ -1,4 +1,4 @@
-# Windows setup (PySyzygos-Setup.cmd): built from windows/setup.ps1, tested on a real Windows, and attached to a
+# Windows setup (PySyzygos-Setup.cmd): built from src/pysyzygos/data/windows_setup.ps1, tested on a real Windows, and attached to a
 # published GitHub release, so the README link releases/latest/download/PySyzygos-Setup.cmd always works.
 # The setup itself installs PySyzygos from PyPI (pypi.yml publishes the same release there).
 #   - on "release published": build, test (with the wheel of this commit), attach to the release
@@ -49,6 +49,8 @@ jobs:
             if (-not (Test-Path (Join-Path $start "$n.lnk"))) { throw "missing shortcut $n" }
           }
           if (-not (Test-Path (Join-Path $app 'pysyzygos.ico'))) { throw 'no icon' }
+          $own = Get-ChildItem (Join-Path $app 'tools') -Recurse -Filter windows_setup.ps1 | Select-Object -First 1
+          if (-not $own) { throw 'the package lacks windows_setup.ps1' }
       - name: the web page answers
         shell: pwsh
         run: |

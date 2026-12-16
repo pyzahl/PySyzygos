@@ -206,6 +206,50 @@ def parse_orbit(text):
     return dict(center=t[0].upper(), epoch=t[1], r_km=nums[:3], v_kms=nums[3:], propagate=prop)
 
 
+def orbit_text(o):
+    """An own orbit as the form's line; parse_orbit gives the same numbers back (full precision).
+
+    o: dict, the site's orbit (spacecraft.own_states) or {}
+    Returns: str, '' without an orbit"""
+    if not o:
+        return ""
+    nums = [repr(float(x)) for x in list(o.get("r_km", [])) + list(o.get("v_kms", []))]
+    return " ".join([str(o.get("center", "EARTH")), str(o.get("epoch", ""))]
+                    + [x[:-2] if x.endswith(".0") else x for x in nums] + [str(o.get("propagate", "two-body"))])
+
+
+# site keys the form itself decides (present or left out); every other key of sites.py is kept as it is
+FORM_KEYS = {k for k, *_ in SITE_KEYS} | {
+    "name", "lat", "lon", "ele", "ele_ref", "geoid_m", "body", "spacecraft", "orbit", "mpc_code", "automation", "sensor_mm",
+    "alt_limit", "horizon", "horizon_name", "horizon_margin", "horizon_filter", "horizon_image", "horizon_image_az"}
+BODY_KEYS = {"landing_utc": "mars", "sun_elong_min": "space", "sun_elong_max": "space", "step_min": "space"}
+
+
+def keep_other_keys(s, old, new_site=False):
+    """Carry the keys of sites.py the form does not show over into the form's site (mag_limit, sun_elong_min, ...).
+
+    s: dict, the site from the form (changed in place)
+    old: dict, the same site as saved, or for new_site the one shown before
+    new_site: bool, s becomes a new site: what belongs to the old one's identity stays behind (the reference
+        stations' group mark: the new site would be removed with the group; a lander's landing time)
+    Returns: dict s"""
+    body = lambda x: str(x.get("body") or "earth")
+    drop = {"reference", "landing_utc", "tz"} if new_site else set()
+    for k in drop:
+        s.pop(k, None)
+    for k, v in (old or {}).items():
+        if k in FORM_KEYS or k in s or k in drop:
+            continue
+        if k in BODY_KEYS and (body(s) != BODY_KEYS[k] or (s.get("spacecraft") != old.get("spacecraft"))):
+            continue                                           # (another planet or spacecraft: its limits do not apply)
+        s[k] = v
+    o, oo = s.get("orbit"), (old or {}).get("orbit")
+    if o and oo and o.get("center") == str(oo.get("center", "EARTH")).upper():
+        for k, v in oo.items():                                 # the orbit's own extra keys (naif, gm_km3_s2)
+            o.setdefault(k, v)
+    return s
+
+
 def handlers(pg):
     """The site tab's functions and state, as attributes of pg."""
     pg.SITE_GEN = [0]                     # counts site switches: an answer that arrives after a switch is dropped
@@ -229,9 +273,7 @@ def handlers(pg):
         pg.body.value = s.get("body", "earth")
         o = s.get("orbit") or {}
         pg.sc_sel.value = "own" if o else str(s.get("spacecraft") or "JWST")
-        pg.sc_orbit.value = (" ".join([str(o.get("center", "EARTH")), str(o.get("epoch", ""))]
-                                      + [f"{x:g}" for x in list(o.get("r_km", [])) + list(o.get("v_kms", []))]
-                                      + [str(o.get("propagate", "two-body"))]) if o else "")
+        pg.sc_orbit.value = orbit_text(o)
         pg.set_tiles()
         pg.mpc.value = str(s.get("mpc_code", "") or "")
         for key, _, default, _ in SITE_KEYS:
@@ -554,24 +596,19 @@ def handlers(pg):
                 s["spacecraft"] = str(pg.sc_sel.value or "JWST")
         elif pg.body.value == "mars":                         # a site on Mars (mars.py): no sea level, no geoid
             s["body"] = "mars"
-            landing = (pg.sites.get(pg.state["name"]) or {}).get("landing_utc")
-            if landing:
-                s["landing_utc"] = landing                    # sol 0 of a lander (refsites mars_landers)
         elif pg.ele_ref.value == "ellipsoid":
             s["ele_ref"] = "ellipsoid"                            # else above sea level: geoid_m added when saved
         if (pg.mpc.value or "").strip():
             s["mpc_code"] = pg.mpc.value.strip()
         if pg.auto_chk.value:
             s["automation"] = True                            # the Automation tab runs this site
-        ref = (pg.sites.get(pg.state["name"]) or {}).get("reference")
-        if ref:
-            s["reference"] = ref                              # a reference station (refsites): removable as a group
         for key, _, default, _ in SITE_KEYS:
             v = pg.fields[key].value
             if key in ("sensor_w_mm", "sensor_h_mm") or v is None or v == "":
                 continue
             s[key] = int(v) if key == "frames" else float(v)
         s["sensor_mm"] = (float(pg.fields["sensor_w_mm"].value or 5.6), float(pg.fields["sensor_h_mm"].value or 3.2))
+        keep_other_keys(s, pg.sites.get(pg.state["name"]))      # (reference, landing_utc, mag_limit, sun_elong_min, ...)
         from pysyzygos import geoid
         return geoid.fill(s)                              # geoid_m as saving would set it (an older file differs)
     pg.collect = collect
@@ -890,7 +927,7 @@ def handlers(pg):
             s["name"] = name
         if s.get("mpc_code") and same("mpc_code"):
             s.pop("mpc_code")
-        return s
+        return keep_other_keys(s, {}, new_site=True)
     pg.new_site_from_form = new_site_from_form
 
     def add_site():

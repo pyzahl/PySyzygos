@@ -237,13 +237,15 @@ async def run_process(args, log, env_site=None, on_done=None, env_catalog=None, 
                          f"{quiet:.0f} s; Stop ends it)")
                 shown_prog[0], last_prog[0] = True, ""
     hb = asyncio.create_task(heartbeat())
+    import codecs
+    utf8 = codecs.getincrementaldecoder("utf-8")(errors="replace")     # a character cut by the block's end is kept
     pending = ""
     while True:                                              # raw reads: a tool's '\r' progress shows at once
         chunk = await proc.stdout.read(65536)
         if not chunk:
             break
         last_out[0] = time.time()
-        pending += chunk.decode(errors="replace")
+        pending += utf8.decode(chunk)
         while True:
             i_n, i_r = pending.find("\n"), pending.find("\r")
             if i_n < 0 and i_r < 0:

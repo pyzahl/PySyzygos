@@ -504,6 +504,12 @@ def main(argv=None):
             if _why:                                       # the window reaches beyond the measured trajectory
                 WARNINGS.append(_why)
                 print(f"WARNING: {_why}", file=sys.stderr)
+            if SCR.LAST.get("note"):                       # Horizons did not answer: an older trajectory
+                WARNINGS.append(SCR.LAST["note"])
+        elif str(_sd.get("body")).lower() == "mars":       # its kernel once here: every worker would download it
+            from pysyzygos import mars
+            if not mars.load(spice, et0 - 86400.0, et1 + 86400.0, HOME, log=lambda m: print(m, file=sys.stderr)):
+                sys.exit("pick: no Mars kernel for this window (see above)")
     from pysyzygos import kernels as K
     span = K.pck_span(spice, os.path.join(HOME, K.EARTH_PCK))
     if (et0 < span[0] or et1 > span[1]) and not K.historic_earth_pck(HOME):

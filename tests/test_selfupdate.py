@@ -70,6 +70,21 @@ try:
     assert st["kind"] == "pypi" and st["possible"] and st["remote_version"] == "99.0.0", st
     st = S.pypi_status(dict(), fetch=False, latest=dict(version=S.__version__, url="u", published=""))
     assert not st["possible"] and st["reason"].startswith("up to date"), st
+    # ... a newer developer version on GitHub is named, the update stays with the releases
+    now = dict(version=S.__version__, url="u", published="")
+    st = S.pypi_status(dict(), fetch=False, latest=now, head=dict(commit="a" * 40, date="2026-12-16", version="99.0.1"))
+    assert not st["possible"] and not st["behind"] and "99.0.1" in st["reason"] and "--channel main" in st["reason"], st
+    st = S.pypi_status(dict(), fetch=False, latest=now, head=dict(commit="a" * 40, date="2026-12-16", version=S.__version__))
+    assert "main" not in st and "developer version 9" not in st["reason"], st
+    # the setup script saved at install time: replaced by a newer one of this version, never by an older one
+    import tempfile
+    d = tempfile.mkdtemp(); old, own = os.path.join(d, "setup.ps1"), os.path.join(d, "own.ps1")
+    open(old, "w").write("param([switch]$Force)\n"); open(own, "w").write("# setup-revision: 5\nparam($Channel)\n")
+    assert S.setup_revision(old) == 0 and S.refresh_setup(old, own) and S.setup_revision(old) == 5
+    assert open(old, "rb").read().count(b"\r\n") == 2                    # Windows line ends
+    open(old, "w").write("# setup-revision: 6\n")
+    assert not S.refresh_setup(old, own) and S.setup_revision(old) == 6
+    assert S.setup_revision(S.SETUP_SCRIPT) >= 3 and "$Channel" in open(S.SETUP_SCRIPT).read()   # in the package
     assert not S.pypi_status(dict(), fetch=False, latest=None)["possible"]
     t = "# C\n\n## [99.7.2] x\n- patch\n\n## [99.7.0] x\n- minor\n\n## [0.0.1]\n- old\n"
     assert S.changelog_between(t, "0.0.1", "99.7.0") == "## [99.7.0] x\n- minor"

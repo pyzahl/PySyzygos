@@ -1112,7 +1112,7 @@ def handlers(pg):
                                     f"'{s.get('command')}'")
                 pg.upd_info.classes(replace="text-sm text-amber-700")
             else:
-                pg.upd_info.text = (s.get("reason") or "up to date") + " \u00b7 installed from PyPI (x.y.0 releases)"
+                pg.upd_info.text = (s.get("reason") or "up to date") + ("" if s.get("main") else " \u00b7 installed from PyPI (x.y.0 releases)")
                 pg.upd_info.classes(replace="text-sm text-slate-600")
         elif s.get("kind") == "main":
             h = s.get("main") or {}

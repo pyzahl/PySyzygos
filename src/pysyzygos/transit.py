@@ -29,7 +29,7 @@ PLANETS = {"P:Mercury": dict(name="Mercury", spice="MERCURY", naif=199),
 # seen from Mars also the Earth and its Moon (a pair crossing the Sun; next 2084 Nov 10)
 MARS_PLANETS = {**PLANETS, "P:Earth": dict(name="Earth", spice="EARTH", naif=399),
                 "L:Moon": dict(name="Moon", spice="MOON", naif=301)}
-MARS_MAX_S = 16 * 3600.0       # the longest transit seen from Mars (the Earth: ~8-9 h)
+from pysyzygos.constants import TRANSIT_FROM_MARS_MAX_S as MARS_MAX_S   # (constants.py)
 SUN = "SUN"
 SCAN_STEP_S = 43200.0          # geocentric scan of the planet's distance from the Sun (Mercury: ~2 deg per step)
 from pysyzygos.constants import TRANSIT_NEAR_DEG as NEAR_DEG   # (constants.py)

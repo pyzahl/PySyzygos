@@ -61,7 +61,7 @@ assert s.blockers == ["EARTH", "MOON"] and s.alt_az(0.0, [0, 0, 1]) == (90.0, 0.
 assert s.surface.a == 0.0 and s.surface.f == 0.0 and s.kind == "space" and s.pole(0.0) is None
 
 # the Site tab's orbit line
-from pysyzygos.gui_site import parse_orbit
+from pysyzygos.gui_site import keep_other_keys, orbit_text, parse_orbit
 o = parse_orbit("earth 2026-12-14T00:00:00 42164 0 0 0 3.0747 0 two-body")
 assert o == dict(center="EARTH", epoch="2026-12-14T00:00:00", r_km=[42164.0, 0.0, 0.0], v_kms=[0.0, 3.0747, 0.0],
                  propagate="two-body")
@@ -101,4 +101,58 @@ assert "beyond the measured trajectory (to 2026-12-07)" in SC.describe_quality(
     "Webb", dict(kind="navigation", measured_to="2026-12-07T00:01:00"), "prediction", 20.0)
 assert SC.quality(T(), dict(kind="own"), 5.0) == ("own", None) and SC.describe_quality("x", {}, "own", None) is None
 assert SC.quality(T(), {}, 5.0) == ("unknown", None)
+# the Site tab loses nothing: an own orbit comes back exactly, keys the form does not show stay
+o = dict(center="EARTH", epoch="2026-12-14T00:00:00", r_km=[1234567.89, -0.1234567890123, 42164.0],
+         v_kms=[0.0, 3.0746612345, -1.5e-7], propagate="linear", naif=-999123, gm_km3_s2=398600.4)
+back = parse_orbit(orbit_text(o))
+assert back == {k: v for k, v in o.items() if k not in ("naif", "gm_km3_s2")}, back
+assert orbit_text({}) == "" and " 42164 " in orbit_text(o)
+saved = dict(name="Own", lat=0.0, lon=0.0, ele=0.0, body="space", orbit=o, sun_elong_min=60.0, horizon_name="old", my_note="x")
+s = keep_other_keys(dict(name="Own", lat=0.0, lon=0.0, ele=0.0, body="space", orbit=back), saved)
+assert s == {k: v for k, v in saved.items() if k != "horizon_name"}, s             # (a horizon removed in the form stays away)
+s = keep_other_keys(dict(body="space", spacecraft="JWST"), dict(body="space", spacecraft="HST", sun_elong_min=60.0, mag_limit=14))
+assert s == dict(body="space", spacecraft="JWST", mag_limit=14), s                 # another spacecraft: not the old one's window
+s = keep_other_keys(dict(lat=1.0), dict(lat=1.0, body="mars", landing_utc="2021-02-18T20:55:00", reference="mars_landers"))
+assert "landing_utc" not in s and s["reference"] == "mars_landers", s              # back to the Earth: no landing time
+s = keep_other_keys(dict(body="mars", reference="mars_landers", landing_utc="x", mag_limit=14), {}, new_site=True)
+assert s == dict(body="mars", mag_limit=14), s                                     # a new site: not part of the stations' group
+
+# Horizons down: the cached trajectory stays, is used, and the run says so; without a cached one: an error
+import os, tempfile, time
+d = tempfile.mkdtemp()
+from pysyzygos import kernels as K
+
+
+class Sp2(Spice):
+    loaded = []
+
+    def et2utc(self, et, fmt, prec):
+        return "2026-12-14T00:00:00"
+
+    def furnsh(self, p):
+        self.loaded.append(p)
+
+
+def down(*a, **k):
+    raise OSError("no route to host")
+
+
+sp2, hz, ba = Sp2(), SC._horizons, K.body_alias
+SC._horizons, K.body_alias = down, lambda *a: None
+site = dict(body="space", spacecraft="HST")
+try:
+    SC.load(sp2, site, 0.0, 86400.0, d, log=lambda m: None)
+    raise AssertionError("no error without any trajectory")
+except OSError:
+    pass
+f = os.path.join(d, f"PySyzygos_observer_{SC.preset(site)[0]}_{SC.preset(site)[1]}_2026-12-14_2026-12-14_{SC.preset(site)[2]}m.bsp")
+open(f, "w").write("cached")
+open(f[:-4] + ".json", "w").write('{"kind": "tle"}')
+os.utime(f, (time.time() - 5 * 86400,) * 2)
+assert SC.load(sp2, site, 0.0, 86400.0, d, log=lambda m: None) == "OBSERVER " + SC.preset(site)[4].upper()
+assert open(f).read() == "cached" and sp2.loaded == [f] and "cached one of" in SC.LAST["note"], SC.LAST
+os.utime(f)
+SC.load(sp2, site, 0.0, 86400.0, d, log=lambda m: None)
+assert SC.LAST["note"] == ""                                                       # fresh: nothing to say
+SC._horizons, K.body_alias = hz, ba
 print("test_space_observer: all passed")

@@ -271,7 +271,7 @@ def own_states(spice, orbit, ets):
     return np.array([spice.prop2b(gm, s0, float(t - t0)) for t in ets])
 
 
-LAST = {}                                 # the last load: info (trajectory record), alias, name
+LAST = {}                                 # the last load: info (trajectory record), alias, name, note (a fallback)
 
 
 def _stale(spice, path, info, t1):
@@ -307,6 +307,7 @@ def load(spice, site, et0, et1, cache_dir, log=print, fetch=True):
     import json
     from pysyzygos import kernels as K
     t0, t1 = et0 - PAD_DAYS * 86400.0, et1 + PAD_DAYS * 86400.0
+    note = ""
     p = preset(site)
     if p:
         naif, center, step, _, name = p
@@ -314,17 +315,27 @@ def load(spice, site, et0, et1, cache_dir, log=print, fetch=True):
         path = os.path.join(cache_dir, f"PySyzygos_observer_{naif}_{center}_{d0}_{d1}_{step}m.bsp")
         info_path = path[:-4] + ".json"
         info = json.load(open(info_path, encoding="utf-8")) if os.path.isfile(info_path) else {}
-        if fetch and os.path.isfile(path) and _stale(spice, path, info, t1):
+        old = os.path.isfile(path)
+        new = not old
+        if fetch and old and _stale(spice, path, info, t1):
             log(f"observer {name}: the cached trajectory is older than a day and the window reaches beyond its "
                 f"measured part: asking Horizons again")
-            os.remove(path)
-        new = not os.path.isfile(path)
+            new = True
         if new:
             if not fetch:
                 raise RuntimeError(f"no cached ephemeris of {name} for {d0} .. {d1} (offline)")
             log(f"observer {name}: Horizons vectors {d0} .. {d1}, every {step} min ...")
-            ets, states = _horizons(naif, center, spice.str2et(d0), spice.str2et(d1) + 86400.0, step, spice)
-            _write_spk(spice, path, naif, center, ets, states, f"{name} from JPL Horizons")
+            try:
+                ets, states = _horizons(naif, center, spice.str2et(d0), spice.str2et(d1) + 86400.0, step, spice)
+                _write_spk(spice, path, naif, center, ets, states, f"{name} from JPL Horizons")
+            except Exception as ex:
+                if not old:
+                    raise
+                import time
+                new = False                                # no answer: the cached one, said in the run's Warnings
+                note = (f"{name}: JPL Horizons gave no new trajectory ({str(ex)[:80]}): the cached one of "
+                        f"{time.strftime('%Y-%m-%d', time.gmtime(os.path.getmtime(path)))} is used")
+                log(f"WARNING: {note}")
         if (new or not info) and fetch:                  # its record (also for a file cached without one)
             info = trajectory_info(naif)
             with open(info_path + ".tmp", "w", encoding="utf-8") as f:
@@ -348,7 +359,7 @@ def load(spice, site, et0, et1, cache_dir, log=print, fetch=True):
         alias, name, info = "OBSERVER OWN ORBIT", "own orbit", dict(kind="own", source="own orbit")
     spice.furnsh(path)
     K.body_alias(spice, alias, int(naif))
-    LAST.update(info=info, alias=alias, name=name)
+    LAST.update(info=info, alias=alias, name=name, note=note)
     return alias
 
 

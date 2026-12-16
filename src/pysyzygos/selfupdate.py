@@ -321,8 +321,16 @@ def status(fetch=True, repo=None, release=True):
     return s
 
 
-def pypi_status(s, fetch=True, latest=None):
-    """status() for a PyPI install: the newest version there, its changelog entries, the upgrade command."""
+def pypi_status(s, fetch=True, latest=None, head=None):
+    """status() for a PyPI install: the newest version there, its changelog entries, the upgrade command; when up to
+    date with the releases, also a newer developer version on GitHub (only named: the Update button stays with the
+    releases).
+
+    s: dict, filled and returned
+    fetch: bool, ask PyPI and GitHub
+    latest: dict of latest_pypi() or None
+    head: dict of main_head() or None
+    Returns: dict s"""
     s.update(kind="pypi", command="Start menu -> PySyzygos -> Update PySyzygos" if windows_setup() else
              " ".join(os.path.basename(c) if i == 0 else c for i, c in enumerate(upgrade_command())))
     p = latest if latest is not None else (latest_pypi() if fetch else None)
@@ -333,6 +341,12 @@ def pypi_status(s, fetch=True, latest=None):
     newer = version_tuple(p["version"]) > version_tuple(__version__)
     s.update(remote_version=p["version"], possible=newer, behind=int(newer),
              reason="" if newer else f"up to date (PyPI {p['version']}; the developer version: {U.URL_GITHUB_REPO})")
+    if not newer:
+        h = head if head is not None else (main_head() if fetch else None)
+        if h and h.get("version") and version_tuple(h["version"]) > version_tuple(__version__):
+            s["main"] = h
+            s["reason"] = (f"up to date with the releases (PyPI {p['version']}). A newer developer version "
+                           f"{h['version']} ({h['date']}) is on GitHub, for testers: pysyzygos update --channel main")
     if newer and fetch:
         from pysyzygos import net
         try:
@@ -343,8 +357,51 @@ def pypi_status(s, fetch=True, latest=None):
     return s
 
 
+SETUP_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "windows_setup.ps1")
+
+
+def setup_revision(path):
+    """The revision of a Windows setup script.
+
+    path: str, a setup.ps1
+    Returns: int (0: from before revisions, or not readable)"""
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            m = re.search(r"^# setup-revision:\s*(\d+)", f.read(), re.M)
+    except OSError:
+        return 0
+    return int(m.group(1)) if m else 0
+
+
+def refresh_setup(setup, own=SETUP_SCRIPT):
+    """Replace the setup script saved at install time by this version's, if that is newer (a script from the 1.10.0
+    setup file does not know -Channel and stopped with an error).
+
+    setup: str, the saved script (windows_setup())
+    own: str, the script this version brings
+    Returns: bool, replaced"""
+    if not os.path.isfile(setup) or setup_revision(own) <= setup_revision(setup):
+        return False
+    try:
+        with open(own, "rb") as f:
+            blob = f.read().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        with open(setup + ".new", "wb") as f:
+            f.write(blob)
+        os.replace(setup + ".new", setup)
+        return True
+    except OSError as ex:
+        print(f"update: the saved setup script could not be replaced ({ex}); using it as it is", flush=True)
+        return False
+
+
 def _setup_window(setup, extra, popen=subprocess.Popen):
-    """Start the Windows setup's update in its own console (it ends PySyzygos, updates, starts it again)."""
+    """Start the Windows setup's update in its own console (it ends PySyzygos, updates, starts it again).
+
+    setup: str, the saved setup script (brought up to date first)
+    extra: list of str, more options of the script
+    popen: callable, subprocess.Popen or a test stand-in
+    Returns: None"""
+    refresh_setup(setup)
     ps = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "WindowsPowerShell", "v1.0",
                       "powershell.exe")
     popen([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", setup, "-Force", "-Restart", "-Pause"] + extra,

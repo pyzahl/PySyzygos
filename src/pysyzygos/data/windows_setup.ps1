@@ -24,6 +24,7 @@ What it does:
   -Force                                 end a running PySyzygos without asking
   -Restart                               start PySyzygos when done (the GUI's Update button)
 #>
+# setup-revision: 4      (one more with every change of this file: an installed older copy is then replaced)
 param(
     [switch]$Uninstall,
     [switch]$Purge,
@@ -313,7 +314,7 @@ function Remove-All {
         $p = Join-Path $App $d
         if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
     }
-    Remove-Item $Icon, (Join-Path $App 'setup.ps1') -Force -ErrorAction SilentlyContinue
+    Remove-Item $Icon, (Join-Path $App 'setup.ps1'), $ChannelFile, $RefFile -Force -ErrorAction SilentlyContinue
     $left = @('tools', 'python', 'bin' | Where-Object { Test-Path (Join-Path $App $_) })
     if ($left) {
         Write-Host "   could not remove $($left -join ', ') in $App (a file in use? sign out and in, then" -ForegroundColor Yellow
@@ -362,7 +363,7 @@ if ($chan -eq 'main' -and -not $Wheel) {
     $ref = "release:$want"
     $commit = ''
 }
-$same = if ($chan -eq 'main') { $had -eq $ref } else { $before -and $want -ne 'local' -and $before -eq $want -and $had -notlike 'main:*' }
+$same = if ($chan -eq 'main') { $before -and $had -eq $ref } else { $before -and $want -ne 'local' -and $before -eq $want -and $had -notlike 'main:*' }
 if ($same) {
     Step "PySyzygos $want is the newest: nothing to install"
 } else {

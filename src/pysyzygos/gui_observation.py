@@ -1188,6 +1188,7 @@ def build_page():
         if received:                                             # (another event's report loaded before: not used)
             m = TR.match_fields(received)
             if any(m[k] and str(f.get(k) or "").strip() and str(m[k]) != str(f[k]).strip()
+                   and not str(S["origin"].get(k) or "").startswith("edited")          # (a correction by hand: the same)
                    for k in ("asteroid_number", "date")):
                 received = None
         pp = S.get("psl_path")

@@ -32,7 +32,7 @@ import os
 
 import numpy as np
 
-from pysyzygos.constants import C_KM_S
+from pysyzygos.constants import C_KM_S, SUN_RADIUS_KM
 
 from pysyzygos import lunar, moonbodies as B, urls as U
 from pysyzygos.observer import Site
@@ -47,6 +47,7 @@ from pysyzygos.constants import MARS_PAD_S as PAD_S   # (constants.py)
 from pysyzygos.constants import MARS_ANNULUS_PAD_KM as ANNULUS_PAD_KM   # (constants.py)
 from pysyzygos.constants import MARS_SUN_MIN_ALT as SUN_MIN_ALT   # (constants.py)
 from pysyzygos.constants import MARS_MAX_TRANSIT_S as MAX_S   # (constants.py)
+from pysyzygos.constants import MARS_MOON_MAX_RADIUS_KM as MOON_MAX_R_KM   # (constants.py)
 
 
 def is_mars(site):
@@ -388,7 +389,7 @@ def approaches(obs, target, t0, t1, slack_rad=math.radians(0.6)):
     S = S0[None, :] + (S1 - S0)[None, :] * ((ts - ts[0]) / max(ts[-1] - ts[0], 1.0))[:, None]
     m, sv = lunar.unit(P - site), lunar.unit(S - site)
     sep = np.arctan2(np.linalg.norm(np.cross(m, sv), axis=1), np.sum(m * sv, axis=1))
-    rho = np.arcsin(np.minimum(1.0, 15.0 / np.linalg.norm(P - site, axis=1))) + math.asin(696000.0 / float(np.linalg.norm(S0)))
+    rho = np.arcsin(np.minimum(1.0, MOON_MAX_R_KM / np.linalg.norm(P - site, axis=1))) + math.asin(SUN_RADIUS_KM / float(np.linalg.norm(S0)))
     i = np.flatnonzero((sep[1:-1] <= sep[:-2]) & (sep[1:-1] < sep[2:]) & (sep[1:-1] < rho[1:-1] + slack_rad)) + 1
     return [B.closest(obs, "SUN", float(ts[k]), 2 * FINE_S, front=name) for k in i]
 

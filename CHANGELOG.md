@@ -13,7 +13,29 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   maps (`write_maps = False`) and they can follow later. It uses the orbits of the search; `--refresh-orbits` takes
   JPL's newest. Events whose saved place no longer fits the orbit are named.
 
+### Changed
+- System tab, installed from PyPI and up to date: a newer developer version on GitHub is named, with the command that
+  switches to it. Update itself stays with the releases.
+
 ### Fixed
+- Windows: switching to the developer version (`pysyzygos update --channel main`) stopped with an error when PySyzygos
+  had been installed with the 1.10.0 setup file, whose saved script does not know the option. Update now brings the
+  saved script up to date first.
+- Site tab: saving a site (a run also saves it) lost what the form does not show: `mag_limit`, a spacecraft's
+  `sun_elong_min` / `sun_elong_max` / `step_min`, any key of your own. They are kept now.
+- Site tab: the numbers of an own orbit in space were rounded to six digits when the site was opened, and saved so.
+- Site tab: a new site added while a reference station was shown counted as one of the stations, and would have been
+  removed with them. Sites added this way before: delete the key `reference` from them in `sites.py`.
+- Pick at a site on Mars, the first time: every worker process downloaded the Mars kernel into the same file. It is
+  now fetched once, before they start.
+- Spacecraft: when JPL Horizons does not answer, the cached trajectory is kept and used, with a line in the run's
+  Warnings (before: deleted first, and the run ended).
+- Observation Manager: correcting the date or the asteroid's number by hand no longer drops the rest of the report that
+  PyStarLight sent (further events, its own data).
+- Transits of sites on the Earth and on Mars in one list: the column headings said Mars time for all rows.
+- Windows setup: installing again after an uninstall could do nothing when the developer version had been installed.
+- `search_mode = "windows"`: stopped with an error at the first event.
+- GUI log: special characters at the edge of a block of output could be damaged.
 - The globe's footer names the orbit used: NIMA's where it was (before: always JPL Horizons).
 - Results of several sites in one list (Automation): the page took the last run's site for every event. With a site on
   Mars searched last, all events were drawn on a Mars map. Each event now has its own map and pin, and KStars,

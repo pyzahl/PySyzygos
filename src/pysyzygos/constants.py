@@ -46,6 +46,7 @@ MOON_SMOOTH_LIMB_KM = 1738.09               # IOTA's/Occult's smooth limb (k 0.2
 
 # ================================================================================================= the Sun
 SUN_RADIUS_ARCSEC = 959.63                  # the Sun's radius at 1 AU (696,000 km; config sun_radius_arcsec)
+SUN_RADIUS_KM = 696000.0
 SUN_MAG = -26.7
 
 # ================================================================================================= Mars
@@ -152,9 +153,11 @@ DAYLIGHT_ELONG_DEG = 15.0    # ... but not this close to it (pointing there is d
 MIN_MOON_RADIUS_KM = 100.0   # moons of the planets below this are far too faint beside the Moon
 TRANSIT_NEAR_DEG = 0.40      # closest geocentric approaches below this are solved (Sun 0.27 + parallax + disk)
 TRANSIT_MAX_S = 10 * 3600.0  # the longest transit (Mercury in May: ~8 h)
+TRANSIT_FROM_MARS_MAX_S = 16 * 3600.0   # ... of a planet seen from Mars (the Earth: ~8-9 h)
 MARS_PAD_S = 300.0           # Mars: scan windows widened by this
 MARS_ANNULUS_PAD_KM = 150.0  # the annulus: the moon's radial and vertical range over the window + this
 MARS_SUN_MIN_ALT = -1.0      # transits with the Sun this far below the horizon at all four contacts are left out
+MARS_MOON_MAX_RADIUS_KM = 15.0   # the moons' scan: larger than Phobos' longest radius (13.4 km)
 MARS_MAX_TRANSIT_S = 1800.0  # the longest transit (Deimos: ~2 min; Phobos ~30 s)
 BODY_KERNEL_PAD_DAYS = 2.0   # planets'/moons'/observers' Horizons kernels: the search window +/- this
 

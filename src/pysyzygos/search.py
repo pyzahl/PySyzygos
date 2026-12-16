@@ -31,6 +31,7 @@ EARTH = getattr(config, "search_scope", "site") == "earth" and SITE_BODY == "ear
 from pysyzygos.paths import shadow_path, path_error, write_shadow_kml, site_probability, height_shift_km, \
     ground_scale
 from pysyzygos import corridor
+from pysyzygos import gaia_local        # the local star catalog; star kinds and sigmas (both search modes)
 from pysyzygos import doubles          # close and double stars at an event
 from pysyzygos import brightstars      # the stars Gaia lacks (Hipparcos/USNO add-on): names, sizes
 from pysyzygos import exohosts         # Gaia DR4 exoplanet candidate hosts: a note at the event star
@@ -1223,6 +1224,10 @@ def run_warnings():
         _t = _SCR.describe_quality(SPACE.name, _SCR.LAST.get("info") or {}, *OBSERVER_EPHEM["worst"])
         if _t:
             out.append(_t)
+    if SPACE is not None:                              # Horizons did not answer: an older trajectory of the observer
+        from pysyzygos import spacecraft as _SCR
+        if _SCR.LAST.get("note"):
+            out.append(_SCR.LAST["note"])
     if SITE_BODY != "earth":                           # the path uncertainty is the Earth's view of it (for now)
         out.append(f"observer {'in space' if SITE_BODY == 'space' else 'on ' + SITE_BODY.capitalize()}: the path "
                    f"uncertainties are JPL Horizons' as seen from the Earth (km at the asteroid), an approximation here")
@@ -1437,7 +1442,6 @@ if __name__ == "__main__":
     # stars come from the local Gaia copy (python gaia_local.py build); checked first, before any SPK work
     if not getattr(config, "gaia_local_dir", None):
         sys.exit("corridor mode needs the local Gaia catalog: set gaia_local_dir and run  pysyzygos setup")
-    from pysyzygos import gaia_local
     local = gaia_local.LocalGaia(config.gaia_local_dir)         # raises if the catalog is incomplete
     LOCAL = local
     _share_state()

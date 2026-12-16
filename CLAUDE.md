@@ -276,7 +276,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
 - `linux_install.sh` (user's quick install, Linux/macOS): creates `.venv` with python3, installs the project via
   `.venv/bin/python -m pip install -e .` (never `activate`: sh runs it in a subshell; system pip is refused by PEP 668),
   runs `.venv/bin/pysyzygos setup` then `exec`s `.venv/bin/pysyzygos`; `set -e`, rerunnable. Keep it in step with setup/GUI changes.
-- `windows/setup.ps1` -> `PySyzygos-Setup.cmd` (`scripts/build_windows_setup.py`: cmd header + the script, ASCII, CRLF;
+- `src/pysyzygos/data/windows_setup.ps1` (until 2026-12-16 windows/setup.ps1) -> `PySyzygos-Setup.cmd` (`scripts/build_windows_setup.py`: cmd header + the script, ASCII, CRLF;
   ported from PyStarLight's tested setup, 2026-11-27): per user, private uv in `%LOCALAPPDATA%\PySyzygos\bin`
   (UV_TOOL_DIR / UV_PYTHON_INSTALL_DIR there, PATH untouched), `uv tool install pysyzygos==<PyPI newest>` with Python
   3.12, Start menu (PySyzygos = `pysyzygos.exe` console: closing it stops the server; Observation Manager, Data setup,
@@ -1290,9 +1290,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   checked) -> `main_ref`; `main_status` (main_head: URL_GITHUB_MAIN_HEAD + URL_VERSION_RAW; main_commits: URL_GITHUB_COMPARE),
   `update_main` (Windows setup: `_setup_window(... -Channel main)`; else `install_command(main_spec(commit))` = uv tool
   install --force --reinstall / pipx install --force / pip --force-reinstall, extras kept); `pysyzygos update --channel
-  main|release`. windows/setup.ps1 -Channel ('' keeps channel.txt; release default), installed.txt
+  main|release`. windows_setup.ps1 -Channel ('' keeps channel.txt; release default), installed.txt
   'release:<v>'/'main:<sha>', Main-Head via the GitHub API, Install-Package $want $commit (archive URL, --reinstall).
-  GUI upd_check branch kind 'main'. tests/test_selfupdate.py. Not yet tested on Windows (VM off): do before 1.11.0.
+  GUI upd_check branch kind 'main'. The script's `# setup-revision: N` (raise it with
+  every change of the file): `selfupdate.refresh_setup` replaces an older saved copy (%LOCALAPPDATA%\PySyzygos\setup.ps1)
+  before each use; the 1.10.0 setup file's copy has no -Channel. pypi_status names a newer main version (text only). tests/test_selfupdate.py. Not yet tested on Windows (VM off): do before 1.11.0.
 - `pysyzygos/selfupdate.py` (2026-10-23, `pysyzygos update [--check]`, System tab top line): `repo_dir()` = the
   checkout the code runs from (.git); `status()` = git fetch, rev-list ahead/behind vs @{u}, dirty tracked files
   (porcelain, untracked ignored), commits, remote version.py and `changelog_head` (entries above this version) via

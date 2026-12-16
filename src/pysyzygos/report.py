@@ -1671,7 +1671,7 @@ def html_row_moon(e):
                    f"north through east), V {fmt(num(r.get(k + '_v')), 0)}° (from the top)"
                    + (f"; {k2.upper()} {t2} LMST" if t2 else ""))
             return (f'<td data-s="{parse_utc(r.get(f"{k}_utc")).timestamp():.2f}" title="{esc(tip)}"'
-                    + ("" if (alt or 0) > 0 else ' class="muted"') + f'>{first} {esc(t)} <span class="sub">P '
+                    + ("" if (alt or 0) > 0 else ' class="muted"') + f'>{first} {esc(t)} <span class="sub">LMST · P '
                     f'{fmt(num(r.get(k + "_pa")), 0)}° V {fmt(num(r.get(k + "_v")), 0)}°'
                     + (f'<br>{k2.upper()} {esc(t2)}' if t2 else '') + '</span></td>')
         sun = False
@@ -2418,7 +2418,11 @@ def to_html(events, meta):
                 (f'<th class="{on("date").strip()}" data-k title="The site\'s Mars Sol Date (and the mission\'s sol)">'
                  f'Sol date</th><th data-k title="First contact C1 and C2, local mean solar time at the site">C1 / C2 '
                  f'(LMST)</th><th data-k title="C4 and C3, local mean solar time">C4 / C3 (LMST)</th>'
-                 if "Mars" in meta.get("times", "") else
+                 if meta.get("mars_times") == "all" else
+                 f'<th class="{on("date").strip()}" data-k title="Date (UT); for a site on Mars its Mars Sol Date">Date '
+                 f'(UT) / sol</th><th data-k title="First contact C1 and C2: UT; for a site on Mars its local mean solar '
+                 f'time, marked LMST">C1 / C2</th><th data-k title="C4 and C3, as C1 / C2">C4 / C3</th>'
+                 if meta.get("mars_times") == "mixed" else
                  f'<th class="{on("date").strip()}" data-k title="Date of the disappearance, UT">Date</th>'
                  '<th data-k title="Disappearance (D): time UT, limb (dark/bright), position angle PA and cusp angle CA '
                  '(+ dark limb, - bright limb; N/S: the nearer cusp); greyed: not observable with the limits">D (UT)</th>'
@@ -2658,12 +2662,12 @@ def main(argv=None):
     if run and (run.get("kind") or "") not in ("moon", "transit") and body == "space":
         observer = f"observer in space: {(run.get('site') or {}).get('observer', '')}"
         lat = lon = None                                          # (no pin on a map)
-    times_label = "times in UT"
+    times_label, mars_times = "times in UT", ""
     on_mars = [str((e.get("rec") or {}).get("site_body") or "") == "mars" for e in events]
     if run and run.get("kind") == "transit" and any(on_mars) and not all(on_mars):
-        times_label = "times in UT, on Mars in its local mean solar time (LMST)"
+        times_label, mars_times = "times in UT, on Mars in its local mean solar time (LMST)", "mixed"
     elif run and run.get("kind") == "transit" and (all(on_mars) if events else body == "mars"):   # Mars time (mars.py)
-        times_label = "times in Mars local mean solar time (LMST)"
+        times_label, mars_times = "times in Mars local mean solar time (LMST)", "all"
         sols = [int(float(e["rec"]["mars_sol_date"])) for e in events if str((e.get("rec") or {}).get("mars_sol_date")
                                                                              or "").strip() not in ("", "None")]
         span = f" from Mars Sol Date {min(sols)} to {max(sols)}" if sols else span
@@ -2689,7 +2693,7 @@ def main(argv=None):
                           "PySyzygos lunar occultations, anywhere on Earth" if layout == "moon" and (run or {}).get("scope") == "earth" else
                           "PySyzygos lunar occultations" if layout == "moon"
                           else "PySyzygos asteroid occultation events")
-    meta = dict(times=times_label, title=a.title, layout=layout, transits=(run or {}).get("kind") == "transit", span=span, sort=a.sort, sql=sql_note, info=info, observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
+    meta = dict(times=times_label, mars_times=mars_times, title=a.title, layout=layout, transits=(run or {}).get("kind") == "transit", span=span, sort=a.sort, sql=sql_note, info=info, observer=observer, generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
                 paths=paths, tiles=a.tile_url, obs=[lat, lon] if lat is not None and lon is not None else None,
                 site_name=((run or {}).get("site") or {}).get("name", ""),
                 equipment=(run or {}).get("site") or {},
