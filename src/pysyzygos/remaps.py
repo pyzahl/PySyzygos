@@ -173,7 +173,9 @@ class Redraw:
         body = str(site.get("body") or "earth").lower()
         ele = float(site.get("ele_wgs84", site.get("ele", 0.0)) or 0.0)
         cfg = types.SimpleNamespace(**self.base)
-        cfg.site, cfg.site_name, cfg.LAT, cfg.LON, cfg.ELE = site, ev["site_name"], site["lat"], site["lon"], ele
+        # (the run's 'name' is the site's key, 'desc' its description: sites.py's 'name', on the globe)
+        cfg.site = dict(site, name=site.get("desc") or ev["site_name"])
+        cfg.site_name, cfg.LAT, cfg.LON, cfg.ELE = ev["site_name"], site["lat"], site["lon"], ele
         cfg.ELE_MSL, cfg.GEOID_M = float(site.get("ele") or 0.0), float(site.get("geoid_m") or 0.0)
         if lim.get("reach_km") is not None:
             cfg.max_shadow_dist = lim["reach_km"]

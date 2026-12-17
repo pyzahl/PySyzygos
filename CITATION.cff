@@ -11,7 +11,7 @@ authors:
     alias: pyzahl
 license: GPL-3.0-or-later
 doi: 10.5281/zenodo.23149371
-version: "1.10.6"
+version: "1.11.0"
 repository-code: "https://github.com/pyzahl/PySyzygos"
 abstract: >-
   Occultation predictor in Python (called PyOccult up to version 0.18; syzygos, Greek
@@ -19,7 +19,8 @@ abstract: >-
   a local magnitude-limited Gaia catalog, DR3 or DR4), with an all-asteroid target pick, shadow
   paths with 1- and 3-sigma limits, event previews and a local web interface; also occultations
   by planets and their moons, lunar occultations and grazes on the real lunar limb (LRO LOLA),
-  solar and lunar eclipses, and transits of Mercury and Venus. Validated against Occult Watcher
+  solar and lunar eclipses, and transits of Mercury and Venus; also from a site on Mars or from a
+  spacecraft. Validated against Occult Watcher
   Cloud and Occult as independent references, against the IOTA occultation archive, and against
   NASA's eclipse and transit predictions.
 keywords:

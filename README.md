@@ -6,7 +6,7 @@
 > An occultation is one: for a few seconds the observer, the asteroid and the star stand in one line. Up to version
 > 0.18 the project was called PyOccult.
 
-Python Occultation Searcher by PyZahl (C) 2026, version 1.10.6 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
+Python Occultation Searcher by PyZahl (C) 2026, version 1.11.0 “Beyond Horizons”. Free software under the GNU GPL v3 or later (see License below).
 The version and its code name (it changes at major milestones) are kept in `pysyzygos/version.py`; the GUI header and
 its **About** box show both, the report and `--version` of every tool show the version. What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). How the predictions were verified: [VERIFICATION.md](VERIFICATION.md).
@@ -208,8 +208,8 @@ you can read in Notepad).
 - **Update:** Start menu → *Update PySyzygos*, or run the setup file again; it installs the newest release from
   PyPI. The System tab's **Update** button does the same (it opens the setup's window,
   which closes PySyzygos, updates it and starts it again).
-- **The developer version** (fixes between releases, for testers): run `PySyzygos-Setup.cmd -Channel main` once (or
-  `pysyzygos update --channel main` in the PySyzygos command prompt). It installs the newest commit of GitHub's main,
+- **The developer version** (fixes between releases, for testers): run `pysyzygos update --channel main` once in the
+  PySyzygos command prompt (or `PySyzygos-Setup.cmd -Channel main`). It installs the newest commit of GitHub's main,
   no git needed; from then on Update keeps doing so. `-Channel release` goes back to the releases.
 - **Uninstall:** Start menu → *Uninstall PySyzygos*. Your data folder stays (sites, settings, catalog, results);
   delete it by hand if you no longer need it.
@@ -1619,6 +1619,8 @@ pysyzygos --port 8090 --no-browser
   behind it are left out, those closer to it than the margin (default 15°) are marked ⛰ red. A negative margin
   (e.g. -3°) allows stars up to that far behind the line, for a rough horizon (kept, marked ⛰ yellow) (config `horizon_limit =
   False`: Min. star altitude applies and the horizon only marks, yellow behind / red near, as OccultWatcher does).
+  **Planet** (beside the coordinates): Earth, Mars or Space, for an observer on Mars or on a spacecraft (user manual,
+  chapter "Off the Earth").
   Pre-screens never use a site's horizon or limits: they stop at the geometric horizon (star above 0°, Sun below 0°),
   and shared (whole-Earth) pre-screens must be built so.
   A **360° photo** of the site (equirectangular, 2:1, as a 360° camera or a phone's photo sphere saves it, taken level
@@ -1705,6 +1707,7 @@ pysyzygos --port 8090 --no-browser
   2. Same place, **configure**: tick **Server enabled** and **Enable automatically on startup**. Port **8090** is
      the default (PySyzygos uses it); leave "Access requires authentication" off. **Save settings**.
 * **Favorites**: the starred events of all searches and sites (see "Run it" above).
+* **Automation**: a pick and a search for every site ticked for it, in one job.
 * **Log**: the live output of the running job, with **Stop**.
 
 **CSV downloads** (Pick, Results, Planets & Moons, Favorites): by default the columns and values exactly as the
@@ -1729,7 +1732,8 @@ After the night, the **Observation Manager**, a separate web app beside the sear
 and writes the observation report of each event and station. **The automated video analysis from PyStarLight is
 imported directly**: the D and R times with their accuracy from the light curve, and the recording's own data (GPS
 site and time, camera, telescope, observers), each field marked with where it came from. The report is written as an
-IOTA-ES report form for the submission. The **chord plot** puts all stations of one event (an event of the Occult
+IOTA-ES report form for the submission, or uploaded as a draft to IOTA Hub. Your movie folders stay the master: PySyzygos
+keeps references to them and copies only the small files. The **chord plot** puts all stations of one event (an event of the Occult
 archive, or our reports of all its stations) into one profile with a fitted ellipse, as Occult draws it.
 
 ```bash
@@ -2000,6 +2004,10 @@ pysyzygos report bodies_log.csv -o bodies_report.html --layout bodies   # planet
   tiles are blocked because the request carries no Referer. `--tile-url` sets another tile server (an `{z}/{x}/{y}`
   URL template). The map needs internet (Leaflet and tiles load from CDNs); the event table does not.
 * To refresh the report after every run, add the report command at the end of your batch job.
+* **Draw the maps again** without a new search: `pysyzygos maps` (the last search's events; `--run N`, `--all` for the
+  whole list, single events `166@2026-12-17`, `--missing` for files that are not there, e.g. after a search with
+  `write_maps = False`), then rebuild the report. A list of several sites (Automation) shows each event with its own
+  site: its map (Mars for a site on Mars), pin and KStars/Stellarium position.
 
 
 

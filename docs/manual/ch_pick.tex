@@ -246,8 +246,17 @@ fixed allowance, and the pick says so in orange.
 the event table. Ticks mark the events whose asteroids are targets.}{fig:picktable}
 
 \section{Speed and memory}
+\label{sec:speed}
 A full pick of all 465{,}000 asteroids over 8 days takes about 5 minutes with 4 workers; longer windows take
 proportionally longer. Each worker needs about 0.5\,GB plus 55--60\,MB per day of the window. Keep
 workers~$\times$~(0.5\,GB + 55\,MB~$\times$~days) well below your free memory. The program sizes its chunks from the
 free memory by itself. With a whole-Earth pre-screen, the site test reads only the days and slices it needs. The
 optional Numba code (Section~\ref{sec:numba}) speeds up the site test about 10$\times$.
+
+\begin{note}[Example: a whole-Earth pre-screen on a server]
+  All 895{,}909 numbered asteroids, 70 days, G $\le$ 16, built on 2026 December 12 on a server with 28 threads and
+  128\,GB of memory, with 14 workers and Numba: \textbf{3\,h 46\,min}. Of that, 3\,h 30\,min went into the screening and
+  15\,min into the index. The build used about 25\,GB of memory and no swap, and found 84 million shadow passages.
+  The same build in November, before Numba, took 24\,h 16\,min. The gain grows with the length of the window: over 10
+  days it is small.
+\end{note}

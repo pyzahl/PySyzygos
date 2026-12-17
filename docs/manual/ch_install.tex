@@ -8,17 +8,17 @@ and an internet connection for the first runs. Later, a search can run without a
 
 \section{Choose how to install}
 
-\begin{tabularx}{\linewidth}{@{}l L L@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth} L L@{}}
   \toprule
   \textbf{Way} & \textbf{For} & \textbf{Updates} \\
   \midrule
   Windows setup file & Windows users who want a Start menu entry & \gui{Update} in the program \\
   git clone + uv & everyone who can use a terminal; the developer version & one click, \gui{Update} in
     \tab{System} \\
-  PyPI (\cmd{uv tool install pysyzygos}) & releases only (1.6.0 and later) & \cmd{uv tool upgrade pysyzygos} \\
-  the developer version without git (\cmd{-Channel main} for the Windows setup file, or
-    \cmd{pysyzygos update -{}-channel main}) & testers: every fix between releases, installed like a release &
-    \gui{Update} in \tab{System}: the newest commit of GitHub's main \\
+  PyPI & releases only: \cmd{uv tool install pysyzygos} & \gui{Update} in \tab{System}, or
+    \cmd{uv tool upgrade pysyzygos} \\
+  Developer version without git & testers: every fix between releases, installed like a release. From a PyPI or Windows
+    install: \cmd{pysyzygos update -{}-channel main} & \gui{Update} in \tab{System}: the newest commit of GitHub's main \\
   ZIP download & no git available & by hand (switching to git later keeps your data) \\
   \bottomrule
 \end{tabularx}
@@ -29,8 +29,9 @@ of \emph{uv} and Python in your user folder, without administrator rights and wi
 installs PySyzygos, adds Start menu entries (PySyzygos, Observation Manager, Data setup, Check installation,
 Update, Uninstall) and a desktop icon, and starts the data setup. Closing the PySyzygos console window stops the
 program. Uninstalling keeps your data folder. \gui{Update} installs the newest release; to follow the developer
-version instead, run the setup file once with \cmd{-Channel main} (\cmd{-Channel release} goes back): \gui{Update} then
-installs the newest commit of GitHub's main.
+version instead, run \cmd{pysyzygos update -{}-channel main} once in the \emph{PySyzygos command prompt} (Start menu), or
+the setup file with \cmd{-Channel main}: \gui{Update} then installs the newest commit of GitHub's main.
+\cmd{-{}-channel release} (setup file: \cmd{-Channel release}) goes back.
 
 \subsection{Linux and macOS (and Windows by hand): git and uv}
 \begin{enumerate}
@@ -74,7 +75,8 @@ An interrupted setup continues where it stopped when you run it again. \cmd{pysy
 \section{Updates}
 In \tab{System} the top line says whether a newer version exists. \gui{What is new} lists the changes, and
 \gui{Update} installs it, followed by a restart (the power button in the header, then \gui{Restart}). A clone
-updates with \cmd{git pull}, a PyPI install with \cmd{uv tool upgrade pysyzygos}. Your data folder is never touched by
+updates with \cmd{git pull}, a PyPI install with \cmd{uv tool upgrade pysyzygos}. A release install that is up to date
+also names a newer developer version, if there is one, with the command that switches to it. Your data folder is never touched by
 an update.
 
 \section{Optional: faster picks with Numba}

@@ -115,7 +115,7 @@ def header_info(run, lat, lon):
     if run.get("kind") == "transit":                            # transits of Mercury and Venus (transit.py)
         ns, ew = ("N" if s["lat"] >= 0 else "S"), ("E" if s["lon"] >= 0 else "W")
         if s.get("body") == "mars":                             # a site on Mars (mars.py): Phobos and Deimos
-            return [("Site", f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
+            return [("Site", f"{s['name']}" + (f" ({s['desc']})" if (s.get("desc") or s['name']) != s['name'] else "")
                      + f", on Mars: {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew} planetocentric, {s['ele']:g} m "
                        f"above the IAU ellipsoid"),
                     ("Transits", "Phobos and Deimos across the Sun with the Sun above the site's horizon; C1-C4 at the "
@@ -132,7 +132,7 @@ def header_info(run, lat, lon):
                             f"{run['events']} transits, {run.get('total_s', 0):.0f} s")] + warnings_info(run)
         return [("Site", "anywhere on Earth: every transit, each at the point with the Sun overhead at greatest transit; "
                          "Map: where it is seen" if run.get("scope") == "earth" else
-                 f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
+                 f"{s['name']}" + (f" ({s['desc']})" if (s.get("desc") or s['name']) != s['name'] else "")
                  + f": {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew}, {s['ele']:g} m"),
                 ("Transits", f"Mercury and Venus across the Sun with any part above the site's horizon; C1-C4 at the "
                              f"site (light times from there), the geocentric ones of published tables on hover and in "
@@ -147,7 +147,7 @@ def header_info(run, lat, lon):
                          "and solar eclipses: where the occultation is central at the geocentric closest approach; lunar "
                          "eclipses: the Moon overhead at greatest eclipse); no altitude or Sun limits there; Map: where "
                          "else" if run.get("scope") == "earth" else
-                 f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "")
+                 f"{s['name']}" + (f" ({s['desc']})" if (s.get("desc") or s['name']) != s['name'] else "")
                  + f": {abs(s['lat']):.4f}°{ns} {abs(s['lon']):.4f}°{ew}, {s['ele']:g} m"
                  + (f", MPC code {s['mpc_code']}" if s.get("mpc_code") else "")),
                 ("Limits", f"stars G ≤ {L['moon_gmax']:g} at the dark limb, G ≤ {L['moon_bright_gmax']:g} at "
@@ -189,7 +189,7 @@ def header_info(run, lat, lon):
                 ] + warnings_info(run)
     ns, ew = ("N" if s["lat"] >= 0 else "S"), ("E" if s["lon"] >= 0 else "W")
     body = s.get("body") or "earth"                             # off the Earth (observer.py): Mars, space
-    out = [("Site", f"{s['name']}" + (f" ({s['desc']})" if s.get("desc") else "") +
+    out = [("Site", f"{s['name']}" + (f" ({s['desc']})" if (s.get("desc") or s['name']) != s['name'] else "") +
             (f": in space, {s.get('observer', '')} (positions from its ephemeris; no horizon: the Sun's elongation "
              f"and the Earth, the Moon and the body it orbits decide what it sees; no ground track)"
              if body == "space" else
@@ -1204,7 +1204,7 @@ function show(key,title){
   });
   legend((d.polys||[]).map(function(p){return {name:p.name,color:p.color,width:6,dash:null};}).concat(d.lines),title);
   near=(obs&&centre&&centre.length>1)?nearest(centre,obs):null;
-  if(near){gm.href='__GMAPS__'+near.lat.toFixed(5)+','+near.lon.toFixed(5);gm.hidden=false;}
+  if(near&&!d.tiles){gm.href='__GMAPS__'+near.lat.toFixed(5)+','+near.lon.toFixed(5);gm.hidden=false;}
   else gm.hidden=true;
   setTimeout(function(){map.invalidateSize();if(d.fit==='areas')zoomAreas();else zoomObs();},0);
 }

@@ -43,6 +43,12 @@ report's map shows a Mars basemap (OpenPlanetaryMap) instead of OpenStreetMap. E
 on Mars, sees its own distance from the shadow's center to better than a millimetre. A pick from Mars screens all
 asteroids (the shared pre-screens hold events on the Earth).
 
+\shot{mars_site}{The \tab{Site} tab with a site on Mars: Perseverance's landing site in Jezero crater, with
+\gui{Planet} set to \gui{Mars} and the Mars basemap.}{fig:marssite}
+
+\shot{mars_map}{A shadow path on Mars: (697) Galilea occults a star on 2026 December 18, seen from near
+Perseverance's landing site (the observer). The site lies 111\,km from the center line, outside the shadow.}{fig:marsmap}
+
 \subsection{Phobos, Deimos and the planets across the Sun}
 \label{sec:mars}
 With a Mars site selected, \gui{Search transits} (\tab{Planets \& Moons}) lists Phobos and Deimos crossing the Sun,
@@ -62,8 +68,9 @@ transits the rovers filmed: every published sol has its transit (\file{VERIFICAT
 \section{Observers in space}
 An observer in space has no horizon and no daylight. A star counts as seen when
 \begin{itemize}
-  \item it lies inside the instrument's distance from the Sun: Hubble at least 50°, Webb 85--135°, Euclid 87--110°,
-    TESS at least 54° (the presets; your own with \key{sun\_elong\_min}, \key{sun\_elong\_max}), and
+  \item \raggedright it lies inside the instrument's distance from the Sun: Hubble at least 50°, Webb 85--135°, Euclid 87--110°,
+    TESS at least 54° (the presets; the site keys \key{sun\_elong\_min} and
+    \key{sun\_elong\_max} set others), and
   \item it is not behind the Earth, the Moon or the body the observer orbits (their disk plus 0.5° for the Earth's
     atmosphere).
 \end{itemize}
@@ -103,7 +110,8 @@ until the next maneuver (deep-space probes); after that it is the plan. What thi
     beyond the last elements: reliable only days ahead (air drag)''; a pick writes the same into its header.
   \item A window that reaches beyond the measured part is fetched again when the cached trajectory is older than a day
     (\cmd{OBSERVER\_MAX\_AGE\_DAYS} in \file{constants.py}): Hubble's elements are renewed often, Webb's prediction weekly.
-    A search with \gui{Local data only} never asks: it uses the cached file of any age.
+    A search with \gui{Local data only} never asks: it uses the cached file of any age. When Horizons does not answer, the
+    cached trajectory is used too, and the \gui{Warnings} line says so with its date.
   \item An own orbit is exact by definition (no warning); it is as good as the numbers you give it.
 \end{itemize}
 For a future event from Hubble, run the search again a day or two before it.

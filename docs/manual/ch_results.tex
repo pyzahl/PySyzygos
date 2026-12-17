@@ -180,7 +180,33 @@ you click \gui{Run search}. \gui{Copy targets} puts the same list on the clipboa
 the filter bar, adds every event the table shows.
 
 A list can hold the same event at several sites (\tab{Automation}, or searches at several sites). The table then
-has a \gui{Site} column, and each site's row has its own chance, distance, map and preview. \favstar\ stars that
+has a \gui{Site} column, and each site's row has its own chance, distance, map and preview. The map is that of the
+site's planet (a site on Mars: Mars), and \gui{KStars} and \gui{Stellarium} point from the row's own site; rows of a site
+on Mars or in space have no such buttons. \favstar\ stars that
 row's site: star the event at two sites and you get two favorites, each with its own site, weather forecast and
 status. The new favorite's memo names the other sites that have the event, highest chance first (``also at: Site 3
 85~\%, Site 4 1~\%'').
+
+\section{Drawing the maps again: \cmd{pysyzygos maps}}
+\label{sec:redraw}
+Each event's map files (path, globe, preview) are drawn by the search. \cmd{pysyzygos maps}, on the command line, draws
+them again from the saved results, without a new search: for lost files, after a change of the map settings, or for a
+search that ran without maps.
+\begin{lstlisting}
+pysyzygos maps                       # all events of the last search
+pysyzygos maps 166@2026-12-17        # one event (asteroid@date, UT)
+pysyzygos maps --runs                # the last searches, numbered
+pysyzygos maps --run 353             # all events of that search
+pysyzygos maps --all                 # the whole results list
+pysyzygos maps --all --site Home     # one site of it
+pysyzygos maps --missing             # only files not there yet
+pysyzygos maps --dry-run             # only list, draw nothing
+\end{lstlisting}
+\begin{itemize}
+  \item Only the drawings are made again. Times, distances and the list stay as the search computed them.
+  \item It uses the orbits of the search; \cmd{-{}-refresh-orbits} takes JPL's newest. When an event's shadow has moved
+    since, it is named: search it again.
+  \item Click \gui{Rebuild report} afterwards: the page holds its own copy of the paths. Favorites keep their own copies of
+    the files, which this command leaves alone.
+  \item \tab{Automation} searches once per site, so the last search is only the last site: use \cmd{-{}-all}.
+\end{itemize}

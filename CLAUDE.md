@@ -53,7 +53,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (throwaway GUI + made-up Sardinien site, never real sites or paths; example events: Didymos 2026-04-16).
   Each 1.x.0 GitHub release also carries docs/math/pysyzygos_math.pdf as an asset (`make` in docs/math: formula
   check + build; the PDF is not in git, decided 2026-10-20: a committed PDF goes stale).
-  With each such release update the PDF links at the top of ABOUT.md (tag in the URL and the link text; now v1.10.0: the math
+  With each such release update the PDF links at the top of ABOUT.md (tag in the URL and the link text; now v1.11.0: the math
   slides and, since 1.8.0, the user manual docs/manual/pysyzygos_manual.pdf; both attached to the release). The README
   links the manual near its top and in its contents through releases/latest/download/pysyzygos_manual.pdf (always
   the newest release's asset: no edit per release).
@@ -1498,7 +1498,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   paths, observe, moon (2026-12-10: Moon tab, grazes, planets, eclipses, beads; figures moon_preview/eclipse_phases/
   eclipse_beads.pdf rendered from our SVGs with rsvg-convert -f pdf, made-up Sardinien site and Luxor), more, reference), `Makefile` (version.tex from version.py, latexmk -lualatex); PDF not in git (like
   docs/math). Keep GUI labels and defaults in step with the gui_*.py files. Pick chapter's top-N advice uses the
-  real numbers of a 20-day pick log (2026-11-29, 998 events).
+  real numbers of a 20-day pick log (2026-11-29, 998 events). Before a release render every page and look at it
+  (pdftoppm; a table once ran off page 5; `grep ^Overfull` in the log). `\gui` starts with \leavevmode (table cells).
+  Screenshots: headless Chrome over CDP, 1440 px wide, 2400 px files, data folder named PySyzygos (the header shows it).
   Appendix (ch_reference, 2026-12-04, user: "add and maintain a full docu about the settings"): every setting of
   templates/pysyzygos_config.py (grouped as there, site-settable ones marked S), environment variables, every site key;
   a new config setting or site key needs its \key{} line there (tests/test_manual_settings.py fails otherwise).
@@ -1587,6 +1589,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
 - Console output must never crash on a character: `__main__.safe_console()` sets stdout/stderr `errors="replace"`
   (Windows cp1252 consoles crashed on "✅", 2026-10-11); GUI runs get PYTHONUTF8=1 / PYTHONIOENCODING=utf-8 (the log
   decodes UTF-8). Code started outside `pysyzygos.__main__.main` must call `safe_console()` itself.
+- A dead server must not be asked once per event: `net.read_first` fails at once for DOWN_S 300 s after DOWN_AFTER 3
+  requests in a row without any answer (2026-12-17: VizieR and its mirror down cost a 191-event search > 1 h).
 - Standard-library web requests go through `pysyzygos.net.urlopen` (SSL context with certifi's CA list): some Pythons
   (macOS) have no CAs for urllib -> CERTIFICATE_VERIFY_FAILED, while requests (own certifi) works. Never call
   `urllib.request.urlopen` directly; test stand-ins must accept `context=`.

@@ -13,6 +13,8 @@ folder.
   \item \textbf{Pasted coordinates}: paste into \gui{Latitude (°)}, \gui{Longitude (°, east +)} or
     \gui{Elevation (m)}. Most formats are understood: decimal, degrees and minutes, DMS, N/S/E/W, labels, m/ft/km.
     One paste fills all three fields, and a missing elevation is looked up.
+  \item \gui{Planet}: \gui{Earth}, or \gui{Mars} or \gui{Space} for an observer off the Earth
+    (chapter~\ref{ch:offearth}).
   \item \gui{MPC observatory}: the Minor Planet Center's list of about 2{,}700 observatories (type a code or a name).
     \gui{MPC code} keeps your site's own code, if it has one.
 \end{itemize}
@@ -163,6 +165,8 @@ see, and mark the ones close to an obstacle. Open \gui{Horizon (optional): trees
     \gui{New site name}. It takes a horizon, photo or description only if you changed them in the form.
   \item \gui{Save sites.py} stores the form into the selected site. The button turns amber, reading ``Save
     changes'', while the form differs from what is saved.
+  \item Keys you wrote into \file{sites.py} by hand that the form does not show, e.g.\ \key{mag\_limit}, are kept when
+    the site is saved. Comments in the file are not.
   \item Switching sites with unsaved changes asks first: save, discard or cancel.
   \item A run saves the selected site's unsaved changes by itself.
   \item \gui{Remove site} deletes the selected site after asking. \gui{Default for command-line runs} makes it the

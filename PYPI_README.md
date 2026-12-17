@@ -40,7 +40,9 @@ summary for PyPI.
 - **The Moon, eclipses and transits**: lunar occultations of stars (Gaia and Hipparcos) and planets on the real
   LOLA limb profile, grazes with limit lines and profile diagrams, solar eclipses with maps and Baily's beads, lunar
   eclipses, transits of Mercury and Venus; at your site or anywhere on Earth.
-- **Observations**: IOTA report forms, chord plots of observed events, the IOTA observation archive with our
+- **Off the Earth**: occultations seen from a site on Mars (with the paths on Mars) or from a spacecraft (Hubble, Webb,
+  any JPL Horizons id, your own orbit); Phobos, Deimos and the planets crossing the Sun from Mars.
+- **Observations**: PyStarLight's video analyses taken over directly, IOTA report forms and drafts to IOTA Hub, chord plots of observed events, the IOTA observation archive with our
   predictions checked against 27,000 observed chords.
 - Validated against Occult and OccultWatcher: see
   [VERIFICATION.md](https://github.com/pyzahl/PySyzygos/blob/main/VERIFICATION.md).
@@ -77,7 +79,8 @@ the [user manual](https://github.com/pyzahl/PySyzygos/releases/latest/download/p
 PyPI carries the releases (x.y.0, each archived on Zenodo with a DOI): `pysyzygos update` (or the System tab's
 **Update**) upgrades with the tool you installed with (uv tool, pipx or pip). The **developer version**, with every
 fix between releases, is the GitHub repository: clone it and run `uv run pysyzygos`; updates are then a `git pull`
-(also from the System tab). Details: [README, Install](https://github.com/pyzahl/PySyzygos#install).
+(also from the System tab); without git, `pysyzygos update --channel main` follows it too (back: `--channel release`).
+Details: [README, Install](https://github.com/pyzahl/PySyzygos#install).
 
 ## Documentation
 

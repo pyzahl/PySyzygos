@@ -195,6 +195,42 @@ def test_read_first_error_page():
         net.urlopen = old
 
 
+def test_read_first_down():
+    """A server (and its mirror) that gives no answer: after DOWN_AFTER requests in a row none is sent for DOWN_S;
+    an answer starts the count again."""
+    asked, up, now = [], [False], [1000.0]
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b"text"
+    def opener(url, timeout=30):
+        asked.append(url)
+        if up[0]:
+            return R()
+        raise TimeoutError("timed out")
+    def ask():
+        try:
+            return net.read_first(["http://c/x", "http://d/x"], "q")
+        except OSError as ex:
+            return ex
+    old, clock = net.urlopen, net.time
+    net.urlopen, net.time = opener, type("T", (), {"monotonic": staticmethod(lambda: now[0])})
+    try:
+        assert isinstance(ask(), OSError) and isinstance(ask(), OSError)
+        up[0] = True
+        assert ask() == "text"                                                    # the count starts again
+        up[0] = False
+        asked.clear()
+        errs = [ask() for _ in range(10)]
+        assert len(asked) == 2 * net.DOWN_AFTER and "not asked" in str(errs[-1]), (len(asked), errs[-1])
+        now[0] += net.DOWN_S + 1
+        up[0] = True
+        assert ask() == "text" and ask() == "text"                                # later: asked again
+    finally:
+        net.urlopen, net.time = old, clock
+        net._DOWN.clear()
+
+
 def test_mode(monkey=os.environ):
     for env, want in (("off", "off"), ("1", "auto"), ("local", "local"), ("bogus", "auto")):
         monkey["PYSYZYGOS_STAR_INFO"] = env

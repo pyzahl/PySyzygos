@@ -34,7 +34,8 @@ Everything the GUI does is also available on the command line, for scripts, auto
   \cmd{pysyzygos star-info status|add|remove} & local WDS and VSX copies \\
   \cmd{pysyzygos offline on|off|copy|status} & offline copies \\
   \cmd{pysyzygos info} & the data in use \\
-  \cmd{pysyzygos update [-{}-check]} & update PySyzygos \\
+  \cmd{pysyzygos update [-{}-check]} & update PySyzygos; \cmd{-{}-channel main} follows the developer version without git,
+    \cmd{-{}-channel release} goes back \\
   \cmd{pysyzygos cleanup [-{}-yes]} & remove downloads and outputs (a dry run without \cmd{-{}-yes}) \\
   \cmd{pysyzygos gui-observation} & the Observation Manager \\
   \bottomrule
@@ -319,7 +320,6 @@ writes it; editing by hand works too. Keys a site leaves out take the defaults o
 \section{Further reading}
 \begin{itemize}
   \item \file{README.md}: every option, section by section.
-  \item \file{GETTING\_STARTED.md}: the first steps with screenshots.
   \item \file{ABOUT.md}: what is computed and how, with sources.
   \item \file{VERIFICATION.md}: comparisons with OccultWatcher and Occult, and the internal checks.
   \item \file{docs/math/pysyzygos\_math.pdf}: the formulas, with the code that implements them.

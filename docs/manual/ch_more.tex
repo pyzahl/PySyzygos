@@ -187,7 +187,8 @@ path check.
 
 \section{Sharing pre-screens: the mirror and the pre-screen manager}
 \label{sec:sharing}
-A whole-Earth pre-screen takes hours to build: about a day for 70 days on an 8-core machine. One build serves every
+A whole-Earth pre-screen takes hours to build: for 70 days about a day on an 8-core machine, or 3\,h 46\,min on a
+28-thread server with Numba (Section~\ref{sec:speed}). One build serves every
 site in the world, so finished builds are shared. A few machines build them and publish them to the project's mirror,
 and everyone else downloads them with \gui{Download shared} in \tab{Pick} (Section~\ref{sec:prescreen}). This
 section is for those who build.
@@ -211,11 +212,12 @@ section is for those who build.
 
 \subsection{Publishing by hand}
 \begin{lstlisting}
-pysyzygos prescreen build --start 2026-12-01 --days 70 --global     # the build (hours)
-pysyzygos prescreen split prescreen/<name>.global.npy --to SHARE --synced    # the slices
-pysyzygos prescreen publish prescreen/<name>.global.npy --to SHARE --synced  # the archive
-pysyzygos prescreen merge --check        # combine lists; check every listed archive is there
-pysyzygos prescreen remote               # what the mirror offers now
+# the build (hours), the slices, the archive:
+pysyzygos prescreen build --start 2026-12-01 --days 70 --global
+pysyzygos prescreen split prescreen/<name>.global.npy --to SHARE --synced
+pysyzygos prescreen publish prescreen/<name>.global.npy --to SHARE --synced
+pysyzygos prescreen merge --check    # combine lists, check the archives
+pysyzygos prescreen remote           # what the mirror offers now
 \end{lstlisting}
 \file{SHARE} is the synced mirror folder. Shared whole-Earth pre-screens must be built with the standard cuts (star
 above 0°, Sun below 0°), never with a site's limits: \cmd{build -{}-global} and \cmd{publish} refuse anything else.
@@ -225,10 +227,10 @@ above 0°, Sun below 0°), never with a site's limits: \cmd{build -{}-global} an
 pre-screens, running and stopped builds, and the mirror's list, and it shows the \emph{plan}: what it would do next.
 Tell it the synced mirror folder once:
 \begin{lstlisting}
-pysyzygos prescreen manage --share ~/Nextcloud/world-prescreens   # once (saved)
-pysyzygos prescreen manage                                        # the screen
-pysyzygos prescreen manage --status                               # the same as text, with the plan
-pysyzygos prescreen manage --auto --dry-run                       # what one maintenance step would do
+pysyzygos prescreen manage --share ~/Nextcloud/world-prescreens  # once
+pysyzygos prescreen manage                   # the screen
+pysyzygos prescreen manage --status          # as text, with the plan
+pysyzygos prescreen manage --auto --dry-run  # what one step would do
 \end{lstlisting}
 
 \begin{tabularx}{\linewidth}{@{}c L@{}}
@@ -319,7 +321,9 @@ entry in \file{sites.py}, not from the site shown in the other tabs:
 \subsection{Results}
 Every site's events are \emph{added} to the current results list, each marked with its site (the \textbf{Site}
 column of the favorites, and the SQL filter's \cmd{site}). Tick \gui{Start a fresh results list first} to start a
-new list with the first site; the other sites are then added to it.
+new list with the first site; the other sites are then added to it. Every event keeps its own site for its map, its
+pointing buttons and the horizon filter, so a site on Mars may be among them (chapter~\ref{ch:offearth}); its pick
+screens all asteroids and takes longer.
 
 \subsection{Progress}
 \begin{itemize}

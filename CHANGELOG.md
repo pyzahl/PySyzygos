@@ -4,7 +4,17 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 [semantic versioning](https://semver.org) (MAJOR.MINOR.PATCH). The version and its code name live in
 `src/pysyzygos/version.py`; the code name changes at major milestones. Details of the computations: `ABOUT.md`.
 
-## [Unreleased]
+## [1.11.0] "Beyond Horizons" - 2026-12-17
+
+In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
+- **Observers off the Earth**: pick and search from a site on Mars (paths on Mars) or from a spacecraft or your own
+  orbit; transits of Phobos, Deimos, Mercury, Venus, the Earth and the Moon seen from Mars.
+- **Pick**: ranked by the chance that the shadow covers you, 200 targets by default; target lists can be rebuilt and
+  combined without picking again; picks and pre-screen builds are much faster with Numba.
+- **Observation Manager**: recordings by reference (your movie folders stay the master), reports from PyStarLight with
+  all their files, and drafts to IOTA Hub that the Hub accepts.
+- **`pysyzygos maps`** draws maps of saved results again; lists of several sites show each event with its own site.
+- **Updates**: installed copies can follow the developer version without git.
 
 ### Added
 - `pysyzygos maps`: draws the map files (path, globe, preview) of saved results again, without a new search: those of
@@ -21,6 +31,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 - Windows: switching to the developer version (`pysyzygos update --channel main`) stopped with an error when PySyzygos
   had been installed with the 1.10.0 setup file, whose saved script does not know the option. Update now brings the
   saved script up to date first.
+- Searches while VizieR is down (its server and the mirror): every event star waited for both servers' timeouts, twice; a
+  search with 190 events could take more than an hour longer. After three requests without an answer the others are
+  skipped for five minutes; the run's Warnings and the stars' "pm ?" mark say what was not checked.
 - Site tab: saving a site (a run also saves it) lost what the form does not show: `mag_limit`, a spacecraft's
   `sun_elong_min` / `sun_elong_max` / `step_min`, any key of your own. They are kept now.
 - Site tab: the numbers of an own orbit in space were rounded to six digits when the site was opened, and saved so.
@@ -36,6 +49,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 - Windows setup: installing again after an uninstall could do nothing when the developer version had been installed.
 - `search_mode = "windows"`: stopped with an error at the first event.
 - GUI log: special characters at the edge of a block of output could be damaged.
+- Map of an event on Mars: no "Closest center-line point in Google Maps" link (it opened a place on the Earth).
+- Report header: a site whose description equals its name was named twice ("Home (Home)").
 - The globe's footer names the orbit used: NIMA's where it was (before: always JPL Horizons).
 - Results of several sites in one list (Automation): the page took the last run's site for every event. With a site on
   Mars searched last, all events were drawn on a Mars map. Each event now has its own map and pin, and KStars,
@@ -2254,13 +2269,14 @@ show it). It collects the work since the first commit:
   orientation coverage in the report header, progress output for long downloads, OWC reference comparisons.
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
-[Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...main
-[1.10.6]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
-[1.10.5]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
-[1.10.4]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
-[1.10.3]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
-[1.10.2]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
-[1.10.1]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...main
+[Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.11.0...main
+[1.11.0]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
+[1.10.6]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
+[1.10.5]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
+[1.10.4]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
+[1.10.3]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
+[1.10.2]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
+[1.10.1]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
 [1.9.3]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0
 [1.9.2]: https://github.com/pyzahl/PySyzygos/compare/v1.8.2...v1.10.0

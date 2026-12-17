@@ -1,14 +1,15 @@
 \chapter{After the night: from the recording to the report}
 \label{ch:observe}
 
-\begin{caution}[Developer note: EXPERIMENTAL --- TO BE TESTED]
-  The Observation Manager's report workflow in this chapter is new and still experimental: the Tangra JSON report,
-  the upload of drafts to IOTA Hub, and the push from PyStarLight have been checked only with tests and stand-ins,
-  not yet with real observations and submissions. Check every report before you submit it, delete test drafts on
-  iota-hub.com, and please report problems. This note will be removed once the workflow has been tested in practice.
+\begin{caution}[Still new]
+  The report workflow in this chapter is new. A first real recording, analyzed in PyStarLight, has become a
+  draft that IOTA Hub accepted (December 2026), but no report has been submitted for review with it yet,
+  and the upload of Tangra's \file{.lc} file has been checked only with a stand-in for the Hub. Check every report before
+  you submit it, delete test drafts on iota-hub.com, and please report problems.
 \end{caution}
 
-This chapter is the quick path from a recorded event to a submitted report. Three programs share the work:
+This chapter is the quick path from a recorded event to a submitted report; the Observation Manager's own guide, with
+every tab and option, is \file{OBSERVATION-MANAGER.md}. Three programs share the work:
 \begin{itemize}
   \item \textbf{PyStarLight} analyzes the recording: it measures the light curve and fits the disappearance (D) and
     reappearance (R).
@@ -59,8 +60,8 @@ This chapter is the quick path from a recorded event to a submitted report. Thre
 
 \begin{figure}[htbp]\centering
   \fcolorbox{rule}{white}{\includegraphics[width=0.8\linewidth]{om_system}}
-  \caption{The Observation Manager's \tab{System} tab: the report defaults (\diamondmark{} = goes into the Tangra
-  JSON report) and the IOTA Hub key.}\label{fig:omsystem}
+  \caption{The Observation Manager's \tab{System} tab: your recording folders and the report defaults
+  (\diamondmark{} = goes into the Tangra JSON report). The box for the IOTA Hub key is below them.}\label{fig:omsystem}
 \end{figure}
 
 \section{Step 1: analyze the recording in PyStarLight}
@@ -250,7 +251,7 @@ The video and all results stay in the movie's folder. PySyzygos only reads it an
       \item \textbf{your defaults}.
     \end{itemize}
     A value you change is marked ``edited'', with the original kept. \diamondmark{} marks the
-    fields that go into the Tangra JSON report; all fields go into the IOTA-ES form. A line above the form lists
+    fields that go into the Tangra JSON report; all fields but those marked (IOTA Hub) go into the IOTA-ES form. A line above the form lists
     what is still missing for a submission.
   \item \gui{Check prediction} searches the event again at your station with today's orbit and compares, in one
     table:
@@ -322,5 +323,3 @@ Fringilla's way from Section~\ref{sec:pslexample} to the report:
     the e-mail way. The light curve (\file{<movie>.csv}) and PyStarLight's analysis log
     (\file{<movie>.analysis-log.txt}) go with it.
 \end{enumerate}
-
-The Observation Manager's own guide, with every tab and option, is \file{OBSERVATION-MANAGER.md}.

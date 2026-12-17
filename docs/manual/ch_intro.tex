@@ -15,7 +15,9 @@ care for each site:
   \item stars occulted by the planets and their moons (\tab{Planets \& Moons}, chapter~\ref{ch:more});
   \item transits of Mercury and Venus across the Sun (section~\ref{sec:transits});
   \item what our Moon covers: stars, with grazes on the real lunar limb, the planets and their moons, the Sun in solar
-    eclipses, and the Moon in the Earth's shadow in lunar eclipses (\tab{Moon}, chapter~\ref{ch:moon}).
+    eclipses, and the Moon in the Earth's shadow in lunar eclipses (\tab{Moon}, chapter~\ref{ch:moon});
+  \item asteroid occultations and transits seen from a site on Mars, and occultations seen from a spacecraft such as
+    Hubble or Webb, or from an orbit of your own (chapter~\ref{ch:offearth}).
 \end{itemize}
 
 The name comes from the Greek \greek{σύζυγος} (\emph{sýzygos}), ``yoked together'', the root of \emph{syzygy}. During an
@@ -104,13 +106,14 @@ occultation the observer, the asteroid and the star stand in one line.
   \toprule
   \textbf{Data} & \textbf{Source} \\
   \midrule
-  Stars & Gaia DR3, as a local catalog on your disk (G $\le$ 16 ready-made, deeper ones can be built), with
+  Stars & Gaia DR3 (or DR4, experimental), as a local catalog on your disk (G $\le$ 16 ready-made, deeper ones can be built), with
           supplementary stars, proper motions for two-parameter stars, and cross-identifications (UCAC4, Tycho,
           HIP). \\
   Asteroid list & JPL Small-Body Database (SBDB), full-precision orbital elements, for the pick. \\
   Orbits & JPL Horizons for every target of the search. For TNOs and Centaurs, Lucky Star's NIMA can be used
            instead. \\
-  Sizes & SBDB diameters (NEOWISE and others), else an estimate from H and an assumed albedo. \\
+  Sizes & observed occultations and shape models, then SBDB diameters (NEOWISE and others), else an estimate from H and
+           the albedo. \\
   Planets, Earth & NASA NAIF SPICE kernels (DE440, Earth orientation, leap seconds). \\
   Double, variable stars & Gaia flags, the Washington Double Star Catalog (WDS) and AAVSO's VSX. \\
   Earlier occultations & NASA PDS ``Small Bodies Occultations'' and, optionally, D.~Herald's Occult archive. \\

@@ -5,9 +5,9 @@ Data comes from Gaia DR3 (stars), JPL Horizons and SBDB (asteroid orbits and siz
 (planets, Earth orientation); see Part 4. Usage is in `README.md`; to contribute, see `CONTRIBUTING.md`.
 The math step by step, as slides with numbered formulas (FP.2, CO.1, ...; the code cites them as `# Math: FP.2`):
 [docs/math](docs/math) (LaTeX source), PDF of the latest release:
-[pysyzygos_math.pdf (v1.10.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.10.0/pysyzygos_math.pdf).
-The user manual: [pysyzygos_manual.pdf (v1.10.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.10.0/pysyzygos_manual.pdf).
-Updated 2026-10-08.
+[pysyzygos_math.pdf (v1.11.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.11.0/pysyzygos_math.pdf).
+The user manual: [pysyzygos_manual.pdf (v1.11.0)](https://github.com/pyzahl/PySyzygos/releases/download/v1.11.0/pysyzygos_manual.pdf).
+Updated 2026-12-17.
 
 PySyzygos is a portable occultation predictor in Python. It finds asteroid occultations of Gaia stars for one
 observer site. Its name comes from Greek *sýzygos* (σύζυγος), "yoked together" (*syn* "together", *zygón* "yoke"),
@@ -34,6 +34,7 @@ during an occultation. Up to version 0.18 it was called PyOccult.
   - [2.10 Shadow ground track: pysyzygos/paths.py](#210-shadow-ground-track-pysyzygospathspy)
   - [2.11 Event preview: pysyzygos/preview.py](#211-event-preview-pysyzygospreviewpy)
   - [2.12 Globe plot: pysyzygos/globe.py (0.11.0)](#212-globe-plot-pysyzygosglobepy-0110)
+  - [2.13 Observers off the Earth: observer.py, mars.py, spacecraft.py](#213-observers-off-the-earth-pysyzygosobserverpy-marspy-spacecraftpy-1103)
 - [Part 3: Choosing targets (pysyzygos/pick.py)](#part-3-choosing-targets-pysyzygospickpy)
   - [3.1 Orbits: pysyzygos/orbits.py](#31-orbits-pysyzygosorbitspy)
   - [3.2 The screen: pysyzygos/screen.py](#32-the-screen-pysyzygosscreenpy)
@@ -63,17 +64,19 @@ during an occultation. Up to version 0.18 it was called PyOccult.
 | choose | `pysyzygos/pick.py` | screens all asteroids for actual events at the site in a window, writes `targets.py` and saves the pick per site and window in `picks/` |
 | pre-screen | `pysyzygos/prescreen.py`, `pysyzygos/shadowtrack.py` | once per window: the asteroids with possible events in a region, or the shadow elements of every event on the Earth, so picks there take seconds |
 | predict | `pysyzygos/search.py` | computes the events of the target asteroids exactly, appends them to `hits_log.csv`, writes KML maps |
+| redraw | `pysyzygos/remaps.py` | `pysyzygos maps`: draws the map files of saved results again, without a search |
 | present | `pysyzygos/report.py` | turns `hits_log.csv` into an HTML or Markdown event list with an embedded map |
 | operate | `pysyzygos/gui.py` (+ `gui_<tab>.py`, `gui_common.py`) | local web interface (NiceGUI): sites on a map, runs, live log, results |
 | check | `pysyzygos/owc_check.py` | reruns an OWC search result you saved (`owc_reference.txt`, private) and compares event by event |
-| report | `pysyzygos/gui_observation.py`, `pysyzygos/obsreport.py`, `pysyzygos/chords.py` | the Observation Manager, a separate app: observation reports of observed events, with PyStarLight's automated video analysis (D/R times, recording data) imported directly; written as IOTA-ES report forms ([OBSERVATION-MANAGER.md](OBSERVATION-MANAGER.md)) |
+| report | `pysyzygos/gui_observation.py`, `pysyzygos/obsreport.py`, `pysyzygos/chords.py` | the Observation Manager, a separate app: observation reports of observed events, with PyStarLight's automated video analysis (D/R times, recording data) imported directly (`recordings.py`: by reference to your movie folders), also as Tangra JSON reports to IOTA Hub (`tangra_report.py`, `iotahub.py`); written as IOTA-ES report forms ([OBSERVATION-MANAGER.md](OBSERVATION-MANAGER.md)) |
 
 Supporting modules: `pysyzygos/corridor.py` (per-asteroid star corridor and candidate scan), `pysyzygos/starcat.py`
 (the star catalog; `gaia_local.py` reads the earlier format), `pysyzygos/screen.py` (the pick tool's event screen),
 `pysyzygos/orbits.py` (fast orbit integration), `pysyzygos/paths.py` (shadow ground track), `pysyzygos/sbdb.py` (shared
 asteroid size cache), `pysyzygos/kernels.py` (kernel download, Earth orientation coverage), `pysyzygos/picks.py` (saved
 picks: which one a search uses), `pysyzygos/kstars.py` (points KStars at an event over D-Bus, Linux), `pysyzygos/favorites.py` (starred events with their
-own copies of map and preview), `pysyzygos/components.py` (each body of a binary asteroid from JPL's own ephemerides).
+own copies of map and preview), `pysyzygos/observer.py` (the observer: a site on the Earth or on Mars, or in space, 2.13),
+`pysyzygos/constants.py` (every physical constant, body size, default distance and margin), `pysyzygos/components.py` (each body of a binary asteroid from JPL's own ephemerides).
 
 ---
 
@@ -531,6 +534,24 @@ after `sbdb_max_age_days`; the pick tool fills it for its targets from its bulk 
   deflect the star's light by at least 0.001 mas (e.g. (147223) 2002 XB29 on 2026-10-24, Saturn 1 deg from the
   star: 0.01 mas; (10514) Harlow on 2026-11-01, Jupiter 3 deg away: 0.03 mas). Lines at least 2 px (0.4 mm), labels
   placed around their points (farther out with a leader line). Plain SVG, sized 210 x 297 mm for printing.
+
+### 2.13 Observers off the Earth: `pysyzygos/observer.py`, `mars.py`, `spacecraft.py` (1.10.3)
+
+The geometry of 2.2 to 2.10 needs the observer's position, its body's surface and a vertical. `observer.py` provides them
+for every search; on the Earth they are the WGS84 site as before (checked: identical results).
+
+- **A site on Mars**: planetocentric latitude, east longitude, height above the IAU ellipsoid (3396.19 x 3376.20 km), fixed
+  in `IAU_MARS`. The ground track is computed on Mars' ellipsoid, with each ground point's own light time. Mars time
+  (Mars Sol Date, LMST, LTST) after Allison & McEwen 2000; transits of Phobos and Deimos with NAIF's satellite kernel.
+- **In space**: the spacecraft's positions from JPL Horizons (or an own two-body orbit), written as an SPK file for the
+  run. The observer has no horizon: a star counts as seen inside the instrument's range of Sun elongations and not behind
+  the Earth, the Moon or the body it orbits. There is no ground track. Each event records how far the trajectory was
+  measured (`observer_ephem`).
+- **Approximation**: the path uncertainty is JPL Horizons' as seen from the Earth (km at the asteroid); the run's Warnings
+  say so.
+
+Checks: VERIFICATION.md 9.4 (the transits the rovers filmed) and 9.5 (Webb's occultation by Chariklo's rings); math slides
+MA and SC; user manual, chapter "Off the Earth".
 
 ---
 

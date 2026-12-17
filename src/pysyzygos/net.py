@@ -6,7 +6,7 @@ with "CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate", while 
 system's. Standard library otherwise.
 """
 from pysyzygos.version import __version__
-import ssl, urllib.request
+import ssl, time, urllib.request
 
 _CTX = []
 
@@ -28,6 +28,9 @@ def urlopen(req, timeout=30):
 
 
 _FIRST = {}                                                       # per list of addresses: the one that answered last
+DOWN_AFTER = 3                                                    # read_first: after so many requests in a row without
+DOWN_S = 300.0                                                    # any answer, none for so long (s): they fail at once
+_DOWN = {}                                                        # per list of addresses: [failures in a row, time]
 
 
 def asu_ok(text):
@@ -39,9 +42,18 @@ def asu_ok(text):
 
 def read_first(bases, query, timeout=30, ok=None):
     """The text of base + '?' + query from the first of bases that answers (a primary server, then its mirrors in
-    turn; the next request starts at the one that answered). ok(text) False (an error page with status 200) counts
-    as no answer. Raises the last error when none answers."""
+    turn; the next request starts at the one that answered). When no server answered DOWN_AFTER requests in a row, the
+    next ones fail at once for DOWN_S: a search with 200 events waited for a dead server's timeout at every star.
+
+    bases: sequence of str, the servers' addresses
+    query: str, the query part
+    timeout: float, s per server
+    ok: callable(text) -> bool or None; False (an error page with status 200) counts as no answer
+    Returns: str; raises the last error (OSError) when none answers"""
     key = tuple(bases)
+    down = _DOWN.get(key)
+    if down and down[0] >= DOWN_AFTER and time.monotonic() - down[1] < DOWN_S:
+        raise OSError(f"{bases[0].split('/')[2]} and its mirrors gave no answer to {down[0]} requests in a row: not asked")
     start = _FIRST.get(key, 0)
     err = None
     for k in range(len(bases)):
@@ -52,9 +64,11 @@ def read_first(bases, query, timeout=30, ok=None):
             if ok is not None and not ok(text):
                 raise OSError(f"{bases[i]}: no valid answer (server error page)")
             _FIRST[key] = i
+            _DOWN.pop(key, None)
             return text
         except OSError as ex:                                     # URLError, HTTPError and timeouts are OSErrors
             err = ex
+    _DOWN[key] = [(_DOWN.get(key) or [0])[0] + 1, time.monotonic()]
     raise err
 
 

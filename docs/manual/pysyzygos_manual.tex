@@ -89,12 +89,13 @@
 % ---------------------------------------------------------------- inline markup
 % \gui{Run pick}: a label as the program shows it; \tab{Pick}: a tab; \cmd{...}: something to type;
 % \file{...}: a file or folder; \key{...}: a config or sites.py key
-\newcommand{\gui}[1]{{\sffamily\bfseries\small\color{accent}#1}}
+% (\leavevmode: a color set before the paragraph has begun moved table cells starting with a label one line down)
+\newcommand{\gui}[1]{\leavevmode{\sffamily\bfseries\small\color{accent}#1}}
 \newcommand{\tab}[1]{\mbox{\sffamily\small\colorbox{guibg}{\strut\bfseries #1}}}
 \newcommand{\cmd}[1]{\texttt{\small #1}}
 \newcommand{\file}[1]{\texttt{\small\color{ink!80}#1}}
 \newcommand{\key}[1]{\texttt{\small\color{amber}#1}}
-\newcommand{\sym}[1]{{\color{accent}#1}}
+\newcommand{\sym}[1]{\leavevmode{\color{accent}#1}}
 \newfontfamily\symbolfont{DejaVu Sans}[Scale=0.85]
 \newfontfamily\greekfont{Noto Serif}[Scale=0.93]   % Greek (IBM Plex Serif has none)
 \newcommand{\greek}[1]{{\greekfont #1}}
@@ -231,7 +232,7 @@ many shadows with it.
 \begin{flushright}\itshape Percy Zahl (PyZahl)\end{flushright}
 
 \vspace{-1ex}{\small\textbf{\sffamily\color{accent}About the screenshots.} The screenshots show an example site, ``Sardinien'', a random point in Sardinia with a 10.7\,cm telescope, a pick
-and a search of 20 days from 2026-12-12, a Moon search of 30 days, and one favorite: (65803) Didymos on 2026-04-16, predicted body by body
+and a search of 20 days from 2026-12-17, a Moon search of 30 days, and one favorite: (65803) Didymos on 2026-04-16, predicted body by body
 (Didymos and its moon Dimorphos). The site's 360° photo is a neutral landscape photo from that region, used to show
 the horizon tools. Your own screens show your site, window and events.\par}
 

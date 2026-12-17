@@ -91,8 +91,8 @@ The exact keys, the connection file, the API and what the camera tool should sti
 
 * **Events**: the events to report on: favorites marked observed (or all), a saved list (e.g. the one the search
   GUI's "Move past observed to list…" fills), the Occult archive of observed occultations (with the Occult data
-  add-on; search by number, name or date; choose one of its observers to see that chord), the analyses **Received
-  from PyStarLight**, or your saved reports. Click a row to choose it, then **Open the report form**.
+  add-on; search by number, name or date; choose one of its observers to see that chord), the **Recordings from
+  PyStarLight**, or your saved reports. Click a row to choose it, then **Open the report form**.
   Favorites, lists and the archive are shown as the Results table with its **filter bar**, plus two filters found
   only here:
   * **event**: only the results of one event, i.e. the same target with times within 10 minutes (several stations,
@@ -103,7 +103,7 @@ The exact keys, the connection file, the API and what the camera tool should sti
 
   **Archive record** opens the event's whole record in the IOTA / Occult archive, the same view as the search GUI's
   Results tab (event, star, Occult's fit, satellite, every observer with their times, our check); for a favorite, a
-  report or a received analysis, the archive's event of the same asteroid and time, when the archive has it.
+  report or a recording, the archive's event of the same asteroid and time, when the archive has it.
 
   Saved filter sets stay in this browser. Without a search, the archive shows its newest 3,000 events (all 17,000
   take ~15 s to show); search a number, name, year or month (`2023`, `2023-12`) for the others.
@@ -126,8 +126,8 @@ The exact keys, the connection file, the API and what the camera tool should sti
     D, R, mid-time, duration and the distance from the center line, predicted against observed, the result, and the
     favorite's prediction; empty prediction fields of the form are filled from it.
 * **System**: **Report defaults** (observers, e-mail, station, nearest city and country, datum, telescope, camera,
-  method, timing source and device, conditions, IOTA region: filled into empty report fields) and **IOTA Hub** (your API key: masked, Save,
-  Remove, Test).
+  method, timing source and device, conditions, IOTA region: filled into empty report fields), **Recording folders**
+  (above) and **IOTA Hub** (your API key: masked, Save, Remove, Test).
 
 ## Where every value came from
 
@@ -143,7 +143,7 @@ which also carries what Occult's archive keeps per observer: result, event, obse
 with accuracy, conditions, prediction details. The first line names the programs and versions (provisional):
 
 ```
-#IOTA-ES ASTEROIDAL OCCULTATION - REPORT FORM 2.03 - PySyzygos 1.5.2; data from PyStarLight 0.1.0
+#IOTA-ES ASTEROIDAL OCCULTATION - REPORT FORM 2.03 - PySyzygos 1.11.0; data from PyStarLight 0.1.0
 ```
 
 **PySyzygos extra fields** (a switch) adds our own lines under EXTRA_FIELDS: telescope model, focal reducer,
