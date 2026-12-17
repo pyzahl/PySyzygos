@@ -29,7 +29,16 @@ In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
   counts the attachments (the Hub takes 25) and the choice is remembered per recording. A file still being written is
   held back; a kind of file the Hub refuses is left out with a message instead of failing the draft.
 
+- Observation Manager: the prediction is checked by itself when a report with D and R is opened or an analysis is taken
+  over (switch "automatically" beside "Check prediction"; a search of the last 7 days is used again). The result is
+  colored: green when the observed time agrees within 1 sigma along the track, orange when it does not, when the chord is
+  longer than the asteroid or the station was predicted on the other side of the shadow's edge, red when it is far off.
+  The IOTA Hub window repeats an orange or red result. The sigma along the track includes the timing error.
+- Tangra JSON report: the OWC event number, when an earlier "Check OWC Feeds" found it.
+
 ### Changed
+- "Check OWC Feeds": OccultWatcher Cloud no longer answers event look-ups without a login (seen 2026-12-17). The button now
+  says so after the first request, instead of asking for every event. What was found before stays shown.
 - Observation Manager, Events: a click on a recording's or report's row chooses it (before: only its check box).
 - System tab, installed from PyPI and up to date: a newer developer version on GitHub is named, with the command that
   switches to it. Update itself stays with the releases.
@@ -61,6 +70,7 @@ In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
   (Patroclus for a report on Menoetius). Now the body the report names is taken, else the one nearest the observed time;
   the other bodies are listed below the table. An observed time far from the prediction is pointed out (clouds?). New
   button "Use this prediction in the report" for prediction fields from an older prediction.
+- "Check prediction" with an R time just before D (a failed analysis) showed a duration of a day; it now says so.
 - Map of an event on Mars opened after one on the Earth: it did not center on the observer ("Zoom to observer" did).
 - Map of an event on Mars: no "Closest center-line point in Google Maps" link (it opened a place on the Earth).
 - Report header: a site whose description equals its name was named twice ("Home (Home)").

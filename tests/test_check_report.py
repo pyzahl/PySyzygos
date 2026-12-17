@@ -43,4 +43,46 @@ good = OC.compare_report(dict(rep, d_time="22:44:02.820", r_time="22:44:22.933")
 assert abs(good["dt_mid_s"] - 19.77) < 0.01 and 28 < good["implied_dist_km"] < 31 and not any("clouds" in n for n in good["notes"]), good
 bad = OC.compare_report(dict(rep, d_time="22:40:49.416", r_time="22:41:37.966"), M)                # a dip by clouds
 assert any("before the prediction" in n and "clouds" in n for n in bad["notes"]), bad["notes"]
+rev = OC.compare_report(dict(rep, d_time="22:43:08.295", r_time="22:43:08.211"), M)                # R just before D: no day more
+assert abs(rev["obs_dur_s"] + 0.084) < 1e-6 and any("not after D" in n for n in rev["notes"]), rev
+# the verdict: orange from 1 sigma along the track on, far off (clouds, R before D) red, a fitting chord or miss green
+assert bad["level"] == "off" and rev["level"] == "off" and "R is not after D" in rev["verdict"], (bad["verdict"], rev["verdict"])
+assert good["level"] == "check" and "19.8 s after" in good["verdict"] and abs(good["sigmas"] - 77.3 / 37.2) < 0.02, good["verdict"]
+rss = OC.compare_report(dict(rep, d_time="22:44:02.820", r_time="22:44:22.933"), dict(M, path_sigma_rss_km="41.017"))
+assert abs(rss["sigma_along_km"] - (41.017 ** 2 - 37.2 ** 2) ** 0.5) < 1e-6 and 4.3 < rss["sigmas"] < 4.6, rss["verdict"]
+fit = OC.compare_report(dict(rep, d_time="22:43:42.1", r_time="22:44:05.1"), M)
+assert fit["level"] == "ok" and fit["verdict"].startswith("Agrees"), fit["verdict"]
+wide = OC.compare_report(dict(rep, d_time="22:43:33.1", r_time="22:44:13.1"), M)
+assert wide["level"] == "check" and "longer than the asteroid" in wide["verdict"], wide["verdict"]
+no = OC.compare_report(dict(date="2026-01-04", outcome="NEGATIVE"), M)
+assert no["level"] == "check" and "predicted inside" in no["verdict"]
+assert OC.compare_report(dict(date="2026-01-04", outcome="NEGATIVE"), P)["level"] == "ok"
+assert OC.compare_report(dict(date="2026-01-04"), M)["level"] == ""
+
+# the search of a recent check is used again (the automatic check), only for the same event, star and station
+import json, os, tempfile
+n, d = [0], os.path.join(tempfile.mkdtemp(), "c")
+
+
+def search(target, utc, lat, lon, alt, work, label, mag=None, datum=""):
+    n[0] += 1
+    os.makedirs(work, exist_ok=True)
+    return [P, M], {}, None
+
+
+OC.search_at = search
+full = dict(rep, asteroid_number="617", asteroid_name="Menoetius #1", lat="47.0", lon="9.6", alt_m="955", d_time="22:44:02.820",
+            r_time="22:44:22.933", station="Testville")
+ask = lambda f, **k: OC.check_report(f, log=lambda *a: None, keep=d, **k)
+a = ask(full, reuse=True)
+assert n[0] == 1 and a["body"] == "Menoetius" and a["level"] == "check"
+b = ask(dict(full, d_time="22:43:42.1", r_time="22:44:05.1"), reuse=True)                  # other times: compared anew, not searched
+assert n[0] == 1 and b["level"] == "ok" and b["checked"] == a["checked"]
+ask(dict(full, lat="47.1"), reuse=True), ask(full, reuse=True), ask(full)
+assert n[0] == 4, n
+c = json.load(open(os.path.join(d, "check.json")))
+c["checked"] = "2020-01-01T00:00:00Z"
+json.dump(c, open(os.path.join(d, "check.json"), "w"))
+ask(full, reuse=True)
+assert n[0] == 5
 print("test_check_report: ok")

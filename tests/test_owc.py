@@ -45,4 +45,18 @@ def broken(url, timeout=20):
     raise OSError("offline")
 owc._get = broken
 assert owc.check([rec], d)[2] and owc.load(d)["30819_2026-10-11T22:47"]["event"]["id"] == "B-2"   # cache kept
+# the id of an earlier look-up, matched by its star only, without a request
+assert owc.cached_id(rec, d) == "B-2" and owc.cached_id(dict(rec, target_id="1"), d) is None and owc.cached_id(None, d) is None
+# OWC wants a login (HTTP 401, 2026-12-17): said once, the other events are not asked
+asked = []
+
+
+def refused(url, timeout=20):
+    asked.append(url)
+    raise owc.LoginNeeded("OccultWatcher Cloud no longer answers without a login")
+
+
+owc._get = refused
+f_, n_, err = owc.check([rec, dict(rec, best_utc="2026-10-12T03:00:00"), dict(rec, best_utc="2026-10-13T03:00:00")], d)
+assert len(asked) == 1 and len(err) == 1 and "without a login" in err[0] and owc.cached_id(rec, d) == "B-2"
 print("OWC TESTS PASSED")

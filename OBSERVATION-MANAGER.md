@@ -125,11 +125,16 @@ The exact keys, the connection file, the API and what the camera tool should sti
     first, each with a check box, then the **other files of the movie folder**, e.g. a plot whose legend you moved and
     saved under another name: tick it, and untick the one it replaces (a plot saved under its own name simply goes as
     it is now). Your choice is remembered for the recording. The Hub takes 25 attachments of at most 50 MB each (the
-    `.lc` up to 500 MB); the video itself is not uploaded. The Hub's checks and missing files are shown afterwards,
+    `.lc` up to 500 MB); the video itself is not uploaded. After a submission IOTA may share the files on its
+    result pages and with scientific archives; the light curve (`.csv`, which the Hub requires), `.event.json` and
+    PyStarLight's form (`.report.txt`) hold your exact position, so untick what should stay private. The Hub's checks and missing files are shown afterwards,
     with **Refresh**, **Open on iota-hub.com**, **Submit to IOTA Hub** (asks again) and **Delete draft**.
   * **Check prediction** searches the event again at the report's station with today's orbit and shows one table:
     D, R, mid-time, duration and the distance from the center line, predicted against observed, the result, and the
-    favorite's prediction; empty prediction fields of the form are filled from it.
+    favorite's prediction; empty prediction fields of the form are filled from it. With **automatically** on it runs by
+    itself when a report with D and R is opened. The box is green when the observed time agrees within 1σ along the
+    track, orange when something does not fit (check it; one good observation in three is more than 1σ off), red when it
+    is far off.
 * **System**: **Report defaults** (observers, e-mail, station, nearest city and country, datum, telescope, camera,
   method, timing source and device, conditions, IOTA region: filled into empty report fields), **Recording folders**
   (above) and **IOTA Hub** (your API key: masked, Save, Remove, Test).

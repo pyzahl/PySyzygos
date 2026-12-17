@@ -130,6 +130,9 @@ def handlers(pg):
         for err in errors:                                      # which request failed and how (log and terminal)
             pg.log.push(f"OWC check failed: {err}")
             print(f"OWC check failed: {err}")
+        if any("without a login" in e for e in errors):
+            ui.notify(next(e for e in errors if "without a login" in e), type="warning", multi_line=True, timeout=12000)
+            return
         ui.notify(f"OccultWatcher Cloud: {found} of {n} event(s) found"
                   + (f"; {len(errors)} failed: details in the Log at the bottom of the page" if errors else ""),
                   type="warning" if errors else "positive", multi_line=True)

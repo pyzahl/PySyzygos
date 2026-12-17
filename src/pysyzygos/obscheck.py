@@ -529,6 +529,11 @@ def compare_report(fields, hit, old=None):
     r, d, dur_c = _fnum(hit.get("r_km")), _fnum(hit.get("min_distance")), _fnum(hit.get("max_duration_s"))
     s1 = _fnum(hit.get("path_sigma1_km")) or ((_fnum(hit.get("sigma3_km")) or 0) / 3.0) or None   # across the track
     v = 2 * r / dur_c if r and dur_c else None
+    rss = _fnum(hit.get("path_sigma_rss_km"))                    # both directions; along the track: the rest of it
+    sa = math.sqrt(rss ** 2 - s1 ** 2) if rss and s1 and rss > s1 else s1
+    acc = [_fnum(fields.get(k)) for k in ("d_acc", "r_acc")]
+    if sa and v:                                                 # with the error of the observed mid-time
+        sa = math.hypot(sa, v * math.hypot(*[x or 0.0 for x in acc]) / 2)
     out = dict(pred_utc=tca.isoformat(timespec="milliseconds")[:23], dist_km=d, r_km=r, dur_central_s=dur_c,
                sigma1_km=s1, chance=_fnum(hit.get("p_site")), speed_kms=v)
     chord = dur_c * (1 - (d / r) ** 2) ** 0.5 if r and d is not None and dur_c and d < r else None
@@ -545,7 +550,7 @@ def compare_report(fields, hit, old=None):
     D = R = mid = dur = imp = None
     a, b = sec("d_time"), sec("r_time")
     if a is not None and b is not None:
-        if b < a:
+        if a - b > 43200:                                       # R after midnight (R just before D: a wrong analysis)
             b += 86400
         D, R = day + timedelta(seconds=a), day + timedelta(seconds=b)
         if abs((D - tca).total_seconds()) > 43200:            # a date at midnight: the nearer day
@@ -554,7 +559,7 @@ def compare_report(fields, hit, old=None):
         mid, dur = D + (R - D) / 2, (R - D).total_seconds()
         dt = (mid - tca).total_seconds()
         out.update(obs_dur_s=dur, dt_mid_s=dt, along_km=dt * v if v else None)
-        if dur_c and r and dur <= dur_c:
+        if dur_c and r and 0 < dur <= dur_c:
             imp = r * (1 - (dur / dur_c) ** 2) ** 0.5
             out["implied_dist_km"] = imp
     ds = lambda x: f"{x:+.3f} s" if x is not None else ""
@@ -583,13 +588,15 @@ def compare_report(fields, hit, old=None):
     rows.append(dict(what="Result", pred="inside the shadow" if inside else "outside the shadow",
                      obs={"POS": "positive", "NEG": "miss"}.get(res_obs[:3], res_obs.lower()), diff=agree, old=""))
     notes = []
+    if dur is not None and dur <= 0:
+        notes.append("R is not after D: check the report's times (the analysis?).")
     if dur is not None and dur_c and dur > dur_c:
         notes.append(f"The chord is {dur - dur_c:.2f} s longer than the central duration: the asteroid is larger than "
                      f"the {2 * r:.1f} km used, or the timing is off.")
-    if out.get("along_km") is not None and abs(out["dt_mid_s"]) > OFF_S and abs(out["along_km"]) > OFF_SIGMA * (s1 or 0.0):
+    if out.get("along_km") is not None and abs(out["dt_mid_s"]) > OFF_S and abs(out["along_km"]) > OFF_SIGMA * (sa or 0.0):
         notes.append(f"The observed mid-time is {abs(out['dt_mid_s']) / 60:.1f} min "
                      f"{'after' if out['dt_mid_s'] > 0 else 'before'} the prediction"
-                     + (f" ({abs(out['along_km']) / s1:.0f}\u03c3)" if s1 else "")
+                     + (f" ({abs(out['along_km']) / sa:.0f}\u03c3)" if sa else "")
                      + ": check that the analysis took the occultation and not another dip, e.g. clouds.")
     if imp is not None:
         notes.append("One chord gives the distance from the center line but not the side.")
@@ -598,12 +605,33 @@ def compare_report(fields, hit, old=None):
                      + (f", the distance {(d or 0) - o['d']:+.2f} km" if o.get("d") is not None and d is not None else "")
                      + ".")
     out.update(rows=rows, notes=notes, has_old=bool(o.get("t")))
+    # the verdict: how many sigmas the mid-time is off along the track, and what does not fit
+    z = abs(out["along_km"]) / sa if out.get("along_km") is not None and sa else None
+    bad = []
+    if dur is not None and dur <= 0:
+        bad.append("R is not after D")
+    elif dur is not None and dur_c and dur > LONG_CHORD * dur_c:
+        bad.append("the chord is longer than the asteroid")
+    if agree == "differs":
+        bad.append(f"the station was predicted {'inside' if inside else 'outside'} the shadow")
+    when = (f"observed {abs(out['dt_mid_s']):.1f} s {'after' if out['dt_mid_s'] > 0 else 'before'} the prediction"
+            + (f", {z:.1f}\u03c3" if z is not None else "")) if mid and dur > 0 else ""
+    if z is not None and z > CHECK_SIGMA and dur > 0:
+        bad.insert(0, when)
+    far = bool(z is not None and z > OFF_SIGMA and abs(out["dt_mid_s"]) > OFF_S) or (dur is not None and dur <= 0)
+    out["sigma_along_km"], out["sigmas"] = sa, z
+    out["level"] = "" if not (mid or agree) else "off" if far else "check" if bad else "ok"
+    out["verdict"] = ("" if not out["level"] else "Please check: " + "; ".join(bad) if bad else
+                      "Agrees with the prediction" + (f": {when}" if when else ""))
     out["lines"] = [f"{x['what']}: predicted {x['pred']}" + (f", observed {x['obs']}" if x["obs"] else "")
                     + (f", O-C {x['diff']}" if x["diff"] else "") for x in rows] + notes
     return out
 
 
 OFF_S, OFF_SIGMA = 60.0, 5.0        # an observed time this far off (both): probably not the predicted event
+CHECK_SIGMA = 1.0                   # a mid-time off by more than this along the track: shown in orange
+LONG_CHORD = 1.15                   # a chord this much longer than the central one: the same
+REUSE_DAYS = 7.0                    # a check's search is used again this long (the automatic check of an opened report)
 
 
 def body_name(hit):
@@ -648,10 +676,12 @@ def choose_hit(fields, hits):
     return best, why, [h for h in same if h is not best]
 
 
-def check_report(fields, old=None, log=print, keep=None):
+def check_report(fields, old=None, log=print, keep=None, reuse=False):
     """'Check prediction' for an own report (Observation Manager): a new search at the report's station, the hit on
     the report's star (Gaia DR3 id; else the nearest in time), compared with the observed times (compare_report).
-    keep: a folder to keep map/preview/globe and the result in (else they are removed). Returns the result dict."""
+    keep: a folder to keep map/preview/globe and the result in (else they are removed). reuse: the search kept there
+    is taken again when it was for the same asteroid, date, star and station and is at most REUSE_DAYS old (only the
+    comparison is made anew). Returns the result dict."""
     import shutil, tempfile
     from pysyzygos import obsreport
     f = fields
@@ -666,17 +696,30 @@ def check_report(fields, old=None, log=print, keep=None):
     utc = f"{str(f['date'])[:10]}T{int(sec // 3600) % 24:02d}:{int(sec % 3600 // 60):02d}:{int(sec % 60):02d}"
     work = keep or tempfile.mkdtemp(prefix="pysyzygos-check-")
     label = f.get("station") or f.get("observer1") or "station"
-    log(f"check prediction: {target} around {utc} UT at {lat:.5f}, {lon:.5f}, {f.get('alt_m') or 0} m (today's orbit) ...")
-    datum = {"": "WGS84"}.get(str(f.get("datum") or ""), "other")
-    hits, run_, p = search_at(target, utc, lat, lon, _fnum(f.get("alt_m")) or 0.0, work, label,
-                              mag=_fnum(f.get("star_mag")), datum=datum)
+    inputs = [target, str(f["date"])[:10], str(f.get("gaia_id") or "").strip(), round(lat, 5), round(lon, 5),
+              round(_fnum(f.get("alt_m")) or 0.0, 1)]
+    hits, kept_at = None, None
+    if keep and reuse:
+        try:
+            with open(os.path.join(work, "check.json"), encoding="utf-8") as fh:
+                k = json.load(fh)
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(k["checked"].replace("Z", "+00:00"))).total_seconds()
+            if k.get("inputs") == inputs and k.get("version") == __version__ and 0 <= age < REUSE_DAYS * 86400:
+                hits, kept_at = k["hits"], k["checked"]
+        except (OSError, ValueError, KeyError):
+            pass
+    if hits is None:
+        log(f"check prediction: {target} around {utc} UT at {lat:.5f}, {lon:.5f}, {f.get('alt_m') or 0} m (today's orbit) ...")
+        datum = {"": "WGS84"}.get(str(f.get("datum") or ""), "other")
+        hits, run_, p = search_at(target, utc, lat, lon, _fnum(f.get("alt_m")) or 0.0, work, label,
+                                  mag=_fnum(f.get("star_mag")), datum=datum)
     gaia = str(f.get("gaia_id") or "").strip()
     hit, why, others = choose_hit(f, hits)
     if hit is None:
         if not keep:
             shutil.rmtree(work, ignore_errors=True)
-        raise ValueError(f"no event on star {gaia or '?'} found by the search (exit {p.returncode}): "
-                         + (p.stdout or p.stderr or "")[-300:])
+        raise ValueError(f"no event on star {gaia or '?'} found by the search"
+                         + ("" if kept_at else f" (exit {p.returncode}): " + (p.stdout or p.stderr or "")[-300:]))
     res = compare_report(f, hit, old)
     if others:                                                  # several bodies of a binary on this star
         res["body"] = body_name(hit)
@@ -689,9 +732,8 @@ def check_report(fields, old=None, log=print, keep=None):
     pf = obsreport.from_favorite(dict(record=hit, site=site, version=__version__), None)
     keys = [k for k, _l, sec_, *_ in obsreport.FIELDS if sec_ == "Prediction"] + ["predict_time", "pred_d", "pred_r"]
     res["fill"] = {k: pf[k] for k in keys if pf.get(k) not in ("", None)}
-    from datetime import datetime, timezone
-    res.update(checked=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__,
-               star=str(hit.get("star")), target=target)
+    res.update(checked=kept_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__,
+               star=str(hit.get("star")), target=target, inputs=inputs, hits=hits)
     if keep:
         with open(os.path.join(work, "check.json"), "w", encoding="utf-8") as fh:
             json.dump(res, fh, indent=1)

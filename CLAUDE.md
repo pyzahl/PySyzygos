@@ -526,6 +526,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   flags wds/var (FILTER_HIDE_SQL), exports star_mag " WDS"/" var". System tab block (si_box per catalog: tick =
   download, untick = delete dialog; "Update local copies"). `net.read_first(ok=net.asu_ok)`: VizieR error pages with
   status 200 (CDS "Page unavailable", CfA STDB_ERR) count as no answer (pmcheck, doubles too). tests/test_starinfo.py.
+- OWC's public look-up answers 401 since some time after 2026-11-03 (seen 2026-12-17): owc.LoginNeeded, one request then
+  stop; never work around it; ask H. Pavlov. `owc.cached_id` -> Tangra report owcEventId.
 - `pysyzygos/owc.py` (on by default since 1.3.3, user's decision 2026-10-20: low request volume; config `owc_feeds`
   (template True), GUI button "Check OWC Feeds" in Results and Favorites; the old key `owc_lookup` is ignored, since
   every config copy carried `owc_lookup = False`; still say little about it in public docs until IOTA/OWC agree): OccultWatcher Cloud lookup through the public
@@ -666,7 +668,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   old favorite record, log, keep=observations/checks/<slug>) = search_at (factored out of the archive check's
   per-site search: +-1 h, today's orbit, no limits, geoid for WGS84) + hit on the report's Gaia id + compare_report
   (circular shadow r_km of the search; path_sigma1_km across; implied distance r sqrt(1-(dur/central)^2), side
-  unknown). check_event still has its own copy of the search call (could use search_at).
+  unknown). check_event still has its own copy of the search call (could use search_at). 2026-12-17: `choose_hit` (a binary's bodies on one star: the one named, else nearest in time), `level`/`verdict`
+  (CHECK_SIGMA 1 along the track = sqrt(rss^2 - across^2) + timing), check.json keeps hits + inputs: reuse within
+  REUSE_DAYS; GUI `auto_check` after open_report/take_over (state check_auto; S["check_no"] drops stale answers).
 - `pysyzygos/recordings.py` (2026-12-16, user: movie folders stay the master, no symlinks, relocatable, Win/macOS/Linux):
   named recording folders per computer (`roots_file()` = home.config_dir()/recording_folders.json; GUI System tab
   `folders_panel`, `recording_roots()` seeds it once from the old pystarlight_dirs), entries

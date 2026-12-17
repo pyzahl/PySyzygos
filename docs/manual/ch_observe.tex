@@ -1,11 +1,11 @@
 \chapter{After the night: from the recording to the report}
 \label{ch:observe}
 
-\begin{caution}[Still new]
-  The report workflow in this chapter is new. Real recordings, analyzed in PyStarLight, have become drafts that IOTA Hub
-  accepted with all their files, Tangra's \file{.lc} included (December 2026). No report has been submitted for review
-  this way yet. Check every report before you submit it, delete test drafts on iota-hub.com, and please report problems.
-\end{caution}
+\begin{note}[How far it is tested]
+  Real recordings, analyzed in PyStarLight, have become drafts on IOTA Hub with all their files, Tangra's \file{.lc}
+  included, ready to be submitted (December 2026). The report itself has not gone through a review yet. Check every
+  report before you submit it, and please report problems.
+\end{note}
 
 This chapter is the quick path from a recorded event to a submitted report; the Observation Manager's own guide, with
 every tab and option, is \file{OBSERVATION-MANAGER.md}. Three programs share the work:
@@ -261,6 +261,11 @@ The video and all results stay in the movie's folder. PySyzygos only reads it an
       \item the result, inside or outside the shadow;
       \item the prediction your favorite was made with.
     \end{itemize}
+    It runs by itself when you open a report with D and R (switch \gui{automatically}), and its box is colored: green when
+    the observed time agrees within 1$\sigma$ along the track, orange when something does not fit, red when it is far off,
+    e.g.\ because the analysis took a cloud for the event. Orange is not an error: one good observation in three is more
+    than 1$\sigma$ off. Look at the light curve, then keep it.
+
     For a binary asteroid it takes the body the report names (\emph{Menoetius}), else the one nearest to your observed
     time, and lists the others. \gui{Use this prediction in the report} replaces prediction fields that came from an
     older prediction.
@@ -292,6 +297,9 @@ prediction in one table. Here an event without observed times: the station was o
         remembered for the recording. IOTA Hub takes 25 attachments of at most 50\,MB each (the \file{.lc} up to
         500\,MB). The video itself is never uploaded.
       \item \gui{Upload draft} sends it all as a \emph{draft}. A draft is private and can be deleted.
+        After a submission IOTA may share the files on its result pages and with scientific archives. The light curve
+        (\file{.csv}, which the Hub requires), \file{.event.json} and PyStarLight's form (\file{.report.txt}) hold your exact
+        position: untick what should stay private.
       \item The box under the buttons shows the Hub's checks, findings and missing files, with \gui{Refresh},
         \gui{Open on iota-hub.com}, \gui{Delete draft} and \gui{Submit to IOTA Hub}. Submitting asks once more;
         the report then goes to the reviewers.

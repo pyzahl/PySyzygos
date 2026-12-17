@@ -27,7 +27,7 @@ from the network (--host 0.0.0.0 or --server) with the search GUI's login and pr
 from pysyzygos.version import __version__, __codename__, __author__, __copyright__, __license__, __url__
 from pysyzygos import chords, favorites, obsreport, observed, recordings, urls as U
 from pysyzygos.home import HOME as ROOT, PKG
-import argparse, json, os, re, sqlite3, time
+import argparse, asyncio, json, os, re, sqlite3, time
 
 STATE = "gui_observation_state.json"
 RUN = {}                                  # how this app was started (restart: the same port, host and mode)
@@ -357,6 +357,7 @@ def status_lines():
     ]
 
 
+CHECK_CSS = "w-full gap-0 border rounded p-2"           # the prediction check's box (+ its color)
 NOT_YET = """**Not built yet** (this first version: lists, archive, report form, imports, IOTA-ES text):
 
 - Online submission (IOTA-ES / SODIS, Occult's format): the form is written as text, to submit by hand.
@@ -692,6 +693,10 @@ def build_page():
                     "Search this event again at the report's station with today's orbit and compare the observed D/R "
                     "with it: mid-time, duration against the predicted chord, the distance from the center line the "
                     "chord implies, and how the prediction moved since the favorite's")
+                auto_chk = ui.checkbox("automatically", value=bool(load_state().get("check_auto", True))).tooltip(
+                    "Check the prediction when a report with D and R is opened or an analysis is taken over. A search of "
+                    "the last 7 days is used again; the button always searches anew")
+                auto_chk.on_value_change(lambda e: save_state(check_auto=bool(e.value)))
                 extras_chk = ui.checkbox("PySyzygos extra fields", value=bool(load_state().get("extras", True))).tooltip(
                     "Also write PySyzygos' own lines into the report form (Gaia DR3 id, personal equation, telescope "
                     "model, focal reducer, more events, and where each field came from). Off: only the form's lines")
@@ -701,7 +706,7 @@ def build_page():
             missing_lbl = ui.label("").classes("text-sm text-amber-700")
             hub_box = ui.column().classes("w-full gap-1 border rounded p-2 bg-sky-50")
             hub_box.set_visibility(False)
-            check_box = ui.column().classes("w-full gap-0 border rounded p-2 bg-slate-50")
+            check_box = ui.column().classes(CHECK_CSS + " bg-slate-50")
             check_box.set_visibility(False)
             ui.label("\u25c6 goes into the Tangra JSON report (IOTA Hub); all fields but those marked "
                      "(IOTA Hub) go into the IOTA-ES form. Empty "
@@ -1019,6 +1024,7 @@ def build_page():
                 if k in W:
                     mark(k)
         show_files()
+        auto_check()
         f = get_fields()                                         # with the imports
         title.text = (f"({f.get('asteroid_number')}) " if f.get("asteroid_number") else "") + \
             f"{f.get('asteroid_name', '')} occults {f.get('star', '')} on {f.get('date', '')}" + \
@@ -1091,6 +1097,7 @@ def build_page():
         S["source"] = dict(S.get("source") or {}, kind="recording", file=os.path.basename(e["path"]))
         apply_import(*obsreport.from_received(e["path"]), kind="pystarlight", software=e["software"])
         show_files()
+        auto_check()
 
     def locate_dialog(e):
         with ui.dialog() as dlg, ui.card().classes("w-[680px] max-w-full"):
@@ -1210,7 +1217,10 @@ def build_page():
         js = TR.from_fields(f, received=received,
                             edited=[k for k, o in S["origin"].items() if str(o).startswith("edited")])
         site = dict(aperture_cm=float(f["aperture_cm"])) if TR._num_or_none(f.get("aperture_cm")) else None
-        js, _ = TR.complete(js, favorite_of_report(), site, obsreport.tangra_settings(f, defaults))
+        fav = favorite_of_report()
+        from pysyzygos import owc
+        js, _ = TR.complete(js, fav, site, obsreport.tangra_settings(f, defaults),
+                            owc_id=owc.cached_id((fav or {}).get("record"), ROOT))        # (known from an earlier look-up)
         res = {"POSITIVE": "POS", "NEGATIVE": "NEG"}.get(str(f.get("outcome") or "").upper(), "UNS")
         last = (str(f.get("observer1") or "").split() or ["Observer"])[-1]
         stem = "_".join(x for x in (str(f.get("date") or "").replace("-", ""), str(f.get("asteroid_number") or ""),
@@ -1339,6 +1349,8 @@ def build_page():
                     row(x)
                 for x in left:
                     ui.label("not uploaded: " + x).classes("text-xs text-amber-700")
+            if (S.get("check") or {}).get("level") in ("check", "off"):
+                ui.label("Prediction check: " + S["check"]["verdict"]).classes("text-sm font-semibold text-amber-700")
             with ui.row().classes("items-center gap-2"):
                 count = ui.label()
                 if files:
@@ -1347,7 +1359,10 @@ def build_page():
             if not files and str(get_fields().get("outcome") or "").upper() == "POSITIVE":
                 ui.label("No light curve or log found beside the PyStarLight analysis: the Hub keeps the draft until "
                          "they are added (on its page).").classes("text-sm text-amber-700")
-            ui.label("A draft is private and can be deleted; nothing is submitted.").classes("text-xs text-slate-500")
+            ui.label("A draft is private and can be deleted; nothing is submitted. After a submission IOTA may share the "
+                     "files (not the report's private site data) on result pages and in archives: the light curve (.csv), "
+                     "the analysis (.event.json) and PyStarLight's form (.report.txt) hold your exact position.").classes(
+                "text-xs text-slate-500")
             with ui.row():
                 go = ui.button("Upload draft", on_click=lambda: dlg.submit(True)).props("color=primary")
                 ui.button("Cancel", on_click=lambda: dlg.submit(False)).props("flat")
@@ -1414,9 +1429,26 @@ def build_page():
         except Exception as ex:
             ui.notify(f"IOTA Hub: {ex}", type="negative", multi_line=True)
 
-    async def check_prediction():
+    check_lock = asyncio.Lock()                                  # one search at a time
+    LEVELS = dict(ok=("check_circle", "text-green-700", "bg-green-50 border-green-300"),
+                  check=("warning", "text-amber-700", "bg-amber-50 border-amber-400"),
+                  off=("error", "text-red-700", "bg-red-50 border-red-400"))
+
+    def auto_check():
+        """The check of a report just opened or imported, when there is something to compare (D and R, or a miss)."""
+        S["check"], S["check_no"] = None, S.get("check_no", 0) + 1         # a running check is another report's now
+        check_box.set_visibility(False)
+        f = get_fields()
+        times = f.get("d_time") and f.get("r_time") or str(f.get("outcome") or "").upper().startswith("NEG")
+        if (auto_chk.value and times and f.get("date") and f.get("lat") and f.get("lon")
+                and (f.get("asteroid_number") or f.get("asteroid_name"))
+                and (S.get("source") or {}).get("kind") != "occult archive"):
+            ui.timer(0.1, lambda: check_prediction(auto=True), once=True)
+
+    async def check_prediction(auto=False):
         from nicegui import run
         from pysyzygos import obscheck
+        S["check_no"] = no = S.get("check_no", 0) + 1
         f = get_fields()
         old = None
         key = (S.get("source") or {}).get("key")
@@ -1430,13 +1462,22 @@ def build_page():
         with check_box:
             ui.label("Checking the prediction: a search at the station with today's orbit (~1 min) ...").classes(
                 "text-sm")
+        check_box.classes(replace=CHECK_CSS + " bg-slate-50")
         try:
-            res = await run.io_bound(obscheck.check_report, f, old, lambda *a: None, keep)
+            async with check_lock:
+                if no != S["check_no"]:                          # another report was opened meanwhile
+                    return
+                res = await run.io_bound(obscheck.check_report, f, old, lambda *a: None, keep, auto)
         except Exception as ex:
+            if no != S["check_no"]:
+                return
             check_box.clear()
             with check_box:
                 ui.label(f"Check failed: {ex}").classes("text-sm text-red-700")
             return
+        if no != S["check_no"]:
+            return
+        S["check"] = res
         check_box.clear()
         cols = [dict(name="what", label="", field="what", align="left"),
                 dict(name="pred", label="Predicted (today's orbit)", field="pred", align="left"),
@@ -1445,6 +1486,12 @@ def build_page():
         if res.get("has_old"):
             cols.append(dict(name="old", label="Favorite's prediction", field="old", align="left"))
         with check_box:
+            if res.get("level") in LEVELS:
+                icon, css, box = LEVELS[res["level"]]
+                check_box.classes(replace=CHECK_CSS + " " + box)
+                with ui.row().classes("items-center gap-2 no-wrap"):
+                    ui.icon(icon).classes(css + " text-xl")
+                    ui.label(res["verdict"]).classes(css + " font-semibold")
             ui.label(f"Prediction check ({res['checked'][:16]} UTC, PySyzygos {res['version']})").classes(
                 "font-semibold")
             ui.table(columns=cols, rows=[dict(r, n=i) for i, r in enumerate(res["rows"])], row_key="n").props(
@@ -1458,7 +1505,7 @@ def build_page():
                 if k in W and str(cur.get(k) if cur.get(k) is not None else "").strip() == ""}
         if fill:
             set_fields(fill, only_known=True, origin={k: "prediction" for k in fill})
-            ui.notify(f"{len(fill)} empty prediction field(s) filled from this prediction", type="positive")
+            None if auto else ui.notify(f"{len(fill)} empty prediction field(s) filled from this prediction", type="positive")
         # those filled from an older prediction (the favorite's; of a binary the system's): replaced on request only
         new = {k: v for k, v in (res.get("fill") or {}).items() if k in W and k not in fill
                and S["origin"].get(k) == "prediction" and str(cur.get(k)) != str(v)}

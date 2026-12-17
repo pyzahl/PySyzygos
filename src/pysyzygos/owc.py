@@ -22,6 +22,10 @@ UA = f"PySyzygos/{__version__} (+{__url__})"
 _last = [0.0]
 
 
+class LoginNeeded(OSError):
+    """OWC refuses requests without a login."""
+
+
 def _get(url, timeout=20):
     """JSON from url (one polite request)."""
     wait = PAUSE_S - (time.time() - _last[0])
@@ -32,6 +36,9 @@ def _get(url, timeout=20):
         with net.urlopen(req, timeout=timeout) as r:
             return json.load(r)
     except urllib.error.HTTPError as ex:                         # name the request: which one failed, and how
+        if ex.code in (401, 403):                                # (2026-12-17: the public look-up answers 401)
+            raise LoginNeeded("OccultWatcher Cloud no longer answers without a login: event look-ups are not possible "
+                              f"(HTTP {ex.code})") from None
         raise OSError(f"HTTP {ex.code} {ex.reason} for {url}") from None
     except urllib.error.URLError as ex:
         raise OSError(f"{ex.reason} for {url}") from None
@@ -116,6 +123,9 @@ def check(records, folder=".", progress=None):
     for i, r in enumerate(records, 1):
         try:
             res = lookup(r)
+        except LoginNeeded as ex:                                 # the same for every event: not asked again
+            errors.append(str(ex))
+            break
         except Exception as ex:                                   # network trouble: keep going, report it
             errors.append(f"{r.get('target_id')} {str(r.get('best_utc'))[:16]}: {str(ex)[:300]}")
             continue
@@ -128,6 +138,18 @@ def check(records, folder=".", progress=None):
         json.dump(cache, f, indent=1)
     os.replace(tmp, os.path.join(folder, CACHE))
     return found, len(records) - len(errors), errors
+
+
+def cached_id(record, folder="."):
+    """The OWC event id of a record from an earlier look-up (matched by its star), or None. No request.
+
+    record: dict or None (target_id, best_utc)
+    folder: str, the data folder
+    Returns: str or None"""
+    if not record or not record.get("best_utc"):
+        return None
+    ev = (load(folder).get(key(record)) or {}).get("event") or {}
+    return ev.get("id") if ev.get("match") == "star" else None
 
 
 def info(target_id, best_utc, cache):
