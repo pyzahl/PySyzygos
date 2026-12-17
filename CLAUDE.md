@@ -1150,6 +1150,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   defaults of the report stay the Earth's (`--tile-url`, MAP_JS TILES); per event paths[key]["tiles"] (Mars) and
   "othersite" (no OBS0 pin), e["site"] from `report.run_sites` (the list's .runs.jsonl) for KStars/Stellarium (none off
   the Earth), horizon filter, frames. Never use `read_last_run`'s site for an event. tests/test_report_sites.py.
+  Mars tiles end at zoom 9: before swapping to them setZoom(9, animate false) (report MAP_JS, gui_favorites.fav_tiles,
+  gui_site.set_tiles); else Leaflet's own animated zoom-out swallows the following fitBounds.
 - report.dedupe (reruns: same tid, star, site_name, within 300 s; the later wins) also compares star_release
   (2026-12-03: a DR4 run added to a DR3 list hid the DR3 rows); `release_mark` (span.srel "DR4" after the magnitude,
   part of star_mark; exports.event_shown star_mag " DR4").

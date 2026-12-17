@@ -733,6 +733,8 @@ def handlers(pg):
             return
         if pg.TILES["layer"] is not None:
             pg.m.remove_layer(pg.TILES["layer"])
+        if want == "mars" and float(pg.m.zoom or 0) > 9:       # no deeper than its tiles, at once (not animated: that
+            pg.m.run_map_method("setZoom", 9, {"animate": False})            # would swallow a move to the site)
         e = pg.TILES["earth"]
         pg.TILES["layer"] = (pg.m.tile_layer(url_template=U.URL_MARS_TILES, options=dict(
             maxZoom=9, attribution=f'Mars: <a href="{U.URL_OPM}">OpenPlanetaryMap</a> (CC BY)'))

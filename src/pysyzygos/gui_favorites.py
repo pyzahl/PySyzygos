@@ -542,6 +542,8 @@ def handlers(pg):
             return
         if t["layer"] is not None:
             pg.f_map.remove_layer(t["layer"])
+        if want == "mars":                                      # no deeper than its tiles, at once: an animated zoom
+            pg.f_map.run_map_method("setZoom", 9, {"animate": False})        # would swallow the fit to the observer
         e0 = t["earth"]
         t["layer"] = (pg.f_map.tile_layer(url_template=U.URL_MARS_TILES, options=dict(
             maxZoom=9, attribution=f'Mars: <a href="{U.URL_OPM}">OpenPlanetaryMap</a> (CC BY)'))

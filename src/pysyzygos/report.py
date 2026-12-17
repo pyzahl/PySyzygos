@@ -1184,7 +1184,9 @@ function show(key,title){
     map=L.map(box,{worldCopyJump:true});}
   var tu=d.tiles||TILES;                       /* TILES: the Earth's; an event on Mars brings its own (mixed pages) */
   if(tu!==turl){if(tlayer)tlayer.remove();
-    tlayer=L.tileLayer(tu,tu.indexOf('mars')>=0?{maxZoom:9,attribution:'Mars: OpenPlanetaryMap (CC BY)'}:
+    var mz=tu.indexOf('mars')>=0?9:18;         /* zoomed in deeper than the new tiles go: out first, without animation */
+    if(turl&&map.getZoom()>mz)map.setZoom(mz,{animate:false});   /* (Leaflet's own one swallowed the zoom to the observer) */
+    tlayer=L.tileLayer(tu,mz===9?{maxZoom:9,attribution:'Mars: OpenPlanetaryMap (CC BY)'}:
       {maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);turl=tu;}
   if(layer)layer.remove();
   layer=L.featureGroup().addTo(map);

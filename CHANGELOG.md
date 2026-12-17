@@ -61,6 +61,7 @@ In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
   (Patroclus for a report on Menoetius). Now the body the report names is taken, else the one nearest the observed time;
   the other bodies are listed below the table. An observed time far from the prediction is pointed out (clouds?). New
   button "Use this prediction in the report" for prediction fields from an older prediction.
+- Map of an event on Mars opened after one on the Earth: it did not center on the observer ("Zoom to observer" did).
 - Map of an event on Mars: no "Closest center-line point in Google Maps" link (it opened a place on the Earth).
 - Report header: a site whose description equals its name was named twice ("Home (Home)").
 - The globe's footer names the orbit used: NIMA's where it was (before: always JPL Horizons).

@@ -80,4 +80,7 @@ for k, tiles in ((0, U.URL_OSM_TILES), (1, U.URL_MARS_TILES)):
     p, n = F.write_glance(fav)
     page = open(p, encoding="utf-8").read()
     assert n == 1 and f"L.tileLayer({json.dumps(tiles)},{{maxZoom:{(18, 9)[k]}," in page and "__TILE" not in page
+# switching to Mars' tiles (zoom 9 at most): zoomed out first, not animated, or Leaflet ignores the zoom to the observer
+js = R.MAP_JS
+assert js.index("map.setZoom(mz,{animate:false})") < js.index("tlayer=L.tileLayer(tu"), "zoom out before the new tiles"
 print("test_report_sites: ok")
