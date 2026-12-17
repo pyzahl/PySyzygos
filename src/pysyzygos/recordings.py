@@ -18,7 +18,7 @@ and analyzing again keep its entry. Files sent from another computer, which are 
 kept as copies. Standard library only; used by the Observation Manager and its API.
 """
 from pysyzygos.version import __version__
-import hashlib, json, os, re, shutil, tempfile
+import hashlib, json, os, re, shutil, tempfile, time
 from datetime import datetime, timezone
 
 DIR = "recordings"                  # in observations/
@@ -28,10 +28,23 @@ ROOTS_FILE = "recording_folders.json"
 MERGED = "merged"                   # observations/inbox/merged/: old inbox entries after merge_inbox
 HEAD_BYTES = 1 << 20                # of the video, for its fingerprint
 COPY_PARTS = ("report", "event", "lightcurve", "log")
-PLOTS = ("-summary-mag.png", "-summary.png", "-mag-hist.png", "-diffraction.png")      # as PyStarLight sends them
+PLOTS = ("-summary-mag", "-summary", "-mag-hist", "-diffraction")
+# everything else PyStarLight writes beside the movie (<stem> + one of these), what it shows; the order is that of the
+# upload: past IOTA Hub's number of attachments the last ones are left out
+GENERATED = ([(s + ".png", "plot") for s in PLOTS] + [
+    (".mp4", "movie copy"), (".mkv", "movie copy"), (".pystarlight.csv", "light curve, all columns"),
+    (".report.txt", "IOTA-ES form by PyStarLight"), ("-stack.png", "stacked field")]
+    + [(s + x, "plot") for x in (".pdf", ".svg") for s in PLOTS]
+    + [("-stack.pdf", "stacked field"), ("-stack.svg", "stacked field"), ("-stack.fits", "stacked field"),
+       (".apertures.json", "apertures"), (".stars.json", "star names"), (".target.json", "target star"),
+       (".double.json", "double star"), (".astrometry.json", "astrometry"), (".wcs.fit", "plate solution"),
+       (".wcs.json", "plate solution")])
+OTHER_EXT = (".png", ".jpg", ".jpeg", ".pdf", ".svg", ".gif", ".txt", ".csv", ".json", ".xlsx", ".mp4", ".mkv", ".webm")
+OTHER_MAX = 40                      # other files of a movie folder offered for an upload
+WRITE_WAIT_S = 10.0                 # a file changed less than this ago may still be written (the .lc, the movie copy)
 EVENT, REPORT = ".event.json", ".report.json"
 PART_TEXT = {"report": "report", "event": "analysis", "lightcurve": "light curve", "log": "analysis log",
-             "aperture_record": "aperture record", "attachment": "plot", "movie": "video"}
+             "aperture_record": "aperture record", "attachment": "attachment", "movie": "video"}
 # IOTA Hub's limits (its API, 2026-12): the aperture record and one attachment, number of attachments
 HUB_MAX = {"aperture_record": 500 * 10 ** 6, "attachment": 50 * 10 ** 6}
 HUB_ATTACHMENTS = 25
@@ -180,6 +193,20 @@ def fingerprint(path):
     return f"{os.path.getsize(path)}-{hashlib.sha256(head).hexdigest()[:16]}"
 
 
+def file_text(part, name=""):
+    """What a recording's file is, for lists.
+
+    part: str, its part (report, event, lightcurve, log, aperture_record, attachment, movie)
+    name: str, its file name
+    Returns: str, e.g. 'plot', 'movie copy'"""
+    n = os.path.basename(str(name))
+    if n.endswith(EVENT):
+        return PART_TEXT["event"]
+    if part == "attachment":
+        return next((t for s, t in sorted(GENERATED, key=lambda x: -len(x[0])) if n.endswith(s)), PART_TEXT[part])
+    return PART_TEXT.get(part, part)
+
+
 def discover(folder, stem, movie=""):
     """The files of one recording in its movie folder, by PyStarLight's names.
 
@@ -192,8 +219,9 @@ def discover(folder, stem, movie=""):
     out = [(p, n) for p, n in want if os.path.isfile(os.path.join(folder, n))]
     rec = next((n for n in (stem + ".lc", stem + ".pymovie") if os.path.isfile(os.path.join(folder, n))), None)
     out += [("aperture_record", rec)] if rec else []
-    out += [("attachment", stem + s) for s in PLOTS if os.path.isfile(os.path.join(folder, stem + s))]
     m = os.path.basename(str(movie or "").replace("\\", "/"))
+    out += [("attachment", stem + s) for s, _ in GENERATED
+            if stem + s != m and os.path.isfile(os.path.join(folder, stem + s))]      # (m: the recording itself, e.g. .mp4)
     if m and os.path.exists(os.path.join(folder, m)):
         out.append(("movie", m))
     return out
@@ -624,31 +652,78 @@ def part_path(entry, part):
     return p if p and os.path.isfile(p) else None
 
 
-def hub_files(entry, roots):
-    """The files for an IOTA Hub draft besides the report: the light curve and the log (the kept copies: they belong to
-    the report sent), the aperture record and the plots (from the movie folder, only unchanged ones).
+def other_files(entry, roots):
+    """Files in the movie folder that are not among the recording's: plots saved by hand under another name, notes, other
+    programs' results. Not listed: frames and videos of other recordings, files of unknown kinds.
 
     entry: dict
     roots: list of dict(name, path)
-    Returns: (files list of dict(slot, path, size), left_out list of str)"""
+    Returns: list of str, names; those beginning like the movie first"""
+    folder = folder_of(entry, roots)
+    if not folder:
+        return []
+    names = os.listdir(folder)
+    known = {f["name"] for f in entry["files"]} | {entry["stem"] + REPORT}
+    stems = [n[:-len(EVENT)] for n in names if n.endswith(EVENT) and n[:-len(EVENT)] != entry["stem"]]
+    out = [n for n in names if n not in known and not n.startswith(".") and n.lower().endswith(OTHER_EXT)
+           and os.path.isfile(os.path.join(folder, n))
+           and not any(n.startswith(s) and not (entry["stem"].startswith(s) and n.startswith(entry["stem"])) for s in stems)]
+    return sorted(out, key=lambda n: (not n.startswith(entry["stem"]), n.lower()))[:OTHER_MAX]
+
+
+def hub_files(entry, roots):
+    """The files for an IOTA Hub draft besides the report: the light curve, the log and the analysis (event.json; the kept
+    copies: they belong to the report sent), the aperture record and every other file PyStarLight wrote (from the movie
+    folder, only unchanged and finished ones), then the folder's other files to choose from. The video itself is not
+    uploaded.
+
+    entry: dict
+    roots: list of dict(name, path)
+    Returns: (files list of dict(slot, path, size, text, tick, other), left_out list of str); tick: chosen unless the user
+        decides otherwise (the last choice for this recording, else every file PyStarLight wrote, up to
+        HUB_ATTACHMENTS attachments)"""
     out, left, n = [], [], 0
-    for f in state(entry, roots)["files"]:
-        slot = f["part"]
+    files = state(entry, roots)["files"]
+    files = [f for f in files if f["part"] == "event"] + [f for f in files if f["part"] != "event"]     # (ours: first)
+    folder, choice = folder_of(entry, roots), entry.get("hub_choice") or {}
+    files += [dict(part="attachment", name=x, state="found", path=os.path.join(folder, x), other=True)
+              for x in other_files(entry, roots)]
+    attached = {f["name"] for f in files if f["part"] in ("event", "attachment") and f["path"]}
+    for f in files:
+        slot = "attachment" if f["part"] == "event" else f["part"]
         if slot not in ("lightcurve", "log", "aperture_record", "attachment"):
             continue
+        other = bool(f.get("other"))
         why = (None if f["path"] else "changed since it was sent: send the analysis again" if f["state"] == "changed"
                else "not found")
         size = os.path.getsize(f["path"]) if f["path"] else 0
+        if not why and os.path.dirname(f["path"]) != entry["path"] and time.time() - os.path.getmtime(f["path"]) < WRITE_WAIT_S:
+            why = "still being written: open this window again in a moment"
         if not why and size > HUB_MAX.get(slot, size):
             why = f"larger than IOTA Hub takes ({HUB_MAX[slot] // 10 ** 6} MB)"
-        if not why and slot == "attachment":
-            n += 1
-            why = "more attachments than IOTA Hub takes" if n > HUB_ATTACHMENTS else None
         if why:
-            left.append(f"{f['name']}: {why}")
-        else:
-            out.append(dict(slot=slot, path=f["path"], size=size))
+            if not other or f["name"].startswith(entry["stem"]):
+                left.append(f"{f['name']}: {why}")
+            continue
+        tick = bool(choice.get(f["name"], not other))
+        if slot == "attachment" and tick and not choice.get(f["name"]):          # (the user's own choices come first)
+            n += 1
+            tick = n <= HUB_ATTACHMENTS - sum(bool(v) and k in attached for k, v in choice.items())
+        out.append(dict(slot=slot, path=f["path"], size=size, text="file" if other else file_text(f["part"], f["name"]),
+                        tick=tick, other=other))
     return out, left
+
+
+def set_hub_choice(path, choice):
+    """Remember which files of a recording go to IOTA Hub.
+
+    path: str, the entry's folder
+    choice: dict name -> bool
+    Returns: None"""
+    e = load(path)
+    if e:
+        e["hub_choice"] = {str(k): bool(v) for k, v in choice.items()}
+        _save(e)
 
 
 def note_hub(path, observation_id, status, files=None):

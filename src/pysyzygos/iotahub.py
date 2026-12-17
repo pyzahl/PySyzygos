@@ -211,8 +211,25 @@ class Hub:
 
     # ---------------------------------------------------------------- write (permission: observations:write)
     def create_draft(self, files, idem=None):
-        """files: [(slot, path)] with slot report | lightcurve | log | vizier | aperture_record | attachment.
-        Declares, uploads every file to its S3 URL and finalizes. Returns the observation (dict)."""
+        """Declare the files, upload each to its S3 URL and finalize. An attachment of a kind the Hub refuses
+        (blocked_extension) is left out and the rest declared again: it must not cost the whole draft.
+
+        files: list of (slot, path), slot report | lightcurve | log | vizier | aperture_record | attachment
+        idem: str or None, the idempotency key (None: a new one)
+        Returns: dict, the observation; its key '_uploaded' is the list of (slot, path) sent. Raises HubError"""
+        files = list(files)
+        while True:
+            try:
+                return self._create_draft(files, idem)
+            except HubError as ex:
+                bad = str(ex.details.get("blocked_extension") or "").lower().lstrip(".")
+                keep = [(s, p) for s, p in files if not (s == "attachment" and bad and p.lower().endswith("." + bad))]
+                if not bad or len(keep) == len(files):
+                    raise
+                files, idem = keep, None
+
+    def _create_draft(self, files, idem):
+        """create_draft with exactly these files."""
         decl = [dict(slot=slot, filename=os.path.basename(p), size=os.path.getsize(p),
                      sha256=base64.b64encode(_sha256(p)).decode()) for slot, p in files]         # (base64, not hex)
         idem = idem or uuid.uuid4().hex     # per upload: the Hub answers a key used before (24 h) with its old answer,
@@ -220,11 +237,15 @@ class Hub:
         made = self._call("POST", "/observations/drafts", body=dict(files=decl, auto_submit_when_clean=False),
                           idem=idem)
         obs = made.get("observation") or {}
-        for up, (_, p) in zip(made.get("uploads") or [], files):
+        ups, todo = list(made.get("uploads") or []), list(files)
+        for k, up in enumerate(ups):                # each target names its file; without a name: in the order declared
+            i = next((i for i, (s, p) in enumerate(todo) if up.get("filename") == os.path.basename(p)
+                      and up.get("slot", s) == s), 0)
+            p = todo.pop(i)[1]
             self._s3_upload(up, os.path.basename(p), p)
         self._call("POST", f"/observations/{urllib.parse.quote(obs['observation_id'])}/finalize",
                    idem=idem + "-finalize")
-        return self.observation(obs["observation_id"])
+        return dict(self.observation(obs["observation_id"]), _uploaded=list(files))
 
     def _s3_upload(self, up, filename, path):
         """POST multipart/form-data to the upload URL: every form field unchanged, the file last; never our key.

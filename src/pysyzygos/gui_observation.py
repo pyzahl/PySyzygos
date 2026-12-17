@@ -835,6 +835,12 @@ def build_page():
         archive_observers()
     table.on_select(on_select)
 
+    def on_row(e):                                               # a click anywhere on the row chooses it too
+        table.selected = [e.args[1]]
+        S["sel"] = e.args[1]["id"]
+        archive_observers()
+    table.on("rowClick", on_row)
+
     def archive_record():
         from pysyzygos import gui_observed
         if not S["sel"]:
@@ -1064,7 +1070,7 @@ def build_page():
                 icon, css, tip = look[f["state"]]
                 with ui.row().classes("items-center gap-1 no-wrap"):
                     ui.icon(icon).classes(css).tooltip(tip)
-                    ui.label(f"{recordings.PART_TEXT.get(f['part'], f['part'])}: {f['name']}"
+                    ui.label(f"{recordings.file_text(f['part'], f['name'])}: {f['name']}"
                              + (f" ({size_text(f['size'])})" if f["size"] else "")
                              + ("" if f["state"] == "found" else f" \u2014 {tip}")).classes("text-xs")
             for v in e.get("versions") or []:
@@ -1218,11 +1224,9 @@ def build_page():
             ui.notify("Downloaded; still missing for IOTA Hub: " + "; ".join(probs), type="warning", multi_line=True,
                       timeout=12000)
 
-    def psl_files():
-        """[(slot, path)] of the light curve and the log beside the PyStarLight analysis (same movie name)."""
-        if S.get("rec"):
-            return [(x["slot"], x["path"]) for x in recordings.hub_files(recordings.load(S["rec"]),
-                                                                         recording_roots())[0]]
+    def plain_files():
+        """[(slot, path)] of the light curve and the log of a report that is no recording (an analysis found or uploaded,
+        a report received before 1.10.6)."""
         if S.get("received_dir"):                                # a pushed report: the files sent with it
             try:
                 fs = obsreport.load(os.path.join(S["received_dir"], "received.json")).get("files") or []
@@ -1245,6 +1249,14 @@ def build_page():
         if log:
             out.append(("log", log[0]))
         return out
+
+    def psl_files():
+        """The files to upload with the report (recordings.hub_files); without a recording the light curve and the log
+        beside the PyStarLight analysis (same movie name). Returns (files list of dict, left_out list of str)."""
+        if S.get("rec"):
+            return recordings.hub_files(recordings.load(S["rec"]), recording_roots())
+        return [dict(slot=s, path=p, size=os.path.getsize(p), text=recordings.file_text(s, p), tick=True, other=False)
+                for s, p in plain_files()], []
 
     def show_hub(obs, note=""):
         hub_box.set_visibility(True)
@@ -1291,28 +1303,60 @@ def build_page():
         if probs:
             ui.notify("Not complete for IOTA Hub: " + "; ".join(probs), type="warning", multi_line=True, timeout=15000)
             return
-        files = await run.io_bound(psl_files)
-        left = recordings.hub_files(recordings.load(S["rec"]), recording_roots())[1] if S.get("rec") else []
-        ticks = []
-        with ui.dialog() as dlg, ui.card().classes("w-[640px] max-w-full"):
+        if S.get("rec"):                                         # the .lc, the movie copy: written after it was sent
+            await run.io_bound(recordings.rescan, recordings.load(S["rec"]), obsreport.DIR, recording_roots())
+        files, left = await run.io_bound(psl_files)
+        ticks, limit = [], recordings.HUB_ATTACHMENTS
+
+        def chosen():
+            return [(x["slot"], x["path"]) for x, c in zip(files, ticks) if c.value]
+
+        def recount():
+            n = sum(s == "attachment" for s, _ in chosen())
+            size = sum(os.path.getsize(p) for _, p in chosen())
+            count.text = (f"{len(chosen())} file(s), {size_text(size)}; {n} of at most {limit} attachments"
+                          + (f": untick {n - limit}" if n > limit else ""))
+            count.classes(replace="text-xs " + ("text-red-700 font-semibold" if n > limit else "text-slate-500"))
+            go.set_enabled(n <= limit)
+
+        def set_all(v):
+            for x, c in zip(files, ticks):
+                c.value = v and not x["other"]
+
+        def row(x):
+            ticks.append(ui.checkbox(f"{x['text']}: {os.path.basename(x['path'])} ({size_text(x['size'])})", value=x["tick"],
+                                     on_change=lambda: recount()).props("dense").classes("text-sm"))
+        with ui.dialog() as dlg, ui.card().classes("w-[760px] max-w-full"):
             ui.label("Upload to IOTA Hub as a draft?").classes("font-semibold")
-            ui.label(f"report: {stem}.json (Tangra JSON)").classes("text-sm")
-            for slot, p in files:
-                ticks.append(ui.checkbox(f"{recordings.PART_TEXT.get(slot, slot)}: {os.path.basename(p)} "
-                                         f"({size_text(os.path.getsize(p))})", value=True).props("dense").classes(
-                    "text-sm"))
-            for x in left:
-                ui.label("not uploaded: " + x).classes("text-xs text-amber-700")
+            ui.label(f"report: {stem}.json (Tangra JSON), with the files ticked:").classes("text-sm")
+            with ui.column().classes("w-full gap-1 max-h-[50vh] overflow-auto flex-nowrap"):
+                for x in [x for x in files if not x["other"]]:
+                    row(x)
+                if any(x["other"] for x in files):
+                    ui.label("Other files in the movie folder, e.g. plots you saved yourself: tick to add").classes(
+                        "text-sm font-semibold mt-2")
+                for x in [x for x in files if x["other"]]:
+                    row(x)
+                for x in left:
+                    ui.label("not uploaded: " + x).classes("text-xs text-amber-700")
+            with ui.row().classes("items-center gap-2"):
+                count = ui.label()
+                if files:
+                    ui.button("All outputs", on_click=lambda: set_all(True)).props("flat dense")
+                    ui.button("None", on_click=lambda: set_all(False)).props("flat dense")
             if not files and str(get_fields().get("outcome") or "").upper() == "POSITIVE":
                 ui.label("No light curve or log found beside the PyStarLight analysis: the Hub keeps the draft until "
                          "they are added (on its page).").classes("text-sm text-amber-700")
             ui.label("A draft is private and can be deleted; nothing is submitted.").classes("text-xs text-slate-500")
             with ui.row():
-                ui.button("Upload draft", on_click=lambda: dlg.submit(True)).props("color=primary")
+                go = ui.button("Upload draft", on_click=lambda: dlg.submit(True)).props("color=primary")
                 ui.button("Cancel", on_click=lambda: dlg.submit(False)).props("flat")
+        recount()
         if not await dlg:
             return
-        files = [x for x, c in zip(files, ticks) if c.value]
+        if S.get("rec"):                                         # the choice is kept for this recording
+            recordings.set_hub_choice(S["rec"], {os.path.basename(x["path"]): c.value for x, c in zip(files, ticks)})
+        files = chosen()
         tmp = tempfile.mkdtemp(prefix="pysyzygos-hub-")
         rp = os.path.join(tmp, stem + ".json")
         with open(rp, "w", encoding="utf-8") as fh:
@@ -1320,8 +1364,13 @@ def build_page():
         ui.notify("Uploading to IOTA Hub ...")
         try:
             obs = await run.io_bound(lambda: H.Hub().create_draft([("report", rp)] + files))
+            sent = obs.pop("_uploaded")
+            refused = [os.path.basename(p) for s, p in files if (s, p) not in sent]
+            if refused:
+                ui.notify("IOTA Hub does not take this kind of file, left out: " + ", ".join(refused), type="warning",
+                          multi_line=True, timeout=15000)
             if S.get("rec") and obs.get("observation_id"):
-                recordings.note_hub(S["rec"], obs["observation_id"], "draft", [("report", rp)] + files)
+                recordings.note_hub(S["rec"], obs["observation_id"], "draft", sent)
         except Exception as ex:
             ui.notify(f"IOTA Hub: {ex}", type="negative", multi_line=True, timeout=15000)
             return
@@ -1410,6 +1459,18 @@ def build_page():
         if fill:
             set_fields(fill, only_known=True, origin={k: "prediction" for k in fill})
             ui.notify(f"{len(fill)} empty prediction field(s) filled from this prediction", type="positive")
+        # those filled from an older prediction (the favorite's; of a binary the system's): replaced on request only
+        new = {k: v for k, v in (res.get("fill") or {}).items() if k in W and k not in fill
+               and S["origin"].get(k) == "prediction" and str(cur.get(k)) != str(v)}
+        if new:
+            def use_new():
+                set_fields(new, only_known=True, origin={k: "prediction" for k in new})
+                use_btn.set_visibility(False)
+                ui.notify(f"{len(new)} prediction field(s) updated", type="positive")
+            with check_box:
+                use_btn = ui.button(f"Use this prediction in the report ({len(new)} fields)", on_click=use_new).props(
+                    "outline dense").tooltip("The report's prediction fields are from an earlier prediction, e.g. your "
+                                             "favorite's: replace them (fields you edited stay)")
 
     def do_save():
         f = get_fields()

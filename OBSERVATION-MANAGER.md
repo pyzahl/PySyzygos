@@ -119,8 +119,13 @@ The exact keys, the connection file, the API and what the camera tool should sti
     beside its analysis takes precedence where it has values. IOTA Hub requires **Timing** and **Timing device**
     (form section Equipment): filled from the recording's time source or that file, else from your defaults; what
     you choose in the form counts.
-  * **IOTA Hub draft** uploads that report, with the recording's light curve (`.csv`), log (`.txt`), aperture
-    record (Tangra `.lc`, if PyStarLight wrote one) and plots (untick what you do not want), as a **draft** to IOTA Hub (it asks first). The Hub's checks and missing files are shown,
+  * **IOTA Hub draft** uploads that report as a **draft** to IOTA Hub, with everything PyStarLight wrote for the
+    recording: the light curve, the log, its own analysis (`.event.json`), the aperture record (Tangra `.lc`), the plots
+    (PNG and PDF), the movie copy (`.mp4`), the stacked field, the plate solution and star files. A window lists them
+    first, each with a check box, then the **other files of the movie folder**, e.g. a plot whose legend you moved and
+    saved under another name: tick it, and untick the one it replaces (a plot saved under its own name simply goes as
+    it is now). Your choice is remembered for the recording. The Hub takes 25 attachments of at most 50 MB each (the
+    `.lc` up to 500 MB); the video itself is not uploaded. The Hub's checks and missing files are shown afterwards,
     with **Refresh**, **Open on iota-hub.com**, **Submit to IOTA Hub** (asks again) and **Delete draft**.
   * **Check prediction** searches the event again at the report's station with today's orbit and shows one table:
     D, R, mid-time, duration and the distance from the center line, predicted against observed, the result, and the

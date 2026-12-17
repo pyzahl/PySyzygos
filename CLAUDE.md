@@ -677,7 +677,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   analysis is unchanged), `state`, `locate` / `find_moved` (neighbors follow), `hub_files`, `merge_inbox` (old inbox ->
   entries, folders moved to inbox/merged). Only files inside the named folders (realpath): the API's key must not give
   access to others. Never write into movie folders. API `/reference` (docs/observation_interface.md 3a); PyStarLight
-  does not use it yet (today's `/report` push becomes a reference by itself). tests/test_recordings.py.
+  does not use it yet (today's `/report` push becomes a reference by itself). Hub upload (2026-12-17): `GENERATED` = every
+  PyStarLight output suffix (a new output there: add it), event.json as an attachment, `other_files` (unticked), dicts
+  with tick/other, `hub_choice` per entry, WRITE_WAIT_S; iotahub.create_draft drops a blocked_extension. tests/test_recordings.py.
 - `pysyzygos/tangra_report.py` + `pysyzygos/iotahub.py` (2026-11-30, user's request; plan in memory iota-hub-plan):
   the report as a Tangra JSON report v1 (spec URL_TANGRA_JSON_SPEC; contract docs/observation_interface.md 2c: the
   measuring program writes events/timing/generator, the Observation Manager `complete`s nulls from favorite/site/

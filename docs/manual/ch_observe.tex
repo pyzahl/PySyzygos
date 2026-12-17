@@ -262,6 +262,9 @@ The video and all results stay in the movie's folder. PySyzygos only reads it an
       \item the result, inside or outside the shadow;
       \item the prediction your favorite was made with.
     \end{itemize}
+    For a binary asteroid it takes the body the report names (\emph{Menoetius}), else the one nearest to your observed
+    time, and lists the others. \gui{Use this prediction in the report} replaces prediction fields that came from an
+    older prediction.
     Empty prediction fields at the bottom of the form are filled from this check.
   \item \gui{Save}. Several stations of the same event come together in \tab{Chords}: a profile with a fitted
     ellipse, as Occult draws it.
@@ -283,8 +286,13 @@ prediction in one table. Here an event without observed times: the station was o
         timing source and device: they are filled from the recording or that file, else from your defaults, and
         can be changed in the form (section \gui{Equipment}). The report is completed from the favorite and your defaults.
       \item It refuses while a required member is missing, and names it.
-      \item It asks before uploading, then sends the report with the recording's light curve, log, aperture
-        record (Tangra \file{.lc}, if there is one) and plots, as a \emph{draft}. A draft is private and can be deleted.
+      \item A window lists what goes with the report: everything PyStarLight wrote for the recording (light curve,
+        log, its own analysis \file{.event.json}, Tangra's \file{.lc}, plots, the movie copy, the stacked field, the plate
+        solution). Untick what you do not want. Below them are the other files of the movie folder: tick a plot you
+        saved yourself, e.g.\ after moving a legend that hid a detail, and untick the one it replaces. The choice is
+        remembered for the recording. IOTA Hub takes 25 attachments of at most 50\,MB each (the \file{.lc} up to
+        500\,MB). The video itself is never uploaded.
+      \item \gui{Upload draft} sends it all as a \emph{draft}. A draft is private and can be deleted.
       \item The box under the buttons shows the Hub's checks, findings and missing files, with \gui{Refresh},
         \gui{Open on iota-hub.com}, \gui{Delete draft} and \gui{Submit to IOTA Hub}. Submitting asks once more;
         the report then goes to the reviewers.

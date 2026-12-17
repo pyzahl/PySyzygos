@@ -78,6 +78,33 @@ ex = H.HubError(422, "validation_error", "no match", "see details",
 assert str(ex) == "IOTA Hub 422 validation_error: no match: body.files.0.sha256: not base64; slot report", str(ex)
 assert str(H.HubError(404, "x", "m", "h")) == "IOTA Hub 404 x: m (h)"
 
+# a kind of attachment the Hub refuses is left out, the rest is uploaded; each target gets the file it names
+svg, png = os.path.join(d, "a.svg"), os.path.join(d, "a.png")
+open(svg, "w").write("<svg/>"), open(png, "w").write("png")
+hb, sent, asked = H.Hub(api_key="k", base_url="http://x"), [], []
+
+
+def call(method, path, params=None, body=None, idem=None):
+    if path.endswith("/drafts"):
+        asked.append([f["filename"] for f in body["files"]])
+        if "a.svg" in asked[-1]:
+            raise H.HubError(422, "validation_error", "blocked attachment type", "", dict(blocked_extension=".svg"))
+        return dict(observation=dict(observation_id="o2"), uploads=[dict(slot=f["slot"], filename=f["filename"])
+                                                                     for f in body["files"]][::-1])
+    return dict(observation_id="o2")
+
+
+hb._call = call
+hb._s3_upload = lambda up, filename, path: sent.append((up["filename"], path))
+obs = hb.create_draft([("report", rep), ("lightcurve", lc), ("attachment", svg), ("attachment", png)])
+assert len(asked) == 2 and obs["_uploaded"] == [("report", rep), ("lightcurve", lc), ("attachment", png)], (asked, obs)
+assert sorted(sent) == sorted((os.path.basename(p), p) for p in (rep, lc, png)), sent
+try:
+    hb.create_draft([("report", svg)])                                              # (the report itself: an error)
+    raise AssertionError("no error")
+except H.HubError:
+    pass
+
 # the streamed upload over real HTTP: a local server gets the whole body, the file's bytes unchanged
 import http.server, threading
 got = {}

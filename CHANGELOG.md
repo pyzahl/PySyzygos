@@ -23,7 +23,14 @@ In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
   maps (`write_maps = False`) and they can follow later. It uses the orbits of the search; `--refresh-orbits` takes
   JPL's newest. Events whose saved place no longer fits the orbit are named.
 
+- IOTA Hub draft: uploads everything PyStarLight wrote for the recording (new: its own analysis `.event.json`, the PDF
+  plots, the movie copy `.mp4`/`.mkv`, the stacked field, the full light curve table, the plate solution and star
+  files), and offers the movie folder's other files, e.g. plots saved by hand. Each file has a check box; the window
+  counts the attachments (the Hub takes 25) and the choice is remembered per recording. A file still being written is
+  held back; a kind of file the Hub refuses is left out with a message instead of failing the draft.
+
 ### Changed
+- Observation Manager, Events: a click on a recording's or report's row chooses it (before: only its check box).
 - System tab, installed from PyPI and up to date: a newer developer version on GitHub is named, with the command that
   switches to it. Update itself stays with the releases.
 
@@ -49,6 +56,10 @@ In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
 - Windows setup: installing again after an uninstall could do nothing when the developer version had been installed.
 - `search_mode = "windows"`: stopped with an error at the first event.
 - GUI log: special characters at the edge of a block of output could be damaged.
+- Observation Manager, "Check prediction" of a binary asteroid: the report was compared with the first body found on the star
+  (Patroclus for a report on Menoetius). Now the body the report names is taken, else the one nearest the observed time;
+  the other bodies are listed below the table. An observed time far from the prediction is pointed out (clouds?). New
+  button "Use this prediction in the report" for prediction fields from an older prediction.
 - Map of an event on Mars: no "Closest center-line point in Google Maps" link (it opened a place on the Earth).
 - Report header: a site whose description equals its name was named twice ("Home (Home)").
 - The globe's footer names the orbit used: NIMA's where it was (before: always JPL Horizons).

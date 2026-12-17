@@ -18,7 +18,7 @@ only; SPICE in the main thread), deleted after use. ~7,000 asteroids: a few hour
 Note: JPL's orbit solutions include occultation astrometry for some asteroids, so the recent events partly test
 consistency rather than prediction.
 """
-import argparse, base64, json, math, os, queue, subprocess, sys, tempfile, threading, time
+import argparse, base64, json, math, os, queue, re, subprocess, sys, tempfile, threading, time
 from datetime import datetime, timezone
 
 import numpy as np
@@ -586,6 +586,11 @@ def compare_report(fields, hit, old=None):
     if dur is not None and dur_c and dur > dur_c:
         notes.append(f"The chord is {dur - dur_c:.2f} s longer than the central duration: the asteroid is larger than "
                      f"the {2 * r:.1f} km used, or the timing is off.")
+    if out.get("along_km") is not None and abs(out["dt_mid_s"]) > OFF_S and abs(out["along_km"]) > OFF_SIGMA * (s1 or 0.0):
+        notes.append(f"The observed mid-time is {abs(out['dt_mid_s']) / 60:.1f} min "
+                     f"{'after' if out['dt_mid_s'] > 0 else 'before'} the prediction"
+                     + (f" ({abs(out['along_km']) / s1:.0f}\u03c3)" if s1 else "")
+                     + ": check that the analysis took the occultation and not another dip, e.g. clouds.")
     if imp is not None:
         notes.append("One chord gives the distance from the center line but not the side.")
     if o.get("t"):
@@ -596,6 +601,51 @@ def compare_report(fields, hit, old=None):
     out["lines"] = [f"{x['what']}: predicted {x['pred']}" + (f", observed {x['obs']}" if x["obs"] else "")
                     + (f", O-C {x['diff']}" if x["diff"] else "") for x in rows] + notes
     return out
+
+
+OFF_S, OFF_SIGMA = 60.0, 5.0        # an observed time this far off (both): probably not the predicted event
+
+
+def body_name(hit):
+    """A hit's own body: 'Menoetius' of '(617) Patroclus I Menoetius', 'Patroclus' of '617 Patroclus'.
+
+    hit: dict, a search record
+    Returns: str"""
+    n = re.sub(r"\s*\([^()]*\)\s*$", "", re.sub(r"^\(?\d+\)?\s*", "", str(hit.get("target_name") or ""))).strip()
+    return re.split(r"\s+I{1,3}\s+", n)[-1]
+
+
+def choose_hit(fields, hits):
+    """The hit a report is compared with. The bodies of a binary asteroid are searched each on its own, so one star can
+    have several: the satellite the report names, else the one nearest the observed mid-time, else the likeliest at the
+    station. (The system's name says nothing: it is used for either body.)
+
+    fields: dict, the report's fields
+    hits: list of dict, the search's records
+    Returns: (hit dict or None, why str ('' when there was no choice), others list of dict)"""
+    from datetime import datetime, timedelta
+    from pysyzygos import obsreport
+    gaia = str(fields.get("gaia_id") or "").strip()
+    same = [h for h in hits if str(h.get("star")).split(".")[0] == gaia] if gaia else list(hits)
+    if len(same) < 2:
+        return (same[0] if same else None), "", []
+    name = str(fields.get("asteroid_name") or "").lower()
+    moons = [h for h in same if str(h.get("body") or "").startswith("satellite") and body_name(h).lower() in name]
+    a, b = (obsreport.seconds_of_day(fields.get(k)) for k in ("d_time", "r_time"))
+    t = [x for x in (a, b) if x is not None]
+    if len(moons) == 1:
+        best, why = moons[0], "named in the report"
+    elif t:
+        mid = sum(t) / len(t) if max(t) - min(t) < 43200 else t[0]
+
+        def off(h):                                             # s between the mid-time and the hit, across midnight
+            u = datetime.fromisoformat(str(h["best_utc"])[:26])
+            s = (u - u.replace(hour=0, minute=0, second=0, microsecond=0)) / timedelta(seconds=1)
+            return min(abs(s - mid), 86400 - abs(s - mid))
+        best, why = min(same, key=off), "nearest to the observed time"
+    else:
+        best, why = max(same, key=lambda h: _fnum(h.get("p_site")) or 0.0), "the likeliest at the station"
+    return best, why, [h for h in same if h is not best]
 
 
 def check_report(fields, old=None, log=print, keep=None):
@@ -621,15 +671,20 @@ def check_report(fields, old=None, log=print, keep=None):
     hits, run_, p = search_at(target, utc, lat, lon, _fnum(f.get("alt_m")) or 0.0, work, label,
                               mag=_fnum(f.get("star_mag")), datum=datum)
     gaia = str(f.get("gaia_id") or "").strip()
-    hit = next((h for h in hits if gaia and str(h.get("star")).split(".")[0] == gaia), None)
-    if hit is None and hits and not gaia:
-        hit = hits[0]
+    hit, why, others = choose_hit(f, hits)
     if hit is None:
         if not keep:
             shutil.rmtree(work, ignore_errors=True)
         raise ValueError(f"no event on star {gaia or '?'} found by the search (exit {p.returncode}): "
                          + (p.stdout or p.stderr or "")[-300:])
     res = compare_report(f, hit, old)
+    if others:                                                  # several bodies of a binary on this star
+        res["body"] = body_name(hit)
+        res["rows"].insert(0, dict(what="Body", pred=f"{body_name(hit)} ({why})", obs="", diff="", old=""))
+        note = "; ".join(f"{body_name(h)}: {str(h['best_utc'])[11:19]} UT, {_fnum(h.get('min_distance')) or 0:.0f} km from its "
+                         f"center line" for h in others)
+        res["notes"].insert(0, f"Other bodies on this star: {note}.")
+        res["lines"] = [f"Body: {body_name(hit)} ({why})", res["notes"][0]] + res["lines"]
     site = dict(name=label, lat=lat, lon=lon, ele=_fnum(f.get("alt_m")) or 0.0)
     pf = obsreport.from_favorite(dict(record=hit, site=site, version=__version__), None)
     keys = [k for k, _l, sec_, *_ in obsreport.FIELDS if sec_ == "Prediction"] + ["predict_time", "pred_d", "pred_r"]

@@ -6,6 +6,7 @@ import hashlib, json, os, shutil, sys, tempfile, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 from pysyzygos import obsreport as O, recordings as R, tangra_report as TR
 
+R.WRITE_WAIT_S = 0.0                                               # (the files here are new; tested at the end)
 tmp = tempfile.mkdtemp()
 arch, base = os.path.join(tmp, "Video Archive"), os.path.join(tmp, "data", "observations")
 
@@ -77,11 +78,12 @@ put(ev.replace(".event.json", ".lc"), b"L" * 3000)
 e = R.rescan(e, base, roots)
 assert e["sends"] == 2 and any(f["part"] == "aperture_record" for f in e["files"])
 files, left = R.hub_files(e, roots)
-assert [f["slot"] for f in files] == ["lightcurve", "log", "aperture_record", "attachment"] and left == [], files
+assert [f["slot"] for f in files] == ["attachment", "lightcurve", "log", "aperture_record", "attachment"] and left == [], files
+assert files[0]["path"] == os.path.join(e["path"], os.path.basename(ev))       # our own analysis file: the kept copy
 R.note_hub(e["path"], "o1", "draft", [(f["slot"], f["path"]) for f in files])
 R.note_hub(e["path"], "o1", "deleted")
 h = R.load(e["path"])["hub"]
-assert len(h) == 1 and h[0]["status"] == "deleted" and h[0]["files"][2]["sha256"] == hashlib.sha256(b"L" * 3000).hexdigest()
+assert len(h) == 1 and h[0]["status"] == "deleted" and h[0]["files"][3]["sha256"] == hashlib.sha256(b"L" * 3000).hexdigest()
 
 # analysed again: the kept copies stay those of the report sent, until the new analysis is taken over (a version kept)
 time.sleep(0.01)
@@ -103,7 +105,7 @@ os.rename(arch, away)
 st = R.state(R.load(e["path"]), roots)
 assert st["state"] == "offline" and "not connected" in st["text"] and {f["state"] for f in st["files"]} == {"copy", "missing"}
 files, left = R.hub_files(R.load(e["path"]), roots)
-assert [f["slot"] for f in files] == ["lightcurve", "log"] and len(left) == 2, left
+assert [f["slot"] for f in files] == ["attachment", "lightcurve", "log"] and len(left) == 2, left
 assert O.from_received(e["path"])[0]["d_time"] == "21:53:00.924"
 # another drive letter or place: only the folder's path changes, every entry is found again
 roots = R.save_roots([dict(name="video", path=away)], rf)
@@ -205,4 +207,47 @@ m = R.entries(b3)[0]
 assert m["updated"] == e["updated"] and O.from_received(m["path"])[0]["snr"] == 2.2 and len(m["versions"]) == 1 and m["sends"] == 2, m
 v = os.path.join(m["path"], "versions", m["versions"][0]["folder"], "20260601_020202.report.json")
 assert json.load(open(v))["reportData"]["events"][0]["snr"] == 1.1
+# everything PyStarLight wrote goes to IOTA Hub, the recording itself never (here an .mp4 of the same name as its copy)
+b3, d3 = os.path.join(tmp, "d3"), os.path.join(away, "all")
+ev3 = movie(d3, stem="run")
+js = json.load(open(ev3))
+js["movie"] = "run.mp4"
+put(ev3, js)
+os.remove(os.path.join(d3, "run.adv"))
+for s, _ in R.GENERATED:
+    put(os.path.join(d3, "run" + s), b"x" * 10 + s.encode())
+for n in ("run.pystarlight.toml", "notes.txt", "other.mp4", "run.fits"):               # not PyStarLight's output of this movie
+    put(os.path.join(d3, n), "no")
+e3 = R.add(ev3, b3, roots)
+files, left = R.hub_files(e3, roots)
+names = [os.path.basename(f["path"]) for f in files]
+assert names[0] == "run.event.json" and "run.mp4" not in names and "run.mkv" in names and "run-stack.fits" in names, names
+assert not set(names) & {"run.fits", "run.report.json", "run.pystarlight.toml"}, names
+# other files of the folder are offered, not ticked: a plot saved by hand first; nothing of another recording's
+assert [os.path.basename(f["path"]) for f in files if f["other"]] == ["notes.txt", "other.mp4"] and not any(
+    f["tick"] for f in files if f["other"]), files
+put(os.path.join(d3, "run-summary-mag (legend moved).png"), "mine"), put(os.path.join(d3, "run2.event.json"), "{}")
+put(os.path.join(d3, "run2-summary.png"), "not ours"), put(os.path.join(d3, "run-summary.png"), "saved again by hand")
+e3 = R.rescan(e3, b3, roots)
+files, left = R.hub_files(e3, roots)
+assert [os.path.basename(f["path"]) for f in files if f["other"]] == ["run-summary-mag (legend moved).png", "notes.txt", "other.mp4"]
+assert any(f["path"].endswith("run-summary.png") and f["tick"] for f in files) and left == [], left     # (the new one goes)
+# the choice is remembered
+R.set_hub_choice(e3["path"], {"run-summary-mag (legend moved).png": True, "run-summary-mag.png": False})
+e3 = R.load(e3["path"])
+tick = {os.path.basename(f["path"]): f["tick"] for f in R.hub_files(e3, roots)[0]}
+assert tick["run-summary-mag (legend moved).png"] and not tick["run-summary-mag.png"] and tick["run-summary.png"], tick
+assert R.rescan(e3, b3, roots)["hub_choice"]["run-summary-mag.png"] is False                 # kept when looked at again
+atts = [f for f in files if f["slot"] == "attachment"]
+assert left == [] and len(files) - len(atts) == 2 and sum(not f["other"] for f in atts) == len(R.GENERATED), (left, names)
+assert [f["tick"] for f in atts if not f["other"]] == [i < R.HUB_ATTACHMENTS for i in range(len(R.GENERATED))]
+assert [R.file_text("attachment", n) for n in ("a-summary.png", "a.mkv", "a.event.json", "a.pystarlight.csv", "a-stack.png", "x.y")] == [
+    "plot", "movie copy", "analysis", "light curve, all columns", "stacked field", "attachment"]
+R.WRITE_WAIT_S = 10.0                                              # a file still being written is not sent half
+os.utime(os.path.join(d3, "run.mkv"), (time.time() + 1,) * 2)
+for n in os.listdir(d3):
+    if n != "run.mkv":
+        os.utime(os.path.join(d3, n), (time.time() - 60,) * 2)
+files, left = R.hub_files(R.rescan(e3, b3, roots), roots)
+assert any(x.startswith("run.mkv: still being written") for x in left) and "run.mkv" not in [os.path.basename(f["path"]) for f in files], left
 print("test_recordings: ok")
