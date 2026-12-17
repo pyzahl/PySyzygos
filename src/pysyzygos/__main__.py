@@ -19,6 +19,13 @@
     pysyzygos kstars ...              point KStars (Linux)
     pysyzygos stellarium ...          point Stellarium (Remote Control plugin)
     pysyzygos run <command> '<json>'  a search or pick with settings overridden for this run (used by the GUI)
+    pysyzygos update [--check]        a newer version; --channel main|release: the developer version, or the releases
+    pysyzygos catalog ...             the star catalog's parts, builds and downloads
+    pysyzygos moon ...                the Moon: occultations, grazes, planets, eclipses
+    pysyzygos transits ...            Mercury and Venus across the Sun (from Mars also Phobos, Deimos, the Earth)
+    pysyzygos planets add|remove|status   NAIF's satellite kernels for planets and moons, offline
+    pysyzygos sigmas build|status     path uncertainties of the asteroids outside the main belt
+    pysyzygos star-info ...           local copies of the WDS and VSX (double and variable stars)
     pysyzygos cleanup [--yes]         remove downloads and generated files (keeps the Gaia catalogs; lists first)
 
 `pysyzygos <command> --help` shows a command's options. Also: python -m pysyzygos <command> ...

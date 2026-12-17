@@ -375,7 +375,7 @@ def setup_revision(path):
 
 def refresh_setup(setup, own=SETUP_SCRIPT):
     """Replace the setup script saved at install time by this version's, if that is newer (a script from the 1.10.0
-    setup file does not know -Channel and stopped with an error).
+    setup file does not know -Channel and silently ignored it).
 
     setup: str, the saved script (windows_setup())
     own: str, the script this version brings

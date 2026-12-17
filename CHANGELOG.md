@@ -35,9 +35,10 @@ In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
   switches to it. Update itself stays with the releases.
 
 ### Fixed
-- Windows: switching to the developer version (`pysyzygos update --channel main`) stopped with an error when PySyzygos
-  had been installed with the 1.10.0 setup file, whose saved script does not know the option. Update now brings the
-  saved script up to date first.
+- Windows: switching to the developer version (`pysyzygos update --channel main`) did nothing when PySyzygos had been
+  installed or updated with the 1.10.0 setup file: its saved script does not know the option, ignored it and looked for a
+  newer release. Update now brings the saved script up to date first. From 1.10.0 or 1.10.1, switch once with the setup
+  file of this release: `PySyzygos-Setup.cmd -Channel main`.
 - Searches while VizieR is down (its server and the mirror): every event star waited for both servers' timeouts, twice; a
   search with 190 events could take more than an hour longer. After three requests without an answer the others are
   skipped for five minutes; the run's Warnings and the stars' "pm ?" mark say what was not checked.

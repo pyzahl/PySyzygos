@@ -1296,7 +1296,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   'release:<v>'/'main:<sha>', Main-Head via the GitHub API, Install-Package $want $commit (archive URL, --reinstall).
   GUI upd_check branch kind 'main'. The script's `# setup-revision: N` (raise it with
   every change of the file): `selfupdate.refresh_setup` replaces an older saved copy (%LOCALAPPDATA%\PySyzygos\setup.ps1)
-  before each use; the 1.10.0 setup file's copy has no -Channel. pypi_status names a newer main version (text only). tests/test_selfupdate.py. Not yet tested on Windows (VM off): do before 1.11.0.
+  before each use; the 1.10.0 setup file's copy has no -Channel (and ignores it silently: the script's param() is no CmdletBinding). pypi_status names a newer main version (text only). tests/test_selfupdate.py. Not yet tested on Windows (VM off): do before 1.11.0.
 - `pysyzygos/selfupdate.py` (2026-10-23, `pysyzygos update [--check]`, System tab top line): `repo_dir()` = the
   checkout the code runs from (.git); `status()` = git fetch, rev-list ahead/behind vs @{u}, dirty tracked files
   (porcelain, untracked ignored), commits, remote version.py and `changelog_head` (entries above this version) via
