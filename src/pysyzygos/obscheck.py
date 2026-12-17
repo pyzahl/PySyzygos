@@ -478,9 +478,24 @@ def check_event(key, log=print, folder=None):
     return n_added
 
 
-def search_at(target, utc, lat, lon, alt_m, work, label, mag=None, datum=""):
+def _names_env():
+    """The search GUI's switch "Star names in the preview" (System tab) for a search started here.
+
+    Returns: dict, {'PYSYZYGOS_STAR_NAMES': '0' | '1'}, or {} when never switched
+    """
+    from pysyzygos import home
+    try:
+        with open(os.path.join(home.HOME, "gui_state.json"), encoding="utf-8") as f:
+            on = json.load(f).get("star_names")
+    except (OSError, ValueError, AttributeError):
+        on = None
+    return {} if on is None else {"PYSYZYGOS_STAR_NAMES": "1" if on else "0"}
+
+
+def search_at(target, utc, lat, lon, alt_m, work, label, mag=None, datum="", field=None):
     """Search `target` +-1 h around utc at one site (height above mean sea level; the geoid added for WGS84), with
-    today's orbit and no limits, into the folder work. Returns (hits [records], run summary, process)."""
+    today's orbit and no limits, into the folder work. field: the camera's (width, height) in arcmin for the preview
+    (None: the default site's camera). Returns (hits [records], run summary, process)."""
     import calendar, time as _t
     from pysyzygos import geoid, home
     t = calendar.timegm(_t.strptime(str(utc)[:19], "%Y-%m-%dT%H:%M:%S"))
@@ -489,14 +504,16 @@ def search_at(target, utc, lat, lon, alt_m, work, label, mag=None, datum=""):
     h = float(alt_m or 0.0)
     ov = dict(ct=_t.strftime("%Y-%m-%dT%H:%M:%S", _t.gmtime(t - 3600)), days=2.0 / 24.0, targets=[str(target)],
               targets_source="list", LAT=lat, LON=lon, ELE=h + g, ELE_MSL=h, GEOID_M=g, MIN_STAR_ALT=-90.0,
-              horizon_limit=False, MAX_SUN_ALT=90.0, max_shadow_dist=20000.0,
+              horizon_limit=False, MAX_SUN_ALT=90.0, max_shadow_dist=20000.0, preview_reach_km=0.0,
               MAG_MIN=min(float(mag or 15.0) + 0.5, 21.0), min_mag_drop=0.0, pick_min_dur_s=0.0,
               write_maps=True, write_previews=True, write_globes=True, map_dir=work,
               results_db=os.path.join(work, "check.db"), hits_output_cvs_file=os.path.join(work, "hits.csv"),
               results_new_series=True, gaia_online_check=False, site_name=label,
               site=dict(name=label, lat=lat, lon=lon, ele=h, ele_ref="msl"))
+    if field:                                                    # (a sensor of that field behind 1 m of focal length)
+        ov.update(camera_focal_mm=1000.0, camera_sensor_mm=[2000.0 * math.tan(math.radians(x / 120.0)) for x in field])
     p = subprocess.run([sys.executable, "-u", "-m", "pysyzygos", "run", "search", json.dumps(ov)],
-                       env=dict(os.environ, PYSYZYGOS_HOME=home.HOME), capture_output=True, text=True)
+                       env=dict(os.environ, PYSYZYGOS_HOME=home.HOME, **_names_env()), capture_output=True, text=True)
     hits, run_ = [], {}
     if os.path.exists(os.path.join(work, "check.db")):
         con = db.connect(os.path.join(work, "check.db"))
@@ -676,12 +693,12 @@ def choose_hit(fields, hits):
     return best, why, [h for h in same if h is not best]
 
 
-def check_report(fields, old=None, log=print, keep=None, reuse=False):
+def check_report(fields, old=None, log=print, keep=None, reuse=False, field=None):
     """'Check prediction' for an own report (Observation Manager): a new search at the report's station, the hit on
     the report's star (Gaia DR3 id; else the nearest in time), compared with the observed times (compare_report).
     keep: a folder to keep map/preview/globe and the result in (else they are removed). reuse: the search kept there
     is taken again when it was for the same asteroid, date, star and station and is at most REUSE_DAYS old (only the
-    comparison is made anew). Returns the result dict."""
+    comparison is made anew). field: the camera's field for the preview (search_at). Returns the result dict."""
     import shutil, tempfile
     from pysyzygos import obsreport
     f = fields
@@ -697,7 +714,7 @@ def check_report(fields, old=None, log=print, keep=None, reuse=False):
     work = keep or tempfile.mkdtemp(prefix="pysyzygos-check-")
     label = f.get("station") or f.get("observer1") or "station"
     inputs = [target, str(f["date"])[:10], str(f.get("gaia_id") or "").strip(), round(lat, 5), round(lon, 5),
-              round(_fnum(f.get("alt_m")) or 0.0, 1)]
+              round(_fnum(f.get("alt_m")) or 0.0, 1), [round(x, 2) for x in field] if field else None]
     hits, kept_at = None, None
     if keep and reuse:
         try:
@@ -712,7 +729,7 @@ def check_report(fields, old=None, log=print, keep=None, reuse=False):
         log(f"check prediction: {target} around {utc} UT at {lat:.5f}, {lon:.5f}, {f.get('alt_m') or 0} m (today's orbit) ...")
         datum = {"": "WGS84"}.get(str(f.get("datum") or ""), "other")
         hits, run_, p = search_at(target, utc, lat, lon, _fnum(f.get("alt_m")) or 0.0, work, label,
-                                  mag=_fnum(f.get("star_mag")), datum=datum)
+                                  mag=_fnum(f.get("star_mag")), datum=datum, field=field)
     gaia = str(f.get("gaia_id") or "").strip()
     hit, why, others = choose_hit(f, hits)
     if hit is None:
@@ -733,7 +750,7 @@ def check_report(fields, old=None, log=print, keep=None, reuse=False):
     keys = [k for k, _l, sec_, *_ in obsreport.FIELDS if sec_ == "Prediction"] + ["predict_time", "pred_d", "pred_r"]
     res["fill"] = {k: pf[k] for k in keys if pf.get(k) not in ("", None)}
     res.update(checked=kept_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__,
-               star=str(hit.get("star")), target=target, inputs=inputs, hits=hits)
+               star=str(hit.get("star")), target=target, inputs=inputs, hits=hits, hit=hit, label=label, fresh=not kept_at)
     if keep:
         with open(os.path.join(work, "check.json"), "w", encoding="utf-8") as fh:
             json.dump(res, fh, indent=1)

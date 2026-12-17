@@ -64,7 +64,7 @@ import json, os, tempfile
 n, d = [0], os.path.join(tempfile.mkdtemp(), "c")
 
 
-def search(target, utc, lat, lon, alt, work, label, mag=None, datum=""):
+def search(target, utc, lat, lon, alt, work, label, mag=None, datum="", field=None):
     n[0] += 1
     os.makedirs(work, exist_ok=True)
     return [P, M], {}, None

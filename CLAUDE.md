@@ -423,6 +423,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   seeing halo (radialGradient), labels dG/sep (<= ZOOM_DMAG 6), tooltip PA, passing time along/rate, shadow offset
   across x delta_km; track from the SITE (spkcpo; geocentric is off by the parallax, arcsec) in whole-second ticks.
   Planets/moons: none. tests/test_preview.py.
+  Star names (2026-12-17, user): `star_name` (first of HIP, TYC, UCAC4, Gaia; source_id < 0 = HIP), `star_labels` /
+  `_first_free` (boxes: never over panels, track, target, other names; stars and camera frame give way in three tiers; no
+  free spot: no name), 5 in the camera frame + 5 around it (config preview_star_labels, 0 none), the target's always beside
+  "G ..."; System tab `pg.sys_names` (gui_state star_names -> env PYSYZYGOS_STAR_NAMES by
+  run_process and obscheck._names_env -> `label_count`; 0 = no names at all); names in every star's <title> except the dimmed dots; search passes the cone's id columns (`_star_ids`).
   Photo style (2026-12-02, user: after https://www.cosmos.esa.int/web/gaia/dr4-star-fields): render_svg/_zoom_svg
   style "photo" (config preview_style; "classic" = before): `star_color` (COLOR_TABLE BP-RP -> RGB, NEUTRAL without),
   `_color_bin` (COLOR_BINS shared gradients), `_psf_defs` (radialGradient per bin from `_psf_stops`: Moffat
@@ -671,6 +676,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   unknown). check_event still has its own copy of the search call (could use search_at). 2026-12-17: `choose_hit` (a binary's bodies on one star: the one named, else nearest in time), `level`/`verdict`
   (CHECK_SIGMA 1 along the track = sqrt(rss^2 - across^2) + timing), check.json keeps hits + inputs: reuse within
   REUSE_DAYS; GUI `auto_check` after open_report/take_over (state check_auto; S["check_no"] drops stale answers).
+  `checkfiles.py` (user 2026-12-17: the check writes into the movie folder): make() -> <movie>-pysyzygos-preview.svg/.pdf,
+  -map.png, atomic, nothing else there ever; camera_field from wcs.json + WIDTH/HEIGHT -> search_at(field=);
+  config override preview_reach_km 0. svg_to_pdf: rsvg-convert, inkscape, Chrome/Edge headless (Edge untested).
 - `pysyzygos/recordings.py` (2026-12-16, user: movie folders stay the master, no symlinks, relocatable, Win/macOS/Linux):
   named recording folders per computer (`roots_file()` = home.config_dir()/recording_folders.json; GUI System tab
   `folders_panel`, `recording_roots()` seeds it once from the old pystarlight_dirs), entries
@@ -680,7 +688,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `find_local` the same JSON content in the folders -> add, else copies, root None), `rescan` (new files while the
   analysis is unchanged), `state`, `locate` / `find_moved` (neighbors follow), `hub_files`, `merge_inbox` (old inbox ->
   entries, folders moved to inbox/merged). Only files inside the named folders (realpath): the API's key must not give
-  access to others. Never write into movie folders. API `/reference` (docs/observation_interface.md 3a); PyStarLight
+  access to others. Never write into movie folders (but checkfiles.py's three pictures). API `/reference` (docs/observation_interface.md 3a); PyStarLight
   does not use it yet (today's `/report` push becomes a reference by itself). Hub upload (2026-12-17): `GENERATED` = every
   PyStarLight output suffix (a new output there: add it), event.json as an attachment, `other_files` (unticked), dicts
   with tick/other, `hub_choice` per entry, WRITE_WAIT_S; iotahub.create_draft drops a blocked_extension. tests/test_recordings.py.

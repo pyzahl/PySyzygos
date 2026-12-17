@@ -156,7 +156,8 @@ def write_preview(record, target_id, stem):
         except spice.utils.exceptions.SpiceyError:
             continue
     # the searched strip (corridor.plan_corridor): Earth radius + body radius + reach, at the event distance
-    corr_km = corridor.EARTH_R_KM + float(record.get("r_max_km") or record.get("r_km") or 0.0) + float(S.config.max_shadow_dist)
+    corr_km = corridor.EARTH_R_KM + float(record.get("r_max_km") or record.get("r_km") or 0.0) + float(
+        getattr(S.config, "preview_reach_km", S.config.max_shadow_dist))            # (a check searches without a reach)
     delta = float(np.linalg.norm(spice.spkpos(target_id, et, 'J2000', 'CN', S.CENTER)[0]))
     zoom = None
     if getattr(S.config, "preview_zoom", True) and zoom_field is None:   # magnifier on the target star (asteroids,
@@ -185,15 +186,18 @@ def write_preview(record, target_id, stem):
                         r_km=float(record.get("r_km") or 0.0), seeing_arcsec=getattr(S.config, "preview_seeing_arcsec", 2.0))
         except Exception as ex:                                         # the preview without it
             print(f" --- no zoom in the preview: {ex}")
-    svg = preview.render_svg(dict(ra=ra, dec=de, g=stars.phot_g_mean_mag.to_numpy(), bp_rp=_bp_rp(stars)),
-                             dict(ra=record["star_ra"], dec=record["star_dec"], g=record["mag"]), track, fov,
+    own = preview.star_name(record.get("star_hip"), record.get("star_tyc"), record.get("star_ucac4"), record.get("star"),
+                            release=corridor.GAIA_RELEASE)
+    svg = preview.render_svg(dict(ra=ra, dec=de, g=stars.phot_g_mean_mag.to_numpy(), bp_rp=_bp_rp(stars), **_star_ids(stars)),
+                             dict(ra=record["star_ra"], dec=record["star_dec"], g=record["mag"], name=own), track, fov,
                              S.config.preview_field_factor,
                              title=f"{record['target_name']}  {record['best_utc'][:19].replace('T', ' ')} UT",
                              subtitle=sub or (f"{corridor.GAIA_RELEASE} {record['star']} \u00b7 G {record['mag']:.2f} \u00b7 drop "
                                       f"{record['mag_drop']:.2f} mag \u00b7 max {record['max_duration_s']:.2f} s \u00b7 "
                                       f"miss {record['min_distance']:.1f} km"), disks=disks, body_name=name,
                              field_arcmin=zoom_field, corridor_arcsec=np.degrees(corr_km / delta) * 3600, corridor_km=corr_km,
-                             zoom=zoom, style=getattr(S.config, "preview_style", "photo"))
+                             zoom=zoom, style=getattr(S.config, "preview_style", "photo"),
+                             labels=preview.label_count(getattr(S.config, "preview_star_labels", 5)), release=corridor.GAIA_RELEASE)
     os.makedirs(S.config.map_dir, exist_ok=True)
     with open(f"{S.config.map_dir}/{stem}.svg", "w", encoding="utf-8") as f:
         f.write(svg)
@@ -208,6 +212,15 @@ def _bp_rp(df):
     if "phot_bp_mean_mag" in df and "phot_rp_mean_mag" in df:
         return (df["phot_bp_mean_mag"].to_numpy(float) - df["phot_rp_mean_mag"].to_numpy(float))
     return np.full(len(df), np.nan)
+
+
+def _star_ids(df):
+    """The cone's star numbers for the preview's names (hip, tyc, ucac4: the catalog's names part).
+
+    df: pandas DataFrame of a catalog cone
+    Returns: dict of (n,) arrays, only the columns the catalog has
+    """
+    return {c: df[c].to_numpy() for c in ("hip", "tyc", "ucac4", "source_id") if c in df}
 
 
 def write_globe(record, target_id, stem, star_dir, paths, sigma3, size, corr):

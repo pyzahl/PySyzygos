@@ -32,6 +32,8 @@ PLOTS = ("-summary-mag", "-summary", "-mag-hist", "-diffraction")
 # everything else PyStarLight writes beside the movie (<stem> + one of these), what it shows; the order is that of the
 # upload: past IOTA Hub's number of attachments the last ones are left out
 GENERATED = ([(s + ".png", "plot") for s in PLOTS] + [
+    ("-pysyzygos-map.png", "PySyzygos map"), ("-pysyzygos-preview.pdf", "PySyzygos star field"),       # (checkfiles.py)
+    ("-pysyzygos-preview.svg", "PySyzygos star field"),
     (".mp4", "movie copy"), (".mkv", "movie copy"), (".pystarlight.csv", "light curve, all columns"),
     (".report.txt", "IOTA-ES form by PyStarLight"), ("-stack.png", "stacked field")]
     + [(s + x, "plot") for x in (".pdf", ".svg") for s in PLOTS]
@@ -697,7 +699,7 @@ def hub_files(entry, roots):
         why = (None if f["path"] else "changed since it was sent: send the analysis again" if f["state"] == "changed"
                else "not found")
         size = os.path.getsize(f["path"]) if f["path"] else 0
-        if not why and os.path.dirname(f["path"]) != entry["path"] and time.time() - os.path.getmtime(f["path"]) < WRITE_WAIT_S:
+        if not why and "-pysyzygos-" not in f["name"] and os.path.dirname(f["path"]) != entry["path"] and time.time() - os.path.getmtime(f["path"]) < WRITE_WAIT_S:
             why = "still being written: open this window again in a moment"
         if not why and size > HUB_MAX.get(slot, size):
             why = f"larger than IOTA Hub takes ({HUB_MAX[slot] // 10 ** 6} MB)"

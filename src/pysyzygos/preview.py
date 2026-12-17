@@ -15,10 +15,13 @@ RP; reddened stars warm; a compact Moffat core with a faint halo; two thin diffr
 the colour from BP-RP (`star_color`, unknown: neutral white), the profile as a shared radial gradient per colour
 (`_psf_defs`: Moffat core + halo), spikes on the field's brightest stars (`_spikes`). The magnifier uses the same.
 
+Star names (2026-12-17): the brightest stars inside the camera frame and around it are labelled (`star_labels`), each
+with the first name it has of HIP, TYC, UCAC4, Gaia (`star_name`); hovering a star shows its name too.
+
 Standard library + numpy; the caller supplies the stars and the asteroid track (search.py does, with SPICE).
 """
 from pysyzygos.version import __version__
-import math
+import math, os
 import numpy as np
 
 SIZE = 560                                 # image width and height, px (field area)
@@ -37,6 +40,9 @@ NEUTRAL = "#f8fafc"                        # no BP-RP
 COLOR_BINS = 16                            # shared gradients (colour steps)
 MOFFAT_A, MOFFAT_BETA = 0.10, 3.0          # core: (1 + (r/a)^2)^-beta, r in units of the drawn radius
 HALO_B, HALO_LEVEL = 0.40, 0.10            # halo: level (1 + (r/b)^2)^-1.5
+LABEL_PX, LABEL_CH = 9.5, 0.64             # star names: font size, px; character width / font size (DejaVu Sans digits)
+LABEL_COLOR = "#a8b3c7"
+LABEL_AVOID = 150                          # names keep clear of this many of the field's brightest stars
 SPIKE_G, SPIKE_MAX = 9.5, 12               # spikes: stars brighter than G 9.5, at most the 12 brightest of a field
 
 
@@ -52,6 +58,103 @@ def _gnomonic(ra, dec, ra0, dec0):
     xi = np.cos(dec) * np.sin(ra - ra0) / cosc
     eta = (np.cos(dec0) * np.sin(dec) - np.sin(dec0) * np.cos(dec) * np.cos(ra - ra0)) / cosc
     return np.degrees(xi) * 60, np.degrees(eta) * 60
+
+
+def label_count(setting=5):
+    """How many stars get a name: env PYSYZYGOS_STAR_NAMES (the System tab's switch: 0 off, 1 on), else the setting.
+
+    setting: int, config preview_star_labels
+    Returns: int, render_svg's labels; 0: no names
+    """
+    n, v = max(0, int(setting or 0)), (os.environ.get("PYSYZYGOS_STAR_NAMES") or "").strip()
+    return 0 if v == "0" else (n or 5) if v == "1" else n
+
+
+def star_name(hip="", tyc="", ucac4="", source_id="", release="Gaia DR3"):
+    """A star's name for a label: the first it has of HIP, TYC, UCAC4 and Gaia.
+
+    hip: str or int, Hipparcos number, '' or 0 without one
+    tyc: str, Tycho-2 number ('1219-1987-1'), '' without one
+    ucac4: str, UCAC4 number ('541-004475'), '' without one
+    source_id: int or str, Gaia source_id; negative: -HIP (the bright-star add-on); '' or 0 without one
+    release: str, the Gaia release the source_id belongs to
+    Returns: str, e.g. 'HIP 11532'; '' without any name
+    """
+    h, t, u, s = (("" if v is None else str(v).strip()) for v in (hip, tyc, ucac4, source_id))
+    h = h[:-2] if h.endswith(".0") else h
+    if s.startswith("-") and h in ("", "0"):
+        h = s[1:]
+    if h not in ("", "0", "nan"):
+        return f"HIP {h}"
+    if t not in ("", "nan"):
+        return f"TYC {t}"
+    if u not in ("", "nan"):
+        return f"UCAC4 {u}"
+    return f"{release} {s}" if s not in ("", "0", "nan") and not s.startswith("-") else ""
+
+
+def _hits(a, b, pad=1.5):
+    """True if two boxes overlap or come closer than pad.
+
+    a, b: (x0, y0, x1, y1) float, px
+    pad: float, px
+    Returns: bool
+    """
+    return a[0] - pad < b[2] and a[2] + pad > b[0] and a[1] - pad < b[3] and a[3] + pad > b[1]
+
+
+def _name_text(b, name, size, color):
+    """A star name as an SVG text element with a thin dark outline.
+
+    b: (x0, y0, x1, y1), px, its box
+    name: str
+    size: float, font size, px
+    color: str
+    Returns: str
+    """
+    return (f'<text class="sname" x="{b[0]:.1f}" y="{b[1] + 0.82 * size + 0.5:.1f}" fill="{color}" font-size="{size}" '
+            f'stroke="#05070f" stroke-width="2.5" stroke-opacity="0.75" paint-order="stroke">{_esc(name)}</text>')
+
+
+def _first_free(boxes, taken, stars, lines, area=SIZE):
+    """The first box clear of everything; in a crowded field then over faint stars, at last over the frame's lines.
+
+    boxes: list of (x0, y0, x1, y1), px, best first
+    taken, stars, lines: as in star_labels
+    area: float, width and height of the field, px
+    Returns: one of boxes, or None
+    """
+    boxes = [b for b in boxes if b[0] >= 3 and b[1] >= 3 and b[2] <= area - 3 and b[3] <= area - 3
+             and not any(_hits(b, t) for t in taken)]
+    return next((b for tier in (stars[:LABEL_AVOID] + lines, stars[:40] + lines, stars[:12]) for b in boxes
+                 if not any(_hits(b, t) for t in tier)), None)
+
+
+def star_labels(points, taken, stars=(), lines=(), size=LABEL_PX, area=SIZE):
+    """Places star names beside their stars without covering each other or the picture's other parts
+    (_first_free). A star without a free spot gets no name.
+
+    points: list of (x, y, r, name), px; r the star's drawn radius; the most important first
+    taken: list of (x0, y0, x1, y1), px, boxes never covered
+    stars: list of boxes of the field's stars, brightest first: LABEL_AVOID of them are kept clear, at last 12
+    lines: list of boxes covered only when nothing else is free (the camera frame)
+    size: float, font size, px
+    area: float, width and height of the field, px
+    Returns: (list of str SVG text elements, list of their boxes (x0, y0, x1, y1))
+    """
+    out, boxes, taken, stars, lines = [], [], list(taken), list(stars), list(lines)
+    for x, y, r, name in points:
+        w, h, g = len(name) * LABEL_CH * size, 1.1 * size, r + 3
+        d = 0.7 * g
+        spots = ((x + g, y - h / 2), (x + d, y - d - h), (x + d, y + d), (x - g - w, y - h / 2), (x - d - w, y - d - h),
+                 (x - d - w, y + d), (x - w / 2, y - g - h), (x - w / 2, y + g))
+        b = _first_free([(x0, y0, x0 + w, y0 + h) for x0, y0 in spots], taken, stars, lines, area)
+        if b is None:
+            continue
+        taken.append(b)
+        boxes.append(b)
+        out.append(_name_text(b, name, size, LABEL_COLOR))
+    return out, boxes
 
 
 def zoom_field_arcsec(sep_nearest=None, fixed=None):
@@ -238,10 +341,14 @@ def _esc(s):
 
 def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", subtitle="", min_field_arcmin=10.0,
                disks=None, body_name=None, field_arcmin=None, corridor_arcsec=None, corridor_km=None, zoom=None,
-               style="photo"):
+               style="photo", labels=5, release="Gaia DR3"):
     """SVG text of the preview.
-    stars: dict of arrays ra, dec (deg, at the event date), g (Gaia G), optional bp_rp (colours; style "photo")
-    target: dict ra, dec, g (the occulted star)
+    stars: dict of arrays ra, dec (deg, at the event date), g (Gaia G), optional bp_rp (colours; style "photo") and
+    hip, tyc, ucac4, source_id (names)
+    target: dict ra, dec, g (the occulted star), optional name
+    labels: names for this many of the brightest stars inside the camera frame and as many around it; 0: no names, not the
+    target's either
+    release: the Gaia release of source_id
     track: list of (minutes from the event, ra, dec) of the asteroid; must include 0
     fov_arcmin: (width, height) of the camera field.
     disks: planets and moons to draw at their angular size, [dict(ra, dec, r_arcsec, label, main)] (main: the
@@ -283,6 +390,9 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
         bins = {k: _color_bin(bp_rp[k]) for k in order if inside[k]}
         out.append(_psf_defs("p", {b: c for b, c in bins.values()}))
         bright = [k for k in np.argsort(g) if inside[k] and g[k] < SPIKE_G][:SPIKE_MAX]
+    idcols = [np.asarray(stars[c]) if c in stars else None for c in ("hip", "tyc", "ucac4", "source_id")]
+    name_of = lambda k: star_name(*("" if c is None else c[k] for c in idcols), release=release)
+    radius = lambda k: float(np.clip(0.8 + 0.55 * (16.5 - g[k]), 0.7, 7.5))
     for k in order:
         if not inside[k]:
             continue
@@ -290,13 +400,16 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
             t = (g[k] - g_dim) / max(g_max - g_dim, 0.1)
             r, op = 0.85 - 0.4 * t, 0.38 - 0.22 * t
         else:
-            r, op = float(np.clip(0.8 + 0.55 * (16.5 - g[k]), 0.7, 7.5)), min(1.0, 0.45 + 0.08 * (16.5 - g[k]))
+            r, op = radius(k), min(1.0, 0.45 + 0.08 * (16.5 - g[k]))
+        faint = g_dim is not None and g[k] > g_dim                      # (no names on thousands of faint dots)
+        nm = "" if faint else _esc(name_of(k))
+        nm = f" \u00b7 {nm}" if nm else ""
         if not photo:
             out.append(f'<circle cx="{X[k]:.1f}" cy="{Y[k]:.1f}" r="{r:.2f}" fill="#f8fafc" fill-opacity="'
-                       f'{op:.2f}"><title>G {g[k]:.2f}</title></circle>')
+                       f'{op:.2f}"><title>G {g[k]:.2f}{nm}</title></circle>')
             continue
         b, col = bins[k]
-        tip = f"G {g[k]:.2f}" + (f", BP\u2212RP {bp_rp[k]:.2f}" if math.isfinite(bp_rp[k]) else "")
+        tip = f"G {g[k]:.2f}" + (f", BP\u2212RP {bp_rp[k]:.2f}" if math.isfinite(bp_rp[k]) else "") + nm
         if g_dim is not None and g[k] > g_dim:                         # dense field: the faint ones stay plain dots
             out.append(f'<circle cx="{X[k]:.1f}" cy="{Y[k]:.1f}" r="{r:.2f}" fill="{col}" fill-opacity="{op:.2f}">'
                        f'<title>{tip}</title></circle>')
@@ -350,6 +463,7 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
                    f'{t[0]:+.0f} to {t[-1]:+.0f} min, '
                    f'◇ at the event</text></g>')
     # planets and moons at their angular size (the occulting body brighter), labelled
+    blocked = []                                                        # boxes the star names keep clear of
     placed = []                                                         # label positions (no overlaps)
     for dk in disks or []:
         dxi, deta = _gnomonic([dk["ra"]], [dk["dec"]], target["ra"], target["dec"])
@@ -367,6 +481,8 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
             while any(abs(ly - py_) < 12 and abs(lx - px_) < 60 for px_, py_ in placed):
                 ly += 12
             placed.append((lx, ly))
+            wl = 7 * len(dk["label"])
+            blocked += [(x - rr, y - rr, x + rr, y + rr), (lx - wl if left else lx, ly - 10, lx if left else lx + wl, ly + 3)]
             out.append(f'<text x="{lx:.1f}" y="{ly:.1f}" fill="{fill}" font-size="11"'
                        + (' text-anchor="end"' if left else '') + f'>{_esc(dk["label"])}</text>')
     # target star
@@ -389,6 +505,35 @@ def render_svg(stars, target, track, fov_arcmin, field_factor=3.0, title="", sub
     out.append(f'<g stroke="#9ca3af" stroke-width="2" font-size="12" fill="#9ca3af">'
                f'<path d="M16,{SIZE - 22} H{16 + bar * scale:.1f}"/>'
                f'<text x="16" y="{SIZE - 30}" stroke="none">{bar}′</text></g>')
+    # star names: the target's, then the brightest stars'
+    fx0, fx1, fy0, fy1 = cx - fw * scale / 2, cx + fw * scale / 2, cy - fh * scale / 2, cy + fh * scale / 2
+    panels = [(0, SIZE - 12 - leg_h, 330, SIZE), (SIZE - 90, SIZE - 88, SIZE, SIZE)]               # legend, compass
+    if zoom:
+        panels.append((SIZE - ZOOM_PX - 10, 0, SIZE, ZOOM_PX + 10))
+    blocked += panels + [(cx - 21, cy - 21, cx + 21, cy + 21), (cx + r + 10, cy - 7, cx + r + 62, cy + 6),   # target, "G ..."
+                         (fx0, fy0 - 17, fx0 + 120, fy0 - 3)]                                    # "camera ..."
+    frame = [(fx0, fy0, fx1, fy0), (fx0, fy1, fx1, fy1), (fx0, fy0, fx0, fy1), (fx1, fy0, fx1, fy1)]
+    if track and len(track) > 1:                                        # the track, as a chain of small boxes
+        tx, ty = px(np.asarray(axi, float)), py(np.asarray(aeta, float))
+        for a0, b0, a1, b1 in zip(tx[:-1], ty[:-1], tx[1:], ty[1:]):
+            for s in np.linspace(0, 1, max(2, min(400, int(math.hypot(a1 - a0, b1 - b0) / 4) + 1))):
+                x, y = a0 + s * (a1 - a0), b0 + s * (b1 - b0)
+                blocked.append((x, y, x, y))
+    seen = [k for k in np.argsort(g, kind="stable") if inside[k] and math.hypot(X[k] - cx, Y[k] - cy) > 12
+            and not any(p[0] <= X[k] <= p[2] and p[1] <= Y[k] <= p[3] for p in panels)]
+    dots = [(X[k] - radius(k), Y[k] - radius(k), X[k] + radius(k), Y[k] + radius(k)) for k in seen[:LABEL_AVOID]]
+    if labels and target.get("name"):                                              # below or above "G ...", else around the target
+        n, tx0 = len(target["name"]) * LABEL_CH * 10, cx + r + 12
+        spots = [(tx0, cy + 8), (tx0, cy - 20), (cx - 24 - n, cy - 5), (tx0 + 54, cy - 5), (cx - n / 2, cy + 23),
+                 (cx - n / 2, cy - 35)]
+        spots = [(x, y, x + n, y + 11) for x, y in spots]
+        box = _first_free(spots, blocked, dots, frame) or spots[0]
+        out.append(_name_text(box, target["name"], 10, "#f43f5e"))
+        blocked.append(box)
+    if labels:
+        framed = lambda k: fx0 <= X[k] <= fx1 and fy0 <= Y[k] <= fy1
+        chosen = [k for k in seen if framed(k)][:labels] + [k for k in seen if not framed(k)][:labels]
+        out += star_labels([(X[k], Y[k], radius(k), n) for k in chosen for n in [name_of(k)] if n], blocked, dots, frame)[0]
     out.append("</g>")
     out.append(f'<text x="12" y="60" fill="#6b7280" font-size="11">'
                f'field {field:.0f}′ · stars to G {float(np.max(g)) if len(g) else 0:.1f}'

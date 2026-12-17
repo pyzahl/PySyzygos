@@ -417,7 +417,8 @@ def folders_panel():
         ui.label("Recording folders").classes("text-lg font-semibold")
         ui.label("Where your movies are on this computer, each archive with a short name. PySyzygos keeps references "
                  "such as video-archive/2026/20260312 and copies only the small files (report, analysis, light curve, "
-                 "log); it never writes into these folders. Moved the whole archive, or another drive letter? Change "
+                 "log); it writes nothing there but the pictures of 'Check prediction' (<movie>-pysyzygos-...). Moved "
+                 "the whole archive, or another drive letter? Change "
                  "its path here and keep its name. This list belongs to this computer (your settings folder), not to "
                  "the data folder.").classes("text-sm text-slate-600")
         box = ui.column().classes("w-full gap-1")
@@ -1361,7 +1362,7 @@ def build_page():
                          "they are added (on its page).").classes("text-sm text-amber-700")
             ui.label("A draft is private and can be deleted; nothing is submitted. After a submission IOTA may share the "
                      "files (not the report's private site data) on result pages and in archives: the light curve (.csv), "
-                     "the analysis (.event.json) and PyStarLight's form (.report.txt) hold your exact position.").classes(
+                     "the analysis (.event.json) and PyStarLight's form (.report.txt) hold your exact position, the map shows it.").classes(
                 "text-xs text-slate-500")
             with ui.row():
                 go = ui.button("Upload draft", on_click=lambda: dlg.submit(True)).props("color=primary")
@@ -1467,7 +1468,20 @@ def build_page():
             async with check_lock:
                 if no != S["check_no"]:                          # another report was opened meanwhile
                     return
-                res = await run.io_bound(obscheck.check_report, f, old, lambda *a: None, keep, auto)
+                from pysyzygos import checkfiles                  # the movie's folder: its field, and the pictures
+                e = recordings.load(S["rec"]) if S.get("rec") else None
+                folder = recordings.folder_of(e, recording_roots()) if e else None
+                field = checkfiles.camera_field(folder, e["stem"]) if folder else None
+                res = await run.io_bound(obscheck.check_report, f, old, lambda *a: None, keep, auto, field)
+                pics = ([], [])
+                if folder and (res["fresh"] or not checkfiles.there(folder, e["stem"])):
+                    h = res["hit"]
+                    name = " ".join(str(x) for x in (f"({f.get('asteroid_number')})" if f.get("asteroid_number") else "",
+                                                     f.get("asteroid_name") or "") if x)
+                    pics = await run.io_bound(checkfiles.make, keep, h, res["label"],
+                                              f"{name} \u00b7 {str(h['best_utc'])[:19].replace('T', ' ')} UT \u00b7 "
+                                              f"{res['label']}", folder, e["stem"], lambda *a: None)
+                    await run.io_bound(recordings.rescan, recordings.load(e["path"]), obsreport.DIR, recording_roots())
         except Exception as ex:
             if no != S["check_no"]:
                 return
@@ -1499,6 +1513,12 @@ def build_page():
             for n in res.get("notes") or []:
                 ui.label(n).classes("text-sm")
             ui.label(f"Map, preview and globe of this prediction: {keep}").classes("text-xs text-slate-500")
+            if pics[0]:
+                ui.label("Written beside the movie: " + ", ".join(pics[0])).classes("text-xs text-slate-500")
+            for x in pics[1]:
+                ui.label(x).classes("text-xs text-amber-700")
+        if pics[0]:
+            show_files()
         # the form's empty prediction fields from this prediction (marked: from the prediction)
         cur = get_fields()
         fill = {k: v for k, v in (res.get("fill") or {}).items()

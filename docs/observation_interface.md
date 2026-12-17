@@ -193,7 +193,8 @@ POST /api/obs/v1/reference   {"event": "<absolute path of <stem>.event.json>", "
 - Send after all files are written. Expected beside `<stem>.event.json`: `<stem>.report.json`, `<stem>.csv`,
   `<stem>.analysis-log.txt`, `<stem>.lc` (or `.pymovie`), `<stem>-summary-mag.png`, `-summary.png`, `-mag-hist.png`,
   `-diffraction.png`, and the video named by event.json's `movie`. Files added later are found when the report is opened.
-- PySyzygos never writes into the movie folder. It accepts only files inside the named recording folders (links
+- PySyzygos writes only its own pictures into the movie folder (`<movie>-pysyzygos-preview.svg/.pdf`,
+  `<movie>-pysyzygos-map.png`, from "Check prediction"), never over another file. It accepts only files inside the named recording folders (links
   resolved), as whoever holds the key could otherwise have any file uploaded.
 - The names and paths of the recording folders are in `recording_folders.json` beside the connection file:
   `{"folders": [{"name": "video-archive", "path": "/media/usb/OTEVideo"}]}`; an entry stores name + relative path with `/`.

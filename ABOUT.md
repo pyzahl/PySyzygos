@@ -496,6 +496,8 @@ after `sbdb_max_age_days`; the pick tool fills it for its targets from its bulk 
 - For every hit, an SVG next to its KML: the local-catalog stars (to `preview_mag_limit`) in a field
   `preview_field_factor` times the camera field (at least 10′), moved linearly by proper motion to the event date;
   gnomonic projection around the target star, north up and east left (as on the sky; a telescope may flip it).
+- Names (`star_name`, `star_labels`): the target star and the brightest stars in the camera frame and around it
+  (`preview_star_labels`, 5 each), the first of HIP, TYC, UCAC4 and Gaia; placed clear of everything else, or left out.
 - Camera field `2 atan(sensor / 2 focal)` from the site's `focal_mm` and `sensor_mm`; asteroid track from the SPK
   (`CN`, geocentric) over a span chosen so it covers about a quarter of the field (30 min to 12 h each side).
 

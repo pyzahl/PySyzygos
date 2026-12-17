@@ -48,22 +48,25 @@ and east left:
   \item a \textbf{magnifier} at the top right on the target star: neighbors within 6 magnitudes, with their
     magnitude difference and separation, each drawn with a seeing halo. Its field is 3 times the nearest
     neighbor's distance, between 10 and 50'', or 30'' without one. Hover a star for its position angle, when the
-    asteroid passes it, and how far its own shadow falls from yours.
+    asteroid passes it, and how far its own shadow falls from yours;
+  \item the \textbf{names} of the target star and of the brightest stars, five inside the camera frame and five around
+    it (\cmd{preview\_star\_labels}): the first a star has of HIP, TYC, UCAC4 and Gaia. A star without room for its name
+    gets none; hover it to read the name. \gui{Star names in the preview} in the System tab turns them off.
 \end{itemize}
 For planets and moons, the bodies of the system are drawn as disks at their size.
 
 The stars look as on a telescope image: each is colored by its Gaia BP$-$RP color (hot stars blue-white, cool or
 dust-reddened stars orange; white where the catalog has no color), drawn as a bright core with a soft halo, and the
 brightest stars of the field (brighter than G 9.5, at most twelve) carry two thin diffraction spikes, longer for
-brighter stars. The spikes only point out the brightest stars; they carry no other meaning. Hover a star for its G
-and BP$-$RP. The plain white dots of earlier versions return with \cmd{preview\_style = "classic"} in
+brighter stars. The spikes only point out the brightest stars; they carry no other meaning. Hover a star for its G,
+BP$-$RP and name. The plain white dots of earlier versions return with \cmd{preview\_style = "classic"} in
 \file{pysyzygos\_config.py}.
 
 \begin{figure}[htbp]\centering
   \fcolorbox{rule}{white}{\includegraphics[width=0.72\linewidth]{preview}}
   \caption{The preview of (65803) Didymos on 2026-04-16 (the primary body; Gaia DR4 catalog): the star field with the
   camera frame, the asteroid's track through the target star, and the magnifier at the top right with the two nearest
-  neighbors (G difference and separation). The field lies in the Milky Way: many dust-reddened, warm stars. Each star
+  neighbors (G difference and separation), with the names of the brightest stars. The field lies in the Milky Way: many dust-reddened, warm stars. Each star
   is colored by its Gaia BP$-$RP color (blue-white to orange) and drawn with a
   core and a soft halo; the brightest stars of the field carry thin diffraction spikes, as on a telescope image (after
   ESA's Gaia DR4 star-field renderings).}\label{fig:preview}

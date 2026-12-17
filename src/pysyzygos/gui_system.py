@@ -261,6 +261,13 @@ def panel(pg):
                 "Orbits of TNOs: " + {"off": "JPL Horizons", "auto": "NIMA when it has newer data",
                                       "always": "NIMA whenever it has the object"}[e.value] + " (from the next search)",
                 type="info")))
+        pg.sys_names = ui.checkbox("Star names in the preview", value=bool(load_ui_state().get(
+            "star_names", getattr(pg.config, "preview_star_labels", 5)))).props("dense").tooltip(
+            "The star-field preview names the target star and the brightest stars (five in the camera frame, five "
+            "around it: HIP, TYC, UCAC4 or Gaia). Applies to searches started after switching, also to the pictures of "
+            "the Observation Manager's prediction check; previews already drawn stay as they are")
+        pg.sys_names.on_value_change(lambda e: (save_ui_state(star_names=bool(e.value)), ui.notify(
+            "Star names in the preview " + ("on" if e.value else "off") + " (from the next search)", type="info")))
         ui.separator()
         with ui.row().classes("items-center gap-2"):
             ui.label("Data in use").classes("font-semibold")

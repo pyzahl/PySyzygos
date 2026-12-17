@@ -139,6 +139,7 @@ debug_save_paths = False    # debug: also save each event's geodetic shadow path
                             # event (target, star, time, size) as <map_dir>/<event>_path.npz, for later verification
 write_previews = True       # event preview image (star field, camera frame, asteroid track) per hit, as SVG in map_dir
 preview_mag_limit = 16.0    # faintest star drawn (Gaia G)
+preview_star_labels = 5     # names (HIP, TYC, UCAC4 or Gaia, the first a star has) of this many of the brightest stars in the camera frame and as many around it; 0: no names (the GUI's System tab switches them too)
 preview_field_factor = 3.0  # preview field = this x the camera field (at least 10 arcmin)
 preview_zoom = True         # magnifier on the target star in the preview's top right corner (close pairs, companions)
 preview_zoom_arcsec = None  # its field in arcsec; None: 3 x the nearest neighbour's distance, 10-50 arcsec (30 without)

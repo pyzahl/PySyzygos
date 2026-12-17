@@ -72,4 +72,45 @@ cut = float(np.sort(many["g"])[49])
 assert f"stars to G {cut:.1f}" in svg                                            # the faintest kept star
 assert svg.count("<title>G ") <= 50 + 5, svg.count("<title>G ")
 P.MAX_STARS = old_max
+# star names: the first of HIP, TYC, UCAC4, Gaia
+assert P.star_name("11532", "1219-1987-1", "541-004475", 12) == "HIP 11532" and P.star_name("11532.0") == "HIP 11532"
+assert P.star_name("", "1219-1987-1", "541-004475", 12) == "TYC 1219-1987-1"
+assert P.star_name(None, "", "541-004475", 12) == "UCAC4 541-004475"
+assert P.star_name(0, "", "", 12, release="Gaia DR4") == "Gaia DR4 12"
+assert P.star_name("", "", "", -27989) == "HIP 27989" and P.star_name() == ""      # (the bright-star add-on)
+
+
+def names_in(svg_):
+    """The star names' boxes as drawn: [(text, (x0, y0, x1, y1))]."""
+    res = []
+    for e_ in ET.fromstring(svg_).iter(ns + "text"):
+        if e_.get("class") == "sname":
+            x_, y_, f_ = float(e_.get("x")), float(e_.get("y")), float(e_.get("font-size"))
+            res.append((e_.text, (x_, y_ - 0.82 * f_, x_ + len(e_.text) * P.LABEL_CH * f_, y_ + 0.2 * f_)))
+    return res
+
+
+many.update(hip=np.array([""] * 400, dtype=object), tyc=np.array([f"{i}-1-1" if i % 2 else "" for i in range(400)], dtype=object),
+            ucac4=np.array([""] * 400, dtype=object), source_id=np.arange(1000, 1400))
+many["ra"], many["dec"] = ra0 + rng.uniform(-0.18, 0.18, 400), dec0 + rng.uniform(-0.18, 0.18, 400)
+tgt = dict(ra=ra0, dec=dec0, g=11.0, name="UCAC4 551-000001")
+svg = P.render_svg(many, tgt, track, (w, h), corridor_arcsec=30.0, corridor_km=6578.0, zoom=z)
+got = names_in(svg)
+assert "UCAC4 551-000001" in [t_ for t_, _ in got] and 6 <= len(got) <= 11, got
+for i_, (_, a_) in enumerate(got):                                            # none on another, on a panel or outside
+    assert a_[0] >= 0 and a_[1] >= 0 and a_[2] <= P.SIZE and a_[3] <= P.SIZE, a_
+    for b_ in [b_ for _, b_ in got[:i_]] + [(P.SIZE - P.ZOOM_PX - 8, 8, P.SIZE - 8, 8 + P.ZOOM_PX), (8, P.SIZE - 84, 328, P.SIZE - 10)]:
+        assert not P._hits(a_, b_, pad=0), (a_, b_)
+X_ = P.SIZE / 2 - P._gnomonic(many["ra"], many["dec"], ra0, dec0)[0] * scale       # the brightest in the frame is named
+Y_ = P.SIZE / 2 - P._gnomonic(many["ra"], many["dec"], ra0, dec0)[1] * scale
+in_frame = [k_ for k_ in np.argsort(many["g"]) if abs(X_[k_] - 280) < w * scale / 2 and abs(Y_[k_] - 280) < h * scale / 2]
+assert {f"TYC {k_}-1-1" if k_ % 2 else f"Gaia DR3 {1000 + k_}" for k_ in in_frame[:5]} & {t_ for t_, _ in got}
+assert f"BP\u2212RP {many['bp_rp'][in_frame[0]]:.2f} \u00b7 " in svg              # and in the star's hover text
+assert [t_ for t_, _ in names_in(P.render_svg(many, tgt, track, (w, h), labels=0))] == []
+for v_, set_, want_ in ((None, 5, 5), (None, 0, 0), ("0", 5, 0), ("1", 3, 3), ("1", 0, 5)):      # the System tab's switch
+    os.environ.pop("PYSYZYGOS_STAR_NAMES", None)
+    if v_ is not None:
+        os.environ["PYSYZYGOS_STAR_NAMES"] = v_
+    assert P.label_count(set_) == want_, (v_, set_)
+os.environ.pop("PYSYZYGOS_STAR_NAMES", None)
 print("PREVIEW TESTS PASSED")

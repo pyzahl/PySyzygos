@@ -223,7 +223,8 @@ Any other program can send a Tangra JSON report the same way. The interface is d
 \file{docs/observation\_interface.md}.
 
 \subsection*{Your movie folders stay the master}
-The video and all results stay in the movie's folder. PySyzygos only reads it and keeps a reference: the name of a
+The video and all results stay in the movie's folder. PySyzygos only reads it (but for the three pictures of
+\gui{Check prediction}) and keeps a reference: the name of a
 \emph{recording folder} and the path below it.
 \begin{itemize}
   \item \tab{System} \then \textbf{Recording folders}: name each place where your movies are, once per computer. If
@@ -266,6 +267,11 @@ The video and all results stay in the movie's folder. PySyzygos only reads it an
     e.g.\ because the analysis took a cloud for the event. Orange is not an error: one good observation in three is more
     than 1$\sigma$ off. Look at the light curve, then keep it.
 
+    For a recording it also puts the prediction's pictures beside the movie: the star field
+    (\file{<movie>-pysyzygos-preview.svg} and \file{.pdf}) with your camera's field from the recording's plate solution, and
+    the shadow path near your station (\file{<movie>-pysyzygos-map.png}). They go along to IOTA Hub like the other files. The
+    PDF needs rsvg-convert, Inkscape, Chrome or Edge on the computer.
+
     For a binary asteroid it takes the body the report names (\emph{Menoetius}), else the one nearest to your observed
     time, and lists the others. \gui{Use this prediction in the report} replaces prediction fields that came from an
     older prediction.
@@ -299,7 +305,7 @@ prediction in one table. Here an event without observed times: the station was o
       \item \gui{Upload draft} sends it all as a \emph{draft}. A draft is private and can be deleted.
         After a submission IOTA may share the files on its result pages and with scientific archives. The light curve
         (\file{.csv}, which the Hub requires), \file{.event.json} and PyStarLight's form (\file{.report.txt}) hold your exact
-        position: untick what should stay private.
+        position, and our map shows it: untick what should stay private.
       \item The box under the buttons shows the Hub's checks, findings and missing files, with \gui{Refresh},
         \gui{Open on iota-hub.com}, \gui{Delete draft} and \gui{Submit to IOTA Hub}. Submitting asks once more;
         the report then goes to the reviewers.

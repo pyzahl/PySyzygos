@@ -34,6 +34,15 @@ In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
   colored: green when the observed time agrees within 1 sigma along the track, orange when it does not, when the chord is
   longer than the asteroid or the station was predicted on the other side of the shadow's edge, red when it is far off.
   The IOTA Hub window repeats an orange or red result. The sigma along the track includes the timing error.
+- "Check prediction" puts the prediction's pictures beside the recording (`checkfiles.py`): the star field as SVG and PDF,
+  with the camera's field from the recording's plate solution, and a map of the shadow path near the station (PNG, drawn
+  from OpenStreetMap tiles without a browser). They are listed and uploaded like PyStarLight's files. These three
+  (`<movie>-pysyzygos-...`) are the only files PySyzygos writes into a movie folder. The PDF is made by rsvg-convert,
+  Inkscape, Chrome or Edge, whichever is there.
+- Star-field preview: names the target star and the brightest stars, five inside the camera frame and five around it
+  (`preview_star_labels`), each with the first name it has of HIP, TYC, UCAC4 and Gaia. Hovering a star shows its
+  name too. The System tab's "Star names in the preview" (default on) turns them off for the next searches. Saved events
+  get them with `pysyzygos maps --kinds preview`.
 - Tangra JSON report: the OWC event number, when an earlier "Check OWC Feeds" found it.
 
 ### Changed

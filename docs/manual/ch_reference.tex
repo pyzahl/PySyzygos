@@ -206,6 +206,8 @@ solar eclipses.
     10$'$). A 28$'$ camera field gives 84$'$; 2.0 gives 56$'$, less margin \\
   \key{preview\_mag\_limit} & 16.0 & faintest star drawn, Gaia G. At most the 50,000 brightest stars are drawn
     (the preview's header says so): a wide field shows fewer faint stars \\
+  \key{preview\_star\_labels} & 5 & names of this many of the brightest stars inside the camera frame, and of as many
+    around it; 0: no names. The System tab switches them per run \\
   \key{preview\_style} & photo & \cmd{"photo"} (colored stars with halo and spikes) or \cmd{"classic"} (white
     dots) \\
   \key{preview\_zoom} & True & the magnifier on the event star (top right) \\
@@ -249,6 +251,7 @@ solar eclipses.
   \cmd{PYSYZYGOS\_LOCAL\_ONLY} & 1: no network (\key{local\_only}) \\
   \cmd{PYSYZYGOS\_STAR\_INFO} & \key{star\_info} for this run \\
   \cmd{PYSYZYGOS\_NIMA} & \key{orbit\_nima} for this run \\
+  \cmd{PYSYZYGOS\_STAR\_NAMES} & 1/0: star names in the preview (\key{preview\_star\_labels}) \\
   \cmd{PYSYZYGOS\_NUMBA} & \key{numba} for this run \\
   \cmd{PYSYZYGOS\_CATALOG\_MIRROR}, \cmd{PYSYZYGOS\_PRESCREEN\_MIRROR} & an extra download mirror for catalogs,
     pre-screens \\
