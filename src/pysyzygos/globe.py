@@ -779,7 +779,7 @@ def globe_data(spice, record, target, star_dir, paths, sigma3_km, site=None, sta
     return dict(R=R, basis=basis, sun_dir=sun / np.linalg.norm(sun), paths=paths, axis=axis, site=site, style=style,
                 title=title, columns=(left, mid, right), inset=inset, page=page, system=system,
                 minute_label=lambda t: utc(t)[14:16],
-                footer=f"PySyzygos {__version__} · orbit {record.get('orbit_source') or 'JPL Horizons'} · size: "
+                footer=f"PySyzygos {__version__} · orbit {record.get('orbit_source') or record.get('orbit_solution') or 'JPL Horizons'} · size: "
                        f"{str(record.get('size_source') or size.get('source') or '').split(' (ref')[0]} · "
                        f"Earth as seen from the star at {utc(et)[11:19]} UT")
 

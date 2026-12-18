@@ -122,6 +122,8 @@ HITS = [
     ("scope", "scope", "text", "", "'earth' for a search anywhere on Earth, '' at a site"),
     ("class", "ast_class", "text", "", "JPL orbit class: MBA, IMB, OMB, TJN, MCA, APO, AMO, ATE, IEO, TNO, CEN, ... "
      "e.g. class IN ('TJN', 'TNO')"),
+    ("orbit", "orbit_source|orbit_solution", "text", "", "the orbit of the prediction: 'JPL#28' (JPL's solution), "
+     "NIMA's version when NIMA was used"),
 ]
 
 

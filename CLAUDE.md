@@ -46,6 +46,7 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   get the post-release fixes): `gh workflow run pypi.yml --ref main -f target=pypi`, no tag, no GitHub release, no
   Zenodo DOI; CHANGELOG [1.10.1] compares v1.10.0...main. PyPI's project JSON is cached for minutes (the version's own
   /pypi/pysyzygos/<v>/json shows it at once).
+  v1.11.0 = 10.5281/zenodo.25315145 (2026-12-17; GitHub, PyPI, Windows setup file and both PDFs checked).
   v1.5.0 was never tagged: v1.5.1 (2026-10-30) is the release after v1.4.0 and carries 1.5.0 (CHANGELOG
   [1.5.0] links the compare v1.4.0...v1.5.1).
   Before each 1.x.0 release (user, 2026-12-03): bring docs/manual and README (+ OBSERVATION-MANAGER,
@@ -531,6 +532,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   flags wds/var (FILTER_HIDE_SQL), exports star_mag " WDS"/" var". System tab block (si_box per catalog: tick =
   download, untick = delete dialog; "Update local copies"). `net.read_first(ok=net.asu_ok)`: VizieR error pages with
   status 200 (CDS "Page unavailable", CfA STDB_ERR) count as no answer (pmcheck, doubles too). tests/test_starinfo.py.
+- Orbit solution (1.11.1, 2026-12-18, user: JPL's page shows only the newest): `targetorbits.spk_solution(path)` reads
+  'Target body ... {source: Horizons_SPK:JPL#28}' from the SPK's comment area (plain bytes, no SPICE) -> searchstate
+  ORBIT_SOLUTION per target at load -> record orbit_solution (end; NIMA keeps orbit_source, then 'over JPL#28') -> report
+  `orbit_text` (asteroid hover), `sbdb_title` (the link's hover), favorites `orbit_info` (event_info Object "Orbit"; moved out of Prediction), globe footer, db.HITS orbit.
+  Binary bodies ('617+P', own Horizons vectors) and planets: none.
 - OWC's public look-up answers 401 since some time after 2026-11-03 (seen 2026-12-17): owc.LoginNeeded, one request then
   stop; never work around it; ask H. Pavlov. `owc.cached_id` -> Tangra report owcEventId.
 - `pysyzygos/owc.py` (on by default since 1.3.3, user's decision 2026-10-20: low request volume; config `owc_feeds`

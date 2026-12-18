@@ -1100,6 +1100,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
             record.update(event_context(res['best_et'], star_dir, target_id, size['r_km'], row.phot_g_mean_mag, m_ast))
         except Exception as ex:
             print(f"(event data skipped: {ex})")
+        if not bodies.is_body(target_id):                   # JPL's orbit solution of the file used ('JPL#28'; JPL's
+            record.update(orbit_solution=S.ORBIT_SOLUTION.get(str(target_id), ""))     # page shows only the newest)
         if nu and not bodies.is_body(target_id):             # the orbit's source (new fields at the end)
             record.update(orbit_source=nu["version"] + " (Lucky Star)", orbit_choice=nu["reason"])
         RUN_RECORDS.append(record)

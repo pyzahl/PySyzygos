@@ -14,7 +14,7 @@ import requests
 import spiceypy as spice
 
 from pysyzygos import binaries, bodies, components, urls as U
-from pysyzygos.searchstate import (BODIES, HORIZONS, HORIZONS_FAULTS, NIMA_STATE, NIMA_USED, OLD_ORBITS, SKIPPED,
+from pysyzygos.searchstate import (BODIES, HORIZONS, HORIZONS_FAULTS, NIMA_STATE, NIMA_USED, OLD_ORBITS, ORBIT_SOLUTION, SKIPPED,
                                    WARNINGS, _loaded, run_note)
 from pysyzygos.targetinfo import sbdb_phys
 
@@ -212,6 +212,25 @@ def prefetch_orbits(targets, epochs, workers=2):
     return n
 
 
+def spk_solution(path, head_bytes=65536):
+    """The orbit solution a JPL Horizons SPK file was made from, as its comment area names it ('Target body : 11351
+    Leucus (1997 TS25) {source: Horizons_SPK:JPL#28}'). JPL's web page shows only the current solution, so this tells
+    which one a prediction used.
+
+    path: str, the .bsp file
+    head_bytes: int, how much of the file's start to read (the comments follow the file record)
+    Returns: str, e.g. 'JPL#28'; '' when the file does not name one (other sources, unreadable file)
+    """
+    import re
+    try:
+        with open(path, "rb") as f:
+            head = f.read(head_bytes)
+    except OSError:
+        return ""
+    m = re.search(rb"Target body[^\x00]*?\{source:\s*(?:Horizons_SPK:)?([^}\x00]+?)\s*\}", head)
+    return m[1].decode("ascii", "replace").strip() if m else ""
+
+
 def fetch_target_orbit(target_id, epochs, cache_dir=None):
     """The target's orbit loaded into SPICE: the cached file if fresh and covering, else downloaded from JPL
     Horizons, else (no network) an older covering file or the offline copy (run warning); its number
@@ -249,6 +268,7 @@ def fetch_target_orbit(target_id, epochs, cache_dir=None):
     if target_id not in _loaded:
         spice.furnsh(str(fn))
         _loaded[target_id] = int(spice.spkobj(str(fn))[0])
+        ORBIT_SOLUTION[target_id] = spk_solution(str(fn))
         from pysyzygos import kernels as K_
         K_.body_alias(spice, target_id, _loaded[target_id])     # the number as a SPICE name (not boddef: ~161 max)
         nima_orbit(target_id, _loaded[target_id])

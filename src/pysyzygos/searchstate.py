@@ -36,6 +36,7 @@ HORIZONS_FAULTS = ("missing required file", "Var not declared", "wldini()", "ERR
 SKIPPED = []                                             # targets without an orbit (run summary)
 _loaded = {}    # asteroid number -> NAIF id
 NIMA_USED = {}           # target -> dict(version, reason, det): the targets on a NIMA ephemeris (Lucky Star) this run
+ORBIT_SOLUTION = {}      # target -> 'JPL#28': the orbit solution of the JPL file loaded (targetorbits.spk_solution)
 NIMA_STATE = {}          # "index": the NIMA list (once per run), "mode"
 REACH = {}               # target -> dict(n, used, ast_sigma1_km, dist_km): the reach from the n-sigma limit (reach.py)
 SIGMA_FUT = {}           # target -> Future (or cached dict) of its Horizons path uncertainty at the window's middle

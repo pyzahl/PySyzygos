@@ -586,7 +586,7 @@ def build_event(r, lat, lon, kml_dir, out_dir):
     body = ":" in tid                                            # a planet or moon (bodies.py: P:Jupiter, M:Io)
     label = (r.get("target_name") or tid.split(":", 1)[1]).strip() if body else target_label(tid, r.get("target_name"))
     return dict(when=when, label=label, full=(r.get("target_name") or "").strip(), tid=tid, body=body,
-                cls=class_text(r), ccode=class_code(r), site_name=str(r.get("site_name") or "").strip(), orbit=str(r.get("orbit_source") or "").replace("nan", "").strip(), kind=(r.get("kind") or ("asteroid" if not body else "")).strip(),
+                cls=class_text(r), ccode=class_code(r), site_name=str(r.get("site_name") or "").strip(), orbit=str(r.get("orbit_source") or "").replace("nan", "").strip(), solution=str(r.get("orbit_solution") or "").replace("nan", "").strip(), kind=(r.get("kind") or ("asteroid" if not body else "")).strip(),
                 d_utc=(r.get("d_utc") or "").strip(), r_utc=(r.get("r_utc") or "").strip(),
                 contact_dur=num(r.get("duration_s")) if (r.get("d_utc") or "").strip() else None,
                 star=r.get("star", "").strip(), star_release=star_release(r), star_name=star_label(r)[0], star_tip=star_label(r)[1], sky_names=sky_names(r),
@@ -1965,11 +1965,25 @@ def start_end_text(e):
             f"(\u00b1 {half:.2f} s: {how})")
 
 
+def orbit_text(e):
+    """' · orbit JPL#28' (the solution the prediction used), ' · orbit NIMAv7 (Lucky Star), over JPL#28', '' unknown
+    (older records)."""
+    o, s = e.get("orbit") or "", e.get("solution") or ""
+    return f" · orbit {o}" + (f", over {s}" if s else "") if o else (f" · orbit {s}" if s else "")
+
+
+def sbdb_title(e):
+    """The JPL link's hover: its page shows JPL's newest orbit, perhaps not the one of this prediction."""
+    s = e.get("solution") or ""
+    return esc("JPL's page of the asteroid (it shows JPL's newest orbit solution"
+               + (f"; this prediction used {s})" if s else ")"))
+
+
 def html_row(e):
     size = f"D≈{2 * e['rad']:.1f} km" if e["rad"] is not None else ""
     tip_ast = esc(f"{e.get('full') or e['label']}" + (f" · {e['cls']}" if e.get("cls") else "")
                   + (f" · {size}" + (f", {size_source_text(e['size_src'])}" if e['size_src'] else "") if size else "")
-                  + (f" · orbit {e['orbit']}" if e.get("orbit") else ""))
+                  + orbit_text(e))
     drop_tip = ""
     if e["m_ast"] is not None:
         before = f"{e['m_before']:.2f} → " if e["m_before"] is not None else ""
@@ -2003,7 +2017,8 @@ def html_row(e):
         lead +
         f'<td class="ast" data-s="{esc(e["tid"])}" title="{tip_ast}">' + (
             f'{esc(e["label"])} <span class="badge kind">{esc(e["kind"] or "body")}</span>' if e.get("body") else
-            f'<a href="{JPL_SBDB}{urllib.parse.quote(sbdb_id(e["tid"]))}" target="_blank" rel="noopener">{esc(e["label"])}</a>')
+            f'<a href="{JPL_SBDB}{urllib.parse.quote(sbdb_id(e["tid"]))}" target="_blank" rel="noopener" '
+            f'title="{sbdb_title(e)}">{esc(e["label"])}</a>')
         + binary_mark(e["tid"]) + group_mark(e)
         + (f' <span class="sizeest" title="Size estimated from H with an assumed albedo: diameter, duration and shadow '
            f'width are uncertain by a factor of about 1.7 (no measured diameter in SBDB)">size est.</span>'

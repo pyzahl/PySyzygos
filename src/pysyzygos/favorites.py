@@ -1011,6 +1011,25 @@ def _hms(deg, hours=False, nd=3):
     return f"{'-' if deg < 0 else '+'}{a:02d}° {b:02d}′ {c:0{3 + nd - 1}.{nd - 1}f}″"
 
 
+def orbit_info(r, ph):
+    """The summary's orbit line: the solution this prediction was computed with (record orbit_solution, NIMA's
+    orbit_source); for events searched before 1.11.1 JPL's newest solution when the favorite was added.
+
+    r: dict, the event record
+    ph: dict, the favorite's SBDB data (phys; 'orbit' = (text, ref))
+    Returns: str
+    """
+    src, sol = (str(r.get(k) or "").replace("nan", "").strip() for k in ("orbit_source", "orbit_solution"))
+    newest = str((ph.get("orbit") or [""])[0] or "")
+    if sol and newest.startswith(sol + " of "):                 # the same solution: with its date ('JPL#28 of 2025-04-11')
+        sol = newest
+    if src:
+        return f"{src}, over {sol} (this prediction)" if sol else f"{src} (this prediction)"
+    if sol:
+        return f"{sol} (this prediction)"
+    return "not recorded (searched before 1.11.1)" + (f"; JPL's newest when added: {newest}" if newest else "")
+
+
 def event_info(entry):
     """The favorite as OWC's event page summarises it: [(group, [(label, value), ...])] for Prediction, Event,
     Star and Object. Values the record does not have are left out ('—' where OWC always shows one)."""
@@ -1025,7 +1044,6 @@ def event_info(entry):
             ("Computed by", f"PySyzygos {entry.get('version', '?')}"),
             ("Data sources", f"JPL Horizons / {r.get('star_release') or 'Gaia DR3'} (local catalog)"
              + (", NAIF" if body else "")),
-            ("Orbit", (ph.get("orbit") or ["—"])[0] if not body else "planetary ephemeris (Horizons)"),
             ("Error (path widths)", f"{s1 / (2 * rad):.2f}" if s1 and rad else "—"),
             ("Error in time", f"≈ {s1 / speed:.1f} s" if s1 and speed else "—"),
             ("Path 1σ", f"{s1:.1f} km ({r.get('sigma_source') or '?'}" + (": 3σ RSS / 3)" if r.get("sigma_source") == "Horizons" else ")")
@@ -1084,6 +1102,7 @@ def event_info(entry):
            else "")
     obj = [("Name", (r.get("target_name") or r.get("target_id") or "").strip()),
            ("Class", r.get("kind") or "asteroid"),
+           ("Orbit", orbit_info(r, ph) if not body else "planetary ephemeris (Horizons)"),
            ("Diameter", f"{2 * rad:.2f} km{rng}, {str(r.get('size_source', '')).split(' (ref')[0]}"
             + (" (* estimate, uncertain by a factor ~1.7)" if str(r.get("size_source", "")).lower().startswith("h only")
                else "") if rad else "—"),

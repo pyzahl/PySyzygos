@@ -111,3 +111,17 @@ assert any(x.startswith("1 target(s) skipped without size data") for x in w), w
 wn["EARTH_PCK"]["long_term"] = "Earth orientation after 2027-01-20 from the long-term prediction x.bpc"
 assert wn["run_warnings"]()[1].startswith("Earth orientation after 2027-01-20"), wn["run_warnings"]()
 print("RUN WARNINGS TESTS PASSED")
+
+# the orbit solution named in a Horizons SPK's comment area (JPL's page shows only the newest one)
+d_ = tempfile.mkdtemp()
+f_ = os.path.join(d_, "a.bsp")
+open(f_, "wb").write(b"DAF/SPK " + b"\0" * 1016 + b"Execution date  : Fri Dec 18 2026\0Target body     : 11351 Leucus (1997 TS25)"
+                     b"        {source: Horizons_SPK:JPL#28}\0Coord center    : Sun ( 10)  {source: DE-0441LE-0441}\0")
+assert TO.spk_solution(f_) == "JPL#28", TO.spk_solution(f_)
+open(f_, "wb").write(b"DAF/SPK " + b"\0" * 1016 + b"Coord center    : Sun ( 10)  {source: DE-0441LE-0441}\0")
+assert TO.spk_solution(f_) == "" and TO.spk_solution(os.path.join(d_, "none.bsp")) == ""
+from pysyzygos import report as R_
+assert R_.orbit_text(dict(solution="JPL#28")) == " · orbit JPL#28"
+assert R_.orbit_text(dict(orbit="NIMAv7 (Lucky Star)", solution="JPL#28")) == " · orbit NIMAv7 (Lucky Star), over JPL#28"
+assert R_.orbit_text({}) == "" and "this prediction used JPL#28" in R_.sbdb_title(dict(solution="JPL#28"))
+print("ORBIT SOLUTION TESTS PASSED")

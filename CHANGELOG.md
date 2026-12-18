@@ -4,6 +4,15 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 [semantic versioning](https://semver.org) (MAJOR.MINOR.PATCH). The version and its code name live in
 `src/pysyzygos/version.py`; the code name changes at major milestones. Details of the computations: `ABOUT.md`.
 
+## [1.11.1] - 2026-12-18
+
+### Added
+- Every event records the orbit solution it was computed with (`orbit_solution`, e.g. "JPL#28", read from the orbit
+  file JPL Horizons sent). The asteroid's hover in Results and Favorites shows it, the favorites' event summary names it
+  under Object (older events: "not recorded" and JPL's newest when the favorite was added), the globe page too, and the SQL filter has it as `orbit`. JPL's page behind the asteroid's link shows only the newest
+  solution, so this tells which one a prediction used (e.g. the orbit a campaign agreed on). Events of earlier searches
+  have no such field.
+
 ## [1.11.0] "Beyond Horizons" - 2026-12-17
 
 In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
@@ -2302,6 +2311,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.11.0...main
+[1.11.1]: https://github.com/pyzahl/PySyzygos/compare/v1.11.0...main
 [1.11.0]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
 [1.10.6]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
 [1.10.5]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0

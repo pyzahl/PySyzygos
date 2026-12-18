@@ -143,6 +143,13 @@ ev, obj = dict(info["Event"]), dict(info["Object"])
 assert ev["From"] == "04:58:46 UT" and ev["Solar elong."] == "92°" and ev["Shadow width"] == "1.9 km"
 assert obj["Distance"] == "3.0826 au" and obj["Diameter (angular)"] == "0.85 mas"
 assert set(info) == {"Prediction", "Event", "Star", "Object"} and "Satellites" in dict(info["Object"])
+assert obj["Orbit"].startswith("not recorded") and "Orbit" not in dict(info["Prediction"])   # (an older record)
+o_ = lambda **k: dict(dict(F.event_info(dict(record=dict(rec2, **k), key="k", version="x")))["Object"])["Orbit"]
+assert o_(orbit_solution="JPL#28") == "JPL#28 (this prediction)"
+assert o_(orbit_solution="JPL#28", orbit_source="NIMAv7 (Lucky Star)") == "NIMAv7 (Lucky Star), over JPL#28 (this prediction)"
+assert F.orbit_info(dict(orbit_solution="JPL#28"), dict(orbit=("JPL#28 of 2025-04-11", "sbdb"))) == "JPL#28 of 2025-04-11 (this prediction)"
+assert F.orbit_info(dict(orbit_solution="JPL#28"), dict(orbit=("JPL#29 of 2027-01-02", "sbdb"))) == "JPL#28 (this prediction)"
+assert F.orbit_info({}, dict(orbit=("JPL#29 of 2027-01-02", "sbdb"))).endswith("JPL's newest when added: JPL#29 of 2027-01-02")
 open(os.path.join(maps, "369152_20261012T0458.kml"), "w").write("<kml><name>04:59 UTC</name><name>05:13 UTC</name></kml>")
 ok, msg = F.add(rec2, run, maps, fav)
 assert ok, msg

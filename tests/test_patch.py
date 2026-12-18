@@ -56,6 +56,7 @@ ns.update(star_test=star_test,
 # stand-ins above win
 from pysyzygos import searchstate as SS, targetorbits, targetinfo, pathsigma, searchstars, searchmaps
 SS.config, SS.EARTH, SS.CENTER = Cfg, False, "EARTH"
+ns.setdefault("S", SS)                                     # (search.py reads some run state as S.<name>)
 for _m in (SS, targetorbits, targetinfo, pathsigma, searchstars, searchmaps):
     for _k, _v in vars(_m).items():
         if not _k.startswith("__") and _k not in ns and (callable(_v) or isinstance(_v, (dict, list))):
