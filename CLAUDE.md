@@ -1015,6 +1015,15 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (R x (sep + k), larger interval), `dr4_text`; short() "+moon?" for strong ones without a Johnston/occ entry, zone_km
   falls back to DR4, text() appends the DR4 line. chords and gui_favorites use `binaries.lookup` (confirmed only: no
   Horizons body lookups for candidates); search.py binary_bodies keeps "+moon?" out. tests/test_binaries.py.
+- `pysyzygos/moonview.py` (2026-12-19, user: "Gaia moons: projection in FP and top view, disks"): `geometry(record,
+  binaries.dr4 entry)` (no SPICE: pole ecliptic -> J2000 `ecliptic_to_j2000` with constants OBLIQUITY_J2000_ARCSEC;
+  sky axes east/north at the star; orbit plane u1 = p x z (in the sky plane), u2 = p x u1; circular orbit a = sep x
+  Gaia's r_km, satellite k x r_km, solutions A/B; bands across the motion (+ left), observer = -(offset_east/north);
+  first model with a pole, n_models named), `svg(g)` (FP panel east left + top view from +pole, star direction down;
+  ghost disks N_GHOSTS numbered alike in both; legend wrapped; `_pole_marker`: projected pole at the primary, tip solid
+  when pole_z < 0 (toward us), dot/cross near the line of sight), `picture(record)`. No pole (225 of 719 models):
+  pole None, fp = circle radius a (envelope), band +-(a + rs), top view sizes only, no numbers. Favorites panel `pg.f_moon` (data-URI img
+  after f_info; errors to fav_log). Johnston's known moons (no pole) not drawn. tests/test_moonview.py.
 - `pysyzygos/exohosts.py` (2026-12-11, user: "add a note about potential exoplanet hosting star"): data/
   gaia_dr4_exoplanet_hosts.npy (DT, RA-sorted, 9,450 of 9,595 gaia_exoplanet_candidates; KEEP_COMMENTS ''/REVIEW;
   `build` from QUERY via astroquery), `match(ra, dec, jyear, g)` (pm from EPOCH 2017.5, MATCH_ARCSEC 1.5 / 3.0 without

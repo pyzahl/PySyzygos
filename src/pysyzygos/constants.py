@@ -18,6 +18,7 @@ PC_KM = 3.0856775814913673e13               # parsec, km
 DAY_S = 86400.0                             # seconds per day
 GM_SUN_AU3_DAY2 = 2.9591220828411956e-04    # GM of the Sun, AU^3/day^2 (DE440; orbits.py, with the planets' there)
 ARCSEC_PER_RAD = 180.0 * 3600.0 / math.pi   # 206264.806...
+OBLIQUITY_J2000_ARCSEC = 84381.448            # IAU 1976 obliquity of the ecliptic at J2000 (SPICE's ECLIPJ2000)
 MAS_PER_RAD = ARCSEC_PER_RAD * 1000.0
 MAS_PER_PI = 648000000.0                    # milliarcseconds in 180 deg: x mas = x * pi / MAS_PER_PI rad (exact)
 GM_KM3_S2 = {                               # GM of the bodies an own orbit can circle, km^3/s^2 (DE440, gm_de440.tpc)

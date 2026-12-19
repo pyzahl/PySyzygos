@@ -22,6 +22,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   and both orbits' shadow paths are shaded, darker where they overlap. SQL columns `orbit_alt`, `orbit_alt_dt`,
   `orbit_alt_km`, `orbits_disagree`. If the NIMA site cannot be reached, the run's Warnings line says the comparison
   was left out.
+- A picture of a possible moon in a favorite's panel, for asteroids with a Gaia DR4 satellite candidate (718
+  asteroids): left the moon's orbit projected onto the fundamental plane as the shadows fall, with the bands across
+  the track where its shadow can pass (both of Gaia's solutions) and your site's track; right the system from above
+  the orbit pole, with the direction toward the star; the pole is marked at the asteroid (solid where it points toward
+  us). The moon's place on its orbit is unknown: numbered possible places, the same in both views. Where Gaia's model
+  has no pole (about a third), the left view shows the circle the moon stays inside, whatever its tilt.
 
 ### Changed
 - Favorites keep every prediction of an event: the same event searched again with another catalog (DR3 / DR4), the

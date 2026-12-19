@@ -78,6 +78,11 @@ def panel(pg):
                     "Your site's 360° photo (Site tab, Horizon): the star at the event time (red ring), the "
                     "horizon line (white) and the margin (dashed)")
                 pg.f_info = ui.grid(columns=4).classes("w-full gap-x-6 gap-y-1")   # OWC-style event summary
+                pg.f_moon = ui.element("img").style("width: 100%; max-width: 640px").tooltip(
+                    "Gaia DR4's model of a possible satellite (astrometric wobble, not confirmed): left its orbit on "
+                    "the fundamental plane as the shadows fall (bands: where the satellite's shadow can pass across the "
+                    "track; red dashed: your site), right the system seen from above the orbit pole. The satellite's "
+                    "place on its orbit is not known; the numbers mark the same places in both panels")
                 with ui.row().classes("w-full no-wrap gap-6 items-start"):
                     pg.f_err = ui.element("img").style("width: 300px; flex: none").tooltip(
                         "Uncertainty ellipses (sky plane, 1 sigma) at one scale: the target's (JPL Horizons), the star's "
@@ -493,6 +498,17 @@ def handlers(pg):
         pano = pg.fav_pano(e)
         pg.f_pano.content = pano or ""
         pg.f_pano.set_visibility(pano is not None)
+        from pysyzygos import moonview
+        try:
+            moon_svg = moonview.picture(e["record"])
+        except Exception as ex:                             # a picture only: never break the panel
+            moon_svg = None
+            pg.fav_log.push(f"satellite picture: {type(ex).__name__}: {ex}")
+        pg.f_moon.set_visibility(moon_svg is not None)
+        if moon_svg:
+            import base64
+            pg.f_moon.props(f'src="data:image/svg+xml;base64,{base64.b64encode(moon_svg.encode()).decode()}" '
+                            f'alt="Possible satellite (Gaia DR4)"')
         err = favorites.error_svg(e)
         pg.f_err.set_visibility(err is not None)
         if err:
