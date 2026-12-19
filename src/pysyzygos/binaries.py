@@ -283,6 +283,8 @@ def dr4_text(e):
             ks = " or ".join(f"{k:g}" for k in (m[4], m[6]) if k is not None)
             out += (f"; satellite {seps} primary radii out (~{r * m[0]:.0f}-{r * (m[2] or m[0]):.0f} km for R {r:g} km), "
                     f"size ratio {ks}")
+    if not any(m[0] or m[2] for m in e.get("models", [])):
+        out += "; no physical model from Gaia (separation, size, pole): wobble only"
     return out
 
 

@@ -64,7 +64,7 @@ def geometry(record, entry):
         unit vector or None, pole_z = pole . z (> 0: the pole points away from us, toward the star) or None, motion
         (east, north) unit, solutions [dict(name, sep, k, a_km, rs_km, fp [(east, north)] km, top [(x, y)] km, band
         (lo, hi) km across, left of the motion +)], observer_across_km or None, period_h, p_noise, n_models, target), or
-        None without a usable model. Without a pole (about a third of Gaia's models) the orbit's orientation is not
+        None without a usable model. Without a pole (none in Gaia's DR4 table: a model gives both or neither) the orbit's orientation is not
         known: fp is the circle of radius a the moon stays inside, whatever the orientation, and the band +-(a + rs).
     """
     models = [m for m in (entry or {}).get("models", []) if m and (m[0] or m[2])]

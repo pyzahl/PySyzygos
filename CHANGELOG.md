@@ -26,8 +26,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   asteroids): left the moon's orbit projected onto the fundamental plane as the shadows fall, with the bands across
   the track where its shadow can pass (both of Gaia's solutions) and your site's track; right the system from above
   the orbit pole, with the direction toward the star; the pole is marked at the asteroid (solid where it points toward
-  us). The moon's place on its orbit is unknown: numbered possible places, the same in both views. Where Gaia's model
-  has no pole (about a third), the left view shows the circle the moon stays inside, whatever its tilt.
+  us). The moon's place on its orbit is unknown: numbered possible places, the same in both views. For about a third of
+  its candidates Gaia gives only the wobble, no model: no picture then, and the Satellites line says so.
 
 ### Changed
 - Favorites keep every prediction of an event: the same event searched again with another catalog (DR3 / DR4), the
@@ -35,6 +35,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   star showed as already set and toggling it replaced the favorite). The star's hover counts the other predictions; the
   new favorite's memo says what it was computed with and how its time differs; Map of all draws them together, labeled
   by catalog and orbit. The same prediction again stays one favorite.
+- Search tab: "Targets from the saved pick of this site" works for "Anywhere on Earth" too (it was locked there): the
+  pick's targets are searched anywhere on Earth, without the site's limits.
 
 ## [1.11.0] "Beyond Horizons" - 2026-12-17
 

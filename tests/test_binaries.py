@@ -58,4 +58,9 @@ assert abs(B.zone_km(10) - 200.0 * (5.0 + 0.9)) < 1e-9 and B.zone_km(30) is None
 assert B.zone_km(22) == 1099.0 + 14.0                                                    # measured orbit first
 assert B.text(10).startswith("Gaia DR4 candidate (astrometric wobble): 1 window") and "size ratio 0.15 or 0.9" in B.text(10)
 assert "weak signal" in B.text(30) and "Gaia DR4 candidate" in B.text(22) and B.lookup(10) is None
+# a DR4 entry with an empty model row (wobble only) says so; one with a model gives its numbers
+_wob = dict(r_km=11.35, windows=[[12.536, 0.167, 0.385, 0.057, 2.19, 0.025, 1.826, 16.4]], models=[[None] * 10 + [1.0]])
+assert B.dr4_text(_wob).endswith("no physical model from Gaia (separation, size, pole): wobble only")
+_mod = dict(_wob, models=[[4.36, 0.59, 5.32, 0.74, 0.141, 0.018, 0.928, 0.016, 307.0, -29.0, 1.0]])
+assert "primary radii out" in B.dr4_text(_mod) and "wobble only" not in B.dr4_text(_mod)
 print("BINARY TESTS PASSED")

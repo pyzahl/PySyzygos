@@ -1021,8 +1021,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   Gaia's r_km, satellite k x r_km, solutions A/B; bands across the motion (+ left), observer = -(offset_east/north);
   first model with a pole, n_models named), `svg(g)` (FP panel east left + top view from +pole, star direction down;
   ghost disks N_GHOSTS numbered alike in both; legend wrapped; `_pole_marker`: projected pole at the primary, tip solid
-  when pole_z < 0 (toward us), dot/cross near the line of sight), `picture(record)`. No pole (225 of 719 models):
-  pole None, fp = circle radius a (envelope), band +-(a + rs), top view sizes only, no numbers. Favorites panel `pg.f_moon` (data-URI img
+  when pole_z < 0 (toward us), dot/cross near the line of sight), `picture(record)`. 225 of 719 DR4 entries have an EMPTY model row (wobble only: no sep, k, pole; dr4_text says so) -> no picture;
+  an own fit (Kepler + density + photocenter f(k)) matched only half of Gaia's models: not used. A model without a
+  pole (none in DR4) would get: fp = circle radius a (envelope), band +-(a + rs), top view sizes only, no numbers. Favorites panel `pg.f_moon` (data-URI img
   after f_info; errors to fav_log). Johnston's known moons (no pole) not drawn. tests/test_moonview.py.
 - `pysyzygos/exohosts.py` (2026-12-11, user: "add a note about potential exoplanet hosting star"): data/
   gaia_dr4_exoplanet_hosts.npy (DT, RA-sorted, 9,450 of 9,595 gaia_exoplanet_candidates; KEEP_COMMENTS ''/REVIEW;

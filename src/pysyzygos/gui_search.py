@@ -107,12 +107,8 @@ def handlers(pg):
 
     def saved_info(*_):
         """Search tab: which saved pick the search will use for the selected site and window."""
-        if pg.s_scope.value == "earth":
-            pg.s_targets.props(remove="readonly")
-            pg.targets_warn_s.text = "Anywhere on Earth: the search uses the list below (a pick is per site)."
-            pg.targets_warn_s.classes(replace="text-sm w-full text-slate-600")
-            return
-        if not pg.s_use_file.value:
+        earth = pg.s_scope.value == "earth"     # anywhere on Earth: the search always takes the box's list, filled
+        if not pg.s_use_file.value:              # from the site's pick while the switch is on
             pg.s_targets.props(remove="readonly")            # the list shown last (a pick's) stays, now editable
             pg.targets_warn_s.text = "The search uses the list below."
             pg.targets_warn_s.classes(replace="text-sm w-full text-slate-600")
@@ -129,6 +125,7 @@ def handlers(pg):
             pg.s_targets.props("readonly")
             pg.targets_warn_s.text = f"The search uses the {pg.picks.describe(p)} (its targets below; switch off to " \
                                      f"edit them or use them at another site)." + (
+                " Anywhere on Earth: its targets, without the site's limits." if earth else "") + (
                 f" {pg.picks.warnings_text(p)}" if p.get("warnings") else "")
             pg.targets_warn_s.classes(replace="text-sm grow " + ("text-orange-600 font-semibold" if p.get("warnings")
                                                                  else "text-slate-600"))
@@ -136,14 +133,15 @@ def handlers(pg):
         else:
             pg.s_targets.props(remove="readonly")
             pg.targets_warn_s.text = (f"No saved pick of site {pg.state['name']} covers this window: the search uses "
-                                      f"targets.py or the config list. Run a pick for it (Pick tab) for better targets.")
+                                      + ("the list below." if earth else
+                                         "targets.py or the config list. Run a pick for it (Pick tab) for better "
+                                         "targets."))
             pg.targets_warn_s.classes(replace="text-sm grow text-amber-700")
             pg.search_sigma.set_visibility(False)
     pg.saved_info = saved_info
 
     def scope_changed():
         earth = pg.s_scope.value == "earth"
-        pg.s_use_file.set_enabled(not earth)
         pg.s_scope_note.text = ("every event whose shadow touches the Earth, for the asteroids listed below, by day "
                                 "or night: no site, Sun, altitude or reach limits; each event is described at its "
                                 "center-line point (results list 'anywhere on Earth')" if earth else
