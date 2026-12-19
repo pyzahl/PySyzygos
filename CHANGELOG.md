@@ -33,7 +33,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   candidate). About 1,100 asteroids below H 17; a pick of the rarer groups with moons takes seconds.
 - The "+moon?" bubble of a Gaia DR4 candidate (Results, Favorites, other result lists) says what Gaia gives: "+moon?
   orbit" (the moon's distance, size and orbit pole), "+moon? size" (no pole), "+moon? wobble" (only the wobble). With a
-  model, clicking it in the GUI opens the moon picture in a window.
+  model, clicking it in the GUI opens the moon picture in a window. The manual (Reviewing an event) and the math slides
+  (slide MV, formulas MV.1-MV.3) show it with (396) Aeolia's event of 2026-12-20.
 
 ### Changed
 - Favorites keep every prediction of an event: the same event searched again with another catalog (DR3 / DR4), the

@@ -642,6 +642,39 @@
   $\tau = t - 2017.5$ (years). \texttt{nssorbits.py}; \texttt{corridor.propagate\_exact} adds NS.2, the search NS.3.
 \end{frame}
 
+\begin{frame}{A possible moon from Gaia DR4: orbit on the plane}\slideid{MV}
+  \scriptsize\tightdisplays
+  \begin{columns}[T]
+  \begin{column}{0.50\textwidth}
+  \OWN\ Gaia DR4's model: separation $s$ (primary radii), size ratio $k$ (solutions A/B), orbit pole
+  $(\lambda_p, \beta_p)$ ecliptic; phase unknown, circular orbit.
+  \[
+    \uv{p} = R_x(-\varepsilon)\,(\cos\beta_p\cos\lambda_p,\ \cos\beta_p\sin\lambda_p,\ \sin\beta_p)^T
+    \tag{MV.1}
+  \]
+  $\varepsilon = 84381.448''$; a moon at phase $t$, $a = sR$:
+  \[
+    \tcbhighmath{\begin{gathered}
+      \uv{u}_1 = \uv{p}\times\uv{z}\,/\,|\uv{p}\times\uv{z}|,\quad \uv{u}_2 = \uv{p}\times\uv{u}_1\\
+      \vv{q}(t) = a\,(\cos t\,\uv{u}_1 + \sin t\,\uv{u}_2)
+    \end{gathered}}
+    \tag{MV.2}
+  \]
+  On the plane $(\vv{q}\cdot\uv{x},\, \vv{q}\cdot\uv{y})$: an ellipse with axes $a$ and $a\,|\uv{p}\cdot\uv{z}|$.
+  Across the motion ($\uv{n} = (-m_y, m_x)$, left $+$), moon radius $r_s = kR$:
+  \[
+    \tcbhighmath{\big[\min_t \vv{q}\cdot\uv{n} - r_s,\ \max_t \vv{q}\cdot\uv{n} + r_s\big]}
+    \tag{MV.3}
+  \]
+  Site: $-(\Delta x, \Delta y)\cdot\uv{n}$. \texttt{moonview.py}: favorites' panel, \emph{+moon? orbit} bubble.
+  \end{column}
+  \begin{column}{0.48\textwidth}
+    \includegraphics[width=\linewidth]{moon_view.pdf}\\[-1pt]
+    {\tiny (396) Aeolia, 2026-12-20; made-up site 30\,km right of the track}
+  \end{column}
+  \end{columns}
+\end{frame}
+
 \begin{frame}{Step 1: the observer in space}\slideid{OB}
   \SP\ WGS84: $a = \SI{6378.137}{km}$, $f = 1/298.257223563$, $e^2 = f(2-f)$,
   $N = a / \sqrt{1 - e^2 \sin^2\varphi}$

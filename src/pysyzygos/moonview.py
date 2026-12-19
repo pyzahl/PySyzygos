@@ -37,7 +37,7 @@ def _unit(v):
     return v / np.linalg.norm(v)
 
 
-# Math: an ecliptic direction (lon, lat) -> J2000 equatorial: rotation about x by the obliquity eps
+# Math: MV.1 (slide MV): an ecliptic direction (lon, lat) -> J2000 equatorial: rotation about x by the obliquity eps
 def ecliptic_to_j2000(lon_deg, lat_deg):
     """Unit vector in J2000 (equatorial) of an ecliptic J2000 direction.
 
@@ -50,7 +50,8 @@ def ecliptic_to_j2000(lon_deg, lat_deg):
     return np.array([x, math.cos(e) * y - math.sin(e) * z, math.sin(e) * y + math.cos(e) * z])
 
 
-# Math: sky axes x = east = (0,0,1) x z, y = north = z x x (z toward the star, as the fundamental plane FP);
+# Math: MV.2, MV.3 (slide MV): sky axes x = east = (0,0,1) x z, y = north = z x x (z toward the star, as the
+# fundamental plane FP);
 # orbit plane axes u1 = p x z / |p x z| (in the sky plane too), u2 = p x u1; a satellite at angle t:
 # a (cos t u1 + sin t u2), on the plane (east, north) = (q.x, q.y), across the track = (east, north).(-m_n, m_e)
 def geometry(record, entry):

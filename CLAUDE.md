@@ -1033,6 +1033,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   rest, after the groups; header line, meta moons), picks._read/describe, count_index number + sats -> count(moons=);
   GUI `pg.p_moons` (gui_state pick_moons; not in selection_args: pre-screen builds ignore it). JPL-sats-only
   asteroids get no '+moon' bubble (report knows binaries.json/DR4 only). Johnston's known moons (no pole) not drawn. tests/test_moonview.py.
+  Docs: slide MV (MV.1 ecliptic_to_j2000, MV.2-MV.3 geometry), figure moon_view.pdf (in docs/manual/figures and
+  docs/math/figures; (396) Aeolia 2026-12-20 record + made-up offset 30 km right; manual ch_review fig:moonview).
 - `pysyzygos/exohosts.py` (2026-12-11, user: "add a note about potential exoplanet hosting star"): data/
   gaia_dr4_exoplanet_hosts.npy (DT, RA-sorted, 9,450 of 9,595 gaia_exoplanet_candidates; KEEP_COMMENTS ''/REVIEW;
   `build` from QUERY via astroquery), `match(ra, dec, jyear, g)` (pm from EPOCH 2017.5, MATCH_ARCSEC 1.5 / 3.0 without
