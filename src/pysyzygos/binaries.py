@@ -325,6 +325,36 @@ def load(path=FILE):
     return _DATA
 
 
+_MOONS = None
+
+
+def moon_numbers():
+    """The asteroid numbers with a known or suspected moon in our data: Johnston's satellites, satellites seen in
+    occultations and every Gaia DR4 candidate (any noise probability, wobble only too). JPL's own count (SBDB 'sats')
+    comes with the pick's asteroid list (has_moon).
+
+    Returns: set of int
+    """
+    global _MOONS
+    if _MOONS is None:
+        nums = set(load()["systems"]) | set(load_dr4()["systems"])
+        _MOONS = {int(n) for n in nums if str(n).isdigit()}
+    return _MOONS
+
+
+def has_moon(number, sats=0):
+    """True for an asteroid with a known or suspected moon: moon_numbers() or JPL's satellite count (SBDB 'sats').
+
+    number: int or str, the asteroid number
+    sats: int, SBDB's number of known satellites (pick rows: 'sats')
+    Returns: bool
+    """
+    try:
+        return bool(sats) or int(number) in moon_numbers()
+    except (TypeError, ValueError):
+        return bool(sats)
+
+
 def lookup(number):
     """The system of an asteroid number ({name, sats, occ}), or None if no satellite is known.
 

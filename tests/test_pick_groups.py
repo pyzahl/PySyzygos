@@ -47,6 +47,27 @@ assert P.count(idx, None, ["neo"]) == (1, 4) and P.count(idx, 17, ["main"], 3.7,
 assert P.count(idx, 17, None, 2.0, 3.3, True) == (2, 3)                                    # outside 2.0-3.3: 3.9 and 5.2
 assert P.count_index(os.path.join(tmp, "missing.json")) is None
 
+# only with moons (--moons, the Pick tab's checkbox): our data (Johnston, occultations, Gaia DR4) or JPL's 'sats'
+from pysyzygos import binaries as BN
+_mn = BN._MOONS
+try:
+    BN._MOONS = {624}
+    assert BN.has_moon(624) and BN.has_moon("624") and not BN.has_moon(1) and BN.has_moon(1, sats=2)
+    assert not BN.has_moon("2026 ED138") and BN.has_moon("2026 ED138", 1)
+    assert P.count(idx, None, moons=True) == (1, 4), "Hektor (624) only"
+    data[3][fields.index("sats")] = "1"                    # JPL knows a moon of 99942: counted too
+    json.dump(dict(fields=fields, data=data, hmax=99.0, full_prec=True), open(cache, "w"))
+    os.utime(cache, (1e9, 1e9))                           # another file version: read again
+    assert P.count(P.count_index(cache), None, moons=True) == (2, 4)
+    from pysyzygos import pick as PI
+    from types import SimpleNamespace as NS
+    assert PI._moon_ok(dict(number=1, sats=0), NS(moons=False)) and not PI._moon_ok(dict(number=1, sats=0), NS(moons=True))
+    assert PI._moon_ok(dict(number=624, sats=0), NS(moons=True)) and PI._moon_ok(dict(number=7, sats=1), NS(moons=True))
+finally:
+    BN._MOONS = _mn
+assert 396 in BN.moon_numbers() and 3667 in BN.moon_numbers(), "Gaia DR4 candidates, wobble only too"
+assert P.describe(dict(d, moons=True)).endswith(", only with moons") and "moons" not in P.describe(d)
+
 # the selection (pick and pre-screen build alike) and whether a restricted pre-screen holds a pick's asteroids
 sel = P.selection
 assert sel() == dict(groups=None, a_min=None, a_max=None, a_exclude=False) and not P.restricted(sel())

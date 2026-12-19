@@ -215,7 +215,7 @@ def count_index(cache_file):
     pick.build_rows keeps (H known, a > 0, e < 0.99). Read once per file version (~2 s for ~100 MB). None if missing.
 
     cache_file: str, the pick's SBDB list cache JSON
-    Returns: dict(H, a, g (n,) ndarrays, hmax float or None, fetched) or None
+    Returns: dict(H, a, g, number, sats (n,) ndarrays, hmax float or None, fetched) or None
     """
     import json
     import numpy as np
@@ -230,6 +230,8 @@ def count_index(cache_file):
         fi = {n: i for i, n in enumerate(blob["fields"])}
         num = lambda v: float(v) if v not in (None, "") else float("nan")
         H = np.array([num(r[fi["H"]]) for r in blob["data"]])
+        spk = np.array([num(r[fi["spkid"]]) if "spkid" in fi else float("nan") for r in blob["data"]])
+        sats = np.array([num(r[fi["sats"]]) if "sats" in fi else 0.0 for r in blob["data"]])
         a = np.array([num(r[fi["a"]]) for r in blob["data"]])
         e = np.array([num(r[fi["e"]]) for r in blob["data"]])
         keys = list(GROUP_NAMES)
@@ -238,12 +240,14 @@ def count_index(cache_file):
         ok = np.isfinite(H) & (a > 0) & (e >= 0) & (e < 0.99)
         hmax = blob.get("hmax")
         _COUNT.clear()
-        _COUNT[key] = dict(H=H[ok], a=a[ok], g=g[ok], hmax=None if not hmax or hmax >= 90 else float(hmax),
+        number = np.where(spk >= 20000000, spk - 20000000, spk - 2000000)          # as pick.build_rows
+        _COUNT[key] = dict(H=H[ok], a=a[ok], g=g[ok], number=number[ok], sats=np.nan_to_num(sats[ok]),
+                           hmax=None if not hmax or hmax >= 90 else float(hmax),
                            fetched=blob.get("fetched") or st.st_mtime)
     return _COUNT[key]
 
 
-def count(idx, hmax=None, groups=None, a_min=None, a_max=None, a_exclude=False):
+def count(idx, hmax=None, groups=None, a_min=None, a_max=None, a_exclude=False, moons=False):
     """(n, n_h): asteroids the pick screens with these settings (before a pre-screen and the site/star test), and
     how many there are with the H limit alone. hmax None = all numbered (the list must hold them).
 
@@ -252,6 +256,7 @@ def count(idx, hmax=None, groups=None, a_min=None, a_max=None, a_exclude=False):
     groups: iterable of str or None
     a_min, a_max: float or None, AU
     a_exclude: bool
+    moons: bool, only asteroids with a known or suspected moon (binaries.has_moon)
     Returns: (n int, n_h int)
     """
     import numpy as np
@@ -265,6 +270,9 @@ def count(idx, hmax=None, groups=None, a_min=None, a_max=None, a_exclude=False):
         hi = float(a_max) if a_max is not None else float("inf")
         inside = (idx["a"] >= lo) & (idx["a"] <= hi)
         m &= ~inside if a_exclude else inside
+    if moons:
+        from pysyzygos import binaries
+        m &= (idx["sats"] > 0) | np.isin(idx["number"], np.fromiter(binaries.moon_numbers(), float))
     return int(m.sum()), n_h
 
 
@@ -290,7 +298,8 @@ def _read(py):
                 picked=meta.get("picked") or "", lat=meta.get("lat"), lon=meta.get("lon"), targets=[str(t) for t in mod.get("targets", [])],
                 names=mod.get("target_names", {}), py=py, csv=os.path.splitext(py)[0] + ".csv",
                 groups=meta.get("groups"), a_min=meta.get("a_min"), a_max=meta.get("a_max"),
-                a_exclude=bool(meta.get("a_exclude")), warnings=list(meta.get("warnings") or []))
+                a_exclude=bool(meta.get("a_exclude")), moons=bool(meta.get("moons")),
+                warnings=list(meta.get("warnings") or []))
 
 
 def list_for(site=None, folder=DIR):
@@ -389,7 +398,8 @@ def describe(p):
             if g and set(g) != set(GROUP_NAMES) else "")
     return (f"saved pick {p['site']} {p['start']} + {p['days']:g} d"
             + (f" (picked {p['picked'][:16].replace('T', ' ')} UTC)" if p["picked"] else "") + f", {len(p['targets'])} targets"
-            + only + (f", {'not ' if p.get('a_exclude') else ''}a {p.get('a_min') if p.get('a_min') is not None else ''}-"
+            + only + (", only with moons" if p.get("moons") else "")
+            + (f", {'not ' if p.get('a_exclude') else ''}a {p.get('a_min') if p.get('a_min') is not None else ''}-"
                       f"{p.get('a_max') if p.get('a_max') is not None else ''} AU"
                       if p.get("a_min") is not None or p.get("a_max") is not None else ""))
 

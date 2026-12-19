@@ -28,6 +28,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   the orbit pole, with the direction toward the star; the pole is marked at the asteroid (solid where it points toward
   us). The moon's place on its orbit is unknown: numbered possible places, the same in both views. For about a third of
   its candidates Gaia gives only the wobble, no model: no picture then, and the Satellites line says so.
+- Pick: "only with moons" beside the asteroid groups (unticked by default; `pick --moons`): only asteroids with a
+  known or suspected moon (JPL's satellite count, Johnston's list, satellites seen in occultations, every Gaia DR4
+  candidate). About 1,100 asteroids below H 17; a pick of the rarer groups with moons takes seconds.
 - The "+moon?" bubble of a Gaia DR4 candidate (Results, Favorites, other result lists) says what Gaia gives: "+moon?
   orbit" (the moon's distance, size and orbit pole), "+moon? size" (no pole), "+moon? wobble" (only the wobble). With a
   model, clicking it in the GUI opens the moon picture in a window.

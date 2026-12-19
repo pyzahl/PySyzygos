@@ -91,6 +91,11 @@ def panel(pg):
                 ui.label("Asteroid groups:").classes("text-sm text-slate-600")
                 pg.p_groups = {k: ui.checkbox(n, value=k in saved, on_change=lambda e: pg.groups_changed()).props("dense")
                                for k, n in GROUP_NAMES.items()}
+                pg.p_moons = ui.checkbox("only with moons", value=bool(st.get("pick_moons")),
+                                         on_change=lambda e: pg.groups_changed()).props("dense color=cyan").tooltip(
+                    "Of the ticked groups, only asteroids with a known or suspected moon: JPL's satellite count, "
+                    "Johnston's list, satellites seen in occultations, and every Gaia DR4 candidate (wobble only "
+                    "too). The events then carry '+moon' or '+moon?'")
             with ui.row().classes("items-center gap-3"):
                 ui.label("Semi-major axis:").classes("text-sm text-slate-600")
                 pg.p_aexcl = ui.checkbox("exclude this range", value=bool(st.get("pick_a_exclude")),
@@ -539,7 +544,7 @@ def handlers(pg):
         sel = selection_args()
         if sel is None:
             return
-        args += sel
+        args += sel + (["--moons"] if pg.p_moons.value else [])
 
         async def done(rc):
             if rc == 0:
@@ -569,7 +574,8 @@ def handlers(pg):
                                f"the longer one")
             return
         groups = [k for k, cb in pg.p_groups.items() if cb.value]
-        n, n_h = PK.count(idx, hmax, groups, f(pg.p_amin.value), f(pg.p_amax.value), bool(pg.p_aexcl.value))
+        n, n_h = PK.count(idx, hmax, groups, f(pg.p_amin.value), f(pg.p_amax.value), bool(pg.p_aexcl.value),
+                          moons=bool(pg.p_moons.value))
         pg.p_count.text = (f"These settings screen {n:,} of {n_h:,} asteroids"
                            + (f" with H < {hmax:g}" if hmax is not None else " (all numbered)")
                            + " (before a pre-screen and the site and star test)")
@@ -581,7 +587,7 @@ def handlers(pg):
         save_ui_state(pick_groups=[k for k, cb in pg.p_groups.items() if cb.value],
                       pick_a_min=pg.p_amin.value if pg.p_amin.value not in ("",) else None,
                       pick_a_max=pg.p_amax.value if pg.p_amax.value not in ("",) else None,
-                      pick_a_exclude=bool(pg.p_aexcl.value))
+                      pick_a_exclude=bool(pg.p_aexcl.value), pick_moons=bool(pg.p_moons.value))
     pg.groups_changed = groups_changed
 
     def band_pick(row):

@@ -284,6 +284,17 @@ def run_screen(rows, et0, et1, opt, site_args, workers, chunk=None, mp_start="sp
     return events
 
 
+def _moon_ok(r, a):
+    """The --moons filter: True without it, else only rows of asteroids with a known or suspected moon.
+
+    r: dict, a pick row (number, sats)
+    a: argparse namespace (moons)
+    Returns: bool
+    """
+    from pysyzygos import binaries
+    return not getattr(a, "moons", False) or binaries.has_moon(r["number"], r.get("sats", 0))
+
+
 def bright_events(spice, all_rows, done, et0, et1, opt, a):
     """The events of the bright-star add-on (brightstars.py: the stars Gaia lacks) for the asteroids that the pre-screen
     left out, because it was built without those stars: first the asteroids that come near one at all (two-body), then
@@ -308,7 +319,7 @@ def bright_events(spice, all_rows, done, et0, et1, opt, a):
     have = {int(r["number"]) for r in done}
     lo, hi = (a.a_min if a.a_min is not None else 0.0), (a.a_max if a.a_max is not None else float("inf"))
     rest = [r for r in all_rows if int(r["number"]) not in have and r["group"] in a.group_set
-            and (lo <= r["a"] <= hi) != bool(a.a_exclude)]
+            and (lo <= r["a"] <= hi) != bool(a.a_exclude) and _moon_ok(r, a)]
     near = B.near_asteroids(spice, rest, et0, et1, stars)
     rest = [r for r, k in zip(rest, near) if k]
     print(f"brightest stars ({len(stars)} not or poorly in Gaia, not in this pre-screen): {len(rest)} more asteroids come near "
@@ -351,6 +362,8 @@ def write_targets(path, best, a):
                     f"{'' if a.a_max is None else a.a_max} AU\n")
         if getattr(a, "group_set", None) and a.group_set != set(GROUP_NAMES):
             f.write(f"# asteroid groups: {', '.join(GROUP_NAMES[g] for g in GROUP_NAMES if g in a.group_set)}\n")
+        if getattr(a, "moons", False):
+            f.write("# only asteroids with moons: known (JPL, Johnston, occultations) or suspected (Gaia DR4)\n")
         if WARNINGS:
             f.write(f"# WARNINGS: {'; '.join(WARNINGS)}\n")
         f.write(f"# order: best event first (sorted by {a.sort}); comment = that event\n\n")
@@ -365,7 +378,7 @@ def write_targets(path, best, a):
         meta = dict(site=a.site, start=a.start, days=a.days, picked=f"{now:%Y-%m-%dT%H:%M:%S}", version=__version__, lat=a.lat, lon=a.lon,
                     reach_km=a.reach, cam_limit=a.cam_limit, hmax=None if a.all else a.hmax, top=a.top, sort=a.sort,
                     groups=sorted(getattr(a, "group_set", None) or GROUP_NAMES), a_min=a.a_min, a_max=a.a_max,
-                    a_exclude=bool(a.a_exclude), warnings=list(WARNINGS),
+                    a_exclude=bool(a.a_exclude), moons=bool(getattr(a, "moons", False)), warnings=list(WARNINGS),
                     min_alt=a.min_alt, horizon=bool(getattr(a, "horizon_used", False)))
         f.write(f"\npick_meta = {meta!r}\n")
 
@@ -407,6 +420,9 @@ def main(argv=None):
     ap.add_argument("--a-min", type=float, help="only asteroids with a semi-major axis of at least this, AU")
     ap.add_argument("--a-max", type=float, help="only asteroids with a semi-major axis of at most this, AU")
     ap.add_argument("--a-exclude", action="store_true", help="screen the asteroids OUTSIDE the --a-min/--a-max range")
+    ap.add_argument("--moons", action="store_true",
+                    help="only asteroids with a known or suspected moon: JPL's satellite count, Johnston's list, "
+                         "satellites seen in occultations, Gaia DR4 candidates (any, wobble only too)")
     ap.add_argument("--lat", type=float, default=c("lat"))
     ap.add_argument("--lon", type=float, default=c("lon"), help="east-positive degrees")
     ap.add_argument("--ele", type=float, default=c("ele", 0.0), help="site height, m")
@@ -574,7 +590,7 @@ def main(argv=None):
         lo = a.a_min if a.a_min is not None else 0.0     # the site test only for asteroids that the group and range
         hi = a.a_max if a.a_max is not None else float("inf")   # filters below keep and that are not screened anyway
         want = [r for r in rows if r["group"] in a.group_set and (lo <= r["a"] <= hi) != bool(a.a_exclude)
-                and int(r["number"]) not in kn and not other(r)]
+                and int(r["number"]) not in kn and not other(r) and _moon_ok(r, a)]
         if PS.is_global(a.prescreen) and not want:       # e.g. only groups outside the main belt, old pre-screen
             keep, how = set(), "no site test needed: all chosen asteroids are screened"
         elif PS.is_global(a.prescreen):                 # whole Earth: the site test on the stored shadow elements
@@ -633,6 +649,12 @@ def main(argv=None):
               file=sys.stderr)
         a.screened = (f"{getattr(a, 'screened', '') or n_before} -> " if getattr(a, "screened", "") else "") + \
             f"{len(rows)} of {n_before} in groups " + ", ".join(GROUP_NAMES[g] for g in GROUP_NAMES if g in a.group_set)
+    if getattr(a, "moons", False):                      # only asteroids with a known or suspected moon
+        n_before = len(rows)
+        rows = [r for r in rows if _moon_ok(r, a)]
+        print(f"only with moons (known or suspected): {len(rows)} of {n_before} asteroids", file=sys.stderr)
+        a.screened = (f"{a.screened} -> " if getattr(a, "screened", "") else "") + \
+            f"{len(rows)} of {n_before} with moons"
     T["select"] = time.time()
     N["screened"] = len(rows)
     a.site = c("site") if (a.lat, a.lon) == (c("lat"), c("lon")) else None
