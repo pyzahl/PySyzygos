@@ -60,8 +60,44 @@ e3 = F.load(fav)[0]
 assert ok and e3["key"] == "17834_20261003T0253_at-Site-3" and e3["note"] == "mine" and e3["site"]["name"] == "Site 3"
 assert "svg" not in e3["files"] and open(os.path.join(fav, e3["files"]["kml"])).read() == "old"
 sk = F.site_keys(fav)
-assert sk["17834_20261003T0253|Site 2"] == e2["key"] and sk["17834_20261003T0253|Site 3"] == e3["key"]
+assert sk["17834_20261003T0253|Site 2"] == [e2["key"]] and sk["17834_20261003T0253|Site 3"] == [e3["key"]]
 assert "17834_20261003T0253|Site 4" not in sk
+u2 = F.utc_id(rec2["best_utc"])
+assert sk[f"17834_20261003T0253|Site 2|{u2}"] == e2["key"] and sk["17834_20261003T0253|Site 2"] == [e2["key"]]
+
+# another prediction of the same event and site (DR4 catalog, NIMA orbit): a favorite of its own, never a replacement
+rec4 = dict(rec2, best_utc="2026-10-03T02:53:06.364", star_release="Gaia DR4", orbit_source="NIMAv7 (Lucky Star)",
+            orbit_solution="JPL#28")
+ok, msg = F.add(rec4, run, maps, fav)
+e4 = F.load(fav)[0]
+assert ok and e4["key"] == "17834_20261003T0253_at-Site-2", (msg, e4["key"])
+assert e4["note"] == e4["note_auto"] and e4["note"].startswith(
+    "prediction 2: Gaia DR4 · orbit NIMAv7 (Lucky Star), over JPL#28; 0.4 s later than 1 (Gaia DR3)"), e4["note"]
+assert e4["key"] not in F.edited(fav)
+ok, msg = F.add(dict(rec4, best_utc="2026-10-03T02:53:05.000"), run, maps, fav)
+e5 = F.load(fav)[0]
+assert ok and e5["key"] == "17834_20261003T0253_at-Site-2_p2" and e5["note"].startswith("prediction 3:"), e5
+assert not F.add(rec4, run, maps, fav)[0], "the same prediction again: refused"
+sk = F.site_keys(fav)
+assert sk["17834_20261003T0253|Site 2"] == [e5["key"], e4["key"], e2["key"]]
+assert sk["17834_20261003T0253|Site 2|2026-10-03T02:53:06.364"] == e4["key"]
+assert sk[f"17834_20261003T0253|Site 2|{u2}"] == e2["key"]
+assert F.prediction_label(dict(orbit_solution="nan")) == "Gaia DR3"
+# DR3 and DR4 within the same second share one event key: the map of all keeps both, labeled
+for k in (e2["key"], e4["key"]):
+    os.makedirs(os.path.join(fav, k), exist_ok=True)
+    open(os.path.join(fav, k, "a.kml"), "w").write("<kml/>")
+F._save([dict(e, files=dict(kml=f"{e['key']}/a.kml")) for e in F.load(fav)], fav)
+R_kml = R.kml_to_data
+R.kml_to_data = lambda path: dict(lines=[dict(name="Center line", pts=[[1, 2], [3, 4]])], pins=[])
+try:
+    ek = R.event_key("17834", rec4["best_utc"])
+    assert ek == R.event_key("17834", rec2["best_utc"]), "same second"
+    g = F.glance_data(fav, keys=[ek, ek])            # the page lists the key once per row
+finally:
+    R.kml_to_data = R_kml
+assert sorted(x["key"] for x in g) == sorted([e2["key"], e4["key"]]), [x["key"] for x in g]
+assert all(" · Gaia DR" in x["title"] for x in g), [x["title"] for x in g]
 con.close()
 
 # Results page: a Site column when the list holds several sites, star buttons carry the site

@@ -114,9 +114,34 @@ def result_site(e):
             or (e.get("site") or {}).get("name") or "")
 
 
+def utc_id(utc):
+    """A prediction's own time to the millisecond ('2027-03-15T18:31:24.790'): two predictions of one event (another
+    catalog, orbit or day) differ there; a rerun with the same inputs does not."""
+    return str(utc or "").strip()[:23]
+
+
+def prediction_label(r):
+    """What one prediction was made with, for telling several favorites of one event apart: 'Gaia DR4 · orbit JPL#28',
+    'Gaia DR3 · orbit NIMAv7 (Lucky Star), over JPL#28'; parts unknown in older records are left out.
+
+    r: dict, the favorite's record
+    Returns: str
+    """
+    clean = lambda v: str(v or "").replace("nan", "").strip()
+    o, s = clean(r.get("orbit_source")), clean(r.get("orbit_solution"))
+    orbit = (f"orbit {o}" + (f", over {s}" if s else "")) if o else (f"orbit {s}" if s else "")
+    return " · ".join(x for x in (clean(r.get("star_release")) or "Gaia DR3", orbit) if x)
+
+
 def site_keys(folder=DIR):
-    """{'<target>_<YYYYMMDDTHHMM>|<site>': favorite key} for the results pages' star buttons (one favorite per event
-    and site); '<event>|*' names one favorite of the event at any site (rows without a site: older logs)."""
+    """The results pages' star buttons: '<target>_<YYYYMMDDTHHMM>|<site>|<utc_id>' -> favorite key (that very
+    prediction; several predictions of one event and site are favorites of their own: DR3 / DR4, JPL / NIMA, another
+    day's orbit), and '<event>|<site>' -> [keys] of all predictions of the event at that site (the button's hover names
+    them); '|*' in place of the site: any site (rows without a site: older logs).
+
+    folder: str, the favorites folder
+    Returns: dict
+    """
     out = {}
     for e in load(folder):
         r = e.get("record") or {}
@@ -124,8 +149,12 @@ def site_keys(folder=DIR):
             base = key_of(r["target_id"], r["best_utc"])
         except KeyError:
             continue
-        out.setdefault(f"{base}|{result_site(e)}", e["key"])
-        out.setdefault(f"{base}|*", e["key"])
+        u = utc_id(r["best_utc"])
+        for site in (result_site(e), "*"):
+            out.setdefault(f"{base}|{site}|{u}", e["key"])
+            out.setdefault(f"{base}|{site}", [])
+            if e["key"] not in out[f"{base}|{site}"]:
+                out[f"{base}|{site}"].append(e["key"])
     return out
 
 
@@ -213,12 +242,38 @@ def _event_when(best_utc):
         return None
 
 
+VARIANT_TAG = "_p"                               # key of a further prediction of one event and site: <event>_p2
+
+
+def variant_text(record, earlier):
+    """The first memo of a further prediction of an event already starred at its site: what it was made with and how
+    its time differs from the earlier ones', e.g. 'prediction 2: Gaia DR4 · orbit JPL#28; 0.6 s earlier than 1 (Gaia
+    DR3 · orbit JPL#28)'.
+
+    record: dict, the new favorite's record
+    earlier: list of dict, the records of the event's favorites at that site
+    Returns: str
+    """
+    from pysyzygos.report import parse_utc
+    parts = []
+    for i, r in enumerate(earlier, 1):
+        try:
+            dt = (parse_utc(record["best_utc"]) - parse_utc(r["best_utc"])).total_seconds()
+            when = f"{abs(dt):.1f} s {'later' if dt > 0 else 'earlier'} than" if abs(dt) >= 0.05 else "same time as"
+        except (KeyError, TypeError, ValueError):
+            when = "vs"
+        parts.append(f"{when} {i} ({prediction_label(r)})")
+    return f"prediction {len(earlier) + 1}: {prediction_label(record)}; " + "; ".join(parts)
+
+
 def add(record, run=None, map_dir="maps", folder=DIR, sbdb=None, key_suffix="", status="planned", note="", others=None):
     """Add an event (record: a hits_log row as a dict; run: the run summary of its search, or None; sbdb: the
     asteroid's size-cache entry from sbdb, kept with the favorite). Copies its KML and preview from map_dir (the
     files of its site: report.find_kml).
     One favorite per event and site (1.8.5): the same event starred from another site's row (Automation, several
-    searches in one list) is a favorite of its own, key <event>_at-<site>.
+    searches in one list) is a favorite of its own, key <event>_at-<site>. One per prediction (1.11.1): another
+    prediction of the same event and site (another catalog, orbit or day: a time different to the millisecond) is
+    one too, key ..._p2, its first memo `variant_text`; the same prediction again is refused.
     key_suffix: appended to the key instead (several sites of one event, e.g. the observers of an archive event:
     '_<name>'). others: the same event at other sites of the list (db.other_sites) -> the first memo 'also at: ...'
     when note is empty. Returns (ok, message)."""
@@ -231,19 +286,23 @@ def add(record, run=None, map_dir="maps", folder=DIR, sbdb=None, key_suffix="", 
     site_name = (str(record.get("site_name") or "").strip() or (run.get("site") or {}).get("name") or "")
     if site_name and not str(record.get("site_name") or "").strip():
         record = dict(record, site_name=site_name)          # the favorites' Site filter and exports read it
-    items = load(folder)
+    items, same_auto = load(folder), False
     if key_suffix:
         key = base + key_suffix
         if any(e["key"] == key for e in items):
             return False, f"{key} is already a favorite"
     else:
-        same = [e for e in items if e["key"] == base or e["key"].startswith(base + R.SITE_TAG)]
+        same = [e for e in items if (e["key"] == base or e["key"].startswith(base + "_"))
+                and (result_site(e) == site_name or not site_name)]
+        u = utc_id(record["best_utc"])
         for e in same:
-            if result_site(e) == site_name or not site_name:
+            if utc_id((e.get("record") or {}).get("best_utc")) == u:
                 return False, f"{e['key']} is already a favorite" + (f" (site {site_name})" if site_name else "")
-        key = base if not any(e["key"] == base for e in items) else base + R.SITE_TAG + (R.site_slug(site_name) or "site")
-        if any(e["key"] == key for e in items):
-            return False, f"{key} is already a favorite"
+        taken = {e["key"] for e in items}
+        stem = base + R.SITE_TAG + (R.site_slug(site_name) or "site") if site_name else base
+        key = next(k for k in [base, stem] + [f"{stem}{VARIANT_TAG}{n}" for n in range(2, 1000)] if k not in taken)
+        if same and not note:                       # another prediction of an event already starred at this site
+            note, same_auto = variant_text(record, [e.get("record") or {} for e in same]), True
     own = os.path.join(folder, key)
     os.makedirs(own, exist_ok=True)
     files, when = {}, _event_when(record["best_utc"])
@@ -253,7 +312,7 @@ def add(record, run=None, map_dir="maps", folder=DIR, sbdb=None, key_suffix="", 
             dst = os.path.join(own, os.path.basename(found))
             shutil.copyfile(found, dst)
             files[ext] = os.path.relpath(dst, folder).replace(os.sep, "/")
-    auto = "" if note else also_text(others or [])
+    auto = note if same_auto else ("" if note else also_text(others or []))
     entry = dict(key=key, added=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"), version=__version__,
                  status=status if status in STATUSES else STATUSES[0], note=note or auto, note_auto=auto,
                  result_site=site_name,
@@ -586,11 +645,16 @@ def glance_data(folder=DIR, keys=None):
     from pysyzygos import report as R
     items = load(folder)
     if keys is not None:
-        by = {R.event_key(e["record"].get("target_id", ""), e["record"].get("best_utc", "")): e for e in items}
-        items = [by[k] for k in keys if k in by]
+        by = {}                                     # one event key can name several predictions (DR3 / DR4 ...)
+        for e in items:
+            by.setdefault(R.event_key(e["record"].get("target_id", ""), e["record"].get("best_utc", "")), []).append(e)
+        items = [e for k in dict.fromkeys(keys) for e in by.get(k, [])]
     else:
         items = sorted(items, key=lambda e: str(e["record"].get("best_utc", "")))
-    out = []
+    out, n_of = [], {}
+    for e in items:
+        b = key_of(e["record"].get("target_id", ""), e["record"].get("best_utc", ""))
+        n_of[b] = n_of.get(b, 0) + 1
     for e in items:
         kml = (e.get("files") or {}).get("kml")
         if not kml or not os.path.isfile(os.path.join(folder, kml)):
@@ -605,7 +669,9 @@ def glance_data(folder=DIR, keys=None):
         lines = [dict(name=ln["name"], pts=ln["pts"], kind=next(k for k in GLANCE_LINES if ln["name"].startswith(k)))
                  for ln in d["lines"] if ln["name"].startswith(GLANCE_LINES) and len(ln["pts"]) > 1]
         sites = [[p["lat"], p["lon"]] for p in d["pins"] if p["name"] == "Observer"]
-        out.append(dict(key=e["key"], title=f"{name} · {str(r.get('best_utc', ''))[:16].replace('T', ' ')} UT",
+        several = n_of.get(key_of(r.get("target_id", ""), r.get("best_utc", "")), 0) > 1   # predictions of one event
+        out.append(dict(key=e["key"], title=f"{name} · {str(r.get('best_utc', ''))[:16].replace('T', ' ')} UT"
+                        + (f" · {prediction_label(r)}" if several else ""),
                         status=e.get("status", ""), site=(e.get("site") or {}).get("name", ""), color=color,
                         body=str(r.get("site_body") or "earth"),
                         lines=lines, sites=sites))

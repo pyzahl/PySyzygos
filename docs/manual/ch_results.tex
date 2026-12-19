@@ -188,6 +188,14 @@ row's site: star the event at two sites and you get two favorites, each with its
 status. The new favorite's memo names the other sites that have the event, highest chance first (``also at: Site 3
 85~\%, Site 4 1~\%'').
 
+Each prediction of an event is a favorite of its own. Search the same event again with another catalog (Gaia DR3 and
+DR4), the other orbit (JPL's or NIMA's) or a newer orbit, and \favstar\ in the new row adds it beside the earlier one
+instead of replacing it (its hover says how many other predictions of the event are favorites already). The new
+favorite's memo says what it was computed with and how its time differs, e.g.\ ``prediction 2: Gaia DR4 · orbit
+JPL\#28; 0.6~s earlier than 1 (Gaia DR3 · orbit JPL\#28)''. \gui{Map of all} in the \tab{Favorites} tab then draws
+their paths together, labeled by catalog and orbit. The same prediction again (a rerun with the same inputs, the same
+time to the millisecond) stays one favorite.
+
 \section{Drawing the maps again: \cmd{pysyzygos maps}}
 \label{sec:redraw}
 Each event's map files (path, globe, preview) are drawn by the search. \cmd{pysyzygos maps}, on the command line, draws

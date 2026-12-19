@@ -923,22 +923,31 @@ FAV_JS = """<script>
 (function(){var bs=document.querySelectorAll('.favbtn');if(!bs.length||location.protocol==='file:')return;
 var ON='In the favorites: click to remove it again',OFF='Add to the favorites (with its map and preview)';
 function tell(){try{if(parent&&parent!==window&&parent.emitEvent)parent.emitEvent('fav_changed','');}catch(e){}}
-function mark(b,on){b.textContent=on?'★':'☆';b.title=on?ON:OFF;}
 fetch('/api/favorites/keys').then(function(r){return r.json();}).then(function(j){
  var edited=new Set(j.edited||[]),SK=j.sites||{};    // edited: a note or a status set; SK: 'event|site' -> favorite key
- function fk(b){var s=b.dataset.site||'';return SK[b.dataset.key+'|'+s]||(s?'':SK[b.dataset.key+'|*'])||'';}
+ // SK: 'event|site|utc' -> the favorite of that very prediction; 'event|site' -> [keys of all its predictions]
+ function u(b){return (b.dataset.utc||'').slice(0,23);}
+ function sk(b){return b.dataset.key+'|'+(b.dataset.site||'');}
+ function fk(b){var s=b.dataset.site||'',k=b.dataset.key;return SK[k+'|'+s+'|'+u(b)]||(s?'':SK[k+'|*|'+u(b)])||'';}
+ function same(b){bs.forEach(function(x){if(x!==b&&sk(x)===sk(b))mark(x,!!fk(x));});}  // the event's other rows
+ function put(b,key){SK[sk(b)+'|'+u(b)]=key;var l=SK[sk(b)]=(SK[sk(b)]||[]);if(l.indexOf(key)<0)l.push(key);same(b);}
+ function drop(b,key){delete SK[sk(b)+'|'+u(b)];if(SK[sk(b)])SK[sk(b)]=SK[sk(b)].filter(function(x){return x!==key;});
+  same(b);}
+ function mark(b,on){var n=(SK[sk(b)]||(b.dataset.site?[]:SK[b.dataset.key+'|*'])||[]).length-(on?1:0);
+  b.textContent=on?'★':'☆';b.title=(on?ON:OFF)+(n>0?' ('+n+' other prediction'+(n>1?'s':'')+' of this event '+
+  (n>1?'are':'is')+' a favorite already: '+(on?'they stay':'this one is added beside')+')':'');}
  bs.forEach(function(b){b.hidden=false;mark(b,!!fk(b));
   b.addEventListener('click',function(){
    if(b.textContent==='★'){                    // a favorite: remove it again (asked first only if you edited it)
     var k=fk(b),rm=function(){fetch('/api/favorites/remove?'+new URLSearchParams({keys:k}))
-     .then(function(r){return r.json();}).then(function(j){if(j.ok){delete SK[b.dataset.key+'|'+(b.dataset.site||'')];
+     .then(function(r){return r.json();}).then(function(j){if(j.ok){drop(b,k);
       mark(b,false);tell();}pyoToast(j.msg,!j.ok);})
      .catch(function(){pyoToast('Favorites: no answer from the GUI',true);});};
     if(edited.has(k))pyoAsk('Remove this event from the favorites?\\nIts status and note are deleted '+
       'with it.','Remove',rm);else rm();return;}
    var q=new URLSearchParams({tid:b.dataset.tid,utc:b.dataset.utc,site:b.dataset.site||''});
    fetch('/api/favorites/add?'+q).then(function(r){return r.json();}).then(function(j){
-    if(j.ok){SK[b.dataset.key+'|'+(b.dataset.site||'')]=j.key;mark(b,true);tell();}pyoToast(j.msg,!j.ok);})
+    if(j.ok){put(b,j.key);mark(b,true);tell();}pyoToast(j.msg,!j.ok);})
    .catch(function(){pyoToast('Favorites: no answer from the GUI',true);});});});
  // star every event the table shows (its filter), not yet a favorite: one after another, asked once
  var all=document.createElement('button');all.className='mapbtn';all.type='button';all.id='favall';
@@ -957,7 +966,7 @@ fetch('/api/favorites/keys').then(function(r){return r.json();}).then(function(j
      pyoToast(n+' event(s) added to the favorites'+(bad?', '+bad+' not (see the log)':''),bad>0);return;}
     var b=todo[i++];all.textContent='\u2606 adding '+i+' of '+todo.length+' \u2026';
     fetch('/api/favorites/add?'+new URLSearchParams({tid:b.dataset.tid,utc:b.dataset.utc,site:b.dataset.site||''}))
-     .then(function(r){return r.json();}).then(function(j){if(j.ok){SK[b.dataset.key+'|'+(b.dataset.site||'')]=j.key;
+     .then(function(r){return r.json();}).then(function(j){if(j.ok){put(b,j.key);
       mark(b,true);n++;}else{bad++;console.log(j.msg);}})
      .catch(function(){bad++;}).then(next);})();});});
 }).catch(function(){});})();

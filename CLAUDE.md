@@ -1460,8 +1460,13 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `db.find_event_run(..., site=)` + `db.other_sites` -> favorites.add(others=): one favorite per event and site
   (second one key <event>_at-<slug>), entry result_site (`favorites.result_site`), record site_name, memo
   `also_text` "also at: Site 3 85 %, ..." when empty (note_auto: not an edit); /api/favorites/keys 'sites' =
-  `favorites.site_keys` ('<event>|<site>' -> key, '<event>|*'). Results: Site column when the list has several
-  sites (to_html site_col); db.events(site=True); CSV results column Site. tests/test_favorites_sites.py.
+  `favorites.site_keys` ('<event>|<site>|<utc_id>' -> key of that prediction, '<event>|<site>' -> [keys], '*' = any
+  site). Results: Site column when the list has several sites (to_html site_col); db.events(site=True); CSV results
+  column Site. One favorite per PREDICTION (1.11.1, user: DR3/DR4/NIMA/JPL Leucus paths together): `utc_id` = best_utc
+  to the ms tells them apart (same inputs = same ms: refused), further ones key <stem>_p2.. (VARIANT_TAG),
+  memo `variant_text` (`prediction_label`: release · orbit); API add finds the row by utc_id first; FAV_JS fk/put/drop/
+  same (hover counts the others); glance_data keeps several favorites per event_key (DR3/DR4 in one second) and labels
+  them. tests/test_favorites_sites.py.
   Saved lists (2026-11-02, user's wish): `save_list(name=None, overwrite)` -> favorites/lists/<list_slug>/ (list.json:
   name, saved, version, n, span, entries; files/<key>/ copies without LIST_SKIP run/, *.bsp), `default_list_name`
   ('favorites <last added date>'), `lists()`, `load_list(slug, mode replace|add)` (current ones first saved as PREVIOUS

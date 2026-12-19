@@ -645,7 +645,9 @@ def main():
         con = db.connect(os.path.join(ROOT, getattr(cfg, "results_db", db.DEFAULT)))
         others = []
         try:                                                # any results list (asteroids, planets & moons)
-            rec, run = db.find_event_run(con, tid, utc[:16], site=site.strip() or None)
+            rec, run = db.find_event_run(con, tid, favorites.utc_id(utc), site=site.strip() or None)  # that prediction
+            if rec is None:                                 # a time written another way: the newest of that minute
+                rec, run = db.find_event_run(con, tid, utc[:16], site=site.strip() or None)
             if rec is not None and site.strip():
                 others = db.other_sites(con, tid, rec.get("best_et"), rec.get("star", ""), site.strip())
         finally:
@@ -662,7 +664,8 @@ def main():
         favorites.write_page()
         base = favorites.key_of(tid, rec.get("best_utc") or utc)
         sk = favorites.site_keys()                              # the new favorite's key: the star button removes it
-        return {"ok": ok, "msg": msg, "key": sk.get(f"{base}|{site.strip()}") or sk.get(f"{base}|*", "")}
+        u = favorites.utc_id(rec.get("best_utc") or utc)
+        return {"ok": ok, "msg": msg, "key": sk.get(f"{base}|{site.strip()}|{u}") or sk.get(f"{base}|*|{u}", "")}
 
     # named filter sets of the report pages (report.filter_bar), shared by Results, Favorites, Planets & Moons
     @app.get("/api/filters")

@@ -23,6 +23,13 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   `orbit_alt_km`, `orbits_disagree`. If the NIMA site cannot be reached, the run's Warnings line says the comparison
   was left out.
 
+### Changed
+- Favorites keep every prediction of an event: the same event searched again with another catalog (DR3 / DR4), the
+  other orbit (JPL / NIMA) or a newer orbit is starred as a favorite of its own beside the earlier ones (before, the
+  star showed as already set and toggling it replaced the favorite). The star's hover counts the other predictions; the
+  new favorite's memo says what it was computed with and how its time differs; Map of all draws them together, labeled
+  by catalog and orbit. The same prediction again stays one favorite.
+
 ## [1.11.0] "Beyond Horizons" - 2026-12-17
 
 In short, since the release 1.10.0 (details below and in 1.10.1 to 1.10.6):
