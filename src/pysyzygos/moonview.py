@@ -104,7 +104,7 @@ def geometry(record, entry):
     if not sols:
         return None
     dx, dy = _f(record.get("offset_east_km")), _f(record.get("offset_north_km"))
-    obs = None if dx is None or dy is None else float(np.array([-dx, -dy]) @ across)   # observer minus the axis
+    obs = None if dx is None or dy is None else float(np.array([-dx, -dy]) @ across) + 0.0   # observer minus the axis
     ws = sorted((entry.get("windows") or []), key=lambda w: (w[5] if w[5] is not None else 1e9))
     tid, name = str(record.get("target_id", "")).strip(), str(record.get("target_name") or "").strip()
     return dict(R_km=_f(record.get("r_km")) or rg, gaia_r_km=rg, pole=(m[8], m[9]) if p is not None else None,
@@ -317,7 +317,7 @@ def svg(g):
     obs = g["observer_across_km"]
     if obs is not None:
         inside = [s["name"] for s in g["solutions"] if s["band"][0] <= obs <= s["band"][1]]
-        legend.append(("#dc2626", f"Your site (red dashed): {obs:+.0f} km across the track (+ = left of the motion); "
+        legend.append(("#dc2626", f"Your site (red dashed): {round(obs) + 0:+d} km across the track (+ = left of the motion); "
                                   + (f"inside the satellite band of {' and '.join(inside)}" if inside else
                                      "outside the satellite bands")))
     legend.append(("#475569", f"Primary: radius {g['R_km']:.1f} km (gray band: its shadow path)"

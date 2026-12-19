@@ -242,6 +242,27 @@ def dr4_strong(number):
     return e if p is not None and p <= DR4_P_MAX else None
 
 
+DR4_KINDS = {"orbit": "Gaia DR4: a suspected moon with a model: its distance, size and orbit pole",
+             "size": "Gaia DR4: a suspected moon with its distance and size, the orbit pole not known",
+             "wobble": "Gaia DR4: wobble only (a moon suspected, no details: period and amplitude of the light "
+                       "center's motion)"}
+
+
+def dr4_kind(e):
+    """What Gaia DR4 tells of a candidate: 'orbit' (separation, size ratio and orbit pole), 'size' (separation and size
+    ratio, no pole), 'wobble' (the wobble only, no model), or None without an entry.
+
+    e: dict, a DR4 entry (r_km, windows, models) or None
+    Returns: str or None
+    """
+    if not e:
+        return None
+    ms = [m for m in e.get("models", []) if m and (m[0] or m[2])]
+    if not ms:
+        return "wobble"
+    return "orbit" if any(m[8] is not None and m[9] is not None for m in ms) else "size"
+
+
 def dr4_zone_km(e):
     """Satellite distance plus radius from DR4's model (the larger of its two intervals; km), or None.
 

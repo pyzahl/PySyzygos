@@ -495,6 +495,31 @@ def main():
             raise HTTPException(404, f"no favorite {key}")
         return {"version": __version__, "favorite": pointing.event(e)}
 
+    @app.get("/api/moonview.svg")
+    def moonview_svg(tid: str, utc: str = "", site: str = "", key: str = ""):
+        """The possible-moon picture (moonview.py, Gaia DR4's model) of a results row or a favorite: the favorite by
+        key, else the event of that target, time (to the ms: that prediction) and site in the results database."""
+        from fastapi import Response
+        from pysyzygos import moonview, config as cfg, db
+        rec = None
+        if key:
+            rec = next((x.get("record") for x in favorites.load() if x.get("key") == key), None)
+        if rec is None and utc:
+            con = db.connect(os.path.join(ROOT, getattr(cfg, "results_db", db.DEFAULT)))
+            try:
+                for prefix in (favorites.utc_id(utc), utc[:16]):
+                    rec, _ = db.find_event_run(con, tid, prefix, site=site.strip() or None)
+                    if rec is not None:
+                        break
+            finally:
+                con.close()
+        if rec is None or str(rec.get("target_id", "")).strip() != tid.strip():
+            raise HTTPException(404, f"no event {tid} {utc[:19]}")
+        out = moonview.picture({k: db._cell(v) for k, v in rec.items()})
+        if out is None:
+            raise HTTPException(404, f"Gaia DR4 has no moon model for {tid}")
+        return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
     @app.get("/api/favorites/keys")
     def favorites_keys():
         return {"keys": favorites.keys(), "edited": favorites.edited(), "sites": favorites.site_keys()}

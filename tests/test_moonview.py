@@ -108,4 +108,27 @@ try:
     assert M.picture(rec).startswith("<svg") and M.picture(dict(rec, target_id="99")) is None
 finally:
     B.dr4 = old
+# what Gaia DR4 tells, and the '+moon?' bubble: its category, and the picture's link only with a model
+assert B.dr4_kind(None) is None and B.dr4_kind(entry(z)) == "orbit" and B.dr4_kind(e0) == "size"
+assert B.dr4_kind(dict(r_km=5.0, windows=[], models=[[None] * 10 + [1.0]])) == "wobble"
+from pysyzygos import report as R
+old_strong, old_short, old_lookup = B.dr4_strong, B.short, B.lookup
+try:
+    B.short, B.lookup = (lambda n: "+moon?"), (lambda n: None)
+    ev = dict(tid="12345", utc="2027-01-05T03:12:44.100", site_name="Site 2", label="(12345) Test")
+    B.dr4_strong = lambda n: entry(z)
+    m = R.binary_mark("12345", ev)
+    assert '<span class="bink">orbit</span>' in m and 'data-moonsrc="/api/moonview.svg?tid=12345&amp;' in m, m
+    assert "utc=2027-01-05T03%3A12%3A44.100" in m and "site=Site+2" in m and "key=" not in m
+    assert "a suspected moon with a model" in m and "Click: the moon" in m
+    mf = R.binary_mark("12345", dict(ev, fav=dict(key="12345_20270105T0312")))
+    assert "key=12345_20270105T0312" in mf
+    assert "data-moonsrc" not in R.binary_mark("12345"), "no event: no link"
+    B.dr4_strong = lambda n: dict(r_km=5.0, windows=[], models=[[None] * 10 + [1.0]])
+    mw = R.binary_mark("12345", ev)
+    assert '<span class="bink">wobble</span>' in mw and "data-moonsrc" not in mw and "wobble only" in mw
+    B.dr4_strong = lambda n: None                          # no strong candidate: as before
+    assert R.binary_mark("12345", ev) == '<sup class="bin" title="">+moon?</sup>' or "bink" not in R.binary_mark("12345", ev)
+finally:
+    B.dr4_strong, B.short, B.lookup = old_strong, old_short, old_lookup
 print("MOONVIEW TESTS PASSED")

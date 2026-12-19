@@ -796,6 +796,8 @@ span.wx-part{background:color-mix(in srgb,#d97706 16%,transparent);color:#b45309
 span.wx-cloudy{background:color-mix(in srgb,#64748b 18%,transparent);color:var(--muted)}
 .badge.kind{background:color-mix(in srgb,#7c3aed 14%,transparent);color:#6d28d9;font-size:.72rem}
 sup.bin{color:#0891b2;font-weight:600;margin-left:3px;cursor:help;white-space:nowrap}
+sup.bin .bink{font-weight:400;font-size:.9em;opacity:.85}
+sup.bin.moonon{cursor:pointer;text-decoration:underline dotted}
 span.dbl{color:#b26a00;font-weight:600;cursor:help;white-space:nowrap}
 span.swds,span.svar,span.srel{font-size:.78em;border-radius:3px;padding:0 .25em;margin-left:.2em;cursor:help;white-space:nowrap}
 span.swds{color:#6a4c93;border:1px solid #b9a6d6}
@@ -1083,10 +1085,20 @@ PREVIEW_DIALOG = """<dialog id="prevdlg" aria-label="Event preview" style="width
 <script>
 (function(){var d=document.getElementById('prevdlg'),img=document.getElementById('previmg');
 document.querySelectorAll('.prevbtn').forEach(function(b){b.addEventListener('click',function(){
-  d.querySelector('h2').textContent=b.dataset.t;img.src=b.dataset.src;
+  d.querySelector('h2').textContent=b.dataset.t;img.src=b.dataset.src;img.style.width='';
   img.style.maxWidth=b.dataset.wide?'min(1024px,94vw)':'min(560px,94vw)';if(!d.open)d.showModal();});});
 document.getElementById('prevclose').addEventListener('click',function(){d.close();});
 d.addEventListener('click',function(ev){if(ev.target===d)d.close();});})();
+</script>"""
+
+MOONVIEW_JS = """<script>
+(function(){            /* '+moon?' with Gaia DR4's model: the picture from the GUI (/api/moonview.svg), http only */
+  if(!/^http/.test(location.protocol))return;
+  var d=document.getElementById('prevdlg'),img=document.getElementById('previmg');if(!d)return;
+  document.querySelectorAll('sup.bin[data-moonsrc]').forEach(function(b){b.classList.add('moonon');
+    b.addEventListener('click',function(ev){ev.stopPropagation();ev.preventDefault();
+      d.querySelector('h2').textContent=b.dataset.t;img.src=b.dataset.moonsrc;img.style.maxWidth='min(820px,94vw)';img.style.width='min(820px,94vw)';
+      if(!d.open)d.showModal();});});})();
 </script>"""
 
 DIALOG = """<dialog id="mapdlg" aria-label="Shadow path map">
@@ -1398,16 +1410,38 @@ def sbdb_id(tid):
     return components.system(tid)
 
 
-def binary_mark(tid):
+def binary_mark(tid, e=None):
     """'<sup class=bin>+moon</sup>' after the asteroid when it has known satellites (binaries.py), with details on
-    hover; empty otherwise."""
+    hover; empty otherwise. A Gaia DR4 candidate carries what Gaia tells ('+moon? orbit' / 'size' / 'wobble'); with a
+    model (orbit or size) and the event e given, a click opens the moon picture (moonview.py, made by the GUI:
+    /api/moonview.svg; over http only, MOONVIEW_JS).
+
+    tid: str, the target id
+    e: dict or None, the event (build_event: tid, utc, site_name, label; fav with the favorite's key)
+    Returns: str (HTML)
+    """
     from pysyzygos import binaries, components
     if components.is_component(tid):                     # a body searched on its own: say which
         return part_badge(tid)
     tag = binaries.short(tid)
+    if not tag:
+        return ""
     note = ("\nThe prediction follows JPL's orbit of the system, a point between the bodies; each body's own path "
-            "and timing: star the event, then Favorites, 'Predict each body (binary)'") if tag and tag != "+moon?" else ""
-    return f'<sup class="bin" title="{esc(binaries.text(tid) + note)}">{esc(tag)}</sup>' if tag else ""
+            "and timing: star the event, then Favorites, 'Predict each body (binary)'") if tag != "+moon?" else ""
+    kind = binaries.dr4_kind(binaries.dr4_strong(tid))
+    head, extra, data = "", "", ""
+    if kind:
+        head = binaries.DR4_KINDS[kind] + "\n"
+        if tag == "+moon?" and not binaries.lookup(tid):
+            extra = f' <span class="bink">{kind}</span>'
+        if kind in ("orbit", "size") and e is not None:
+            q = dict(tid=str(tid), utc=str(e.get("utc") or ""), site=str(e.get("site_name") or ""))
+            if isinstance(e.get("fav"), dict) and e["fav"].get("key"):
+                q["key"] = e["fav"]["key"]
+            data = (f' data-moonsrc="/api/moonview.svg?{esc(urllib.parse.urlencode(q))}" '
+                    f'data-t="{esc(str(e.get("label") or tid) + " · possible moon (Gaia DR4)")}"')
+            note += "\nClick: the moon's orbit on the fundamental plane and from above its pole"
+    return f'<sup class="bin"{data} title="{esc(head + binaries.text(tid) + note)}">{esc(tag)}{extra}</sup>'
 
 
 def double_mark(e):
@@ -1995,7 +2029,7 @@ def html_row_observed(e):
     return (
         f'<tr class="obsrow"{filter_attrs(e)}><td class="ast" data-s="{esc(e["tid"])}" title="{esc(r.get("prediction") or "")}">'
         + (f'<a href="{JPL_SBDB}{urllib.parse.quote(sbdb_id(e["tid"]))}" target="_blank" rel="noopener">{esc(e["label"])}</a>'
-           if str(e["tid"]).isdigit() else esc(e["label"])) + binary_mark(e["tid"]) + group_mark(e) + '</td>'
+           if str(e["tid"]).isdigit() else esc(e["label"])) + binary_mark(e["tid"], e) + group_mark(e) + '</td>'
         f'<td data-s="{e["when"].timestamp():.3f}" title="{esc(e["utc"])} UTC (the archive\'s reference time)">'
         f'{esc(fmt_time(e["when"]))}</td>'
         f'<td class="num mag" data-s="{s(e["mag"])}" title="{star_tip}">'
@@ -2082,7 +2116,7 @@ def html_row(e):
             f'{esc(e["label"])} <span class="badge kind">{esc(e["kind"] or "body")}</span>' if e.get("body") else
             f'<a href="{JPL_SBDB}{urllib.parse.quote(sbdb_id(e["tid"]))}" target="_blank" rel="noopener" '
             f'title="{sbdb_title(e)}">{esc(e["label"])}</a>')
-        + binary_mark(e["tid"]) + group_mark(e)
+        + binary_mark(e["tid"], e) + group_mark(e)
         + (f' <span class="sizeest" title="Size estimated from H with an assumed albedo: diameter, duration and shadow '
            f'width are uncertain by a factor of about 1.7 (no measured diameter in SBDB)">size est.</span>'
            if size_estimated(e) else '')
@@ -2551,12 +2585,13 @@ def to_html(events, meta):
                  f'<option value="site">Site</option></select></label>' +
                  f'</div>' + table)
     n_kml = sum(1 for e in events if e["kml"])
+    n_moon = 'data-moonsrc="' in table                     # a '+moon?' with Gaia's model: its picture (MOONVIEW_JS)
     n_prev = sum(1 for e in events if e.get("preview") or (e.get("rec") or {}).get("d_preview")
                  or (e.get("rec") or {}).get("r_preview"))
     paths = meta.get("paths") or {}
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{esc(meta['title'])}</title><style>{CSS}{FILTER_CSS}{MAP_CSS if paths or n_prev else ''}</style>{LEAFLET_TAGS if paths else ''}</head>
+<title>{esc(meta['title'])}</title><style>{CSS}{FILTER_CSS}{MAP_CSS if paths or n_prev or n_moon else ''}</style>{LEAFLET_TAGS if paths else ''}</head>
 <body><main>
 <h1>{esc(meta['title'])}</h1>
 <p class="sub">{len(events)} events{esc(meta['span'])} · {esc(meta['observer'])} · {esc(meta.get('times', 'times in UT'))} · generated {esc(meta['generated'])} · {n_kml} map file{'s' if n_kml != 1 else ''}</p>
@@ -2574,7 +2609,7 @@ def to_html(events, meta):
 <li>Map shows the path on an interactive map (needs internet for the map tiles) and links the closest centre-line point in Google Maps. Google Maps itself cannot load a local KML file: use the KML link with Google Earth, or import it in My Maps (Create a new map, then Import).</li>
 </ul>
 </details>
-</main>{DIALOG if paths else ''}<script>{JS}</script>{map_script(paths, meta) if paths else ''}{PREVIEW_DIALOG if n_prev else ''}{TOAST_JS}{horizon_js(events, meta)}{FILTER_JS}{AZ_JS}{(FAVPAGE_CSS if fav else "") + PICK_JS if pick else FAVPAGE_JS if fav else FAV_JS}{OBS_JS if meta.get("layout") == "observed" and not pick else ""}{MOONMAP_JS if meta.get("layout") == "moon" else ""}{KSTARS_JS.replace("__SITE__", json.dumps(meta.get("site")))}</body></html>
+</main>{DIALOG if paths else ''}<script>{JS}</script>{map_script(paths, meta) if paths else ''}{PREVIEW_DIALOG if n_prev or n_moon else ''}{MOONVIEW_JS if n_moon else ''}{TOAST_JS}{horizon_js(events, meta)}{FILTER_JS}{AZ_JS}{(FAVPAGE_CSS if fav else "") + PICK_JS if pick else FAVPAGE_JS if fav else FAV_JS}{OBS_JS if meta.get("layout") == "observed" and not pick else ""}{MOONMAP_JS if meta.get("layout") == "moon" else ""}{KSTARS_JS.replace("__SITE__", json.dumps(meta.get("site")))}</body></html>
 """
 
 

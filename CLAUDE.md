@@ -1024,7 +1024,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   when pole_z < 0 (toward us), dot/cross near the line of sight), `picture(record)`. 225 of 719 DR4 entries have an EMPTY model row (wobble only: no sep, k, pole; dr4_text says so) -> no picture;
   an own fit (Kepler + density + photocenter f(k)) matched only half of Gaia's models: not used. A model without a
   pole (none in DR4) would get: fp = circle radius a (envelope), band +-(a + rs), top view sizes only, no numbers. Favorites panel `pg.f_moon` (data-URI img
-  after f_info; errors to fav_log). Johnston's known moons (no pole) not drawn. tests/test_moonview.py.
+  after f_info; errors to fav_log). "+moon?" bubble (user, same day): `binaries.dr4_kind` orbit|size|wobble +
+  DR4_KINDS (hover head), report `binary_mark(tid, e)` adds span.bink with the kind (DR4-only candidates) and, with a
+  model and e, data-moonsrc=/api/moonview.svg?tid&utc&site[&key] (gui.main: favorite by key, else db.find_event_run
+  utc_id then minute) -> MOONVIEW_JS (http only) opens #prevdlg; to_html n_moon includes PREVIEW_DIALOG + MAP_CSS. Johnston's known moons (no pole) not drawn. tests/test_moonview.py.
 - `pysyzygos/exohosts.py` (2026-12-11, user: "add a note about potential exoplanet hosting star"): data/
   gaia_dr4_exoplanet_hosts.npy (DT, RA-sorted, 9,450 of 9,595 gaia_exoplanet_candidates; KEEP_COMMENTS ''/REVIEW;
   `build` from QUERY via astroquery), `match(ra, dec, jyear, g)` (pm from EPOCH 2017.5, MATCH_ARCSEC 1.5 / 3.0 without
