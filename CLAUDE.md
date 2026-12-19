@@ -537,6 +537,19 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   ORBIT_SOLUTION per target at load -> record orbit_solution (end; NIMA keeps orbit_source, then 'over JPL#28') -> report
   `orbit_text` (asteroid hover), `sbdb_title` (the link's hover), favorites `orbit_info` (event_info Object "Orbit"; moved out of Prediction), globe footer, db.HITS orbit.
   Binary bodies ('617+P', own Horizons vectors) and planets: none.
+  Two orbits (1.11.1, same day, user: "NIMA always" is blind, show both): config `orbit_compare` (True) -> nima_orbit
+  fetches NIMA also when JPL drives (any mode) -> searchstate ORBIT_ALT {kind nima|jpl, label, path, det};
+  `targetorbits.other_orbit` (context manager: furnsh NIMA over JPL / unload the loaded NIMA file), `orbit_difference`
+  (OD: across/along in the fundamental plane, dt = -along/speed), `alt_line_wanted` (constants ORBIT_ALT_FRAC 0.10 of
+  2r, ORBIT_ALT_MIN_KM 1); `pathsigma.compare_orbits` in finish (perr_jpl kept before NIMA's override; each orbit's
+  across/along 1 sigma; flag 'disagree') -> record orbit_alt, orbit_alt_across_km, _dt_s, _sigma_km, _sigma_s, _flag,
+  _line (end); write_hit_maps: paths orbit_alt (center) + orbit_areas (both edges) -> KML "Other orbit <label>" and
+  polygons "Shadow path, orbit <label>" (report LINE_STYLES/AREA_STYLES slate #475569; kml_to_data fit 'areas' only
+  without a Centre line); report `orbit_alt_info` (ground via ground_scale), `orbit_alt_text`, `orbit_alt_mark` (time
+  cell, ORBIT_ALT_NOTE_S 1 s; red swarn when disagree), favorites "Other orbit", exports event_time, db.HITS orbit_alt*.
+  NOTE nima_compare_failed. Not for binary bodies/components, planets; `pysyzygos maps` redraws without it (ORBIT_ALT
+  empty). Checked 2026-12-18 on (1172) Aneas (cached NIMAv9): JPL-driven and NIMA-driven runs mirror each other
+  (-6.43/+6.43 s, 4.79 km), event times 7 s apart. tests/test_orbit_compare.py.
 - OWC's public look-up answers 401 since some time after 2026-11-03 (seen 2026-12-17): owc.LoginNeeded, one request then
   stop; never work around it; ask H. Pavlov. `owc.cached_id` -> Tangra report owcEventId.
 - `pysyzygos/owc.py` (on by default since 1.3.3, user's decision 2026-10-20: low request volume; config `owc_feeds`

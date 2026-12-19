@@ -406,6 +406,7 @@ LINE_STYLES = (("Body 1 center", "#2563eb", 3, None), ("Body 1 limit", "#2563eb"
                ("Center line at site height", "#65a30d", 2, "10 4"), ("Centre", "#15803d", 3, None), ("Shadow limit", "#dc2626", 2, None), ("1-sigma", "#7c3aed", 1.5, "2 4"),
                ("3-sigma", "#d97706", 2, "6 6"), ("Satellite zone", "#0891b2", 1.5, "1 5"),
                ("Proper motion", "#db2777", 1.5, "8 3 2 3"),       # the centre with another proper motion (pmcheck)
+               ("Other orbit", "#475569", 2.5, "10 5"),           # the other orbit's center line (JPL / NIMA)
                # lunar occultation maps (moonmap.py)
                ("Occultation limit, Moon below the horizon", "#15803d", 1.5, "2 5"), ("Occultation limit", "#15803d", 3, None),
                ("Path limit", "#dc2626", 2, None), ("Maximum at", "#6b7280", 1, "1 3"),        # solar eclipses
@@ -418,7 +419,8 @@ LINE_STYLES = (("Body 1 center", "#2563eb", 3, None), ("Body 1 limit", "#2563eb"
                ("Disappearance at", "#6b7280", 1, "1 3"),
                ("Graze limit (smooth limb", "#15803d", 2.5, None), ("Graze limit at", "#16a34a", 2, "8 4"),
                ("Graze: outermost event", "#7c3aed", 2, "3 4"))
-AREA_STYLES = (("Eclipse visible", "#f59e0b", 0.15), ("Path of ", "#1e293b", 0.5),
+AREA_STYLES = (("Shadow path, orbit", "#475569", 0.14),   # both orbits' paths: darker where they overlap
+               ("Eclipse visible", "#f59e0b", 0.15), ("Path of ", "#1e293b", 0.5),
                ("Visible: disappearance and reappearance", "#6366f1", 0.35),   # filled areas (KML polygons)
                ("Visible: disappearance only", "#f472b6", 0.30), ("Visible: reappearance only", "#38bdf8", 0.30),
                ("Transit seen in full", "#f59e0b", 0.45), ("Transit seen in part", "#38bdf8", 0.25),
@@ -482,7 +484,9 @@ def kml_to_data(path):
             p["lon"] = round(p["lon"] + 360 * k, 5)
     out = dict(lines=lines, pins=pins)
     if polys:                                                     # a visibility map: opens zoomed to its areas
-        out.update(polys=polys, fit="areas")
+        out.update(polys=polys)
+        if not centre:                                            # (an asteroid's path: at the observer as before)
+            out.update(fit="areas")
     return out
 
 
@@ -603,7 +607,7 @@ def build_event(r, lat, lon, kml_dir, out_dir):
                 size_src=(r.get("size_source") or "").strip(), utc=r["best_utc"].strip(),
                 drop_blend=num(r.get("mag_drop_blended")), dhint=(r.get("double_hint") or "").strip(),
                 sflag=(r.get("star_flag") or "").strip(), star_sigma=num(r.get("star_sigma_km")),
-                pm_alts=(r.get("star_pm_alts") or "").strip(), pm_check=(r.get("star_pm_check") or "").strip(),
+                pm_alts=(r.get("star_pm_alts") or "").strip(), pm_check=(r.get("star_pm_check") or "").strip(), orbit_alt=orbit_alt_info(r),
                 twin=(r.get("star_twin") or "").strip(),
                 exo=(r.get("exo_host") or "").strip(), exo_text=(r.get("exo_text") or "").strip(),
                 wds=(r.get("wds") or "").strip(), wds_sep=num(r.get("wds_sep_arcsec")),
@@ -1159,6 +1163,8 @@ function lgdName(n,main){            /* legend label of a KML line name; main = 
   if(n.indexOf('3-sigma')===0)return '3\u03c3 limits';
   if(n.indexOf('Satellite zone')===0)return 'satellite zone';
   if(n.indexOf('Proper motion')===0)return 'proper motion '+n.slice(14);
+  if(n.indexOf('Other orbit ')===0)return 'center line, orbit '+n.slice(12);
+  if(n.indexOf('Shadow path, orbit ')===0)return 'shadow path, orbit '+n.slice(19);
   if(n.indexOf('Disappearance at ')===0)return 'disappearance times (UT)';
   if(n.indexOf('Maximum at ')===0)return 'maximum, every 30 min (UT)';
   if(n.indexOf('Covered ')===0)return 'part of the Sun covered: 20, 40, 60, 80%';
@@ -1455,6 +1461,53 @@ def twilight_mark(e):
     tip = (f"Twilight: the Sun is {e['sun']:.1f} deg high at the site at the event ({kind}). Only bright enough stars "
            f"can be seen against the sky; check your camera's limit in twilight.")
     return f' <span class="twi" title="{esc(tip)}">{t}</span>'
+
+
+def orbit_alt_info(r):
+    """The other orbit's comparison of a record (search: pathsigma.compare_orbits), or None (none, older records).
+
+    r: dict, the event record (orbit_alt, orbit_alt_across_km, orbit_alt_dt_s, orbit_alt_sigma_km, orbit_alt_sigma_s,
+        orbit_alt_flag, ground_scale)
+    Returns: dict(label, across_km (on the ground with DISTANCE 'ground'), dt_s, sigma_km, sigma_s, off bool, where
+        'on the ground' | 'in the fundamental plane') or None
+    """
+    label = str(r.get("orbit_alt") or "").replace("nan", "").strip()
+    dt, acr = num(r.get("orbit_alt_dt_s")), num(r.get("orbit_alt_across_km"))
+    if not label or dt is None or acr is None:
+        return None
+    g = num(r.get("ground_scale")) if DISTANCE == "ground" else None
+    k = g if g and math.isfinite(g) else 1.0
+    sk = num(r.get("orbit_alt_sigma_km"))
+    return dict(label=label, across_km=abs(acr) * k, dt_s=dt, sigma_km=None if sk is None or not math.isfinite(sk) else sk * k,
+                sigma_s=num(r.get("orbit_alt_sigma_s")), off=str(r.get("orbit_alt_flag") or "") == "disagree",
+                where="on the ground" if k != 1.0 else "in the fundamental plane")
+
+
+def orbit_alt_text(a):
+    """'The other orbit (NIMAv7) puts the event 9.6 s later and its path 4.1 km apart on the ground (together 1 sigma:
+    3.2 s, 40 km): the orbits agree.' '' without a comparison."""
+    if not a:
+        return ""
+    when = f"{abs(a['dt_s']):.1f} s {'later' if a['dt_s'] > 0 else 'earlier'}" if abs(a["dt_s"]) >= 0.05 else "at the same time"
+    sig = ""
+    if a.get("sigma_km") is not None and a.get("sigma_s") is not None and math.isfinite(a["sigma_s"]):
+        sig = f" (both orbits' 1 sigma together: {a['sigma_s']:.1f} s, {a['sigma_km']:.1f} km)"
+    return (f"The other orbit ({a['label']}) puts the event {when} and its path {a['across_km']:.1f} km apart "
+            f"{a['where']}{sig}: " + ("the orbits disagree." if a["off"] else "the orbits agree within their uncertainties."))
+
+
+def orbit_alt_mark(e):
+    """In the event time cell: a note when the other orbit's event lies ORBIT_ALT_NOTE_S or more apart in time, red
+    when the orbits disagree; the hover says how to widen the recording window. '' otherwise."""
+    from pysyzygos.constants import ORBIT_ALT_NOTE_S
+    a = e.get("orbit_alt")
+    if not a or (abs(a["dt_s"]) < ORBIT_ALT_NOTE_S and not a["off"]):
+        return ""
+    side = "end it" if a["dt_s"] > 0 else "start it"
+    tip = (orbit_alt_text(a) + f" Recording window: {side} {abs(a['dt_s']):.0f} s "
+           + ("later" if a["dt_s"] > 0 else "earlier") + " than for this prediction alone to cover both orbits.")
+    sign, cls = ("+" if a["dt_s"] > 0 else "\u2212"), ("swarn" if a["off"] else "swarn2")
+    return f' <span class="{cls}" title="{esc(tip)}">orbits {sign}{abs(a["dt_s"]):.0f} s</span>'
 
 
 def pm_check_mark(e):
@@ -1969,7 +2022,8 @@ def orbit_text(e):
     """' · orbit JPL#28' (the solution the prediction used), ' · orbit NIMAv7 (Lucky Star), over JPL#28', '' unknown
     (older records)."""
     o, s = e.get("orbit") or "", e.get("solution") or ""
-    return f" · orbit {o}" + (f", over {s}" if s else "") if o else (f" · orbit {s}" if s else "")
+    t = f" · orbit {o}" + (f", over {s}" if s else "") if o else (f" · orbit {s}" if s else "")
+    return t + (f" · {orbit_alt_text(e['orbit_alt'])}" if e.get("orbit_alt") else "")
 
 
 def sbdb_title(e):
@@ -2028,7 +2082,7 @@ def html_row(e):
         f'<td data-s="{e["when"].timestamp():.3f}" title="{esc(e["utc"])} UTC (closest approach to the observer){esc(start_end_text(e))}"'
         + (f' class="evtime" data-utc="{(e["when"] + timedelta(milliseconds=500)).strftime("%Y-%m-%dT%H:%M:%SZ")}" '
            f'data-tz="{esc((e.get("site") or {}).get("tz") or "")}"' if f else "")
-        + f'>{esc(fmt_time(e["when"]))}' + (weather_line(e) if f else '') + '</td>'
+        + f'>{esc(fmt_time(e["when"]))}' + orbit_alt_mark(e) + (weather_line(e) if f else '') + '</td>'
         f'<td class="num mag" data-s="{s(e["mag"])}" title="{mag_tip}">'
         + (f'<a href="{esc(VIZIER_GAIA)}{urllib.parse.quote(str(e["star"]))}" target="_blank" rel="noopener" '
            f'title="{esc(e.get("star_name") or "Gaia DR3 " + str(e["star"]))}'

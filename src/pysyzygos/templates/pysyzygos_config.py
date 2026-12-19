@@ -171,6 +171,8 @@ cache_path = "/dev/shm" if _os.path.isdir("/dev/shm") else _tempfile.gettempdir(
 sbdb_max_age_days = 30  ## asteroid size data (SBDB) is cached in cache_path and refetched after this many days
 orbit_nima = "off"  ## NIMA ephemerides (Lucky Star, TNOs/Centaurs/some Trojans) instead of JPL's: "off", "auto" (the orbit
 ##   with the newer last observation; a tie: NIMA), "always" (when NIMA has the object); GUI System tab sets it per run
+orbit_compare = True  ## where NIMA has the object, the other orbit (NIMA's or JPL's) is compared with the one used: the
+##   time and path difference in each event's hover, a note at the time, its center line and both paths on the map
 orbit_max_age_days = 7  ## asteroid orbit files (Horizons SPK) in cache_path are downloaded again after this many days
 ##   (a file of another window is reused when it covers the search window; older files only when Horizons is down)
                         ## (JPL's orbit solutions change after new observations: near-Earth asteroids often daily)

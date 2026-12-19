@@ -59,11 +59,23 @@ A line above the targets says which saved pick the search will use, or that none
   pick of this site} off: the list stays and is kept when you change the site.
 \end{note}
 
+\section{Two orbits: JPL's and NIMA's}
+\label{sec:orbitcompare}
+For an object NIMA has, PySyzygos computes each event with both orbits: the one chosen in \tab{System} drives the
+prediction, the other is compared with it. The asteroid's hover says how much later or earlier the other orbit puts
+the event and how far its path lies, with both orbits' uncertainties together. When the two are more than 1\,s apart,
+the event time carries a note such as \gui{orbits +10 s}: widen your recording window by that much on that side. It
+turns red when the orbits disagree (more apart than their combined 1\,$\sigma$). On the map, when the paths lie more than
+a tenth of the shadow width apart, the other orbit's center line is drawn (gray, dashed) and both shadow paths are
+shaded: darker where they overlap, where both orbits put the shadow. Each orbit's uncertainty is its own estimate,
+made differently by JPL and NIMA, so neither is simply the better one. Off: \cmd{orbit\_compare = False}.
+
 \section{Settings in \tab{System} that change the search}
 \begin{itemize}
   \item \gui{Orbits of TNOs and Centaurs}: JPL Horizons (default), NIMA when it has newer data, or NIMA whenever it
     has the object. NIMA is the Lucky Star project's ephemeris, fitted with stellar-occultation positions, and for
     many TNOs it is several times more precise than JPL's. The orbit used is named in each event's asteroid hover.
+    The other orbit is computed too, for comparison (Section~\ref{sec:orbitcompare}).
   \item \gui{Look up the result stars in the WDS and VSX after each search}: known doubles and variables, online
     (VizieR) or from local copies.
   \item \gui{Shadow distance in Results and Favorites}: on the ground (default) or in the fundamental plane

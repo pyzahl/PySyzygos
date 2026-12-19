@@ -217,6 +217,52 @@ def across_sigma_km(target_id, et, perr, star_mas, d_km):
     return None if x is None else x * d_km * math.pi / MAS_PER_PI
 
 
+def compare_orbits(target_id, et, utc, star_dir, perr_jpl, r_km):
+    """The other orbit (JPL's or NIMA's, targetorbits.other_orbit) against the prediction's at the event: how far its
+    shadow lies across the track and in time, both orbits' own 1-sigma there, and whether they disagree (more apart
+    than their combined 1 sigma, across or in time). Record fields; {} when the target has no other orbit.
+
+    target_id: str, the target's SPICE name
+    et: float, ET (TDB seconds past J2000), the event
+    utc: str, ISO UTC of the event
+    star_dir: (3,) float, J2000 unit vector toward the star
+    perr_jpl: dict or None, JPL Horizons' path_error (smaa/smia/pa mas, sigma3_km)
+    r_km: float, km, the shadow radius
+    Returns: dict (orbit_alt, orbit_alt_across_km, orbit_alt_dt_s, orbit_alt_sigma_km, orbit_alt_sigma_s,
+        orbit_alt_flag, orbit_alt_line) or {}
+    """
+    from pysyzygos import nima
+    from pysyzygos.searchstate import ORBIT_ALT
+    from pysyzygos.targetorbits import other_orbit, orbit_difference, alt_line_wanted
+    a = ORBIT_ALT.get(str(target_id))
+    if not a:
+        return {}
+    state = lambda: np.asarray(spice.spkezr(str(target_id), et, 'J2000', 'CN', S.CENTER)[0], float)
+    p0 = state()
+    with other_orbit(target_id) as label:
+        p1 = state()
+    diff = orbit_difference(p1[:3] - p0[:3], p0[3:], star_dir)
+    if diff is None:
+        return {}
+    d_km = float(np.linalg.norm(p0[:3]))
+    nu = NIMA_USED.get(str(target_id))
+    pe_n = nima.path_error((nu or {}).get("det") or a.get("det") or {}, utc, d_km)
+    acr, alo = [], []                                         # each orbit's 1 sigma across and along the track
+    for pe in (pe_n, perr_jpl):
+        if not pe or not pe.get("sigma3_km"):
+            continue
+        rss = float(pe["sigma3_km"]) / 3.0
+        x = across_sigma_km(target_id, et, pe, 0.0, d_km) or rss
+        acr.append(x)
+        alo.append(math.sqrt(max(rss * rss - x * x, 0.0)))
+    s_km = math.hypot(*acr) if len(acr) == 2 else float("nan")
+    s_s = math.hypot(*alo) / diff["speed_kms"] if len(alo) == 2 else float("nan")
+    off = (math.isfinite(s_km) and abs(diff["across_km"]) > s_km) or (math.isfinite(s_s) and abs(diff["dt_s"]) > s_s)
+    return dict(orbit_alt=label, orbit_alt_across_km=round(diff["across_km"], 3), orbit_alt_dt_s=round(diff["dt_s"], 3),
+                orbit_alt_sigma_km=round(s_km, 3), orbit_alt_sigma_s=round(s_s, 3),
+                orbit_alt_flag="disagree" if off else "", orbit_alt_line=bool(alt_line_wanted(diff["across_km"], r_km)))
+
+
 def target_sigma1_km(target_id, et):
     """The target's 1-sigma path uncertainty (km at the target) at et, for the reach: NIMA's table on a NIMA orbit,
     the rough per-body value for planets and moons, else JPL Horizons (one query), else the default.

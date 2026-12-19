@@ -12,6 +12,16 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   under Object (older events: "not recorded" and JPL's newest when the favorite was added), the globe page too, and the SQL filter has it as `orbit`. JPL's page behind the asteroid's link shows only the newest
   solution, so this tells which one a prediction used (e.g. the orbit a campaign agreed on). Events of earlier searches
   have no such field.
+- Two orbits side by side: for objects NIMA has (TNOs, Centaurs, some Trojans), every event is computed with both JPL's
+  and NIMA's orbit. The one chosen in the System tab drives the prediction; the other is compared with it (setting
+  `orbit_compare`, default on). The asteroid's hover and the favorites' summary ("Other orbit") say how much later or
+  earlier the other orbit puts the event and how far its path lies, with both orbits' uncertainties together. When the
+  two events are 1 s or more apart, the event time carries a note such as "orbits +10 s", whose hover says how to widen
+  the recording window; it turns red when the orbits disagree (more apart than their combined 1 sigma). On the map,
+  when the paths lie more than a tenth of the shadow width apart, the other orbit's center line is drawn (gray, dashed)
+  and both orbits' shadow paths are shaded, darker where they overlap. SQL columns `orbit_alt`, `orbit_alt_dt`,
+  `orbit_alt_km`, `orbits_disagree`. If the NIMA site cannot be reached, the run's Warnings line says the comparison
+  was left out.
 
 ## [1.11.0] "Beyond Horizons" - 2026-12-17
 

@@ -1011,6 +1011,12 @@ def _hms(deg, hours=False, nd=3):
     return f"{'-' if deg < 0 else '+'}{a:02d}° {b:02d}′ {c:0{3 + nd - 1}.{nd - 1}f}″"
 
 
+def _orbit_alt_text(r):
+    """report.orbit_alt_text of the record ('' without a comparison)."""
+    from pysyzygos import report
+    return report.orbit_alt_text(report.orbit_alt_info(r))
+
+
 def orbit_info(r, ph):
     """The summary's orbit line: the solution this prediction was computed with (record orbit_solution, NIMA's
     orbit_source); for events searched before 1.11.1 JPL's newest solution when the favorite was added.
@@ -1103,6 +1109,7 @@ def event_info(entry):
     obj = [("Name", (r.get("target_name") or r.get("target_id") or "").strip()),
            ("Class", r.get("kind") or "asteroid"),
            ("Orbit", orbit_info(r, ph) if not body else "planetary ephemeris (Horizons)"),
+           *([("Other orbit", _orbit_alt_text(r))] if _orbit_alt_text(r) else []),
            ("Diameter", f"{2 * rad:.2f} km{rng}, {str(r.get('size_source', '')).split(' (ref')[0]}"
             + (" (* estimate, uncertain by a factor ~1.7)" if str(r.get("size_source", "")).lower().startswith("h only")
                else "") if rad else "—"),

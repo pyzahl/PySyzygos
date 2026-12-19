@@ -17,7 +17,8 @@ import spiceypy as spice
 from pysyzygos.version import __version__
 from pysyzygos import binaries, bodies, brightstars, components, corridor
 from pysyzygos.paths import shadow_path, write_shadow_kml
-from pysyzygos.searchstate import BODIES, _site
+from pysyzygos.searchstate import BODIES, ORBIT_ALT, _site
+from pysyzygos.targetorbits import other_orbit
 from pysyzygos.targetinfo import get_asteroid_name
 
 from pysyzygos import searchstate as S
@@ -63,6 +64,16 @@ def write_hit_maps(record, target_id, stem, star_dir, sigma3, size, corr, pm_alt
                 paths["pm_alts"].append((e["label"], alt["center"]))
             except Exception as ex:
                 print(f" --- no path for proper motion {e['label']}: {ex}")
+        if record.get("orbit_alt_line") and str(target_id) in ORBIT_ALT:   # the other orbit's center line (NIMA / JPL)
+            try:
+                with other_orbit(str(target_id)) as label:
+                    alt = shadow_path(target_id, star_dir, record["best_et"], record["r_km"], sigma3, surface=S.SURFACE)
+                paths["orbit_alt"] = (label, alt["center"])
+                paths["orbit_areas"] = [(record.get("orbit_source") or record.get("orbit_solution") or "JPL",
+                                         paths["edge_plus"], paths["edge_minus"]),
+                                        (label, alt["edge_plus"], alt["edge_minus"])]   # both shadow paths, shaded
+            except Exception as ex:
+                print(f" --- no path for the other orbit: {ex}")
     if "kml" in kinds:
         star = str(record.get("star") or "").strip()                  # (none: a star Gaia lacks, its Hipparcos number)
         write_shadow_kml(paths, f"{cfg.map_dir}/{stem}.kml", f"{record['target_name']} / "
@@ -282,7 +293,10 @@ def save_path_debug(fname, paths, record, target_id, star_dir, sigma3):
     sigma3: float, km
     Returns: None
     """
-    plain = {k: v for k, v in paths.items() if k not in ("pm_alts", "bodies", "center_height_name")}
+    plain = {k: v for k, v in paths.items() if k not in ("pm_alts", "bodies", "center_height_name", "orbit_alt",
+                                                          "orbit_areas")}
+    if paths.get("orbit_alt"):                                        # the other orbit's center line
+        plain["orbit_alt"] = paths["orbit_alt"][1]
     plain.update({f"pm_{i}": pts for i, (_, pts) in enumerate(paths.get("pm_alts") or [], 1)})   # other proper motions
     plain.update({f"body_{i}": pts for i, (_, pts) in enumerate(paths.get("bodies") or [], 1)})  # a binary's other bodies
     lines = {name: np.array([(et, lon, lat, np.nan if dur is None else dur) for et, lon, lat, dur in pts], float)

@@ -29,13 +29,16 @@ NOTE_TEXT = {"size_stale": "with size data from an older cache (JPL SBDB did not
              "size_offline": "with size data from the offline copy (JPL SBDB did not answer)",
              "skip_size": "skipped without size data",
              "skip_body": "skipped without an ephemeris",
-             "nima_failed": "on JPL's orbit: the NIMA ephemeris could not be loaded"}
+             "nima_failed": "on JPL's orbit: the NIMA ephemeris could not be loaded",
+             "nima_compare_failed": "without the comparison with NIMA's orbit (the NIMA ephemeris could not be loaded)"}
 # Answer texts of a broken Horizons server (not of one object): seen 2026-10-26 for every request, while the
 # connection worked: "wldini(): missing required file LTKERNL ERROR in VLRDC: Var not declared: IP_ADDR"
 HORIZONS_FAULTS = ("missing required file", "Var not declared", "wldini()", "ERROR in ")
 SKIPPED = []                                             # targets without an orbit (run summary)
 _loaded = {}    # asteroid number -> NAIF id
 NIMA_USED = {}           # target -> dict(version, reason, det): the targets on a NIMA ephemeris (Lucky Star) this run
+ORBIT_ALT = {}           # target -> the other orbit for the comparison (targetorbits.other_orbit): dict(kind 'nima' | 'jpl',
+                         # label, path (NIMA's file to load, or loaded NIMA file to unload), det (NIMA details))
 ORBIT_SOLUTION = {}      # target -> 'JPL#28': the orbit solution of the JPL file loaded (targetorbits.spk_solution)
 NIMA_STATE = {}          # "index": the NIMA list (once per run), "mode"
 REACH = {}               # target -> dict(n, used, ast_sigma1_km, dist_km): the reach from the n-sigma limit (reach.py)

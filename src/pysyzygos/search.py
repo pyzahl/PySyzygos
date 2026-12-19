@@ -50,7 +50,7 @@ from pysyzygos.searchstate import (WARNINGS, OLD_ORBITS, NOTED, NOTE_TEXT, SKIPP
 from pysyzygos.targetorbits import load_orbit, horizons_up, prefetch_orbits, search_bodies, get_asteroid_ra_dec
 from pysyzygos.targetinfo import get_asteroid_name, get_asteroid_size, asteroid_class, prefetch_sizes, apparent_mag_HG
 from pysyzygos.pathsigma import (cached_path_error, save_hit_sigmas, prefetch_sigmas, save_sigmas, reach_n,
-                                 across_sigma_km, reach_widening, reach_for, _sigma_warning, with_nss_sigma, nss_text)
+                                 across_sigma_km, reach_widening, reach_for, _sigma_warning, with_nss_sigma, nss_text, compare_orbits)
 from pysyzygos.searchstars import fetch_and_propagate_stars, online_double_check, star_info_check
 from pysyzygos.searchmaps import write_hit_maps, site_lle
 
@@ -1016,6 +1016,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
         the Horizons queries in parallel, then this in the main thread, SPICE), planets and moons at once."""
         # chance that the shadow covers the site, from the path uncertainty (Horizons 3-sigma RSS, else the default)
         nu = NIMA_USED.get(components.system(target_id))
+        perr_jpl = perr                                      # (JPL Horizons' answer, for the orbit comparison)
         if nu and not bodies.is_body(target_id):             # on NIMA's orbit: its own uncertainty, not JPL's
             from pysyzygos import nima
             d_km = float(np.linalg.norm(spice.spkpos(str(target_id), res['best_et'], 'J2000', 'CN', CENTER)[0]))
@@ -1104,6 +1105,12 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
             record.update(orbit_solution=S.ORBIT_SOLUTION.get(str(target_id), ""))     # page shows only the newest)
         if nu and not bodies.is_body(target_id):             # the orbit's source (new fields at the end)
             record.update(orbit_source=nu["version"] + " (Lucky Star)", orbit_choice=nu["reason"])
+        if not bodies.is_body(target_id):                   # the other orbit (JPL's or NIMA's) beside it (end)
+            try:
+                record.update(compare_orbits(str(target_id), res['best_et'], res['best_utc'], star_dir, perr_jpl,
+                                             size['r_km']))
+            except Exception as ex:                          # a comparison: never stops the search
+                print(f" --- orbits not compared: {str(ex)[:100]}")
         RUN_RECORDS.append(record)
         # supplement stars (gaia_local: RUWE >= 1.4 or 2-parameter): flagged; new fields at the end of the record
         kind_, ruwe_ = int(getattr(row, "star_kind", 0) or 0), getattr(row, "ruwe", float("nan"))

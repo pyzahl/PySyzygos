@@ -5,6 +5,8 @@ Import-safe: the run state (config, the observer, warnings) is in searchstate.py
 """
 from pathlib import Path
 import base64
+import contextlib
+import math
 import os
 import sys
 import threading
@@ -14,7 +16,7 @@ import requests
 import spiceypy as spice
 
 from pysyzygos import binaries, bodies, components, urls as U
-from pysyzygos.searchstate import (BODIES, HORIZONS, HORIZONS_FAULTS, NIMA_STATE, NIMA_USED, OLD_ORBITS, ORBIT_SOLUTION, SKIPPED,
+from pysyzygos.searchstate import (BODIES, HORIZONS, HORIZONS_FAULTS, NIMA_STATE, NIMA_USED, OLD_ORBITS, ORBIT_ALT, ORBIT_SOLUTION, SKIPPED,
                                    WARNINGS, _loaded, run_note)
 from pysyzygos.targetinfo import sbdb_phys
 
@@ -294,9 +296,11 @@ def nima_orbit(target_id, naif):
     Returns: bool
     """
     mode = nima_mode()
-    if mode == "off" or bodies.is_body(target_id):
+    compare = bool(getattr(S.config, "orbit_compare", True))    # the other orbit beside it (other_orbit)
+    if (mode == "off" and not compare) or bodies.is_body(target_id) or components.is_component(target_id):
         return False
     from pysyzygos import nima
+    use = False
     try:
         if "index" not in NIMA_STATE:
             NIMA_STATE["index"] = nima.index(S.config.cache_path)
@@ -304,22 +308,96 @@ def nima_orbit(target_id, naif):
         if not entry:
             return False
         use, why = nima.choose(mode, entry["last_obs"], nima.jpl_last_obs(sbdb_phys(target_id)))
-        if not use:
+        if not use and mode != "off":
             print(f"orbit of {target_id}: JPL Horizons ({why})", flush=True)
+        if not use and not compare:
             return False
         det = nima.details(entry, S.config.cache_path)
         path = nima.kernel(str(target_id), entry, det, S.config.cache_path)
         if int(spice.spkobj(path)[0]) != int(naif):
             raise ValueError(f"its body id {int(spice.spkobj(path)[0])} is not JPL's {naif}")
+        version = det.get("version") or f"NIMAv{entry['version']}"
+        if not use:                                             # JPL drives it; NIMA's orbit only for the comparison
+            ORBIT_ALT[str(target_id)] = dict(kind="nima", label=version, path=path, det=det)
+            return False
         spice.furnsh(path)
-        NIMA_USED[str(target_id)] = dict(version=det.get("version") or f"NIMAv{entry['version']}", reason=why, det=det)
-        print(f"orbit of {target_id}: {NIMA_USED[str(target_id)]['version']} (Lucky Star) instead of JPL: {why}",
-              flush=True)
+        NIMA_USED[str(target_id)] = dict(version=version, reason=why, det=det)
+        ORBIT_ALT[str(target_id)] = dict(kind="jpl", label=ORBIT_SOLUTION.get(str(target_id)) or "JPL", path=path, det=None)
+        print(f"orbit of {target_id}: {version} (Lucky Star) instead of JPL: {why}", flush=True)
         return True
     except Exception as e:
-        print(f"orbit of {target_id}: NIMA not used ({type(e).__name__}: {str(e)[:100]}); JPL Horizons", flush=True)
-        run_note("nima_failed", target_id)
+        if use:
+            print(f"orbit of {target_id}: NIMA not used ({type(e).__name__}: {str(e)[:100]}); JPL Horizons", flush=True)
+            run_note("nima_failed", target_id)
+        else:
+            print(f"orbit of {target_id}: no NIMA orbit to compare with ({type(e).__name__}: {str(e)[:100]})", flush=True)
+            run_note("nima_compare_failed", target_id)
         return False
+
+
+@contextlib.contextmanager
+def other_orbit(target_id):
+    """The other orbit of the comparison (ORBIT_ALT) active inside the with block, the prediction's again after it:
+    NIMA's file loaded over JPL's, or the loaded NIMA file unloaded (JPL's then answers). SPICE: the last loaded file
+    wins for the same body.
+
+    target_id: str, the target
+    Returns: context manager yielding the other orbit's label ('NIMAv7', 'JPL#28'); raises KeyError without one
+    """
+    a = ORBIT_ALT[str(target_id)]
+    if a["kind"] == "nima":
+        spice.furnsh(a["path"])
+        try:
+            yield a["label"]
+        finally:
+            spice.unload(a["path"])
+    else:
+        spice.unload(a["path"])
+        try:
+            yield a["label"]
+        finally:
+            spice.furnsh(a["path"])
+
+
+# Math: the other orbit's shadow in the fundamental plane (plane z toward the star; the shadow moves with the
+# target's projected motion, so a shift along it changes only the time)
+def orbit_difference(d_km, v_kms, star_dir):
+    """How far the other orbit's shadow lies from the prediction's: across the track (km in the fundamental plane) and
+    in time.
+
+    d_km: (3,) float, km, J2000, the target's position on the other orbit minus on the prediction's, at the event
+    v_kms: (3,) float, km/s, J2000, the target's velocity relative to the observer's center
+    star_dir: (3,) float, J2000 unit vector toward the star
+    Returns: dict(across_km float signed (+ = to the left of the motion, seen toward the star), along_km float,
+        dt_s float (the other orbit's event time minus the prediction's), speed_kms float); None without motion
+    """
+    import numpy as np
+    z = np.asarray(star_dir, float) / np.linalg.norm(star_dir)
+    d = np.asarray(d_km, float) - np.dot(d_km, z) * z
+    v = np.asarray(v_kms, float) - np.dot(v_kms, z) * z
+    sp = float(np.linalg.norm(v))
+    if sp <= 0:
+        return None
+    u = v / sp
+    n = np.cross(z, u)
+    along = float(np.dot(d, u))
+    return dict(across_km=float(np.dot(d, n)), along_km=along, dt_s=-along / sp, speed_kms=sp)
+
+
+def alt_line_wanted(across_km, r_km, frac=None, min_km=None):
+    """Draw the other orbit's center line? Only when it lies apart from the prediction's by more than frac of the
+    shadow width (at least min_km) across the track: closer, the two lines would look the same.
+
+    across_km: float, km, the separation across the track (fundamental plane)
+    r_km: float, km, the shadow radius
+    frac: float or None, share of the shadow width (2 r; None: constants.ORBIT_ALT_FRAC)
+    min_km: float or None, km, the least separation drawn (None: constants.ORBIT_ALT_MIN_KM)
+    Returns: bool
+    """
+    from pysyzygos.constants import ORBIT_ALT_FRAC, ORBIT_ALT_MIN_KM
+    frac = ORBIT_ALT_FRAC if frac is None else frac
+    min_km = ORBIT_ALT_MIN_KM if min_km is None else min_km
+    return abs(float(across_km)) > max(frac * 2.0 * float(r_km or 0.0), min_km)
 
 
 def search_bodies(t, et0, et1, system_size):

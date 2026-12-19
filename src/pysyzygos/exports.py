@@ -85,7 +85,7 @@ def event_shown(e):
     out = dict(
         asteroid=(f"{e['label']} ({e['kind'] or 'body'})" if e.get("body") else e["label"])
         + (f" {tag}" if tag else "") + (" *" if R.size_estimated(e) else ""),
-        event_time=R.fmt_time(e["when"]), event_utc=e["utc"], gaia_id=e["star"],
+        event_time=R.fmt_time(e["when"]) + (f" (other orbit {e['orbit_alt']['dt_s']:+.0f} s)" if R.orbit_alt_mark(e) else ""), event_utc=e["utc"], gaia_id=e["star"],
         star_name=e.get("star_name") or "", star_other_names=e.get("star_tip") or "", kind=e["kind"],
         star_mag=R.fmt(e["mag"]) + (f" \u26a0 star \u00b1{R.star_uncertain(e):.0f} km" if R.star_uncertain(e)
                                     else f" \u2691 {e['sflag']}" if e.get("sflag") else "")

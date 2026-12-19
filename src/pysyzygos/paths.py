@@ -383,7 +383,8 @@ def write_shadow_kml(paths, filename, title, observer=None, tick_every=10):
     Time ticks (UTC, centre-line duration) every tick_every points along the centre line.
 
     paths: dict of shadow_path (+ optional 'center_height_name', 'bodies' [(label, points)],
-        'pm_alts' [(label, points)])
+        'pm_alts' [(label, points)], 'orbit_alt' (label, points): the other orbit's center line, 'orbit_areas'
+        [(label, edge_plus points, edge_minus points)]: each orbit's shadow path as a shaded area)
     filename: str, the KML file written
     title: str, the document's name
     observer: (lon_deg, lat_deg) floats or None
@@ -419,6 +420,16 @@ def write_shadow_kml(paths, filename, title, observer=None, tick_every=10):
         parts.append(line(label, pts, "ffeb6325" if label.startswith("Body 1") else "ff27180f", 3 if " center " in label else 1))
     for label, pts in paths.get('pm_alts') or []:                          # 2-parameter star: other proper motions
         parts.append(line(f"Proper motion {label}", pts, "ffcc66ff", 1))
+    for label, ep, em in paths.get('orbit_areas') or []:                   # each orbit's shadow path, shaded
+        ring = list(ep) + list(reversed(em))
+        if len(ring) >= 4:
+            coords = " ".join(f"{p[1]:.6f},{p[2]:.6f},0" for p in ring + ring[:1])
+            parts.append(f"<Placemark><name>{escape('Shadow path, orbit ' + label)}</name><Style><LineStyle><width>0"
+                         f"</width></LineStyle><PolyStyle><color>40695547</color></PolyStyle></Style><Polygon>"
+                         f"<outerBoundaryIs><LinearRing><coordinates>{coords}</coordinates></LinearRing>"
+                         f"</outerBoundaryIs></Polygon></Placemark>")
+    if paths.get('orbit_alt'):                                             # the other orbit's center line (NIMA / JPL)
+        parts.append(line(f"Other orbit {paths['orbit_alt'][0]}", paths['orbit_alt'][1], "ff695547", 2))
     for i, (et, lon, lat, dur) in enumerate(paths['center']):
         if i % tick_every == 0:
             parts.append(pin(spice.et2utc(et, 'ISOC', 0)[11:16] + " UTC", lon, lat,

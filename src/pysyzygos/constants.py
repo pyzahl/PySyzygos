@@ -119,6 +119,9 @@ FAR_SIGMA_KM = 150000.0      # the pick's and pre-screens' allowance per sigma f
 NEAR_SIGMA_KM = 5000.0       # NEOs, Mars-crossers, Trojans without a sigma-table entry: allowance per sigma (the sample's
                              # largest 1 sigma: NEO 330, Mars-crosser 1,100, Trojan 430 km); with one: 1.5 x its sigma
 SIGMA_TABLE_FACTOR = 1.5     # a sigma-table value (sigmatable.py, refreshed monthly) times this: it grows between queries
+ORBIT_ALT_NOTE_S = 1.0       # the event time carries a note when the other orbit's event is this many s apart
+ORBIT_ALT_FRAC = 0.10        # the other orbit's center line is drawn when it lies this share of the shadow width
+ORBIT_ALT_MIN_KM = 1.0       #   apart across the track, at least this many km (closer: the lines look the same)
 PICK_SIGMA_MAS = 200.0       # the pick has no orbit uncertainties: it allows this (asteroid and star together, 1 sigma)
                              # as an angle at the asteroid's distance (2002 XV93: 85 mas); the search applies the real one
 # Typical 1-sigma path uncertainty across the track of numbered main-belt asteroids (mas), by number: medians of

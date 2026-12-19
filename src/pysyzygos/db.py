@@ -124,6 +124,10 @@ HITS = [
      "e.g. class IN ('TJN', 'TNO')"),
     ("orbit", "orbit_source|orbit_solution", "text", "", "the orbit of the prediction: 'JPL#28' (JPL's solution), "
      "NIMA's version when NIMA was used"),
+    ("orbit_alt", "orbit_alt", "text", "", "the other orbit compared (NIMA's or JPL's), '' without one"),
+    ("orbit_alt_dt", "orbit_alt_dt_s", "num", "s", "the other orbit's event time minus this one's, e.g. abs(orbit_alt_dt) > 5"),
+    ("orbit_alt_km", "orbit_alt_across_km", "num", "km", "the other orbit's path across the track (fundamental plane, signed)"),
+    ("orbits_disagree", "orbit_alt_flag", "text", "", "'disagree': more apart than both orbits' combined 1 sigma"),
 ]
 
 
