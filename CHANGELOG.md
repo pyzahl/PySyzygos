@@ -7,6 +7,13 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.1] - 2026-12-18
 
 ### Added
+- The moon picture from the list of observed events (Occult archive): the moon drawn where that occultation's chords
+  put it (Occult's separation and position angle at the asteroid's distance), beside Gaia DR4's possible orbits; the
+  asteroid's direction of motion is fetched from JPL Horizons at the click (the archive does not keep it). Before, a
+  click there found no event. The Observation Manager's events pages (favorites, lists, archive) open it too.
+- A moon seen in occultations or listed by Johnston that Gaia DR4 also modeled now says so on its bubble ("+moon? DR4
+  orbit", "+moon DR4 size"), e.g. (4337) Arecibo; before, only DR4-only candidates showed the category. A click opens
+  the moon picture as before.
 - System tab "Fundamental plane drawn as": the telescope view (north up, east left: the sky as the observer sees it,
   as Occult draws its profiles; default) or the star view (east right: from the star onto the Earth, like a map of the
   shadow path, as some published chord plots are drawn, e.g. Buie et al. 2020). Used by the moon picture and the

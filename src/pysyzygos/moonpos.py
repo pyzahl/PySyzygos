@@ -458,6 +458,60 @@ def markdown(results):
     return head + "\n".join(rows)
 
 
+# Math: MP.4 (slide MP): the satellite seen in an archived occultation: separation s (mas) at position angle PA
+# (north through east) from the primary, at the asteroid's distance D: east = s sin PA, north = s cos PA, times
+# D / (1000 * 206265) km per mas
+def archive_moons(record, fetch=None, step_s=300.0):
+    """The moon of an archived occultation (Occult's satellite fit: sat_sep_mas, sat_pa_deg, sat_dia_km) as a placed
+    moon, and the asteroid's motion on the sky at the event from JPL Horizons (the archive does not keep it), so that
+    the moon picture can show the observed moon against Gaia DR4's orbits.
+
+    record: dict, the archive's record (target_id, best_utc, dist_au, sat_*)
+    fetch: callable(url, params) -> dict, or None (the web)
+    step_s: float, s, half the time step for the sky motion
+    Returns: (record with motion_ra_ash, motion_dec_ash "/h added (the same record when not fetched), dict(moons=[dict(
+        name, east_km, north_km, los_km, r_km, note, across_km, along_km)], errors=[str]))
+    """
+    errors, moons = [], []
+    rec = dict(record)
+    num = components_system(str(record.get("target_id", "")).strip())
+    if _f(rec.get("motion_ra_ash")) is None and num:
+        t0 = _utc(record)
+        try:
+            (ra1, de1, _), (ra2, de2, _) = (_horizons_radec(f"{num};", (t0 + timedelta(seconds=s_)).strftime(
+                "%Y-%m-%d %H:%M:%S.%f")[:23], fetch or _get_json) for s_ in (-step_s, step_s))
+            h = 2.0 * step_s / 3600.0
+            rec["motion_ra_ash"] = ((ra2 - ra1 + 180.0) % 360.0 - 180.0) * math.cos(math.radians(de1)) * 3600.0 / h
+            rec["motion_dec_ash"] = (de2 - de1) * 3600.0 / h
+        except Exception as ex:
+            errors.append(f"the asteroid's motion (JPL Horizons): {type(ex).__name__}: {str(ex)[:100]}")
+    sep, pa, dist = _f(record.get("sat_sep_mas")), _f(record.get("sat_pa_deg")), _f(record.get("dist_au"))
+    if sep is None or pa is None or not dist:
+        errors.append("no satellite position in the archive's record" if sep is None or pa is None else
+                      "no distance in the archive's record")
+        return rec, dict(moons=moons, errors=errors)
+    km = dist * AU_KM / (1000.0 * ARCSEC_PER_RAD)                 # km per mas
+    e, n = sep * math.sin(math.radians(pa)) * km, sep * math.cos(math.radians(pa)) * km
+    dia = _f(record.get("sat_dia_km"))
+    m = dict(name=str(record.get("sat_name") or "").strip() or "satellite", east_km=e, north_km=n, los_km=None,
+             r_km=dia / 2.0 if dia else None,
+             note=f"observed: {sep:g} mas at PA {pa:g}°, Occult's fit '{record.get('sat_fit') or ''}'".replace(
+                 ", Occult's fit ''", ""))
+    mot = track_direction(rec)
+    if mot is not None:
+        m["across_km"] = e * -mot[1] + n * mot[0]
+        m["along_km"] = e * mot[0] + n * mot[1]
+    moons.append(m)
+    return rec, dict(moons=moons, errors=errors)
+
+
+def components_system(tid):
+    """The system's number of a target id ('617+S1' -> '617'), '' when not numbered."""
+    from pysyzygos import components
+    num = components.system(tid)
+    return num if str(num).isdigit() else ""
+
+
 def known_for_picture(results):
     """The computed places as moonview's 'known' list (every source, every moon).
 
@@ -465,7 +519,7 @@ def known_for_picture(results):
     Returns: list of dict(name, source, east_km, north_km, los_km, r_km, across_km, miss_km, covered)
     """
     out = []
-    for key in ORDER:
+    for key in ORDER + ("archive",):
         for m in ((results or {}).get(key) or {}).get("moons", []):
             out.append(dict(m, source=key))
     return out

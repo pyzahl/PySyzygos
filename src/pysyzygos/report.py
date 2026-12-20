@@ -1414,7 +1414,8 @@ def sbdb_id(tid):
 
 def binary_mark(tid, e=None):
     """'<sup class=bin>+moon</sup>' after the asteroid when it has known satellites (binaries.py), with details on
-    hover; empty otherwise. A Gaia DR4 candidate carries what Gaia tells ('+moon? orbit' / 'size' / 'wobble'); with a
+    hover; empty otherwise. A Gaia DR4 candidate carries what Gaia tells ('+moon? orbit' / 'size' / 'wobble'; a known
+    moon Gaia also modeled: '+moon DR4 orbit' / 'DR4 size'); with a
     model (orbit or size) and the event e given, a click opens the moon picture (moonview.py, made by the GUI:
     /api/moonview.svg; over http only, MOONVIEW_JS).
 
@@ -1449,6 +1450,8 @@ def binary_mark(tid, e=None):
         head = binaries.DR4_KINDS[kind] + "\n"
         if tag == "+moon?" and not binaries.lookup(tid):
             extra = f' <span class="bink">{kind}</span>'
+        elif kind in ("orbit", "size"):                   # a known moon that Gaia DR4 modeled too: say so
+            extra = f' <span class="bink">DR4 {kind}</span>'
     placed = e is not None and ((isinstance(e.get("fav"), dict) and bool(e["fav"].get("moons"))) or live)
     if e is not None and (kind in ("orbit", "size") or placed):
         data = link(placed, " · moons at the event" if placed else " · possible moon (Gaia DR4)")

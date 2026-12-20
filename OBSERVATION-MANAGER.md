@@ -106,6 +106,10 @@ The exact keys, the connection file, the API and what the camera tool should sti
   Results tab (event, star, Occult's fit, satellite, every observer with their times, our check); for a favorite, a
   report or a recording, the archive's event of the same asteroid and time, when the archive has it.
 
+  A **+moon** bubble with Gaia DR4's model (**DR4 orbit**, **+moon? orbit**) opens the moon picture: Gaia's possible
+  orbits on the fundamental plane, and for an archive event with satellite chords the moon where the chords saw it
+  (magenta), e.g. (4337) Arecibo 2024-10-16.
+
   Saved filter sets stay in this browser. Without a search, the archive shows its newest 3,000 events (all 17,000
   take ~15 s to show); search a number, name, year or month (`2023`, `2023-12`) for the others.
 * **Report**: the observation report of one event and station. Prefilled from the event: asteroid, star (UCAC4 and

@@ -175,8 +175,9 @@ def _wrap(text, width):
     return lines + ([cur] if cur else [])
 
 
-SOURCE_COLORS = {"jpl": "#2563eb", "miriade": "#059669", "occult": "#b45309"}   # placed moons, by source
-SOURCE_NAMES = {"jpl": "JPL", "miriade": "Miriade", "occult": "Occult"}
+SOURCE_COLORS = {"jpl": "#2563eb", "miriade": "#059669", "occult": "#b45309",   # placed moons, by source
+                 "archive": "#c026d3"}
+SOURCE_NAMES = {"jpl": "JPL", "miriade": "Miriade", "occult": "Occult", "archive": "the occultation archive"}
 
 
 def _place_labels(items, x0, width=PANEL):
@@ -399,8 +400,9 @@ def _known_lines(g):
               + " UT" if k.get("covered") else
               (f"its shadow misses your site by {k['miss_km']:.0f} km" if k.get("miss_km") is not None else ""))
         size = f"{2 * k['r_km']:.0f} km across" if k.get("r_km") else "size not known"
+        parts = "; ".join(x for x in (where, size, at) if x)
         out.append((col, f"{k.get('name', '')} at the event ({SOURCE_NAMES.get(k.get('source'), k.get('source', ''))}, "
-                         f"{k.get('note', '')}): {where}; {size}; {at}"))
+                         f"{k.get('note', '')}): {parts}"))
     return out
 
 
@@ -448,8 +450,10 @@ def svg(g, view=None):
     if sols:
         legend.append(("#334155", "Gaia DR4 candidate (astrometric wobble), not confirmed. Circular orbit assumed; the "
                                   "satellite's place on it is not known: faint disks show possible places."
-                                  + (" The filled disks: moons placed at the event from their own orbits." if g.get("known")
-                                     else "")))
+                                  + (" The filled disks: moons placed at the event from their own orbits."
+                                     if any(k.get("source") != "archive" for k in g.get("known") or []) else "")
+                                  + (" The magenta disk: the moon where the occultation's chords saw it."
+                                     if any(k.get("source") == "archive" for k in g.get("known") or []) else "")))
         if g["pole"] is not None:
             legend.append(("#334155", "Numbers: the same places of the satellite in both panels."))
     width = int((W - 24) / 5.7)
@@ -486,3 +490,71 @@ def picture(record, moons=None):
         return None
     g = geometry(record, binaries.dr4(tid), moonpos.known_for_picture(moons))
     return svg(g) if g else None
+
+
+def event_svg(tid, utc="", site="", key="", root=".", cache=None):
+    """The moon picture of an event found by the GUIs' /api/moonview.svg: a favorite by key (with its computed moon
+    places), else the event of that target, time (to the ms: that prediction) and site in the results database, else an
+    Occult archive row (its observed moon, the motion from JPL Horizons: moonpos.archive_moons); places from a source
+    with a phase are computed now when the favorite has none. Shared by the search GUI and the Observation Manager.
+
+    tid: str, the target id
+    utc: str, the event's time (best_utc)
+    site: str, the site's name ('' any)
+    key: str, a favorite's key ('' none)
+    root: str, the data folder
+    cache: dict or None, results computed at earlier clicks (kept by the caller)
+    Returns: str (SVG; a one-line note when there is nothing to draw), or None when no such event exists
+    """
+    import os
+    from pysyzygos import db, favorites, moonpos, observed
+    cache = cache if cache is not None else {}
+    rec, moons, archive = None, None, None
+    if key:
+        fe = next((x for x in favorites.load() if x.get("key") == key), None)
+        rec, moons = (fe.get("record"), fe.get("moons")) if fe else (None, None)
+    if rec is None and utc:
+        try:
+            from pysyzygos import config as cfg
+            res_db = getattr(cfg, "results_db", db.DEFAULT)
+        except Exception:
+            res_db = db.DEFAULT
+        path = os.path.join(root, res_db)
+        if os.path.isfile(path):
+            con = db.connect(path)
+            try:
+                for prefix in (favorites.utc_id(utc), utc[:16]):
+                    rec, _ = db.find_event_run(con, tid, prefix, site=site.strip() or None)
+                    if rec is not None:
+                        break
+            finally:
+                con.close()
+    if rec is None and utc:                                       # an Occult archive row
+        try:
+            arec, _ = observed.find(f"{tid}|{utc[:19]}")
+        except Exception:
+            arec = None
+        if arec is not None:
+            ck = (tid, utc[:19], "archive")
+            if ck not in cache:
+                cache[ck] = moonpos.archive_moons(arec)
+            rec, archive = cache[ck]
+    if rec is None or str(rec.get("target_id", "")).strip() != str(tid).strip():
+        return None
+    rec = {k: db._cell(v) for k, v in rec.items()}
+    if archive is not None:
+        moons = {"archive": archive} if archive["moons"] else None
+    if not moons or archive is not None:                          # computed now where a source has a phase
+        moons = dict(moons or {})
+        src = moonpos.live_source(tid)
+        if src:
+            ck = (tid, favorites.utc_id(rec.get("best_utc")), site, src)
+            if ck not in cache:
+                cache[ck] = moonpos.compute(rec, src)
+            moons[src] = cache[ck]
+    out = picture(rec, moons or None)
+    if out is None:
+        out = (f'<svg xmlns="http://www.w3.org/2000/svg" width="620" height="60"><rect width="620" height="60" '
+               f'fill="#ffffff"/>' + _txt(10, 34, f"No moon to draw for {tid}: no source places its moons, and Gaia "
+                                                   "DR4 has no model.", 13) + '</svg>')
+    return out

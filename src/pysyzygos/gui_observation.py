@@ -1625,6 +1625,18 @@ def add_api(app, local=True):
             return Response(status_code=404)
         return FileResponse(p)
 
+    MOON_LIVE = {}                                          # moon places computed at a click
+
+    @app.get("/api/moonview.svg")
+    def moonview_svg(tid: str, utc: str = "", site: str = "", key: str = ""):
+        """The moon picture behind a '+moon' bubble on the events pages (moonview.event_svg, as the search GUI)."""
+        from fastapi.responses import Response
+        from pysyzygos import moonview
+        out = moonview.event_svg(tid, utc, site, key, ROOT, MOON_LIVE)
+        if out is None:
+            return Response(status_code=404)
+        return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
     @app.get(API)
     def api_status():
         return dict(ok=True, app="PySyzygos observation GUI", version=__version__,

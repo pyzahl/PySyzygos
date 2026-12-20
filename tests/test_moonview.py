@@ -128,6 +128,14 @@ try:
     B.dr4_strong = lambda n: dict(r_km=5.0, windows=[], models=[[None] * 10 + [1.0]])
     mw = R.binary_mark("12345", ev)
     assert '<span class="bink">wobble</span>' in mw and "data-moonsrc" not in mw and "wobble only" in mw
+    old_text = B.text; B.text = lambda n: "known moon"
+    B.short, B.lookup = (lambda n: "+moon"), (lambda n: {"name": "Test"})   # a known moon Gaia modeled too
+    B.dr4_strong = lambda n: entry(z)
+    mk = R.binary_mark("12345", ev)
+    assert '>+moon <span class="bink">DR4 orbit</span>' in mk and "data-moonsrc" in mk, mk
+    B.dr4_strong = lambda n: dict(r_km=5.0, windows=[], models=[[None] * 10 + [1.0]])
+    assert "bink" not in R.binary_mark("12345", ev)       # known moon, wobble only: nothing added
+    B.short, B.lookup, B.text = (lambda n: "+moon?"), (lambda n: None), old_text
     B.dr4_strong = lambda n: None                          # no strong candidate: as before
     assert R.binary_mark("12345", ev) == '<sup class="bin" title="">+moon?</sup>' or "bink" not in R.binary_mark("12345", ev)
 finally:

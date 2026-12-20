@@ -499,39 +499,12 @@ def main():
 
     @app.get("/api/moonview.svg")
     def moonview_svg(tid: str, utc: str = "", site: str = "", key: str = ""):
-        """The possible-moon picture (moonview.py, Gaia DR4's model) of a results row or a favorite: the favorite by
-        key, else the event of that target, time (to the ms: that prediction) and site in the results database."""
+        """The moon picture of a results row, a favorite or an Occult archive row (moonview.event_svg)."""
         from fastapi import Response
-        from pysyzygos import moonview, config as cfg, db
-        rec, moons = None, None
-        if key:
-            fe = next((x for x in favorites.load() if x.get("key") == key), None)
-            rec, moons = (fe.get("record"), fe.get("moons")) if fe else (None, None)
-        if rec is None and utc:
-            con = db.connect(os.path.join(ROOT, getattr(cfg, "results_db", db.DEFAULT)))
-            try:
-                for prefix in (favorites.utc_id(utc), utc[:16]):
-                    rec, _ = db.find_event_run(con, tid, prefix, site=site.strip() or None)
-                    if rec is not None:
-                        break
-            finally:
-                con.close()
-        if rec is None or str(rec.get("target_id", "")).strip() != tid.strip():   # (a favorite: also its moons)
-            raise HTTPException(404, f"no event {tid} {utc[:19]}")
-        rec = {k: db._cell(v) for k, v in rec.items()}
-        if not moons:                                       # no favorite's places: computed now where a source has a phase
-            from pysyzygos import moonpos
-            src = moonpos.live_source(tid)
-            if src:
-                ck = (tid, favorites.utc_id(rec.get("best_utc")), site, src)
-                if ck not in MOON_LIVE:
-                    MOON_LIVE[ck] = moonpos.compute(rec, src)
-                moons = {src: MOON_LIVE[ck]}
-        out = moonview.picture(rec, moons)
+        from pysyzygos import moonview
+        out = moonview.event_svg(tid, utc, site, key, ROOT, MOON_LIVE)
         if out is None:
-            out = (f'<svg xmlns="http://www.w3.org/2000/svg" width="620" height="60"><rect width="620" height="60" '
-                   f'fill="#ffffff"/><text x="10" y="34" font-family="sans-serif" font-size="13" fill="#334155">'
-                   f'No moon to draw for {tid}: no source places its moons, and Gaia DR4 has no model.</text></svg>')
+            raise HTTPException(404, f"no event {tid} {utc[:19]}")
         return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/favorites/keys")

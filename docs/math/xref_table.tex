@@ -48,6 +48,7 @@
     MP.1 & MP & \texttt{moonpos.occult\_vector} \\
     MP.2 & MP & \texttt{moonpos.track\_direction} \\
     MP.3 & MP & \texttt{moonpos.site\_pass} \\
+    MP.4 & MP & \texttt{moonpos.archive\_moons} \\
     OB.1 & OB & \texttt{chords.\_plane\_fn}, \texttt{components.site\_pass}, \texttt{obscheck.site\_solve}, \texttt{observer.to\_rec}, \texttt{search.observer\_j2000}, \texttt{search.besselian\_offsets} \\
     OB.2 & OB & \texttt{obscheck.site\_solve}, \texttt{search.observer\_j2000}, \texttt{search.besselian\_offsets} \\
     LT.1 & LT & \texttt{chords.\_plane\_fn}, \texttt{components.site\_pass}, \texttt{lunar.track}, \texttt{obscheck.site\_solve}, \texttt{paths.shadow\_path}, \texttt{search.besselian\_offsets} \\
@@ -58,7 +59,6 @@
     CA.1 & CA & \texttt{components.site\_pass}, \texttt{lunar.closest}, \texttt{search.star\_test} \\
     CA.2 & CA & \texttt{search.star\_test}, \texttt{search.handle\_star} \\
     CA.3 & CA & \texttt{search.star\_test} \\
-    CA.4 & CA & \texttt{paths.site\_probability} \\
   \end{tabular}
 \end{frame}
 
@@ -66,6 +66,7 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    CA.4 & CA & \texttt{paths.site\_probability} \\
     OV.1 & OV & \texttt{search.\_up\_j2000}, \texttt{search.observable}, \texttt{search.handle\_star} \\
     OV.2 & OV & \texttt{search.event\_metrics}, \texttt{search.handle\_star} \\
     OV.3 & OV & \texttt{search.event\_metrics}, \texttt{search.handle\_star} \\
@@ -79,7 +80,6 @@
     PL.4 & PL & \texttt{paths.shadow\_path} \\
     PD.1 & PD & \texttt{paths.shadow\_path} \\
     PD.2 & PD & \texttt{paths.height\_shift\_km} \\
-    PD.3 & PD & \texttt{paths.shadow\_path} \\
   \end{tabular}
 \end{frame}
 
@@ -87,6 +87,7 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    PD.3 & PD & \texttt{paths.shadow\_path} \\
     CH.1 & CH & \texttt{chords.\_plane\_fn} \\
     CH.2 & CH & \texttt{chords.place\_stations} \\
     CH.3 & CH & \texttt{chords.\_fit} \\
@@ -100,7 +101,6 @@
     MO.4 & MO & \texttt{lunar.approach} \\
     MO.5 & MO & \texttt{lunar.position\_angle} \\
     MO.6 & MO & \texttt{lunar.cusp\_angle} \\
-    HS.1 & HS & \texttt{brightstars.sigma}, \texttt{hipparcos.sigma\_mas} \\
   \end{tabular}
 \end{frame}
 
@@ -108,6 +108,7 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    HS.1 & HS & \texttt{brightstars.sigma}, \texttt{hipparcos.sigma\_mas} \\
     HS.2 & HS & \texttt{brightstars.replaces}, \texttt{lunar.star\_list} \\
     HS.3 & HS & \texttt{hipparcos.g\_estimate} \\
     ML.1 & ML & \texttt{limb.profile} \\
@@ -121,7 +122,6 @@
     MB.3 & MB & \texttt{moonbodies.solve} \\
     MB.4 & MB & \texttt{moonbodies.coverage}, \texttt{moonmap.covered} \\
     MB.5 & MB & \texttt{moonbodies.hidden\_by\_planet} \\
-    MB.6 & MB & \texttt{moonbodies.disk\_edges} \\
   \end{tabular}
 \end{frame}
 
@@ -129,6 +129,7 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    MB.6 & MB & \texttt{moonbodies.disk\_edges} \\
     MB.7 & MB & \texttt{moonbodies.on\_limb} \\
     EC.1 & EC & \texttt{eclipse.sun\_radius\_km}, \texttt{eclipse.solve} \\
     EC.2 & EC & \texttt{eclipse.magnitude} \\
@@ -142,7 +143,6 @@
     MM.1 & MM & \texttt{moonmap.fields} \\
     MM.2 & MM & \texttt{moonmap.fields} \\
     MM.3 & MM & \texttt{moonmap.fields} \\
-    TR.1 & TR & \texttt{transit.conjunctions} \\
   \end{tabular}
 \end{frame}
 
@@ -150,6 +150,7 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    TR.1 & TR & \texttt{transit.conjunctions} \\
     TR.2 & TR & \texttt{transit.solve} \\
     TR.3 & TR & \texttt{transit.on\_disk} \\
     TR.4 & TR & \texttt{transit.alt\_range} \\

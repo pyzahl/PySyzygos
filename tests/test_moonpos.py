@@ -134,4 +134,26 @@ fp = MV._fp_panel(g, 0, 0)
 x1, x2 = map(float, re.findall(r'<line x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)"[^>]*/><polygon[^>]*/><text[^>]*>motion<',
                                 fp)[0])
 assert x2 > x1, (x1, x2)
+# an archived occultation's moon (MP.4): Occult's separation and PA at the distance; the motion from JPL Horizons
+calls = []
+def horizons(url, params):
+    t = params["TLIST"].strip("'")
+    calls.append(t)
+    ra = 111.0 + (0.001 if t.startswith("2024-10-16 08:42") else 0.0)   # 0.001 deg east in 10 min, no north
+    return {"result": "x\n$$SOE\n " + t + ", , , " + f"{ra}, 23.8, 3.2675, 1.0" + "\n$$EOE\n"}
+arch = dict(target_id="4337", best_utc="2024-10-16T08:37:26.367", dist_au=3.2675, sat_sep_mas=20.0, sat_pa_deg=90.0,
+            sat_dia_km=14.0, sat_fit="offset + size", star_ra=111.4, star_dec=23.8, r_km=9.65)
+r2, res = MP.archive_moons(arch, fetch=horizons)
+assert len(calls) == 2 and calls[0].startswith("2024-10-16 08:32:26") and not res["errors"], (calls, res)
+assert abs(r2["motion_ra_ash"] - 0.001 * math.cos(math.radians(23.8)) * 3600 * 6) < 1e-6 and r2["motion_dec_ash"] == 0
+mo = res["moons"][0]
+km = 20.0 * 3.2675 * 149597870.7 / (1000 * 180 * 3600 / math.pi)
+assert abs(mo["east_km"] - km) < 1e-6 and abs(mo["north_km"]) < 1e-9 and mo["r_km"] == 7.0, mo
+assert abs(mo["along_km"] - km) < 1e-6 and abs(mo["across_km"]) < 1e-6       # PA 90 = east = along an eastward motion
+assert "20 mas at PA 90" in mo["note"] and "offset + size" in mo["note"]
+assert MP.known_for_picture({"archive": res})[0]["source"] == "archive"
+_, none = MP.archive_moons(dict(arch, sat_sep_mas=None, motion_ra_ash=1.0, motion_dec_ash=0.0), fetch=horizons)
+assert none["moons"] == [] and "no satellite position" in none["errors"][0] and len(calls) == 2
+sv = MV.svg(MV.geometry(r2, None, known=MP.known_for_picture({"archive": res})), "telescope")
+assert "occultation archive" in sv and MV.SOURCE_COLORS["archive"] in sv
 print("MOONPOS TESTS PASSED")

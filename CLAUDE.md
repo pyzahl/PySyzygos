@@ -1057,7 +1057,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   db.HITS companion. Click-time places: `moonpos.live_source(number)` ('jpl' KNOWN, 'occult' with a phase, never
   Miriade) -> report binary_mark: body rows part_badge + sup.bin "system" with data-moonsrc, '+moon' rows linked when
   live; gui `/api/moonview.svg` computes it when no favorite's places (MOON_LIVE cache per tid/utc/site/src; nothing to
-  draw -> a one-line SVG note, not 404). Checked in a throwaway GUI: Menoetius row -> Patroclus 577 km behind, its
+  draw -> a one-line SVG note, not 404). Archive rows (2026-12-20): the route falls back to `observed.find` ->
+  `moonpos.archive_moons` (MP.4: sat_sep_mas/sat_pa_deg x dist_au -> east/north km, source 'archive' magenta, r =
+  sat_dia/2; motion_ra/dec_ash from two Horizons OBSERVER positions +-300 s; MOON_LIVE cache) + live sources. The
+  route's body is `moonview.event_svg(tid, utc, site, key, root, cache)`, shared by gui.py and gui_observation.add_api
+  (same /api/moonview.svg on the Observation Manager's port; checked live: Arecibo 2024-10-16 200, unknown 404). Checked in a throwaway GUI: Menoetius row -> Patroclus 577 km behind, its
   shadow 10:34:17-22 (the search's 617+P row: 10:34:19.9). Checked: Patroclus 2026-01-04 at Seewis' position: Menoetius 13 km (inside), Patroclus 407 km
   plane / 696 km ground. tests/test_components.py.
   Python 3.11 (same day): report.py had not compiled on 3.11 since 2026-12-08 (multi-line string and backslash inside
