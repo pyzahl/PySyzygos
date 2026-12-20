@@ -46,6 +46,13 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   0.3 km apart; JPL and Miriade 4 km apart for Patroclus-Menoetius; Occult's elements and Miriade 8 km apart for
   Daphne-Peneius after 6,000 orbits, older orbits much more (Sylvia-Romulus ~1,000 km). Manual and slide MP.
 
+- Binaries searched body by body (Patroclus, Quaoar, Orcus, Salacia, Haumea, Eris, ...): when one body covers your
+  site, the system's other bodies on that star are listed too, marked "other body, misses your site by N km" (e.g.
+  Patroclus 2026-01-04 at a site under its moon Menoetius' shadow: Patroclus' own shadow passes ~700 km away on the
+  ground). Before, only the body that hit was listed. Setting `binary_companions` (default on). Such rows (and any
+  asteroid whose moons a local source places: JPL's per-body systems, Occult's elements) carry a "system" / "+moon"
+  link: a click computes where the bodies are at that event and opens the picture.
+
 ### Fixed
 - `report.py` did not compile on Python 3.11 since 1.9.x (a line break and a backslash inside f-string expressions,
   allowed only from Python 3.12): reports, the GUI's result pages and favorites failed there. Fixed, also in the new

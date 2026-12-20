@@ -797,6 +797,8 @@ span.wx-cloudy{background:color-mix(in srgb,#64748b 18%,transparent);color:var(-
 .badge.kind{background:color-mix(in srgb,#7c3aed 14%,transparent);color:#6d28d9;font-size:.72rem}
 sup.bin{color:#0891b2;font-weight:600;margin-left:3px;cursor:help;white-space:nowrap}
 sup.bin .bink{font-weight:400;font-size:.9em;opacity:.85}
+span.cmp{color:#64748b;font-size:.82em;margin-left:4px;cursor:help;white-space:nowrap;border:1px dashed #94a3b8;
+ border-radius:4px;padding:0 3px}
 sup.bin.moonon{cursor:pointer;text-decoration:underline dotted}
 span.dbl{color:#b26a00;font-weight:600;cursor:help;white-space:nowrap}
 span.swds,span.svar,span.srel{font-size:.78em;border-radius:3px;padding:0 .25em;margin-left:.2em;cursor:help;white-space:nowrap}
@@ -1420,12 +1422,25 @@ def binary_mark(tid, e=None):
     e: dict or None, the event (build_event: tid, utc, site_name, label; fav with the favorite's key)
     Returns: str (HTML)
     """
-    from pysyzygos import binaries, components
-    if components.is_component(tid):                     # a body searched on its own: say which
-        return part_badge(tid)
+    from pysyzygos import binaries, components, moonpos
+    live = False                                          # placed at a click (JPL's bodies, Occult's elements)
+
+    def link(placed, label):
+        q = dict(tid=str(tid), utc=str(e.get("utc") or ""), site=str(e.get("site_name") or ""))
+        if isinstance(e.get("fav"), dict) and e["fav"].get("key"):
+            q["key"] = e["fav"]["key"]
+        return (f' data-moonsrc="/api/moonview.svg?{esc(urllib.parse.urlencode(q))}" '
+                f'data-t="{esc(str(e.get("label") or tid) + label)}"')
+    if components.is_component(tid):                     # a body searched on its own: say which; its system at a click
+        live = e is not None and moonpos.live_source(tid) is not None
+        if not live:
+            return part_badge(tid)
+        tip = "Click: where the system's bodies are at this event (JPL's ephemeris of each body)"
+        return part_badge(tid) + f'<sup class="bin"{link(True, " · the system at the event")} title="{esc(tip)}">system</sup>'
     tag = binaries.short(tid)
     if not tag:
         return ""
+    live = e is not None and moonpos.live_source(tid) is not None
     note = ("\nThe prediction follows JPL's orbit of the system, a point between the bodies; each body's own path "
             "and timing: star the event, then Favorites, 'Predict each body (binary)'") if tag != "+moon?" else ""
     kind = binaries.dr4_kind(binaries.dr4_strong(tid))
@@ -1434,16 +1449,37 @@ def binary_mark(tid, e=None):
         head = binaries.DR4_KINDS[kind] + "\n"
         if tag == "+moon?" and not binaries.lookup(tid):
             extra = f' <span class="bink">{kind}</span>'
-    placed = e is not None and isinstance(e.get("fav"), dict) and bool(e["fav"].get("moons"))   # a favorite's computed moons
+    placed = e is not None and ((isinstance(e.get("fav"), dict) and bool(e["fav"].get("moons"))) or live)
     if e is not None and (kind in ("orbit", "size") or placed):
-        q = dict(tid=str(tid), utc=str(e.get("utc") or ""), site=str(e.get("site_name") or ""))
-        if isinstance(e.get("fav"), dict) and e["fav"].get("key"):
-            q["key"] = e["fav"]["key"]
-        data = (f' data-moonsrc="/api/moonview.svg?{esc(urllib.parse.urlencode(q))}" '
-                f'data-t="{esc(str(e.get("label") or tid) + (" · moons at the event" if placed else " · possible moon (Gaia DR4)"))}"')
-        note += ("\nClick: the moons at the event (computed in the favorite's panel)" if placed else
+        data = link(placed, " · moons at the event" if placed else " · possible moon (Gaia DR4)")
+        note += ("\nClick: the moons at the event (where they are on their orbits)" if placed else
                  "\nClick: the moon's orbit on the fundamental plane and from above its pole")
     return f'<sup class="bin"{data} title="{esc(head + binaries.text(tid) + note)}">{esc(tag)}{extra}</sup>'
+
+
+def companion_mark(e):
+    """' <span class=cmp>other body, misses by 402 km</span>' on a binary body's row that is listed only because
+    another body of the system covers the site on the same star (search companion_pass); '' otherwise.
+
+    e: dict, the event (build_event: rec with companion_of, margin_km; tid)
+    Returns: str (HTML)
+    """
+    rec = e.get("rec") or {}
+    other = str(rec.get("companion_of") or "").strip()
+    if not other:
+        return ""
+    from pysyzygos import components
+    margin = e.get("margin")                                      # the distance shown (ground or plane: DISTANCE)
+    if margin is None:
+        try:
+            margin = float(rec.get("margin_km"))
+        except (TypeError, ValueError):
+            margin = float("nan")
+    miss = f"misses your site by {margin:.0f} km" if margin == margin and margin > 0 else "also covers your site"
+    kind = components.kind_of(other) or "body"
+    tip = (f"Listed because the system's {kind} ({other}) covers your site on the same star; this body {miss}. "
+           f"The map shows both bodies' paths.")
+    return f' <span class="cmp" title="{esc(tip)}">other body, {esc(miss)}</span>'
 
 
 def double_mark(e):
@@ -2033,7 +2069,8 @@ def html_row_observed(e):
     return (
         f'<tr class="obsrow"{filter_attrs(e)}><td class="ast" data-s="{esc(e["tid"])}" title="{esc(r.get("prediction") or "")}">'
         + (f'<a href="{JPL_SBDB}{urllib.parse.quote(sbdb_id(e["tid"]))}" target="_blank" rel="noopener">{esc(e["label"])}</a>'
-           if str(e["tid"]).isdigit() else esc(e["label"])) + binary_mark(e["tid"], e) + group_mark(e) + '</td>'
+           if str(e["tid"]).isdigit() else esc(e["label"])) + binary_mark(e["tid"], e) + companion_mark(e) + group_mark(e)
+        + '</td>'
         f'<td data-s="{e["when"].timestamp():.3f}" title="{esc(e["utc"])} UTC (the archive\'s reference time)">'
         f'{esc(fmt_time(e["when"]))}</td>'
         f'<td class="num mag" data-s="{s(e["mag"])}" title="{star_tip}">'
@@ -2120,7 +2157,7 @@ def html_row(e):
             f'{esc(e["label"])} <span class="badge kind">{esc(e["kind"] or "body")}</span>' if e.get("body") else
             f'<a href="{JPL_SBDB}{urllib.parse.quote(sbdb_id(e["tid"]))}" target="_blank" rel="noopener" '
             f'title="{sbdb_title(e)}">{esc(e["label"])}</a>')
-        + binary_mark(e["tid"], e) + group_mark(e)
+        + binary_mark(e["tid"], e) + companion_mark(e) + group_mark(e)
         + (f' <span class="sizeest" title="Size estimated from H with an assumed albedo: diameter, duration and shadow '
            f'width are uncertain by a factor of about 1.7 (no measured diameter in SBDB)">size est.</span>'
            if size_estimated(e) else '')

@@ -1050,6 +1050,16 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (the geocentric sky motion gave 22.5: hence MP.2); JPL vs Miriade Menoetius ~4-6 km; Occult vs Miriade: Peneius 8 km
   (6,000 orbits), Linus 178 km, Romulus ~1,050 km (2004 epoch). tests/test_moonpos.py. Slide MP, figure
   moon_at_event.pdf (Patroclus 2026-12-04, made-up site 20 km left), manual fig:moonevent.
+  Companions (same day, user: show the main body beside a moon's hit): search BODY_TRIES (system, star id) -> {body:
+  handle_star args} in target_test_corridor, BODY_HITS at PENDING.append, `companion_pass()` after pass 2 (not EARTH,
+  config binary_companions) -> handle_star(..., companion_of=hitter) with COMPANION_REACH_KM 1e5 -> record
+  companion_of (end; '' for bodies' own hits) -> report `companion_mark` (span.cmp, e['margin'] = the shown distance),
+  db.HITS companion. Click-time places: `moonpos.live_source(number)` ('jpl' KNOWN, 'occult' with a phase, never
+  Miriade) -> report binary_mark: body rows part_badge + sup.bin "system" with data-moonsrc, '+moon' rows linked when
+  live; gui `/api/moonview.svg` computes it when no favorite's places (MOON_LIVE cache per tid/utc/site/src; nothing to
+  draw -> a one-line SVG note, not 404). Checked in a throwaway GUI: Menoetius row -> Patroclus 577 km behind, its
+  shadow 10:34:17-22 (the search's 617+P row: 10:34:19.9). Checked: Patroclus 2026-01-04 at Seewis' position: Menoetius 13 km (inside), Patroclus 407 km
+  plane / 696 km ground. tests/test_components.py.
   Python 3.11 (same day): report.py had not compiled on 3.11 since 2026-12-08 (multi-line string and backslash inside
   f-string expressions); tests/test_py311_syntax.py compiles every file with a real 3.11 (uv python find 3.11; skips
   without one): 3.12's ast.parse(feature_version=(3,11)) does NOT catch PEP 701 f-strings.

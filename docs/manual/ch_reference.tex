@@ -86,6 +86,8 @@ marked \textsuperscript{S}: the site's value wins (Section~\ref{sec:sitekeys}).
     copies if installed, else online), \cmd{"local"}, \cmd{"online"}, \cmd{"off"}. The System tab overrides it \\
   \key{pm\_alternatives} & True & for 2-parameter stars, look up other proper-motion estimates (UCAC5, UCAC4);
     their spread sets the star's uncertainty and the map shows a line for each \\
+  \key{binary\_companions} & True & with \key{binary\_bodies}: when one body covers the site, the system's other
+    bodies on that star are listed too, marked ``other body, misses your site by \ldots'' \\
   \key{binary\_bodies} & True & binaries with JPL ephemerides of their bodies: each body searched on its own;
     False: the system point only \\
   \key{owc\_feeds} & True & the \gui{Check OWC Feeds} buttons (Results, Favorites); False hides them \\

@@ -122,6 +122,8 @@ HITS = [
     ("scope", "scope", "text", "", "'earth' for a search anywhere on Earth, '' at a site"),
     ("class", "ast_class", "text", "", "JPL orbit class: MBA, IMB, OMB, TJN, MCA, APO, AMO, ATE, IEO, TNO, CEN, ... "
      "e.g. class IN ('TJN', 'TNO')"),
+    ("companion", "companion_of", "text", "", "a binary's body listed because another body of the system (this "
+     "body target, e.g. 617+S1) covers the site on the same star"),
     ("orbit", "orbit_source|orbit_solution", "text", "", "the orbit of the prediction: 'JPL#28' (JPL's solution), "
      "NIMA's version when NIMA was used"),
     ("orbit_alt", "orbit_alt", "text", "", "the other orbit compared (NIMA's or JPL's), '' without one"),

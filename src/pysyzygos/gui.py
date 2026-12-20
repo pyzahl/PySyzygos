@@ -495,6 +495,8 @@ def main():
             raise HTTPException(404, f"no favorite {key}")
         return {"version": __version__, "favorite": pointing.event(e)}
 
+    MOON_LIVE = {}                                          # moon places computed at a click: (tid, utc, site, src)
+
     @app.get("/api/moonview.svg")
     def moonview_svg(tid: str, utc: str = "", site: str = "", key: str = ""):
         """The possible-moon picture (moonview.py, Gaia DR4's model) of a results row or a favorite: the favorite by
@@ -516,9 +518,20 @@ def main():
                 con.close()
         if rec is None or str(rec.get("target_id", "")).strip() != tid.strip():   # (a favorite: also its moons)
             raise HTTPException(404, f"no event {tid} {utc[:19]}")
-        out = moonview.picture({k: db._cell(v) for k, v in rec.items()}, moons)
+        rec = {k: db._cell(v) for k, v in rec.items()}
+        if not moons:                                       # no favorite's places: computed now where a source has a phase
+            from pysyzygos import moonpos
+            src = moonpos.live_source(tid)
+            if src:
+                ck = (tid, favorites.utc_id(rec.get("best_utc")), site, src)
+                if ck not in MOON_LIVE:
+                    MOON_LIVE[ck] = moonpos.compute(rec, src)
+                moons = {src: MOON_LIVE[ck]}
+        out = moonview.picture(rec, moons)
         if out is None:
-            raise HTTPException(404, f"Gaia DR4 has no moon model for {tid}")
+            out = (f'<svg xmlns="http://www.w3.org/2000/svg" width="620" height="60"><rect width="620" height="60" '
+                   f'fill="#ffffff"/><text x="10" y="34" font-family="sans-serif" font-size="13" fill="#334155">'
+                   f'No moon to draw for {tid}: no source places its moons, and Gaia DR4 has no model.</text></svg>')
         return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/favorites/keys")

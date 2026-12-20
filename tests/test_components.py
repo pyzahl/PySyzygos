@@ -37,4 +37,26 @@ assert R.target_label("617+S1", "(617) Patroclus I Menoetius") == "(617) Patrocl
 assert R.sbdb_id("617+P") == "617" and "satellite I" in R.binary_mark("617+S1") and R.part_badge("617") == ""
 from pysyzygos import obsreport as O
 assert O._name_parts("617+S1", "(617) Patroclus I Menoetius") == ("617", "Patroclus")
+# companion_pass (search.py): a body's hit on a star logs the system's other bodies on that star (excerpt, stand-ins)
+import ast as _ast
+_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "pysyzygos", "search.py")).read()
+_fn = next(n for n in _ast.parse(_src).body if isinstance(n, _ast.FunctionDef) and n.name == "companion_pass")
+_calls = []
+_ns = dict(EARTH=False, config=type("C", (), {"binary_companions": True})(), print=lambda *a, **k: None,
+           BODY_TRIES={("617", 42): {"617+P": ("argsP",), "617+S1": ("argsS",)}, ("617", 7): {"617+P": ("x",)},
+                       ("90482", 42): {"90482+P": ("y",), "90482+S1": ("z",)}},
+           BODY_HITS={("617", 42, "617+S1"), ("90482", 42, "90482+P"), ("90482", 42, "90482+S1")},
+           handle_star=lambda *a, companion_of=None: _calls.append((a, companion_of)) or True)
+exec(compile(_ast.Module([_fn], []), "search.py", "exec"), _ns)
+assert _ns["companion_pass"]() == 1 and _calls == [(("argsP",), "617+S1")], _calls
+_ns["EARTH"] = True
+assert _ns["companion_pass"]() == 0, "anywhere on Earth: each body finds its own point"
+_ns["EARTH"], _ns["config"].binary_companions = False, False
+assert _ns["companion_pass"]() == 0
+# the report's mark on such a row
+from pysyzygos import report as _R
+assert _R.companion_mark(dict(rec={})) == ""
+_m = _R.companion_mark(dict(rec=dict(companion_of="617+S1", margin_km="407.2"), margin=695.5))
+assert "other body, misses your site by 696 km" in _m and "satellite I (617+S1)" in _m
+assert "also covers your site" in _R.companion_mark(dict(rec=dict(companion_of="617+P"), margin=-3.0))
 print("COMPONENTS TESTS PASSED")

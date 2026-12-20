@@ -738,6 +738,9 @@ def target_test(loc, event_time_utc, time_span, target_id, size, mag_lim=20.0, m
 
 RUN = dict(candidates=0, gated=0, solves=0, hits=0, maps_s=0.0, calc_s=0.0)      # run statistics (see run_summary)
 PENDING = []             # asteroid hits waiting for their path uncertainty (handle_star -> finish_pending)
+BODY_TRIES = {}          # (system, star id) -> {body target: handle_star arguments}: a binary's bodies on one star
+BODY_HITS = set()        # (system, star id, body target) of the bodies' hits (companion_pass)
+COMPANION_REACH_KM = 1e5 # a companion body is solved without a reach limit
 DEFER_HITS = True        # False: each hit finished at once (one Horizons query at a time, as before 1.3.3)
 PATH_ERROR_WORKERS = 2   # parallel Horizons queries for the path uncertainties (3 at once: ~40 % answered 503)
 
@@ -887,7 +890,7 @@ def earth_point(target_id, star_dir, et_guess, bracket_s, r_km):
 # Math: ST2 (slide ST2, via astrometry.corrected_star_dir), CA.2 (bracket-edge minima rejected), then
 # OV.1-OV.3 and the path uncertainty for the hit.
 def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, bracket_s, r_search, win_lo, win_hi,
-                t_start=None):
+                t_start=None, companion_of=None):
     """Refine one candidate star with the exact solver, log it (CSV, KML map) if it is a real, observable hit.
     The solver searches et_guess +/- bracket_s/2. win_lo / win_hi: ET limits of the run (an event outside them
     belongs to a neighbouring run). t_start: when work on this candidate began (for calc_s). Returns True if logged.
@@ -905,6 +908,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
     r_search: float, km, the body's largest radius
     win_lo, win_hi: float, ET (TDB seconds past J2000), the run's window
     t_start: float or None, time.time() when work on this candidate began
+    companion_of: str or None, another body of the same binary system that covers the site on this star: this body
+        is logged too, without a reach limit, marked (record companion_of; companion_pass)
     Returns: bool (hit logged, or queued in PENDING)
     """
     t_start = t_start or time.time()
@@ -934,7 +939,7 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
             print(f" --- no solution at the ground point --- ")
             return False
     else:
-        reach_km = reach_for(target_id, row, et_guess)      # the reach (+ n sigma: reach.py)
+        reach_km = COMPANION_REACH_KM if companion_of else reach_for(target_id, row, et_guess)   # (+ n sigma: reach.py)
         res = star_test(loc, spice.et2utc(et_guess, "ISOC", 3), bracket_s, ra, dec, target_id, r_search, reach_km)
     if res is None:
         print (f" --- miss --- ")
@@ -1190,6 +1195,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
             record.update(star_diam_mas=diam, star_diam_km=round(diam * d_km * np.pi / MAS_PER_PI, 1))
         record.update(frames_max=round(screen.frames_max(record["max_duration_s"], row.phot_g_mean_mag,
                                                          record["extinction_mag"], opt), 2))   # detection frames (end)
+        if components.is_component(target_id):            # a binary's body: logged because another body hits (end)
+            record.update(companion_of=companion_of or "")
         print(f"* hit: {record['target_name']} at {record['best_utc'][:19]} UT"
               + (f"  (star: {record['star_flag']}" + (f"; path +-{s_km:.0f} km 1-sigma from the star" if s_km else "")
                  + ")" if record["star_flag"] else "")
@@ -1218,6 +1225,8 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
     if bodies.is_body(target_id) or not DEFER_HITS:
         return finish(None if bodies.is_body(target_id) else path_error(components.system(target_id), res['best_utc']))
     PENDING.append((target_id, res['best_utc'], finish))
+    if components.is_component(target_id) and not companion_of:
+        BODY_HITS.add((components.system(target_id), int(row.source_id), target_id))
     return True
 
 def run_warnings():
@@ -1374,9 +1383,35 @@ def target_test_corridor(loc, plan, target_id, size, local=None, stars_cands=Non
         ra_col = prop.filter(regex=r'^ra_\d{8}$').columns[0]
         dec_col = prop.filter(regex=r'^dec_\d{8}$').columns[0]
         row = next(prop.itertuples(index=False))
+        if components.is_component(target_id):            # kept: another body's hit on this star logs this one too
+            BODY_TRIES.setdefault((components.system(target_id), int(row.source_id)), {})[target_id] = (
+                loc, obs_geo, target_id, size, row, ra_col, dec_col, cand.et_guess, bracket, r_search, win_lo, win_hi)
         n_log += handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, cand.et_guess, bracket,
                              r_search, win_lo, win_hi, t_start)
     return n_log
+
+
+def companion_pass():
+    """A binary's bodies searched one by one (components.py): when one body covers the site on a star, the system's
+    other bodies on that star are logged too, wherever their shadows fall (marked companion_of), so the results show
+    the whole system: the primary missing the site by 400 km beside its moon's hit. Off with config
+    binary_companions = False; not for anywhere on Earth (each body finds its own point there).
+
+    Returns: int, the companion rows queued
+    """
+    if EARTH or not getattr(config, "binary_companions", True):
+        return 0
+    n = 0
+    for (system, sid), tries in BODY_TRIES.items():
+        hitters = [t for t in tries if (system, sid, t) in BODY_HITS]
+        if not hitters:
+            continue
+        for t, args in tries.items():
+            if (system, sid, t) in BODY_HITS:
+                continue
+            print(f"{t}: the system's other body on this star ({hitters[0]} covers the site): solved without a reach")
+            n += bool(handle_star(*args, companion_of=hitters[0]))
+    return n
 
 
 def resolve_targets():
@@ -1545,6 +1580,9 @@ if __name__ == "__main__":
     for t, (size, plan) in plans.items():
         n = target_test_corridor(obs_loc, plan, t, size, local=local)
         print(f"{t}: {n} hit(s) found")
+    n_cmp = companion_pass()                                          # a binary's other bodies beside a body's hit
+    if n_cmp:
+        print(f"{n_cmp} other bod{'ies' if n_cmp > 1 else 'y'} of binary systems added beside their hits")
     n_fin = finish_pending()                                         # path uncertainties in parallel, then the rest
     print(f"{n_fin} hit(s) logged")
     t_p2 = time.time() - t_p2

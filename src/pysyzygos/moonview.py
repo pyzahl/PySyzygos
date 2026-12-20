@@ -376,10 +376,7 @@ def _side_panel(g, x0, y0):
         labels.append((px, py, r, f"{k.get('name', '')} ({SOURCE_NAMES.get(k.get('source'), '')})", col))
     for (x, y, anchor), (_, _, _, text, col) in zip(_place_labels([l[:4] for l in labels], x0), labels):
         out.append(_txt(x, y, text, 9.5, anchor, col, "bold"))
-    out.append(_arrow(x0 + PANEL - 16, y0 + PANEL - 70, x0 + PANEL - 16, y0 + PANEL - 30, "#0f172a", 1.2, "3 3"))
-    out.append(_txt(x0 + PANEL - 22, y0 + PANEL - 46, "toward the star", 10, "end"))
-    out.append(_txt(x0 + PANEL - 22, y0 + PANEL - 34, "(away from us)", 10, "end"))
-    out.append(_txt(x0 + 8, y0 + PANEL - 10, "left of the motion ←   → right of the motion", 10))
+    out.append(_txt(x0 + 8, y0 + PANEL - 10, "← left of the motion, right →    ↓ away from us", 10))
     return "".join(out)
 
 
@@ -423,7 +420,8 @@ def svg(g):
         legend.append(("#dc2626", f"Your site (red dashed): {round(obs) + 0:+d} km across the track (+ = left of the motion)"
                                   + (("; " + (f"inside the satellite band of {' and '.join(inside)}" if inside else
                                              "outside the satellite bands")) if g["solutions"] else "")))
-    legend.append(("#475569", f"Primary: radius {g['R_km']:.1f} km (gray band: its shadow path)"
+    legend.append(("#475569", (f"The predicted body ({g['target']})" if g.get("known") else "Primary")
+                   + f": radius {g['R_km']:.1f} km (gray band: its shadow path)"
                    + (f"; Gaia's model radius {g['gaia_r_km']:g} km" if sols and abs(g['gaia_r_km'] - g['R_km']) >
                       0.05 * g['R_km'] else "")))
     per = (f"wobble period {g['period_h']:g} h" if g["period_h"] else "") + (

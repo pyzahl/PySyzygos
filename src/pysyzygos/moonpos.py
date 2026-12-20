@@ -309,8 +309,8 @@ def jpl_offsets(record, fetch=None, bodies=None):
         km = d0 / ARCSEC_PER_RAD
         out.append(dict(name=components.short_name(b, num), east_km=dra * math.cos(math.radians(de0)) * 3600.0 * km,
                         north_km=(de - de0) * 3600.0 * km, los_km=d - d0, r_km=sizes.get(b["kind"]),
-                        note=("primary (the event is the system point)" if b["kind"] == "primary" else
-                              f"JPL body {b['naif']}")))
+                        note=("primary; the event is the system point" if ref is None and b["kind"] == "primary" else
+                              f"{b['kind']}, JPL body {b['naif']}")))
     return out, errors
 
 
@@ -376,6 +376,27 @@ def site_pass(record, moon):
         out.update(covered=True, dur_s=dur, d_utc=fmt(tc - timedelta(seconds=dur / 2.0)),
                    r_utc=fmt(tc + timedelta(seconds=dur / 2.0)))
     return out
+
+
+def live_source(number, occult_base=None):
+    """The source for a picture made at a click (the results' bubble, no favorite with computed places): 'jpl' for
+    the systems with JPL's per-body ephemerides, 'occult' where Occult's elements give a phase (local), else None
+    (Miriade is asked only from the favorites' section: many moons are not in its database).
+
+    number: str or int, the asteroid number or a body target ('617+S1')
+    occult_base: str or None, the Occult data folder
+    Returns: str or None
+    """
+    from pysyzygos import components
+    num = components.system(str(number).strip())
+    if num in components.KNOWN:
+        return "jpl"
+    try:
+        if any(_occult_ready(m["occult"]) for m in moon_list(num, occult_base)):
+            return "occult"
+    except OSError:
+        pass
+    return None
 
 
 def compute(record, source, occult_base=None, fetch=None, bodies=None):
