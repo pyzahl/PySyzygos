@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 
 from pysyzygos.version import __version__
+from pysyzygos import planeview
 
 DIR = os.path.join("observations", "chords")      # in the data folder: <event slug>/chords.json, profile.svg
 FORMAT = 3                                        # chords.json layout; older files are computed again (2: chords
@@ -744,8 +745,9 @@ def _ellipse_pts(x, y, a, b, pa, n=180):
              y + a * math.cos(s) * e1[1] + b * math.sin(s) * e2[1]) for s in t]
 
 
-def svg(data, f=None):
-    """The profile plot as Occult draws it: sky view (north up, east left), each station's track across the plot,
+def svg(data, f=None, view=None):
+    """The profile plot as Occult draws it: sky view (north up, east left; or the star view, east right, by the System
+    tab's setting: planeview), each station's track across the plot,
     the chord from D to R (with its timing accuracy), misses dashed, the fitted outline, the predicted size at the
     predicted center, the archive's (Occult's) fit for comparison, and the numbered station list."""
     ev, st = data["event"], data["stations"]
@@ -777,7 +779,8 @@ def svg(data, f=None):
     half = max(float(max(hi - lo)) / 2.0 * 1.18, 5.0)
     k = (PLOT - 40) / (2 * half)                   # px per km
     ox, oy = 20 + PLOT / 2, top + PLOT / 2
-    X = lambda x: ox - (x - cx) * k                # east to the left (sky view)
+    E = planeview.east(view)                       # screen x of east: -1 left (telescope view), +1 right (star view)
+    X = lambda x: ox + E * (x - cx) * k
     Y = lambda y: oy - (y - cy) * k
     P = lambda p: f"{X(p[0]):.1f},{Y(p[1]):.1f}"
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {HH}" width="{W}" height="{HH}" '
@@ -793,7 +796,8 @@ def svg(data, f=None):
                  f'{_esc(t)}</text>')
     sub = (f"star {ev.get('star_catalog') or ''}" + (f" (Gaia DR3 {ev['star']})" if ev.get("star") else "")
            + f" · {'Occult archive' if ev['source'] == 'occult archive' else 'our reports'} · "
-           f"PySyzygos {data.get('version', __version__)}, orbit JPL Horizons")
+           f"PySyzygos {data.get('version', __version__)}, orbit JPL Horizons · "
+           f"{planeview.caption('telescope' if E < 0 else 'star')}")
     o.append(f'<text x="20" y="{top - 8}" font-size="11" fill="{COL["muted"]}">{_esc(sub)}</text>')
     o.append(f'<rect x="20" y="{top}" width="{PLOT}" height="{PLOT}" fill="#f8fafc" stroke="#e2e8f0"/>')
     o.append('<g clip-path="url(#plotclip)">')
@@ -898,14 +902,16 @@ def svg(data, f=None):
     # compass, motion, scale
     o.append(f'<g fill="{COL["ink"]}" stroke="{COL["ink"]}" font-size="12" transform="translate(0,{top - 70})">'
              f'<path d="M60,130v-38m0,0l-4,8m4,-8l4,8'
-             f'M60,130h-34m0,0l8,-4m-8,4l8,4" fill="none" stroke-width="1.3"/><text x="60" y="86" stroke="none" '
-             f'text-anchor="middle">N</text><text x="20" y="134" stroke="none" text-anchor="start" dx="-2">E</text></g>')
+             f'M60,130h{E * 34:g}m0,0l{-E * 8:g},-4m{E * 8:g},4l{-E * 8:g},4" fill="none" stroke-width="1.3"/>'
+             f'<text x="60" y="86" stroke="none" text-anchor="middle">N</text>'
+             + (f'<text x="20" y="134" stroke="none" text-anchor="start" dx="-2">E</text></g>' if E < 0 else
+                f'<text x="100" y="134" stroke="none" text-anchor="end" dx="2">E</text></g>'))
     ws = [np.array(s["w"]) for s in st if s.get("w")]
     if ws:
         w = -np.mean(ws, axis=0)                   # the asteroid (its shadow) relative to the stations
         u = w / (np.hypot(*w) or 1.0)
         bx, by = 20 + PLOT - 70, top + 40
-        ex, ey = -u[0], -u[1]                      # screen direction (east left, y down)
+        ex, ey = E * u[0], -u[1]                   # screen direction (east left or right, y down)
         hx, hy = bx + 26 * ex, by + 26 * ey
         o.append(f'<g stroke="{COL["muted"]}" fill="{COL["muted"]}"><line x1="{bx - 26 * ex:.1f}" y1="{by - 26 * ey:.1f}" '
                  f'x2="{hx:.1f}" y2="{hy:.1f}" stroke-width="1.5"/><path d="M{hx:.1f},{hy:.1f}'

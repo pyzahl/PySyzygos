@@ -6,7 +6,7 @@ wires them up; pg holds the page's elements and functions shared between the tab
 """
 import html, json, os, shutil, signal, subprocess, sys, time
 
-from pysyzygos import home, starcat
+from pysyzygos import home, planeview, starcat
 from pysyzygos.home import HOME as ROOT, PKG
 from nicegui import run, ui
 from pysyzygos.gui_common import PYSYZYGOS, catalog_options, run_process, save_ui_state, load_ui_state
@@ -246,6 +246,15 @@ def panel(pg):
                 "distance shows both.")
             pg.sys_dist.on_value_change(lambda e: pg.set_distance(e.value))
         with ui.row().classes("gap-2 items-center"):
+            ui.label("Fundamental plane drawn as:").classes("text-sm")
+            pg.sys_view = ui.select(dict(planeview.LABELS), value=planeview.current()).props("dense").classes(
+                "w-72").tooltip(
+                "Which side the shadow plane is seen from in the moon picture and the chord plot (Observation "
+                "Manager). Telescope view: from the observer toward the star, as the sky looks (Occult's profile "
+                "plots). Star view: from the star onto the Earth, mirrored, like a map of the shadow path (some "
+                "published plots). Sky pictures (previews, eclipses, transits) always show the sky.")
+            pg.sys_view.on_value_change(lambda e: pg.set_plane_view(e.value))
+        with ui.row().classes("gap-2 items-center"):
             ui.label("Orbits of TNOs and Centaurs:").classes("text-sm")
             pg.sys_nima = ui.select({"off": "JPL Horizons (default)", "auto": "NIMA when it has newer data",
                                      "always": "NIMA whenever it has the object"},
@@ -384,6 +393,19 @@ def handlers(pg):
                   + ": rebuilding the results page", type="info")
         await pg.build_report()
     pg.set_distance = set_distance
+
+    def set_plane_view(view):
+        """System tab: the side the fundamental plane is seen from (planeview: telescope / star), saved in
+        gui_state.json, which the moon picture and the chord plot read when drawn; the favorite shown is redrawn."""
+        save_ui_state(plane_view=view)
+        from pysyzygos import favorites
+        key = (getattr(pg, "fav_cur", None) or {}).get("key")
+        e = next((x for x in favorites.load() if x["key"] == key), None) if key else None
+        if e is not None:
+            pg.fav_moon_draw(e)
+        ui.notify(planeview.LABELS.get(view, view) + ": used by the moon pictures and chord plots drawn from now on",
+                  type="info")
+    pg.set_plane_view = set_plane_view
 
     def sys_refresh():
         from pysyzygos import offline

@@ -1,6 +1,7 @@
 """moonview.py: Gaia DR4's satellite model drawn on the fundamental plane and from above the orbit pole: projections
 in cases with a known answer, the bands across the track, the observer's side, the SVG."""
 import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
+os_env = __import__("os").environ; os_env["PYSYZYGOS_PLANE_VIEW"] = "telescope"   # never the user's GUI choice
 import math, os, sys
 import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
@@ -131,4 +132,32 @@ try:
     assert R.binary_mark("12345", ev) == '<sup class="bin" title="">+moon?</sup>' or "bink" not in R.binary_mark("12345", ev)
 finally:
     B.dr4_strong, B.short, B.lookup = old_strong, old_short, old_lookup
+# the side the plane is seen from (planeview): a moon 30 km east of the body is drawn left in the telescope view,
+# right in the star view; the compass and the caption follow
+import re
+from pysyzygos import planeview as PV
+moon = [dict(name="Testmoon", source="jpl", east_km=30.0, north_km=0.0, los_km=0.0, r_km=3.0, across_km=0.0, along_km=0.0, dt_s=0.0,
+             miss_km=50.0, covered=False)]
+gk = M.geometry(rec, None, known=moon)
+col = M.SOURCE_COLORS["jpl"]
+for view, side in (("telescope", -1), ("star", 1)):
+    sv = M.svg(gk, view)
+    body = float(re.search(r'<circle cx="([-0-9.]+)" cy="[-0-9.]+" r="[-0-9.]+" fill="#475569"', sv).group(1))
+    mx = float(re.search(r'<circle cx="([-0-9.]+)" cy="[-0-9.]+" r="[-0-9.]+" fill="' + col, sv).group(1))
+    assert (mx - body) * side > 10, (view, mx, body)
+    assert PV.caption(view) in sv, view
+# the choice: env first, then gui_state.json, else telescope
+d = __import__("tempfile").mkdtemp()
+os_env.pop(PV.ENV)
+assert PV.current(d) == "telescope"
+with open(os.path.join(d, "gui_state.json"), "w") as fh:
+    fh.write('{"plane_view": "star"}')
+assert PV.current(d) == "star" and PV.east("star") == 1.0 and PV.east("telescope") == -1.0
+os_env[PV.ENV] = "telescope"
+assert PV.current(d) == "telescope"
+with open(os.path.join(d, "gui_state.json"), "w") as fh:
+    fh.write('{"plane_view": "sideways"}')
+os_env.pop(PV.ENV)
+assert PV.current(d) == "telescope"
+os_env[PV.ENV] = "telescope"
 print("MOONVIEW TESTS PASSED")

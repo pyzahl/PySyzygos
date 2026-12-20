@@ -86,6 +86,9 @@ predicts the event at each observer's site with PySyzygos and compares it with t
   \gui{Refresh Earth orientation} & downloads NAIF's newest Earth orientation file now \\
   \gui{Path uncertainties (outside the main belt)} & the sigma table (Section~\ref{sec:sigmas}), monthly \\
   \textbf{Shadow distance} & on the ground (default) or in the fundamental plane \\
+  \gui{Fundamental plane drawn as} & \gui{Telescope view} (north up, east left: the sky as the observer sees it,
+    default) or \gui{Star view} (east right: from the star onto the Earth, like a map of the path); for the moon
+    picture and the chord plot (Section~\ref{sec:planeview}) \\
   \textbf{Orbits of TNOs and Centaurs} & JPL Horizons, or NIMA when newer, or NIMA always \\
   \gui{Star names in the preview} & on by default; applies to searches started after switching \\
   \textbf{Data in use} & leap seconds, Earth orientation (measured to, predicted to), DE440, the star catalogs, the
@@ -100,6 +103,17 @@ predicts the event at each observer's site with PySyzygos and compares it with t
   \gui{Keep copies of orbit downloads for use without network} & offline copies (Section~\ref{sec:offline}) \\
   \bottomrule
 \end{tabularx}
+
+\subsection{Which side the shadow plane is seen from}
+\label{sec:planeview}
+The fundamental plane (the shadow's plane, at right angles to the star's direction) can be drawn from either side,
+and both are in print. Seen from the observer toward the star, north is up and east is \emph{left}: the sky as a
+telescope shows it, and the way Occult draws its profiles (the captions of Herald et al.\ 2020 agree with the
+asteroids' motion in every case checked). Seen from the star onto the Earth, east is \emph{right}, like a map of the
+shadow path; some published chord plots are drawn so (the chords of Buie et al.\ 2020, Fig.~13, tilt as Arrokoth moved
+only in this view). Neither is wrong, but the same chords look mirrored. \gui{Fundamental plane drawn as} chooses the
+view for the moon picture and the chord plot; both name it at the bottom. Pictures of the sky itself (previews, the
+star chart, eclipses, transits) always show the sky.
 
 \subsection{Star catalogs}
 \label{sec:catalog}

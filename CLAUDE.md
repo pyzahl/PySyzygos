@@ -1065,6 +1065,15 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   without one): 3.12's ast.parse(feature_version=(3,11)) does NOT catch PEP 701 f-strings.
   Docs: slide MV (MV.1 ecliptic_to_j2000, MV.2-MV.3 geometry), figure moon_view.pdf (in docs/manual/figures and
   docs/math/figures; (396) Aeolia 2026-12-20 record + made-up offset 30 km right; manual ch_review fig:moonview).
+- `pysyzygos/planeview.py` (2026-12-20, user: Dave Herald found our plane "flipped"): which side the fundamental plane
+  is seen from: 'telescope' (default: north up, east LEFT = sky view, Occult's profiles; Herald et al. 2020 captions
+  agree with Horizons motions in all 7 cases) or 'star' (east RIGHT, from the star like a map; Buie et al. 2020 Fig. 13
+  is drawn so: chords tilt as Arrokoth moved only in this view). `current(folder)` = env PYSYZYGOS_PLANE_VIEW, else
+  HOME/gui_state.json 'plane_view' (shared by search GUI, Observation Manager, subprocesses), else telescope; `east()`
+  = screen x of east (-1/+1), `caption()`. Used by moonview.svg(g, view) (FP panel, motion arrow, compass, pole
+  marker; top/side panels unchanged) and chords.svg(data, f, view) (X, compass, motion arrow, subtitle). GUI System
+  `pg.sys_view` -> `pg.set_plane_view` (redraws the favorite shown). Sky pictures (preview, eclipse, transit, globe
+  chart) stay sky views. Tests pin env telescope (never the user's choice).
 - `pysyzygos/exohosts.py` (2026-12-11, user: "add a note about potential exoplanet hosting star"): data/
   gaia_dr4_exoplanet_hosts.npy (DT, RA-sorted, 9,450 of 9,595 gaia_exoplanet_candidates; KEEP_COMMENTS ''/REVIEW;
   `build` from QUERY via astroquery), `match(ra, dec, jyear, g)` (pm from EPOCH 2017.5, MATCH_ARCSEC 1.5 / 3.0 without

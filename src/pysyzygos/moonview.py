@@ -13,6 +13,7 @@ Circular orbit assumed.
 """
 from pysyzygos.version import __version__
 from pysyzygos.constants import OBLIQUITY_J2000_ARCSEC
+from pysyzygos import planeview
 import math
 
 import numpy as np
@@ -205,7 +206,8 @@ def _known_ext(g):
 
 
 def _fp_panel(g, x0, y0):
-    """The fundamental-plane panel: east left, north up, km; bands parallel to the motion."""
+    """The fundamental-plane panel: north up, east left (telescope view) or right (star view: g['east'] +1), km;
+    bands parallel to the motion."""
     sols, R = g["solutions"], g["R_km"]
     ext = max([s["a_km"] + s["rs_km"] for s in sols] + [R, _known_ext(g)])
     obs = g["observer_across_km"]
@@ -213,7 +215,8 @@ def _fp_panel(g, x0, y0):
         ext = max(ext, abs(obs))
     sc = (PANEL / 2 - 22) / (ext * 1.08)
     cx, cy = x0 + PANEL / 2, y0 + PANEL / 2 + 6
-    to_px = lambda e, n: (cx - e * sc, cy - n * sc)
+    E = g.get("east", -1.0)                                         # screen x of east: -1 left, +1 right
+    to_px = lambda e, n: (cx + E * e * sc, cy - n * sc)
     me, mn = g["motion"]
     ac = (-mn, me)
     big = 3 * ext
@@ -269,11 +272,13 @@ def _fp_panel(g, x0, y0):
         out.append(_txt(x, y, text, 9.5, anchor, col, "bold"))
     out.append("</g>")
     ax, ay = x0 + 30, y0 + PANEL - 30                              # the motion's direction
-    out.append(_arrow(ax + me * 18, ay + mn * 18, ax - me * 18, ay - mn * 18, "#0f172a"))   # east is to the left
+    out.append(_arrow(ax - E * me * 18, ay + mn * 18, ax + E * me * 18, ay - mn * 18, "#0f172a"))
     out.append(_txt(ax, ay + 24, "motion", 10, "middle"))
-    nx, ny_ = x0 + PANEL - 26, y0 + 46                             # compass: north up, east left
-    out.append(_arrow(nx, ny_, nx, ny_ - 18, "#64748b", 1.2) + _arrow(nx, ny_, nx - 18, ny_, "#64748b", 1.2))
-    out.append(_txt(nx, ny_ - 22, "N", 10, "middle", "#64748b") + _txt(nx - 26, ny_ + 4, "E", 10, "middle", "#64748b"))
+    nx, ny_ = x0 + PANEL - (26 if E < 0 else 50), y0 + 46          # compass: north up, east left or right
+    out.append(_arrow(nx, ny_, nx, ny_ - 18, "#64748b", 1.2) + _arrow(nx, ny_, nx + E * 18, ny_, "#64748b", 1.2))
+    out.append(_txt(nx, ny_ - 22, "N", 10, "middle", "#64748b") + _txt(nx + E * 26, ny_ + 4, "E", 10, "middle", "#64748b"))
+    out.append(_txt(x0 + PANEL - 6, y0 + PANEL - 8, planeview.caption("telescope" if E < 0 else "star"), 9, "end",
+                    "#64748b"))
     return "".join(out)
 
 
@@ -295,7 +300,7 @@ def _pole_marker(g, cx, cy, rpx):
     de, dn = g["pole_sky"]
     toward = g["pole_z"] < 0                                      # z points to the star: -z toward us
     L = 2.2 * rpx + 24                                            # the axis' full (unforeshortened) half length
-    vx, vy = -de * L, -dn * L                                     # east left, north up
+    vx, vy = g.get("east", -1.0) * de * L, -dn * L                # east left (telescope) or right (star), north up
     if math.hypot(vx, vy) < rpx + 6:                              # along the line of sight
         k = rpx * 0.45
         mark = (f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{k:.1f}" fill="none" stroke="#ffffff" stroke-width="1.5"/>'
@@ -399,12 +404,14 @@ def _known_lines(g):
     return out
 
 
-def svg(g):
+def svg(g, view=None):
     """The picture: fundamental plane (left), orbit plane from above the pole (right), legend below.
 
     g: dict, geometry()
+    view: str or None, 'telescope' (east left) / 'star' (east right) for the plane (None: planeview.current())
     Returns: str (SVG)
     """
+    g = dict(g, east=planeview.east(view))
     W, gap = 2 * PANEL + 20, 20
     sols = g["solutions"]
     legend = _known_lines(g)

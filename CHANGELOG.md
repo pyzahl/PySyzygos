@@ -7,6 +7,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.1] - 2026-12-18
 
 ### Added
+- System tab "Fundamental plane drawn as": the telescope view (north up, east left: the sky as the observer sees it,
+  as Occult draws its profiles; default) or the star view (east right: from the star onto the Earth, like a map of the
+  shadow path, as some published chord plots are drawn, e.g. Buie et al. 2020). Used by the moon picture and the
+  Observation Manager's chord plot; both name the view at the bottom (env `PYSYZYGOS_PLANE_VIEW` for one run).
 - Every event records the orbit solution it was computed with (`orbit_solution`, e.g. "JPL#28", read from the orbit
   file JPL Horizons sent). The asteroid's hover in Results and Favorites shows it, the favorites' event summary names it
   under Object (older events: "not recorded" and JPL's newest when the favorite was added), the globe page too, and the SQL filter has it as `orbit`. JPL's page behind the asteroid's link shows only the newest

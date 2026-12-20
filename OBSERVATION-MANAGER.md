@@ -198,7 +198,8 @@ and Venus are not supported.
 
 The **Chords** tab shows:
 
-* the plot: north up, east left; D (□) and R (○) with their timing accuracy (amber), the fit, the predicted size at
+* the plot: north up, east left (the telescope view; the search GUI's System tab, "Fundamental plane drawn as", can
+  switch it to the star view, east right, as some published plots are drawn); D (□) and R (○) with their timing accuracy (amber), the fit, the predicted size at
   the predicted center (+), and for archive events Occult's own fit (dotted) for comparison;
 * a table of the stations: untick one to leave it out of the fit (the plot and the fit follow at once; chords Occult
   excluded start unticked), with each chord's O−C at D and R in seconds (along the track, against the fitted outline)

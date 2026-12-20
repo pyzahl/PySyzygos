@@ -2,6 +2,7 @@
 a synthetic event cut from a known ellipse is fitted back; circle, fixed size, misses as limits, excluded chords,
 crossing times, the report times across midnight."""
 import _testtmp  # noqa: F401  (temporary files of this run in one folder, removed at exit)
+import os as _os; _os.environ["PYSYZYGOS_PLANE_VIEW"] = "telescope"   # never the user's GUI choice
 import math, os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import numpy as np
@@ -80,6 +81,17 @@ assert svg.startswith("<svg") and svg.rstrip().endswith("</svg>")
 assert "(135) Hertha 2008-12-11 07:45:46 UT" in svg and "Occult archive fit" in svg and "asteroid motion" in svg
 assert svg.count('stroke-dasharray="7 5"') >= 3                          # 2 misses + the legend's sample
 assert "Obs 10" in svg and "km</text>" in svg
+# the side the plane is seen from (planeview): telescope view east left (default), star view mirrored
+import re as _re
+sv_t, sv_s = C.svg(data, f, view="telescope"), C.svg(data, f, view="star")
+assert "east left" in sv_t and "east right" in sv_s and sv_t == svg
+chord_x = lambda sv: [float(x) for x in _re.findall(r'<line x1="([-0-9.]+)" y1="[-0-9.]+" x2="[-0-9.]+" y2="[-0-9.]+" '
+                                                     r'stroke="' + C.COL["pos"], sv)]
+xt, xs = ([x for x in chord_x(v) if x < 20 + C.PLOT] for v in (sv_t, sv_s))   # not the legend
+assert xt and len(xt) == len(xs), (len(xt), len(xs))
+ox = 20 + C.PLOT / 2
+assert all(abs((a_ - ox) + (b_ - ox)) < 0.2 for a_, b_ in zip(xt, xs)), [(a_, b_) for a_, b_ in zip(xt, xs) if abs(a_ + b_ - 2 * ox) >= 0.2]
+assert '>E</text>' in sv_s and 'x="100" y="134"' in sv_s and 'x="20" y="134"' in sv_t
 d = tempfile.mkdtemp()
 p = C.save(dict(data, fit_opts=dict(mode="circle")), d)
 back = C.load(p)
