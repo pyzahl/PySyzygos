@@ -54,32 +54,37 @@ def ecliptic_to_j2000(lon_deg, lat_deg):
 # fundamental plane FP);
 # orbit plane axes u1 = p x z / |p x z| (in the sky plane too), u2 = p x u1; a satellite at angle t:
 # a (cos t u1 + sin t u2), on the plane (east, north) = (q.x, q.y), across the track = (east, north).(-m_n, m_e)
-def geometry(record, entry):
+def geometry(record, entry, known=None):
     """The satellite picture's numbers for one event: orbits on the fundamental plane and in the orbit plane, the
     bands across the track where the satellite's shadow can pass, the observer's track.
 
     record: dict, the event's record (star_ra/star_dec deg, r_km, motion_ra_ash/motion_dec_ash "/h, offset_east_km/
         offset_north_km: the shadow axis minus the observer on the plane, km; best_utc, max_duration_s)
-    entry: dict, Gaia DR4's candidate (binaries.dr4: r_km, windows, models)
+    entry: dict or None, Gaia DR4's candidate (binaries.dr4: r_km, windows, models)
+    known: list or None, moons placed at the event (moonpos.known_for_picture: name, source, east_km, north_km,
+        los_km, r_km, across_km, miss_km, covered, ...): drawn where they are; with them a picture also without a model
     Returns: dict (R_km, gaia_r_km, pole (lon, lat) or None, aspect_deg or None, pole_sky (east, north) of the pole's
         unit vector or None, pole_z = pole . z (> 0: the pole points away from us, toward the star) or None, motion
         (east, north) unit, solutions [dict(name, sep, k, a_km, rs_km, fp [(east, north)] km, top [(x, y)] km, band
         (lo, hi) km across, left of the motion +)], observer_across_km or None, period_h, p_noise, n_models, target), or
         None without a usable model. Without a pole (none in Gaia's DR4 table: a model gives both or neither) the orbit's orientation is not
         known: fp is the circle of radius a the moon stays inside, whatever the orientation, and the band +-(a + rs).
+        Also 'known': the placed moons as given.
     """
     models = [m for m in (entry or {}).get("models", []) if m and (m[0] or m[2])]
-    rg = _f((entry or {}).get("r_km"))
+    known = [k for k in (known or []) if k.get("east_km") is not None and k.get("north_km") is not None]
+    rg = _f((entry or {}).get("r_km")) if models else None
+    rg = rg or _f(record.get("r_km"))
     ra, dec = _f(record.get("star_ra")), _f(record.get("star_dec"))
-    if not models or not rg or ra is None or dec is None:
+    if not (models or known) or not rg or ra is None or dec is None:
         return None
     with_pole = [m for m in models if m[8] is not None and m[9] is not None]
-    m = (with_pole or models)[0]
+    m = (with_pole or models or [None])[0]
     z = np.array([math.cos(math.radians(dec)) * math.cos(math.radians(ra)),
                   math.cos(math.radians(dec)) * math.sin(math.radians(ra)), math.sin(math.radians(dec))])
     ex = _unit(np.cross([0.0, 0.0, 1.0], z))
     ny = np.cross(z, ex)
-    if with_pole:
+    if with_pole and m is not None:
         p = ecliptic_to_j2000(m[8], m[9])
         pz = float(np.clip(p @ z, -1.0, 1.0))
         u1 = np.cross(p, z)
@@ -87,12 +92,13 @@ def geometry(record, entry):
         u2 = np.cross(p, u1)
     else:                                                         # unknown pole: the envelope, a circle in the sky
         p, pz, u1, u2 = None, None, ex, ny
-    mra, mde = _f(record.get("motion_ra_ash")), _f(record.get("motion_dec_ash"))
-    mot = _unit([mra, mde]) if mra is not None and mde is not None and (mra or mde) else np.array([-1.0, 0.0])
+    from pysyzygos import moonpos                                 # the track at the site (Earth's rotation in it)
+    tdir = moonpos.track_direction(record)
+    mot = np.array(tdir if tdir is not None else (-1.0, 0.0), float)
     across = np.array([-mot[1], mot[0]])                          # left of the motion
     t = np.linspace(0.0, 2.0 * math.pi, N_ORBIT)
     sols = []
-    for name, sep, k in (("A", m[0], m[4]), ("B", m[2], m[6])):
+    for name, sep, k in ((("A", m[0], m[4]), ("B", m[2], m[6])) if m is not None else ()):
         if not sep or k is None:
             continue
         a, rs = sep * rg, k * rg
@@ -102,18 +108,19 @@ def geometry(record, entry):
         sols.append(dict(name=name, sep=sep, k=k, a_km=a, rs_km=rs, fp=fp.tolist(),
                          top=np.stack([a * np.cos(t), a * np.sin(t)], axis=1).tolist(),
                          band=(float(cross.min() - rs), float(cross.max() + rs))))
-    if not sols:
+    if not sols and not known:
         return None
     dx, dy = _f(record.get("offset_east_km")), _f(record.get("offset_north_km"))
     obs = None if dx is None or dy is None else float(np.array([-dx, -dy]) @ across) + 0.0   # observer minus the axis
-    ws = sorted((entry.get("windows") or []), key=lambda w: (w[5] if w[5] is not None else 1e9))
+    ws = sorted(((entry or {}).get("windows") or []) if sols else [], key=lambda w: (w[5] if w[5] is not None else 1e9))
     tid, name = str(record.get("target_id", "")).strip(), str(record.get("target_name") or "").strip()
     return dict(R_km=_f(record.get("r_km")) or rg, gaia_r_km=rg, pole=(m[8], m[9]) if p is not None else None,
+                known=known,
                 aspect_deg=math.degrees(math.acos(pz)) if p is not None else None,
                 pole_sky=[float(p @ ex), float(p @ ny)] if p is not None else None, pole_z=pz,
                 motion=mot.tolist(), solutions=sols,
                 observer_across_km=obs, period_h=ws[0][0] if ws else None, p_noise=ws[0][5] if ws else None,
-                n_models=len(with_pole or models), target=name or tid, utc=str(record.get("best_utc") or "")[:19],
+                n_models=len(with_pole or models) if sols else 0, target=name or tid, utc=str(record.get("best_utc") or "")[:19],
                 duration_s=_f(record.get("max_duration_s")))
 
 
@@ -167,10 +174,40 @@ def _wrap(text, width):
     return lines + ([cur] if cur else [])
 
 
+SOURCE_COLORS = {"jpl": "#2563eb", "miriade": "#059669", "occult": "#b45309"}   # placed moons, by source
+SOURCE_NAMES = {"jpl": "JPL", "miriade": "Miriade", "occult": "Occult"}
+
+
+def _place_labels(items, x0, width=PANEL):
+    """Label positions beside placed moons that stay inside the panel and do not sit on each other: to the left of
+    a disk in the right part of the panel, moved down by a line while another label is within reach.
+
+    items: list of (px, py, r_px, text)
+    x0: float, px, the panel's left edge
+    width: float, px
+    Returns: list of (x, y, anchor)
+    """
+    out, used = [], []
+    for px, py, r, text in items:
+        right = px > x0 + 0.58 * width
+        x = px - r - 3 if right else px + r + 3
+        y = py - 3
+        while any(abs(y - uy) < 12 and abs(x - ux) < 6.5 * len(text) for ux, uy in used):
+            y += 12
+        used.append((x, y))
+        out.append((x, y, "end" if right else "start"))
+    return out
+
+
+def _known_ext(g):
+    """The largest distance of a placed moon from the primary, its radius included (km)."""
+    return max([math.hypot(k["east_km"], k["north_km"]) + (k.get("r_km") or 0.0) for k in g.get("known") or []] + [0.0])
+
+
 def _fp_panel(g, x0, y0):
     """The fundamental-plane panel: east left, north up, km; bands parallel to the motion."""
     sols, R = g["solutions"], g["R_km"]
-    ext = max([s["a_km"] + s["rs_km"] for s in sols] + [R])
+    ext = max([s["a_km"] + s["rs_km"] for s in sols] + [R, _known_ext(g)])
     obs = g["observer_across_km"]
     if obs is not None and abs(obs) < 3 * ext:
         ext = max(ext, abs(obs))
@@ -216,9 +253,23 @@ def _fp_panel(g, x0, y0):
         out.append(_ghosts(s["fp"], s["rs_km"], to_px, sc, COLORS[s["name"]], s is sols[0], (cx, cy)))
     out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{max(R * sc, 2):.1f}" fill="#475569" fill-opacity="0.85"/>')
     out.append(_pole_marker(g, cx, cy, max(R * sc, 2)))
+    labels = []
+    for k in g.get("known") or []:                                # placed moons: their track and their disk
+        col = SOURCE_COLORS.get(k.get("source"), "#334155")
+        d = k["east_km"] * ac[0] + k["north_km"] * ac[1]
+        xa, ya, xb, yb = line(d)
+        out.append(f'<line x1="{xa:.1f}" y1="{ya:.1f}" x2="{xb:.1f}" y2="{yb:.1f}" stroke="{col}" stroke-width="1" '
+                   f'stroke-dasharray="1 3"/>')
+        px, py = to_px(k["east_km"], k["north_km"])
+        r = max((k.get("r_km") or 0.0) * sc, 3)
+        out.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{r:.1f}" fill="{col}" fill-opacity="0.55" stroke="{col}" '
+                   f'stroke-width="1.2"/>')
+        labels.append((px, py, r, f"{k.get('name', '')} ({SOURCE_NAMES.get(k.get('source'), k.get('source', ''))})", col))
+    for (x, y, anchor), (_, _, _, text, col) in zip(_place_labels([l[:4] for l in labels], x0), labels):
+        out.append(_txt(x, y, text, 9.5, anchor, col, "bold"))
     out.append("</g>")
     ax, ay = x0 + 30, y0 + PANEL - 30                              # the motion's direction
-    out.append(_arrow(ax - me * 18, ay + mn * 18, ax + me * 18, ay - mn * 18, "#0f172a"))
+    out.append(_arrow(ax + me * 18, ay + mn * 18, ax - me * 18, ay - mn * 18, "#0f172a"))   # east is to the left
     out.append(_txt(ax, ay + 24, "motion", 10, "middle"))
     nx, ny_ = x0 + PANEL - 26, y0 + 46                             # compass: north up, east left
     out.append(_arrow(nx, ny_, nx, ny_ - 18, "#64748b", 1.2) + _arrow(nx, ny_, nx - 18, ny_, "#64748b", 1.2))
@@ -263,8 +314,9 @@ def _pole_marker(g, cx, cy, rpx):
             out.append(_arrow(x0, y0, x1, y1, POLE_COLOR, 2.0, "" if near else "4 3"))
             out.append(_txt(x1 + ux * 10, y1 + uy * 10 + 4, "pole", 10, "middle", POLE_COLOR, "bold"))
         else:
+            dash = "" if near else ' stroke-dasharray="4 3"'           # (Python 3.11: no backslash in f-strings)
             out.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" stroke="{POLE_COLOR}" '
-                       f'stroke-width="2"{"" if near else " stroke-dasharray=\"4 3\""}/>')
+                       f'stroke-width="2"{dash}/>')
     return "".join(out)
 
 
@@ -301,6 +353,55 @@ def _top_panel(g, x0, y0):
     return "".join(out)
 
 
+def _side_panel(g, x0, y0):
+    """The placed moons seen from the side: across the track (left of the motion to the left) and along the line of
+    sight (toward the star downward); which body is nearer to us."""
+    R = g["R_km"]
+    known = g.get("known") or []
+    ext = max([abs(k.get("across_km") or 0.0) + (k.get("r_km") or 0.0) for k in known] +
+              [abs(k.get("los_km") or 0.0) + (k.get("r_km") or 0.0) for k in known] + [R])
+    sc = (PANEL / 2 - 22) / (ext * 1.08)
+    cx, cy = x0 + PANEL / 2, y0 + PANEL / 2 + 6
+    out = [f'<rect x="{x0}" y="{y0 + 18}" width="{PANEL}" height="{PANEL - 18}" fill="#f8fafc" stroke="#cbd5e1"/>',
+           _txt(x0 + PANEL / 2, y0 + 12, "From the side (across the track, toward the star)", 12, "middle", "#0f172a",
+                "bold"),
+           f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{max(R * sc, 2):.1f}" fill="#475569" fill-opacity="0.85"/>']
+    labels = []
+    for k in known:
+        col = SOURCE_COLORS.get(k.get("source"), "#334155")
+        px, py = cx - (k.get("across_km") or 0.0) * sc, cy + (k.get("los_km") or 0.0) * sc
+        r = max((k.get("r_km") or 0.0) * sc, 3)
+        out.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{r:.1f}" fill="{col}" fill-opacity="0.55" stroke="{col}" '
+                   f'stroke-width="1.2"/>')
+        labels.append((px, py, r, f"{k.get('name', '')} ({SOURCE_NAMES.get(k.get('source'), '')})", col))
+    for (x, y, anchor), (_, _, _, text, col) in zip(_place_labels([l[:4] for l in labels], x0), labels):
+        out.append(_txt(x, y, text, 9.5, anchor, col, "bold"))
+    out.append(_arrow(x0 + PANEL - 16, y0 + PANEL - 70, x0 + PANEL - 16, y0 + PANEL - 30, "#0f172a", 1.2, "3 3"))
+    out.append(_txt(x0 + PANEL - 22, y0 + PANEL - 46, "toward the star", 10, "end"))
+    out.append(_txt(x0 + PANEL - 22, y0 + PANEL - 34, "(away from us)", 10, "end"))
+    out.append(_txt(x0 + 8, y0 + PANEL - 10, "left of the motion ←   → right of the motion", 10))
+    return "".join(out)
+
+
+def _known_lines(g):
+    """Legend lines of the placed moons: where each is, and its shadow at the site."""
+    out = []
+    for k in g.get("known") or []:
+        col = SOURCE_COLORS.get(k.get("source"), "#334155")
+        where = ""
+        if k.get("across_km") is not None:
+            where = (f"{abs(k['across_km']):.0f} km {'left' if k['across_km'] > 0 else 'right'} of the track and "
+                     f"{abs(k['along_km']):.0f} km {'ahead' if k['along_km'] > 0 else 'behind'}"
+                     + (f" ({k['dt_s']:+.1f} s)" if k.get("dt_s") is not None else ""))
+        at = ("its shadow covers your site: " + str(k.get("d_utc", ""))[11:22] + " to " + str(k.get("r_utc", ""))[11:22]
+              + " UT" if k.get("covered") else
+              (f"its shadow misses your site by {k['miss_km']:.0f} km" if k.get("miss_km") is not None else ""))
+        size = f"{2 * k['r_km']:.0f} km across" if k.get("r_km") else "size not known"
+        out.append((col, f"{k.get('name', '')} at the event ({SOURCE_NAMES.get(k.get('source'), k.get('source', ''))}, "
+                         f"{k.get('note', '')}): {where}; {size}; {at}"))
+    return out
+
+
 def svg(g):
     """The picture: fundamental plane (left), orbit plane from above the pole (right), legend below.
 
@@ -308,7 +409,8 @@ def svg(g):
     Returns: str (SVG)
     """
     W, gap = 2 * PANEL + 20, 20
-    legend = []
+    sols = g["solutions"]
+    legend = _known_lines(g)
     for s in g["solutions"]:
         lo, hi = s["band"]
         legend.append((COLORS[s["name"]],
@@ -318,15 +420,17 @@ def svg(g):
     obs = g["observer_across_km"]
     if obs is not None:
         inside = [s["name"] for s in g["solutions"] if s["band"][0] <= obs <= s["band"][1]]
-        legend.append(("#dc2626", f"Your site (red dashed): {round(obs) + 0:+d} km across the track (+ = left of the motion); "
-                                  + (f"inside the satellite band of {' and '.join(inside)}" if inside else
-                                     "outside the satellite bands")))
+        legend.append(("#dc2626", f"Your site (red dashed): {round(obs) + 0:+d} km across the track (+ = left of the motion)"
+                                  + (("; " + (f"inside the satellite band of {' and '.join(inside)}" if inside else
+                                             "outside the satellite bands")) if g["solutions"] else "")))
     legend.append(("#475569", f"Primary: radius {g['R_km']:.1f} km (gray band: its shadow path)"
-                   + (f"; Gaia's model radius {g['gaia_r_km']:g} km" if abs(g['gaia_r_km'] - g['R_km']) > 0.05 * g['R_km']
-                      else "")))
+                   + (f"; Gaia's model radius {g['gaia_r_km']:g} km" if sols and abs(g['gaia_r_km'] - g['R_km']) >
+                      0.05 * g['R_km'] else "")))
     per = (f"wobble period {g['period_h']:g} h" if g["period_h"] else "") + (
         f", noise probability {g['p_noise']:g} %" if g["p_noise"] is not None else "")
-    if g["pole"] is not None:
+    if not sols:
+        pass                                                      # placed moons only: no Gaia model to describe
+    elif g["pole"] is not None:
         legend.append((POLE_COLOR, f"Orbit pole (ecliptic) {g['pole'][0]:g}°, {g['pole'][1]:+g}°"
                        + (f" (first of {g['n_models']} pole solutions)" if g["n_models"] > 1 else "")
                        + ": at the primary its direction on the plane, solid where it points toward us, dashed behind"
@@ -336,18 +440,22 @@ def svg(g):
                                    "moon stays inside the shaded circles (its distance), its shadow within the bands"))
     if per:
         legend.append(("#334155", per[0].upper() + per[1:]))
-    legend.append(("#334155", "Gaia DR4 candidate (astrometric wobble), not confirmed. Circular orbit assumed; the "
-                              "satellite's place on it is not known: faint disks show possible places."))
-    if g["pole"] is not None:
-        legend.append(("#334155", "Numbers: the same places of the satellite in both panels."))
+    if sols:
+        legend.append(("#334155", "Gaia DR4 candidate (astrometric wobble), not confirmed. Circular orbit assumed; the "
+                                  "satellite's place on it is not known: faint disks show possible places."
+                                  + (" The filled disks: moons placed at the event from their own orbits." if g.get("known")
+                                     else "")))
+        if g["pole"] is not None:
+            legend.append(("#334155", "Numbers: the same places of the satellite in both panels."))
     width = int((W - 24) / 5.7)
     legend = [(c, lines) for c, t in legend for lines in [_wrap(t, width)]]
     H = PANEL + 34 + sum(14 * len(lines) + 2 for _, lines in legend) + 10
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
            f'font-family="sans-serif"><rect width="{W}" height="{H}" fill="#ffffff"/>',
-           _txt(W / 2, 14, f"{g['target']} · {g['utc'].replace('T', ' ')} UT · possible satellite (Gaia DR4)", 13,
-                "middle", "#0f172a", "bold"),
-           _fp_panel(g, 0, 22), _top_panel(g, PANEL + gap, 22)]
+           _txt(W / 2, 14, f"{g['target']} · {g['utc'].replace('T', ' ')} UT · "
+                + ("moons at the event" + (" and Gaia DR4's model" if sols else "") if g.get("known") else
+                   "possible satellite (Gaia DR4)"), 13, "middle", "#0f172a", "bold"),
+           _fp_panel(g, 0, 22), _top_panel(g, PANEL + gap, 22) if sols else _side_panel(g, PANEL + gap, 22)]
     y = PANEL + 22 + 22
     for color, lines in legend:
         out.append(f'<rect x="4" y="{y - 9}" width="10" height="10" fill="{color}" fill-opacity="0.7"/>')
@@ -359,15 +467,17 @@ def svg(g):
     return "".join(out)
 
 
-def picture(record):
-    """The satellite picture of an event (favorites panel), or None when Gaia DR4 has no model for the asteroid.
+def picture(record, moons=None):
+    """The satellite picture of an event (favorites panel, the '+moon?' bubble), or None when there is nothing to
+    draw: neither a Gaia DR4 model nor moons placed at the event.
 
     record: dict, the event's record
+    moons: dict or None, the favorite's computed moon places {source: moonpos.compute() result}
     Returns: str (SVG) or None
     """
-    from pysyzygos import binaries
-    tid = str(record.get("target_id", "")).strip()
+    from pysyzygos import binaries, components, moonpos
+    tid = components.system(str(record.get("target_id", "")).strip())
     if not tid.isdigit():
         return None
-    g = geometry(record, binaries.dr4(tid))
+    g = geometry(record, binaries.dr4(tid), moonpos.known_for_picture(moons))
     return svg(g) if g else None

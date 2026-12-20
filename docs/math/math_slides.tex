@@ -675,6 +675,39 @@
   \end{columns}
 \end{frame}
 
+\begin{frame}{Moons at the event: placed from their own orbits}\slideid{MP}
+  \scriptsize\tightdisplays
+  \begin{columns}[T]
+  \begin{column}{0.50\textwidth}
+  \OWN\ On request: the moon's offset $\vv{q}$ from the predicted body, from JPL, IMCCE Miriade or Occult's
+  elements $(a, P, e, i, \Omega, \omega, M_0, t_0)$:
+  \[
+    \begin{gathered}
+      M = M_0 + 2\pi\tfrac{t - t_0}{P},\ \ E - e\sin E = M,\ \ r = a(1 - e\cos E)\\
+      \vv{q} = r\begin{pmatrix}\cos\Omega\cos u - \sin\Omega\sin u\cos i\\
+        \sin\Omega\cos u + \cos\Omega\sin u\cos i\\ \sin u\sin i\end{pmatrix}
+    \end{gathered}
+    \tag{MP.1}
+  \]
+  ($u = \nu + \omega$, $\nu$ the true anomaly.) Track at the site $\perp$ the site's offset $\vv{d}$ at closest approach (Earth's rotation in it):
+  \[
+    \uv{m} = \pm(-\Delta y, \Delta x)/|\vv{d}|
+    \tag{MP.2}
+  \]
+  \[
+    \tcbhighmath{\mathrm{miss} = |(\vv{o} - \vv{q})\cdot\uv{n}|,\ \ \Delta t = -\tfrac{\vv{q}\cdot\uv{m}}{v},\ \
+    \tfrac{2}{v}\sqrt{r_s^2 - \mathrm{miss}^2}}
+    \tag{MP.3}
+  \]
+  $\vv{o} = -\vv{d}$. Menoetius (JPL) vs the search's own body prediction: 3\,ms, 0.3\,km. \texttt{moonpos.py}.
+  \end{column}
+  \begin{column}{0.48\textwidth}
+    \includegraphics[width=\linewidth]{moon_at_event.pdf}\\[-1pt]
+    {\tiny (617) Patroclus 2026-12-04: Menoetius from JPL and Miriade; made-up site}
+  \end{column}
+  \end{columns}
+\end{frame}
+
 \begin{frame}{Step 1: the observer in space}\slideid{OB}
   \SP\ WGS84: $a = \SI{6378.137}{km}$, $f = 1/298.257223563$, $e^2 = f(2-f)$,
   $N = a / \sqrt{1 - e^2 \sin^2\varphi}$

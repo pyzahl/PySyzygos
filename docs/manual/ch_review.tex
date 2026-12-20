@@ -143,6 +143,20 @@ Click a row to open its panel below the table:
     have no picture, and the \textbf{Satellites} line says so. The moon's place on its orbit is not known: faint disks show possible places, numbered
     alike in both views. A candidate, not a confirmed moon; circular orbit assumed
     (Figure~\ref{fig:moonview}). The same picture opens from the \textbf{+moon? orbit} bubble in the result lists.
+  \item \textbf{Moons at the event} (any asteroid with a known or suspected moon): which sources can place the moons
+    on their orbits at the event, on request (\gui{Source}, \gui{Compute}):
+    \begin{itemize}
+      \item JPL Horizons, each body's own ephemeris (7 systems, among them Patroclus, Quaoar, Orcus, Eris, Haumea);
+      \item IMCCE's Miriade service (the Genoide database: e.g.\ Kalliope, Sylvia, Eugenia, Daphne, Patroclus);
+      \item Occult's orbit elements (49 moons, with the Occult data add-on); the line says how many orbits ago the
+        orbit's epoch lies: old ones may be far off in phase.
+    \end{itemize}
+    The table gives each moon's offset from the predicted body across and along the track, the time its shadow
+    passes (before or after the event), and whether it covers your site, with its disappearance and reappearance. The
+    picture shows the moons where they are, one color per source, beside the side view (which body is nearer to us);
+    two sources side by side show how well they agree (Figure~\ref{fig:moonevent}). Kept with the favorite;
+    \gui{Clear} forgets them. Moons known only by their period (most of Johnston's list) and Gaia's candidates have no
+    phase: no source can place them, the section says so.
   \item \textbf{Uncertainty ellipses} of the asteroid, the star and both combined, in one diagram, with the error
     across the track in km.
   \item \textbf{Size and shape}: the diameter and range used, its source, and SBDB's axes, rotation period, pole and
@@ -164,6 +178,14 @@ Click a row to open its panel below the table:
   Right, the same orbits from above the pole, the line of sight toward the star pointing down. Places 1 and 5 lie in the
   sky plane and keep their full distance on the left; places 3 and 7 lie toward and away from the star and are
   foreshortened by $\cos 38° = 0.79$: the orbit appears as an ellipse.}\label{fig:moonview}
+\end{figure}
+
+\begin{figure}[htbp]\centering
+  \fcolorbox{rule}{white}{\includegraphics[width=\linewidth]{moon_at_event}}
+  \caption{Moons at the event: Menoetius at (617) Patroclus' event of 2026-12-04, placed by JPL (blue) and by IMCCE's
+  Miriade (green), 6\,km apart across the track. Menoetius is 577\,km ahead of Patroclus, so its shadow passes 32\,s
+  earlier; at this made-up site, 20\,km left of Patroclus' track, it covers the site for 5 to 6\,s. The side view
+  shows Menoetius 384\,km nearer to us than Patroclus.}\label{fig:moonevent}
 \end{figure}
 
 \shot{fav_star_photo}{The site's 360° photo in a favorite's panel: the star at the event time (15° up in the

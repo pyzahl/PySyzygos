@@ -410,8 +410,8 @@ def write_page(folder=DIR, tiles=None):
             e = R.build_event(r, site.get("lat"), site.get("lon"), own, folder)
         except (KeyError, ValueError):
             continue
-        e.update(fav=dict(key=f["key"], status=f.get("status", ""), note=f.get("note", ""), added=f.get("added", "")),
-                 site=site)
+        e.update(fav=dict(key=f["key"], status=f.get("status", ""), note=f.get("note", ""), added=f.get("added", ""),
+                          moons=bool(f.get("moons"))), site=site)
         if e["kml_abs"]:
             try:
                 paths[f["key"]] = R.kml_to_data(e["kml_abs"])

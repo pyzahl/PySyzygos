@@ -35,6 +35,23 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   orbit" (the moon's distance, size and orbit pole), "+moon? size" (no pole), "+moon? wobble" (only the wobble). With a
   model, clicking it in the GUI opens the moon picture in a window. The manual (Reviewing an event) and the math slides
   (slide MV, formulas MV.1-MV.3) show it with (396) Aeolia's event of 2026-12-20.
+- Moons at the event (favorites panel, on request): for an asteroid with a known or suspected moon the panel lists
+  the sources that can place its moons on their orbits at the event: JPL Horizons (each body's own ephemeris, 7
+  systems), IMCCE's Miriade service (Genoide database, e.g. Kalliope, Sylvia, Eugenia, Daphne, Patroclus) and Occult's
+  orbit elements (49 moons, with the Occult data add-on; the epoch's age in orbits is shown). Compute gives each moon's
+  offset from the predicted body across and along the track, the time its shadow passes, and whether it covers your
+  site (disappearance and reappearance); the moon picture shows the moons where they are, one color per source, with
+  a side view (which body is nearer to us). Kept with the favorite; the favorite's "+moon" bubble opens the picture.
+  Checked: Menoetius from JPL against the search's own prediction of that body (2026-12-04), middle 3 ms and miss
+  0.3 km apart; JPL and Miriade 4 km apart for Patroclus-Menoetius; Occult's elements and Miriade 8 km apart for
+  Daphne-Peneius after 6,000 orbits, older orbits much more (Sylvia-Romulus ~1,000 km). Manual and slide MP.
+
+### Fixed
+- `report.py` did not compile on Python 3.11 since 1.9.x (a line break and a backslash inside f-string expressions,
+  allowed only from Python 3.12): reports, the GUI's result pages and favorites failed there. Fixed, also in the new
+  moon picture; a test now compiles every file with Python 3.11 (when one is installed).
+- The moon picture's motion arrow pointed the wrong way (east is drawn to the left); the picture's track direction
+  now includes the site's motion (Earth's rotation), as the site pass does.
 
 ### Changed
 - Favorites keep every prediction of an event: the same event searched again with another catalog (DR3 / DR4), the

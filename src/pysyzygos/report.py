@@ -1434,13 +1434,15 @@ def binary_mark(tid, e=None):
         head = binaries.DR4_KINDS[kind] + "\n"
         if tag == "+moon?" and not binaries.lookup(tid):
             extra = f' <span class="bink">{kind}</span>'
-        if kind in ("orbit", "size") and e is not None:
-            q = dict(tid=str(tid), utc=str(e.get("utc") or ""), site=str(e.get("site_name") or ""))
-            if isinstance(e.get("fav"), dict) and e["fav"].get("key"):
-                q["key"] = e["fav"]["key"]
-            data = (f' data-moonsrc="/api/moonview.svg?{esc(urllib.parse.urlencode(q))}" '
-                    f'data-t="{esc(str(e.get("label") or tid) + " · possible moon (Gaia DR4)")}"')
-            note += "\nClick: the moon's orbit on the fundamental plane and from above its pole"
+    placed = e is not None and isinstance(e.get("fav"), dict) and bool(e["fav"].get("moons"))   # a favorite's computed moons
+    if e is not None and (kind in ("orbit", "size") or placed):
+        q = dict(tid=str(tid), utc=str(e.get("utc") or ""), site=str(e.get("site_name") or ""))
+        if isinstance(e.get("fav"), dict) and e["fav"].get("key"):
+            q["key"] = e["fav"]["key"]
+        data = (f' data-moonsrc="/api/moonview.svg?{esc(urllib.parse.urlencode(q))}" '
+                f'data-t="{esc(str(e.get("label") or tid) + (" · moons at the event" if placed else " · possible moon (Gaia DR4)"))}"')
+        note += ("\nClick: the moons at the event (computed in the favorite's panel)" if placed else
+                 "\nClick: the moon's orbit on the fundamental plane and from above its pole")
     return f'<sup class="bin"{data} title="{esc(head + binaries.text(tid) + note)}">{esc(tag)}{extra}</sup>'
 
 
@@ -1882,8 +1884,9 @@ def html_row_moon(e):
             ver = f"?m={int(os.path.getmtime(bsvg))}"
         except OSError:
             ver = ""
+        beads_t = "Baily's beads · " + (r.get("max_utc") or "")[:10] + " · " + site_nm   # (3.11: no backslash in {})
         pbtn += (f'<button class="mapbtn prevbtn" type="button" data-src="{urllib.parse.quote(bsvg.replace(os.sep, "/"))}{ver}" '
-                 f'data-wide="1" data-t="{esc("Baily\'s beads · " + (r.get("max_utc") or "")[:10] + " · " + site_nm)}" '
+                 f'data-wide="1" data-t="{esc(beads_t)}" '
                  f'title="Simulated frames around C2 and C3 on the real lunar limb, exposure suggestions">Beads</button> '
                  f'<button class="mkmap" type="button" hidden data-api="beads" data-lab="↻" data-star="{esc(name)}" '
                  f'data-site="{esc(site_nm)}" data-d="{esc(ref_utc)}" title="Rebuild the Baily\'s beads picture (after a '
@@ -1947,10 +1950,11 @@ def html_row_moon(e):
     kept = str(r.get("kept")).lower() == "true"
     keep_btn = ""
     if ref_utc and not transit and not earth:                 # ☆/★: keep it through fresh lists (GUI: MOONMAP_JS)
-        keep_btn = (f'<button class="keepbtn{" on" if kept else ""}" type="button" disabled data-star="{esc(name)}" data-site="{esc(site_nm)}" '
-                    f'data-d="{esc(ref_utc)}" title="{"Kept: stays in the list when a run starts a fresh one; click to "
-                    "unstar" if kept else "Keep this event: it stays in the list when a run starts a fresh one"}">'
-                    f'{"★" if kept else "☆"}</button> ')
+        keep_tip = ("Kept: stays in the list when a run starts a fresh one; click to unstar" if kept else
+                    "Keep this event: it stays in the list when a run starts a fresh one")   # (Python 3.11: no
+        keep_btn = (f'<button class="keepbtn{" on" if kept else ""}" type="button" disabled data-star="{esc(name)}" '
+                    f'data-site="{esc(site_nm)}" data-d="{esc(ref_utc)}" title="{keep_tip}">'   # multi-line strings
+                    f'{"★" if kept else "☆"}</button> ')                                        # inside f-strings)
     return (
         f'<tr{filter_attrs(e)}><td data-s="{esc(name)}" title="{esc(tip)}">{keep_btn}{esc(name)}'
         + (f' <span class="badge kind">{esc(src)}</span>' if src and src != "Gaia" else "") + name_mark + '</td>'

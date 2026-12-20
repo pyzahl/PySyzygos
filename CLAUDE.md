@@ -1033,6 +1033,26 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   rest, after the groups; header line, meta moons), picks._read/describe, count_index number + sats -> count(moons=);
   GUI `pg.p_moons` (gui_state pick_moons; not in selection_args: pre-screen builds ignore it). JPL-sats-only
   asteroids get no '+moon' bubble (report knows binaries.json/DR4 only). Johnston's known moons (no pole) not drawn. tests/test_moonview.py.
+  Moons at the event (user, same day: "on demand only", in the favorites panel): `pysyzygos/moonpos.py` (no SPICE: GUI
+  process, run.io_bound): `sources(number)` (jpl components.KNOWN 'online', miriade any named moon 'online', occult
+  rows with a phase `_occult_ready` 'ready' + epoch age in orbits, else 'none' with the reason), `moon_list` (Occult
+  names first, then Johnston), `occult_vector` (MP.1, ref_frame 1 ecliptic -> R_x(-eps)), `miriade_offsets`
+  (URL_MIRIADE_EPHEMCC, name 'a:<number>/<moon>', observer @500; compo_dx/dy arcsec east/north x Dobs, compo_dz km;
+  422 'not found' = error line), `jpl_offsets` (Horizons OBSERVER quantities 1,20 per body; reference = the record's
+  body, or the system point '617;' then the primary listed too), `track_direction` (MP.2: perpendicular to the site's
+  offset at closest approach, sign of the sky motion; central < 0.5 km: sky motion), `site_pass` (MP.3: across/along,
+  dt = -along/v, miss, D/R), `compute(record, source)`, `markdown`, `known_for_picture`. Favorites entry field 'moons'
+  {source: result}; GUI gui_favorites `pg.f_mpos_*` (box, sources html, select, Compute/Clear, table), `fav_moon_draw`
+  (picture + section), `fav_moonpos`, `fav_moonpos_clear`; moonview.geometry(record, entry, known=) draws placed
+  moons (SOURCE_COLORS, `_place_labels`), without a Gaia model `_side_panel` (across vs line of sight) instead of the
+  top view; `/api/moonview.svg` passes a favorite's moons; favorites page e['fav']['moons'] -> report binary_mark links
+  the bubble. Checked: Menoetius JPL route vs the search's 617+S1 record 2026-12-04: 3 ms, miss 30.0 vs 29.7 km
+  (the geocentric sky motion gave 22.5: hence MP.2); JPL vs Miriade Menoetius ~4-6 km; Occult vs Miriade: Peneius 8 km
+  (6,000 orbits), Linus 178 km, Romulus ~1,050 km (2004 epoch). tests/test_moonpos.py. Slide MP, figure
+  moon_at_event.pdf (Patroclus 2026-12-04, made-up site 20 km left), manual fig:moonevent.
+  Python 3.11 (same day): report.py had not compiled on 3.11 since 2026-12-08 (multi-line string and backslash inside
+  f-string expressions); tests/test_py311_syntax.py compiles every file with a real 3.11 (uv python find 3.11; skips
+  without one): 3.12's ast.parse(feature_version=(3,11)) does NOT catch PEP 701 f-strings.
   Docs: slide MV (MV.1 ecliptic_to_j2000, MV.2-MV.3 geometry), figure moon_view.pdf (in docs/manual/figures and
   docs/math/figures; (396) Aeolia 2026-12-20 record + made-up offset 30 km right; manual ch_review fig:moonview).
 - `pysyzygos/exohosts.py` (2026-12-11, user: "add a note about potential exoplanet hosting star"): data/

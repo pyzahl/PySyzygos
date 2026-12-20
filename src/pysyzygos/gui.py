@@ -501,9 +501,10 @@ def main():
         key, else the event of that target, time (to the ms: that prediction) and site in the results database."""
         from fastapi import Response
         from pysyzygos import moonview, config as cfg, db
-        rec = None
+        rec, moons = None, None
         if key:
-            rec = next((x.get("record") for x in favorites.load() if x.get("key") == key), None)
+            fe = next((x for x in favorites.load() if x.get("key") == key), None)
+            rec, moons = (fe.get("record"), fe.get("moons")) if fe else (None, None)
         if rec is None and utc:
             con = db.connect(os.path.join(ROOT, getattr(cfg, "results_db", db.DEFAULT)))
             try:
@@ -513,9 +514,9 @@ def main():
                         break
             finally:
                 con.close()
-        if rec is None or str(rec.get("target_id", "")).strip() != tid.strip():
+        if rec is None or str(rec.get("target_id", "")).strip() != tid.strip():   # (a favorite: also its moons)
             raise HTTPException(404, f"no event {tid} {utc[:19]}")
-        out = moonview.picture({k: db._cell(v) for k, v in rec.items()})
+        out = moonview.picture({k: db._cell(v) for k, v in rec.items()}, moons)
         if out is None:
             raise HTTPException(404, f"Gaia DR4 has no moon model for {tid}")
         return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})

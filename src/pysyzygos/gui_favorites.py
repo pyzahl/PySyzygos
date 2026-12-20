@@ -82,7 +82,22 @@ def panel(pg):
                     "Gaia DR4's model of a possible satellite (astrometric wobble, not confirmed): left its orbit on "
                     "the fundamental plane as the shadows fall (bands: where the satellite's shadow can pass across the "
                     "track; red dashed: your site), right the system seen from above the orbit pole. The satellite's "
-                    "place on its orbit is not known; the numbers mark the same places in both panels")
+                    "place on its orbit is not known; the numbers mark the same places in both panels. Moons placed "
+                    "at the event (Moons at the event, below) are filled disks in their source's color")
+                with ui.column().classes("w-full gap-1 border rounded p-2") as pg.f_mpos_box:   # moonpos.py, on request
+                    ui.label("Moons at the event").classes("font-semibold text-sm")
+                    pg.f_mpos_src = ui.html("").classes("text-sm")
+                    with ui.row().classes("items-center gap-2"):
+                        pg.f_mpos_sel = ui.select({}, label="Source").classes("w-96").props("dense")
+                        pg.f_mpos_btn = ui.button("Compute", on_click=lambda: pg.fav_moonpos()).props(
+                            "outline dense color=cyan").tooltip(
+                            "Where the moons are at this event, from the chosen source (asks the web for JPL and "
+                            "Miriade, a few seconds): each moon's offset from the predicted body, the time its shadow "
+                            "passes and whether it covers your site. Kept with the favorite; the picture above shows "
+                            "them")
+                        pg.f_mpos_clear = ui.button("Clear", on_click=lambda: pg.fav_moonpos_clear()).props(
+                            "flat dense").tooltip("Forget the computed moon places of this favorite")
+                    pg.f_mpos_out = ui.markdown("").classes("w-full text-sm")
                 with ui.row().classes("w-full no-wrap gap-6 items-start"):
                     pg.f_err = ui.element("img").style("width: 300px; flex: none").tooltip(
                         "Uncertainty ellipses (sky plane, 1 sigma) at one scale: the target's (JPL Horizons), the star's "
@@ -377,6 +392,86 @@ def handlers(pg):
         await run_process(PYSYZYGOS + ["binary", key], pg.fav_log, on_done=done, slot="fav")
     pg.fav_binary = fav_binary
 
+    def fav_moon_draw(e):
+        """The moon picture and the 'Moons at the event' section of a favorite (moonview.py, moonpos.py)."""
+        from pysyzygos import moonview, moonpos, binaries, components
+        import base64
+        try:
+            moon_svg = moonview.picture(e["record"], e.get("moons"))
+        except Exception as ex:                             # a picture only: never break the panel
+            moon_svg = None
+            pg.fav_log.push(f"satellite picture: {type(ex).__name__}: {ex}")
+        pg.f_moon.set_visibility(moon_svg is not None)
+        if moon_svg:
+            pg.f_moon.props(f'src="data:image/svg+xml;base64,{base64.b64encode(moon_svg.encode()).decode()}" '
+                            f'alt="Moons of the asteroid"')
+        tid = components.system(str(e["record"].get("target_id", "")).strip())
+        hint = tid.isdigit() and (binaries.has_moon(tid) or moonpos.moon_list(tid))
+        pg.f_mpos_box.set_visibility(bool(hint))
+        if not hint:
+            return
+        try:
+            srcs = moonpos.sources(tid)
+        except Exception as ex:
+            srcs = []
+            pg.fav_log.push(f"moon sources: {type(ex).__name__}: {ex}")
+        mark = {"ready": "✓", "online": "↗", "none": "–"}
+        pg.f_mpos_src.content = "<br>".join(
+            f'{mark[s["state"]]} <b>{s["label"]}</b>: {s["note"]}' for s in srcs) + (
+            "" if any(s["state"] != "none" for s in srcs) else
+            "<br><i>No source knows where its moon is on its orbit (period only, or a Gaia candidate): the picture "
+            "shows the possible places.</i>")
+        opts = {s["key"]: s["label"] + (" (online)" if s["state"] == "online" else "") for s in srcs
+                if s["state"] != "none"}
+        keep = pg.f_mpos_sel.value if pg.f_mpos_sel.value in opts else None   # the source just computed stays chosen
+        pg.f_mpos_sel.options = opts
+        pg.f_mpos_sel.value = keep or next(iter(opts), None)
+        pg.f_mpos_sel.update()
+        pg.f_mpos_btn.set_enabled(bool(opts))
+        pg.f_mpos_clear.set_visibility(bool(e.get("moons")))
+        pg.f_mpos_out.content = moonpos.markdown(e.get("moons"))
+    pg.fav_moon_draw = fav_moon_draw
+
+    async def fav_moonpos():
+        """Compute the moons' places at the event from the chosen source; kept with the favorite (field 'moons')."""
+        from pysyzygos import moonpos, db
+        key, src = pg.fav_cur["key"], pg.f_mpos_sel.value
+        e = next((x for x in favorites.load() if x["key"] == key), None)
+        if not e or not src:
+            ui.notify("Click a favorite and choose a source first", type="warning")
+            return
+        pg.f_mpos_btn.disable()
+        pg.f_mpos_out.content = f"*computing ({moonpos.SOURCES[src]}) ...*"
+        try:
+            res = await run.io_bound(moonpos.compute, {k: db._cell(v) for k, v in e["record"].items()}, src)
+        except Exception as ex:
+            ui.notify(f"Not computed: {type(ex).__name__}: {str(ex)[:160]}", type="warning", multi_line=True)
+            res = None
+        finally:
+            pg.f_mpos_btn.enable()
+        e = next((x for x in favorites.load() if x["key"] == key), None)   # read again: the panel may have moved on
+        if res is not None and e is not None:
+            moons = dict(e.get("moons") or {}, **{src: res})
+            favorites.set_field(key, "moons", moons)
+            e["moons"] = moons
+            for msg in res["errors"]:
+                pg.fav_log.push(f"moons at the event: {msg}")
+            n = len(res["moons"])
+            ui.notify(f"{n} moon{'s' if n != 1 else ''} placed ({moonpos.SOURCES[src]})"
+                      + (f"; {len(res['errors'])} not (see the log)" if res["errors"] else ""),
+                      type="positive" if n else "warning")
+        if e is not None and pg.fav_cur["key"] == key:
+            pg.fav_moon_draw(e)
+    pg.fav_moonpos = fav_moonpos
+
+    def fav_moonpos_clear():
+        key = pg.fav_cur["key"]
+        if key and favorites.set_field(key, "moons", {}):
+            e = next((x for x in favorites.load() if x["key"] == key), None)
+            if e is not None:
+                pg.fav_moon_draw(e)
+    pg.fav_moonpos_clear = fav_moonpos_clear
+
     async def fav_vizier():
         from pysyzygos import doubles as D_
         e = next((x for x in favorites.load() if x["key"] == pg.fav_cur["key"]), None)
@@ -498,17 +593,7 @@ def handlers(pg):
         pano = pg.fav_pano(e)
         pg.f_pano.content = pano or ""
         pg.f_pano.set_visibility(pano is not None)
-        from pysyzygos import moonview
-        try:
-            moon_svg = moonview.picture(e["record"])
-        except Exception as ex:                             # a picture only: never break the panel
-            moon_svg = None
-            pg.fav_log.push(f"satellite picture: {type(ex).__name__}: {ex}")
-        pg.f_moon.set_visibility(moon_svg is not None)
-        if moon_svg:
-            import base64
-            pg.f_moon.props(f'src="data:image/svg+xml;base64,{base64.b64encode(moon_svg.encode()).decode()}" '
-                            f'alt="Possible satellite (Gaia DR4)"')
+        pg.fav_moon_draw(e)
         err = favorites.error_svg(e)
         pg.f_err.set_visibility(err is not None)
         if err:
