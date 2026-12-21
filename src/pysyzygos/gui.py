@@ -507,6 +507,26 @@ def main():
             raise HTTPException(404, f"no event {tid} {utc[:19]}")
         return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
+    @app.get("/api/owc/recheck")
+    def owc_recheck(tid: str, utc: str):
+        """Right-click on an OWC line (report, favorites): look that one event up in your OWC My Events again."""
+        from pysyzygos import owcmy
+        if not owcmy.api_key():
+            return {"ok": False, "msg": "no OccultWatcher API key (System tab)"}
+        rec = owcmy.find_record(tid, utc, ROOT)
+        if rec is None:
+            return {"ok": False, "msg": f"event {tid} {utc[:19]} not found"}
+        try:
+            out = owcmy.recheck(rec, ROOT)
+        except Exception as ex:                                 # LoginNeeded, network
+            return {"ok": False, "msg": str(ex)[:200]}
+        if any(str(f["record"].get("target_id")) == tid for f in favorites.load()):   # its page bakes the line in
+            try:
+                favorites.write_page()
+            except Exception:
+                pass
+        return out
+
     @app.get("/api/favorites/keys")
     def favorites_keys():
         return {"keys": favorites.keys(), "edited": favorites.edited(), "sites": favorites.site_keys()}

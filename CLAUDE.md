@@ -563,7 +563,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   `summary` -> owc.py's cache format (source 'my events', stations name/ChordOffsetKm/StationPos/Report, sigma1_km,
   my_id) so report owc_line, owc.info, owc.cached_id work. Cache kept (user 2026-12-20: only new/missing, minimize
   calls): check asks only records not in owc_cache.json (unmatched stored with event None); none -> no request;
-  `clear` (System 'Clear OWC info') removes the cache and the copy. No key -> notice.
+  `clear` (System 'Clear OWC info') removes the cache and the copy. No key -> notice. Right-click on a line (report
+  owc_line data-tid/data-utc, OWC_JS contextmenu -> pyoAsk -> GUI /api/owc/recheck -> `owcmy.find_record` (favorite,
+  else results db) + `recheck` (force: one fresh request) -> the line updated in place; favorites page rewritten).
   Checked live 2026-12-20: key valid, 0 announced events (fields per the docs, untested on real data). Next: import into
   Favorites (memory owc-my-events-plan). The per-asteroid lookup is never made with
   this key. Tests set O.key_file to a temp file (else get('', ...) falls back to the user's real key).

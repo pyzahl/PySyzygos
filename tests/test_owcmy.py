@@ -90,4 +90,23 @@ assert owc.cached_id(rec, f) == "2132-3200-113475-649342-U113475"       # the Ta
 assert O.clear(f) == 3 and owc.load(f) == {} and not os.path.exists(os.path.join(f, O.COPY))
 O.check([rec], f, key=KEY, opener=op2)
 assert len(calls) == 3                                                    # cleared: asked again
+# right-click: one event looked up again (a fresh request even within the hour), its record found in the favorites
+favs = [dict(record=rec)]
+assert O.find_record("3200", "2026-11-02T02:41:14.900", f, favs=favs) is rec
+assert O.find_record("3200", "2026-11-02T05:00:00", f, favs=favs) is None
+n0 = len(calls)
+out = O.recheck(rec, f, key=KEY, opener=op2)
+assert out["ok"] and out["found"] and out["label"].startswith("OWC IBEROC") and len(calls) == n0 + 1, out
+miss = O.recheck(dict(rec, target_id="3201"), f, key=KEY, opener=op2)
+assert miss["ok"] and not miss["found"] and "Not among your 2 announced" in miss["msg"] and len(calls) == n0 + 2
+from pysyzygos import report as Rp
+Rp._OWC.clear()
+cwd = os.getcwd(); os.chdir(f)
+try:
+    line = Rp.owc_line(dict(tid="3200", utc="2026-11-02T02:41:14.900"))
+finally:
+    os.chdir(cwd)
+assert 'data-tid="3200"' in line and 'data-utc="2026-11-02T02:41:14.900"' in line and "Right-click" in line, line
+assert "contextmenu" in Rp.OWC_JS and "/api/owc/recheck" in Rp.OWC_JS
+assert "again?\\n" in Rp.OWC_JS and "again?\n" not in Rp.OWC_JS    # a JavaScript \\n, not a line break inside a string
 print("OWCMY TESTS PASSED")

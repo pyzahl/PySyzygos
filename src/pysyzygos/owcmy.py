@@ -309,3 +309,57 @@ def clear(folder="."):
         except OSError:
             pass
     return n
+
+
+def find_record(tid, utc, root=".", favs=None):
+    """The record of an event shown in a table: a favorite of that target and time, else the newest event of that
+    target and time (to the ms, then the minute) in the results database (any list).
+
+    tid: str, the target id
+    utc: str, the event's time (best_utc)
+    root: str, the data folder
+    favs: list of dict or None, the favorites (None: favorites.load())
+    Returns: dict record, or None
+    """
+    from pysyzygos import db, favorites
+    favs = favorites.load() if favs is None else favs
+    for f in favs:
+        r = f.get("record") or {}
+        if str(r.get("target_id", "")).strip() == str(tid).strip() and str(r.get("best_utc", ""))[:19] == utc[:19]:
+            return r
+    try:
+        from pysyzygos import config as cfg
+        res_db = getattr(cfg, "results_db", db.DEFAULT)
+    except Exception:
+        res_db = db.DEFAULT
+    path = os.path.join(root, res_db)
+    if not os.path.isfile(path):
+        return None
+    con = db.connect(path)
+    try:
+        for prefix in (favorites.utc_id(utc), utc[:16]):
+            rec, _ = db.find_event_run(con, tid, prefix)
+            if rec is not None:
+                return {k: db._cell(v) for k, v in rec.items()}
+    finally:
+        con.close()
+    return None
+
+
+def recheck(record, folder=".", key=None, opener=None):
+    """Look one event up again (the user asked: right-click on its OWC line): a fresh details-list request, the
+    cache entry replaced.
+
+    record: dict, the event's record
+    folder: str, the data folder
+    key, opener: as get()
+    Returns: dict(ok, found, label, tip, url, msg)
+    """
+    from pysyzygos import owc
+    res = check([record], folder, force=True, key=key, opener=opener)
+    hit = owc.info(record.get("target_id"), record.get("best_utc"), owc.load(folder))
+    if not hit:
+        return dict(ok=True, found=False, msg=f"Not among your {res['announced']} announced events (OccultWatcher, "
+                                               "just now)")
+    label, tip, url = hit
+    return dict(ok=True, found=True, label=label, tip=tip, url=url, msg=f"OccultWatcher: {label} (just now)")

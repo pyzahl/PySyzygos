@@ -865,12 +865,12 @@ OWC_JS = """<script>
   if(!/^http/.test(location.protocol))return;
   document.addEventListener('contextmenu',function(ev){var a=ev.target.closest&&ev.target.closest('a.owc[data-tid]');
     if(!a)return;ev.preventDefault();
-    pyoAsk('Look this event up in OccultWatcher again?\n'+a.dataset.tid+'  '+a.dataset.utc.slice(0,19).replace('T',' ')+
-      ' UT\n(one request to your My Events)','Look up',function(){
+    pyoAsk('Look this event up in OccultWatcher again?\\n'+a.dataset.tid+'  '+a.dataset.utc.slice(0,19).replace('T',' ')+
+      ' UT\\n(one request to your My Events)','Look up',function(){
       fetch('/api/owc/recheck?tid='+encodeURIComponent(a.dataset.tid)+'&utc='+encodeURIComponent(a.dataset.utc))
        .then(function(r){return r.json();}).then(function(j){
         if(!j.ok){pyoToast('OWC: '+(j.msg||'failed'),true);return;}
-        if(j.found){a.textContent=j.label;a.title=j.tip+'\nRight-click: look this event up in OccultWatcher again (in the GUI)';
+        if(j.found){a.textContent=j.label;a.title=j.tip+'\\nRight-click: look this event up in OccultWatcher again (in the GUI)';
           a.href=j.url;}else{a.textContent='OWC: not among your announced events';a.removeAttribute('href');}
         pyoToast(j.msg||'Looked up');})
        .catch(function(){pyoToast('No answer from the GUI',true);});});});})();
@@ -2646,6 +2646,7 @@ def to_html(events, meta):
                  f'<option value="site">Site</option></select></label>' +
                  f'</div>' + table)
     n_kml = sum(1 for e in events if e["kml"])
+    owc_js = OWC_JS if 'class="owc"' in table else ''                 # right-click: look up again (GUI)
     n_moon = 'data-moonsrc="' in table                     # a '+moon?' with Gaia's model: its picture (MOONVIEW_JS)
     n_prev = sum(1 for e in events if e.get("preview") or (e.get("rec") or {}).get("d_preview")
                  or (e.get("rec") or {}).get("r_preview"))
@@ -2670,7 +2671,7 @@ def to_html(events, meta):
 <li>Map shows the path on an interactive map (needs internet for the map tiles) and links the closest centre-line point in Google Maps. Google Maps itself cannot load a local KML file: use the KML link with Google Earth, or import it in My Maps (Create a new map, then Import).</li>
 </ul>
 </details>
-</main>{DIALOG if paths else ''}<script>{JS}</script>{map_script(paths, meta) if paths else ''}{PREVIEW_DIALOG if n_prev or n_moon else ''}{MOONVIEW_JS if n_moon else ''}{TOAST_JS}{OWC_JS if 'class="owc"' in table else ''}{horizon_js(events, meta)}{FILTER_JS}{AZ_JS}{(FAVPAGE_CSS if fav else "") + PICK_JS if pick else FAVPAGE_JS if fav else FAV_JS}{OBS_JS if meta.get("layout") == "observed" and not pick else ""}{MOONMAP_JS if meta.get("layout") == "moon" else ""}{KSTARS_JS.replace("__SITE__", json.dumps(meta.get("site")))}</body></html>
+</main>{DIALOG if paths else ''}<script>{JS}</script>{map_script(paths, meta) if paths else ''}{PREVIEW_DIALOG if n_prev or n_moon else ''}{MOONVIEW_JS if n_moon else ''}{TOAST_JS}{owc_js}{horizon_js(events, meta)}{FILTER_JS}{AZ_JS}{(FAVPAGE_CSS if fav else "") + PICK_JS if pick else FAVPAGE_JS if fav else FAV_JS}{OBS_JS if meta.get("layout") == "observed" and not pick else ""}{MOONMAP_JS if meta.get("layout") == "moon" else ""}{KSTARS_JS.replace("__SITE__", json.dumps(meta.get("site")))}</body></html>
 """
 
 
