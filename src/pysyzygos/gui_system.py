@@ -191,6 +191,62 @@ def build_progress(st):
                      + (f" \u00b7 {tail[0][:140]}" if tail else ""))
 
 
+def owc_panel():
+    """System tab, OccultWatcher: the user's own API key for OWC's My Events API (owcmy.py; home.config_dir()/owc.json,
+    mode 600; shown masked, never sent to the page), Save / Remove, and a test (one events/list request). Laid out as
+    the Observation Manager's IOTA Hub panel."""
+    from pysyzygos import owcmy as O, urls as U
+    with ui.column().classes("w-full max-w-3xl gap-2 border rounded p-3"):
+        ui.label("OccultWatcher").classes("text-lg font-semibold")
+        ui.label("Your API key for OccultWatcher Cloud's My Events: the events you have announced a station for (read "
+                 "only). OccultWatcher allows it for your own announced events, a few times a day; never share the "
+                 "key. It is kept in your settings folder, readable by you only, never in the data folder. Use the "
+                 "same email address as for IOTA Hub: the Hub links the two accounts by it.").classes(
+            "text-sm text-slate-600")
+        with ui.row().classes("gap-4"):
+            ui.link("Get your key: OccultWatcher Cloud, User Profile, Permissions & Settings", U.URL_OWC_CLOUD,
+                    new_tab=True).classes("text-sm")
+            ui.link("About the My Events API", U.URL_OWC_API_HELP, new_tab=True).classes("text-sm")
+        now = ui.label().classes("text-sm")
+        with ui.row().classes("w-full items-end gap-2"):
+            new = ui.input("New API key", password=True, password_toggle_button=True).props(
+                "dense autocomplete=off").classes("grow")
+            ui.button("Save", on_click=lambda: save()).props("outline dense")
+            ui.button("Remove", on_click=lambda: remove()).props("flat dense color=negative")
+            ui.button("Test", on_click=lambda: test()).props("outline dense")
+        result = ui.label().classes("text-sm")
+
+        def show():
+            k = O.api_key()
+            src = (f"environment {O.ENV}" if os.environ.get(O.ENV) else O.key_file())
+            now.text = f"Key in use: {O.masked(k)}  ({src})" if k else f"No key set ({O.key_file()})."
+
+        def save():
+            k = (new.value or "").strip()
+            if not O.looks_valid(k):
+                ui.notify("That does not look like an OccultWatcher key (32 hexadecimal digits)", type="warning")
+                return
+            O.save_key(k)
+            new.value = ""
+            show()
+            ui.notify("Key saved")
+
+        def remove():
+            O.save_key("")
+            show()
+            ui.notify("Key removed")
+
+        async def test():
+            result.text = "asking OccultWatcher ..."
+            try:
+                ev = await run.io_bound(O.events)
+                result.text = (f"OK: the key works; {len(ev)} announced event{'s' if len(ev) != 1 else ''} "
+                               f"(upcoming and the last 3 days).")
+            except Exception as ex:                       # LoginNeeded, network
+                result.text = f"Failed: {ex}"
+        show()
+
+
 def panel(pg):
     """The system tab's controls (inside its ui.tab_panel)."""
     with ui.tab_panel(pg.t_sys):
@@ -364,6 +420,8 @@ def panel(pg):
             ui.button("Import", on_click=lambda: pg.occ_import()).props("flat dense").tooltip(
                 "Copy the datasets from an Occult installation instead of downloading them (their server date is "
                 "then unknown: 'Check for updates' lists them)")
+        ui.separator()
+        owc_panel()
         ui.separator()
         ui.label("Offline use").classes("font-semibold")
         ui.label("The pick's asteroid list (JPL SBDB) and the searches' orbit files (JPL Horizons) are cached in "

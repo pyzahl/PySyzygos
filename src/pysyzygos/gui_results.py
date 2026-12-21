@@ -57,8 +57,10 @@ def panel(pg):
             ui.button("Rebuild report", on_click=lambda: pg.build_report()).props("outline")
             if getattr(pg.config, "owc_feeds", True):                    # config owc_feeds (on by default)
                 ui.button("Check OWC Feeds", on_click=lambda: pg.owc_check("results")).props("outline dense").tooltip(
-                    "Look these events up in OccultWatcher Cloud: prediction feeds (tags) and signed-up stations, "
-                    "shown under the asteroid with a link to the OWC event page (one request per second)")
+                    "Match these events with the events you have announced a station for in OccultWatcher Cloud (My "
+                    "Events, your API key in the System tab; one request, at most once an hour): the prediction feed "
+                    "and all stations announced on the event, shown under the asteroid with a link to the OWC event "
+                    "page. Events you have not announced: OWC does not share them")
             pg.res_link = ui.link("Open in a new tab", "/out/hits_report.html", new_tab=True)
             ui.button("CSV", on_click=lambda: pg.hits_csv()).props("outline dense").tooltip(
                 "Download the events the table shows (its filter and sort order) as a CSV table."
@@ -113,8 +115,14 @@ def panel(pg):
 def handlers(pg):
     """The results tab's functions and state, as attributes of pg."""
     async def owc_check(which):
-        """Look the Results or Favorites events up in OccultWatcher Cloud (owc.py), then show the tables again."""
-        from pysyzygos import owc
+        """Match the Results or Favorites events with your announced OccultWatcher events (owcmy.py: My Events with
+        your own key, one request, at most once an hour), then show the tables again. OWC's per-asteroid lookup
+        (owc.py) is not made: OWC answers it only with a login and allows the key for your own events only."""
+        from pysyzygos import owc, owcmy
+        if not owcmy.api_key():
+            ui.notify("No OccultWatcher API key: enter yours in the System tab (OccultWatcher). OWC shares only the "
+                      "events you have announced a station for", type="warning", multi_line=True, timeout=10000)
+            return
         if which == "results":
             path = source_files(pg, pg.res_src.value)["csv"]
             with open(path, newline="") if os.path.isfile(path) else open(os.devnull) as f:
@@ -125,17 +133,16 @@ def handlers(pg):
         if not uniq:
             ui.notify("No events to check", type="warning")
             return
-        ui.notify(f"Checking {len(uniq)} event(s) in OccultWatcher Cloud (about {2 * len(uniq)} s) ...")
-        found, n, errors = await run.io_bound(owc.check, list(uniq.values()), ROOT)
-        for err in errors:                                      # which request failed and how (log and terminal)
-            pg.log.push(f"OWC check failed: {err}")
-            print(f"OWC check failed: {err}")
-        if any("without a login" in e for e in errors):
-            ui.notify(next(e for e in errors if "without a login" in e), type="warning", multi_line=True, timeout=12000)
+        try:
+            res = await run.io_bound(owcmy.check, list(uniq.values()), ROOT)
+        except Exception as ex:                                 # LoginNeeded (401), network
+            pg.log.push(f"OWC My Events failed: {ex}")
+            ui.notify(f"OccultWatcher: {ex}", type="warning", multi_line=True, timeout=10000)
             return
-        ui.notify(f"OccultWatcher Cloud: {found} of {n} event(s) found"
-                  + (f"; {len(errors)} failed: details in the Log at the bottom of the page" if errors else ""),
-                  type="warning" if errors else "positive", multi_line=True)
+        age = "fetched now" if res["fetched"] else f"the copy fetched {res['age_s'] / 60:.0f} min ago"
+        ui.notify(f"OccultWatcher My Events ({res['announced']} announced, {age}): {res['found']} of {res['checked']} "
+                  f"event(s) here are among them. Others are not shown: OWC shares only your announced events",
+                  type="positive" if res["found"] else "info", multi_line=True, timeout=8000)
         if which == "results":
             await pg.build_report()
         else:

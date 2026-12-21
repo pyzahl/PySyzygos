@@ -160,10 +160,18 @@ def info(target_id, best_utc, cache):
         return None
     n = len(ev["stations"])
     label = "OWC" + (" " + " ".join(ev["tags"]) if ev["tags"] else "") + f" · {n} station{'s' if n != 1 else ''}"
-    lines = [f"OccultWatcher Cloud event {ev['id']} ({ev.get('time') or ''}), checked {entry['checked'][:16]} UTC"
+    mine = ev.get("source") == "my events"
+    lines = [f"OccultWatcher Cloud event {ev['id']} ({ev.get('time') or ''}), "
+             + ("from your My Events, " if mine else "") + f"checked {entry['checked'][:16]} UTC"
              + ("" if ev.get("match") == "star" else "; matched by time only")]
+    if mine and ev.get("sigma1_km") is not None:
+        lines.append(f"OWC's path uncertainty: {ev['sigma1_km']} km (1 sigma)")
     for s in ev["stations"]:
         d = f"{s['dist']:+.1f} km" if isinstance(s.get("dist"), (int, float)) else "?"
-        lines.append(f"{s['obs']}: {d} from the centre line, commitment {s['cmtmt'] or '?'}"
-                     + (", reported" if s.get("report") else ""))
+        if mine:
+            lines.append(f"{s['obs']}: {d} from the center line" + (f", {s['cmtmt']}" if s.get("cmtmt") else "")
+                         + (f", reported: {s['report_text']}" if s.get("report_text") else ""))
+        else:
+            lines.append(f"{s['obs']}: {d} from the centre line, commitment {s['cmtmt'] or '?'}"
+                         + (", reported" if s.get("report") else ""))
     return label, "\n".join(lines), ev["url"]

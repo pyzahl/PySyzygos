@@ -84,6 +84,9 @@ URL_JOHNSTON_ASTEROID_MOONS = "https://www.johnstonsarchive.net/astro/asteroidmo
 # --- OccultWatcher Cloud (pysyzygos/owc.py; config owc_feeds): the interface of its public event pages
 URL_OWC_API = "https://www.occultwatcher.net/api2/v1/owc"                     # + events/?astNo=&dt=&bf=, event/<id>
 URL_OWC_EVENT_PAGE = "https://cloud.occultwatcher.net/event/"                  # + event id (web page)
+URL_OWC_MY_EVENTS = "https://www.occultwatcher.net/api/v1/"                   # + events/list, events/details-list (own key)
+URL_OWC_CLOUD = "https://cloud.occultwatcher.net"                             # user profile: Permissions & Settings, API key
+URL_OWC_API_HELP = "https://www.occultwatcher.net/help/my-events-api.html"    # the My Events API and its rules
 
 # --- Open-Meteo weather forecast (pysyzygos/weather.py, GUI Favorites "Cloud forecast"; free, no key)
 URL_OPEN_METEO = "https://api.open-meteo.com/v1/forecast"                    # + ?latitude=&longitude=&hourly=...

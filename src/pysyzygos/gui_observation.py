@@ -497,7 +497,8 @@ def hub_panel():
         ui.label("Your API key for IOTA Hub's public API: reading events and observations, and creating drafts of your "
                  "own observations (made on the Hub's developers page with the permissions read and "
                  "observations:write). It is kept in your settings folder, readable by you only, never in the data "
-                 "folder.").classes("text-sm text-slate-600")
+                 "folder. Use the same email address as for OccultWatcher: the Hub links the two accounts by "
+                 "it.").classes("text-sm text-slate-600")
         ui.link("Make or manage keys on iota-hub.com", U.URL_IOTA_HUB_WEB + "/developers/keys",
                 new_tab=True).classes("text-sm")
         now = ui.label().classes("text-sm")

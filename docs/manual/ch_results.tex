@@ -11,9 +11,12 @@ run's statistics, the saved pick the targets came from, the Earth orientation da
   \gui{Show} & \gui{Search results (your sites)}, \gui{Search results: anywhere on Earth}, or
     \gui{Observed events (Occult archive)} (with the optional Occult data, Section~\ref{sec:observed}) \\
   \gui{Rebuild report} & rebuild the page, e.g.\ after changing the distance setting \\
-  \gui{Check OWC Feeds} & look up the shown events in OccultWatcher Cloud: tags, number of stations, observers'
-    distances and commitments, shown under each asteroid. Since December 2026 OccultWatcher Cloud answers only with a
-    login, so this finds nothing new for now \\
+  \gui{Check OWC Feeds} & match the shown events with the events you have announced a station for in
+    OccultWatcher Cloud (My Events, with your own API key: \tab{System}, \textbf{OccultWatcher}): the prediction feed,
+    the stations announced on the event with their distances from the center line and reports, OWC's path
+    uncertainty, under each asteroid with a link to the OWC event page. One request, at most once an hour. OWC shares
+    only your announced events (upcoming and the last 3 days); its look-up of any event needs a login since
+    December 2026 \\
   \gui{CSV} & download exactly the rows the table shows, in its order \\
   \gui{Copy targets} & the asteroid numbers of the rows shown, each once, to the clipboard \\
   \gui{Search these targets} & the same numbers into \tab{Search}'s target list, ready to run again (e.g. with

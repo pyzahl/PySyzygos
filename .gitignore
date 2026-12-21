@@ -75,6 +75,7 @@ data/ObsCodes.html
 # private reading and notes (not in git)
 private-docs/
 owc_cache.json
+owc_my_events.json
 weather_cache.json
 /offline/
 /occult_data/

@@ -552,6 +552,19 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (-6.43/+6.43 s, 4.79 km), event times 7 s apart. tests/test_orbit_compare.py.
 - OWC's public look-up answers 401 since some time after 2026-11-03 (seen 2026-12-17): owc.LoginNeeded, one request then
   stop; never work around it; ask H. Pavlov. `owc.cached_id` -> Tangra report owcEventId.
+- `pysyzygos/owcmy.py` (2026-12-20, user's own key): OWC's documented My Events API (URL_OWC_MY_EVENTS api/v1/,
+  header OW-ApiKey; events/list, events/details-list, owc/event/my/<Id>/occelmnts; rules: own announced events only, a
+  few fetches a day, each user's own key, never bulk; URL_OWC_API_HELP). Key in home.config_dir()/owc.json (mode 600;
+  env PYSYZYGOS_OWC_KEY), `masked`, `looks_valid` (32 hex), `get` (401 -> LoginNeeded), `events`. GUI System
+  `owc_panel` (layout of gui_observation.hub_panel; both say: same email for OWC and IOTA Hub, the Hub links the
+  accounts by it). "Check OWC Feeds" (gui_results.owc_check, both tabs) = `owcmy.check`: `details` (events/details-list,
+  copy HOME/owc_my_events.json, MIN_FETCH_S 3600 unless force; gitignored, cleanup), `match` (number from Object '(n)',
+  time within OWC_TIME_TOL_MIN incl. station times, star J2000 within STAR_TOL_ARCSEC 2" -> 'star', no star -> 'time'),
+  `summary` -> owc.py's cache format (source 'my events', stations name/ChordOffsetKm/StationPos/Report, sigma1_km,
+  my_id) so report owc_line, owc.info, owc.cached_id work; entries of events no longer listed are kept. No key -> notice.
+  Checked live 2026-12-20: key valid, 0 announced events (fields per the docs, untested on real data). Next: import into
+  Favorites (memory owc-my-events-plan). The per-asteroid lookup is never made with
+  this key. Tests set O.key_file to a temp file (else get('', ...) falls back to the user's real key).
 - `pysyzygos/owc.py` (on by default since 1.3.3, user's decision 2026-10-20: low request volume; config `owc_feeds`
   (template True), GUI button "Check OWC Feeds" in Results and Favorites; the old key `owc_lookup` is ignored, since
   every config copy carried `owc_lookup = False`; still say little about it in public docs until IOTA/OWC agree): OccultWatcher Cloud lookup through the public

@@ -7,6 +7,14 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.1] - 2026-12-18
 
 ### Added
+- System tab "OccultWatcher": your own API key for OccultWatcher Cloud's My Events (the events you have announced a
+  station for), as the Observation Manager's IOTA Hub key: kept in the settings folder (owc.json, readable by you
+  only), shown masked, Save / Remove / Test (one request).
+- "Check OWC Feeds" (Results, Favorites) works again, from your My Events: one request (at most once an hour, else the
+  last copy), matched by asteroid, time and the star's position; the OWC line under the asteroid shows the feed, every
+  station announced on the event (distance from the center line, inside/1σ/3σ, report) and OWC's path uncertainty,
+  linked to the OWC event page. The exact OWC event id goes into Tangra reports. OWC shares only the events you
+  announced; its per-asteroid lookup needs a login since December 2026 and is not made with the key (OWC's rules).
 - The moon picture from the list of observed events (Occult archive): the moon drawn where that occultation's chords
   put it (Occult's separation and position angle at the asteroid's distance), beside Gaia DR4's possible orbits; the
   asteroid's direction of motion is fetched from JPL Horizons at the click (the archive does not keep it). Before, a

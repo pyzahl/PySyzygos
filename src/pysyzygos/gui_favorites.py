@@ -40,8 +40,9 @@ def panel(pg):
                 "The full table with all columns stays in favorites/favorites.csv")
             if getattr(pg.config, "owc_feeds", True):                    # config owc_feeds (on by default)
                 ui.button("Check OWC Feeds", on_click=lambda: pg.owc_check("favorites")).props("outline dense").tooltip(
-                    "Look the favorites up in OccultWatcher Cloud: prediction feeds (tags) and signed-up stations "
-                    "(one request per second)")
+                    "Match the favorites with the events you have announced a station for in OccultWatcher Cloud (My "
+                    "Events, your API key in the System tab; one request, at most once an hour): the prediction feed "
+                    "and all stations on the event, under the asteroid")
             ui.button("Cloud forecast", on_click=lambda: pg.fav_weather()).props("outline dense").tooltip(
                 "Fetch the cloud forecast (Open-Meteo, free, worldwide: the best weather model for each place) for "
                 "every favorite in the next 16 days, one request per site. Shown under the event time (total "
