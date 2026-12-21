@@ -19,7 +19,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 - "Check OWC Feeds" (Results, Favorites) works again, from your My Events: one request (at most once an hour, else the
   last copy), matched by asteroid, time and the star's position; the OWC line under the asteroid shows the feed, every
   station announced on the event (distance from the center line, inside/1σ/3σ, report) and OWC's path uncertainty,
-  linked to the OWC event page. The exact OWC event id goes into Tangra reports. OWC shares only the events you
+  linked to the OWC event page. The exact OWC event id goes into Tangra reports. What it finds (or not) is kept:
+  later clicks ask OWC only for events never looked up (none new: no request at all), until "Clear OWC info" (System
+  tab, OccultWatcher). OWC shares only the events you
   announced; its per-asteroid lookup needs a login since December 2026 and is not made with the key (OWC's rules).
 - The moon picture from the list of observed events (Occult archive): the moon drawn where that occultation's chords
   put it (Occult's separation and position angle at the asteroid's distance), beside Gaia DR4's possible orbits; the

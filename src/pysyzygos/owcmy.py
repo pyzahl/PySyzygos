@@ -258,31 +258,54 @@ def summary(ev, how):
 
 
 def check(records, folder=".", force=False, key=None, opener=None):
-    """Fill owc.py's cache (owc_cache.json) for the records from your announced events: one details-list request
-    (or the copy younger than MIN_FETCH_S). Records not among them keep what the cache had (My Events lists only
-    upcoming events and those of the last 3 days).
+    """Fill owc.py's cache (owc_cache.json) for the records from your announced events. Only records never looked
+    up (not in the cache, found or not) are asked for: when there are none, no request at all; else one details-list
+    request (or the copy younger than MIN_FETCH_S). Each looked-up record stays in the cache, found or not, until
+    clear() (the GUI's "Clear OWC info").
 
     records: list of dict, the tables' records
     folder: str, the data folder
-    force: bool, fetch even when the copy is young
+    force: bool, look every record up again (and fetch even when the copy is young)
     key: str or None, the key (None: api_key())
     opener: callable or None, as get()
-    Returns: dict(found, checked, announced (events in My Events), age_s, fetched)
+    Returns: dict(found, missing (records looked up now), cached (records already in the cache), announced (events in
+        My Events, None without a request), age_s, fetched, requested)
     """
     from datetime import datetime, timezone
     from pysyzygos import owc
-    evs, age, fetched = details(folder, force, key, opener)
     cache = owc.load(folder)
-    found = 0
+    todo = [r for r in records if force or owc.key(r) not in cache]
+    out = dict(found=0, missing=len(todo), cached=len(records) - len(todo), announced=None, age_s=None,
+               fetched=False, requested=False)
+    if not todo:
+        return out
+    evs, age, fetched = details(folder, force, key, opener)
+    out.update(announced=len(evs), age_s=age, fetched=fetched, requested=True)
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-    for r in records:
+    for r in todo:
         ev, how = match(r, evs)
-        if ev is None:
-            continue
-        cache[owc.key(r)] = dict(checked=stamp, event=summary(ev, how))
-        found += 1
+        cache[owc.key(r)] = dict(checked=stamp, event=summary(ev, how) if ev is not None else None,
+                                 source="my events")
+        out["found"] += ev is not None
     fd, tmp = tempfile.mkstemp(prefix="pysyzygos-", dir=os.path.abspath(folder), suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(cache, fh, indent=1)
     os.replace(tmp, os.path.join(folder, owc.CACHE))
-    return dict(found=found, checked=len(records), announced=len(evs), age_s=age, fetched=fetched)
+    return out
+
+
+def clear(folder="."):
+    """Forget all OWC information: the tables' cache (owc_cache.json) and the last My Events answer, so the next
+    check looks every event up again.
+
+    folder: str, the data folder
+    Returns: int, the number of events that were in the cache
+    """
+    from pysyzygos import owc
+    n = len(owc.load(folder))
+    for name in (owc.CACHE, COPY):
+        try:
+            os.remove(os.path.join(folder, name))
+        except OSError:
+            pass
+    return n

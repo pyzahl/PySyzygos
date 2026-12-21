@@ -561,7 +561,9 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   copy HOME/owc_my_events.json, MIN_FETCH_S 3600 unless force; gitignored, cleanup), `match` (number from Object '(n)',
   time within OWC_TIME_TOL_MIN incl. station times, star J2000 within STAR_TOL_ARCSEC 2" -> 'star', no star -> 'time'),
   `summary` -> owc.py's cache format (source 'my events', stations name/ChordOffsetKm/StationPos/Report, sigma1_km,
-  my_id) so report owc_line, owc.info, owc.cached_id work; entries of events no longer listed are kept. No key -> notice.
+  my_id) so report owc_line, owc.info, owc.cached_id work. Cache kept (user 2026-12-20: only new/missing, minimize
+  calls): check asks only records not in owc_cache.json (unmatched stored with event None); none -> no request;
+  `clear` (System 'Clear OWC info') removes the cache and the copy. No key -> notice.
   Checked live 2026-12-20: key valid, 0 announced events (fields per the docs, untested on real data). Next: import into
   Favorites (memory owc-my-events-plan). The per-asteroid lookup is never made with
   this key. Tests set O.key_file to a temp file (else get('', ...) falls back to the user's real key).
@@ -575,7 +577,8 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   file, else today's; MAX_EVENTS 100), CLI `pysyzygos occelmnt`. GUI Favorites "Export .occelmnt" (pg.fav_occelmnt,
   pg.checked_fav_keys = ticked shown rows; fav slot; download from cache_path/pysyzygos_exports). Checked: Briggs vs OWC
   0.6 km/0.1 s, file -> center line 0.4 km, 7 favorites' sites 0.11 km/0.5 s (VERIFICATION 11; owc_refs/event_checks/
-  Briggs_2026-10-20_HIP16880/occelmnt_check.py). Substellar longitude decreases with time (east rotation). tests/test_occelmnt.py.
+  Briggs_2026-10-20_HIP16880/occelmnt_check.py); OWC's upload page accepted a file of 3 (2026-12-20,
+  all 3 known to OWC already: nothing added). Substellar longitude decreases with time (east rotation). tests/test_occelmnt.py.
 - `pysyzygos/owc.py` (on by default since 1.3.3, user's decision 2026-10-20: low request volume; config `owc_feeds`
   (template True), GUI button "Check OWC Feeds" in Results and Favorites; the old key `owc_lookup` is ignored, since
   every config copy carried `owc_lookup = False`; still say little about it in public docs until IOTA/OWC agree): OccultWatcher Cloud lookup through the public

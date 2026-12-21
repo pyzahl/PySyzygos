@@ -70,10 +70,15 @@ assert ev["OwcId"].startswith("2132") and how == "star"                 # the ot
 assert O.match(dict(rec, star_ra="", star_dec=""), EVS)[1] == "time"
 assert O.match(dict(rec, best_utc="2026-11-02T03:30:00"), EVS) == (None, None)
 assert O.match(dict(rec, target_id="3201"), EVS) == (None, None)
-res = O.check([rec, dict(rec, target_id="99999")], f, key=KEY, opener=op2)
-assert res["found"] == 1 and res["announced"] == 2 and res["fetched"] and len(calls) == 1, res
-res2 = O.check([rec], f, key=KEY, opener=op2)
-assert not res2["fetched"] and len(calls) == 1                           # within the hour: the copy
+other = dict(rec, target_id="99999")
+res = O.check([rec, other], f, key=KEY, opener=op2)
+assert res["found"] == 1 and res["missing"] == 2 and res["announced"] == 2 and res["fetched"] and len(calls) == 1, res
+assert owc.load(f)[owc.key(other)]["event"] is None                      # not announced: kept as looked up
+res2 = O.check([rec, other], f, key=KEY, opener=op2)
+assert not res2["requested"] and res2["cached"] == 2 and len(calls) == 1, res2   # all known: no request
+new = dict(rec, best_utc="2026-11-03T05:00:00.000")
+res3 = O.check([rec, other, new], f, key=KEY, opener=op2)
+assert res3["requested"] and res3["missing"] == 1 and not res3["fetched"] and len(calls) == 1, res3   # the hour's copy
 O.check([rec], f, force=True, key=KEY, opener=op2)
 assert len(calls) == 2
 cache = owc.load(f)
@@ -82,4 +87,7 @@ assert label == "OWC IBEROC · 2 stations" and url.endswith("2132-3200-113475-64
 assert "Home (yours): -2.5 km from the center line, in the shadow path, reported: positive" in tip, tip
 assert "from your My Events" in tip and "3.1 km (1 sigma)" in tip
 assert owc.cached_id(rec, f) == "2132-3200-113475-649342-U113475"       # the Tangra report's owcEventId
+assert O.clear(f) == 3 and owc.load(f) == {} and not os.path.exists(os.path.join(f, O.COPY))
+O.check([rec], f, key=KEY, opener=op2)
+assert len(calls) == 3                                                    # cleared: asked again
 print("OWCMY TESTS PASSED")

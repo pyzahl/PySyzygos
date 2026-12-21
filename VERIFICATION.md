@@ -1252,3 +1252,5 @@ Checked 2026-12-20:
 - **Each favorite's site from the file.** Seven favorites at Test site 1: the shadow's closest approach to the site
   computed from the file matches the search's miss distance within 0.11 km and the time within 0.5 s (misses 0.04 to
   35 km).
+- **OccultWatcher Cloud reads it.** A file of three favorites was accepted by OWC's Upload Events page (2026-12-20);
+  OWC had computed all three events already, so none was added.

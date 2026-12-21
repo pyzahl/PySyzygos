@@ -214,7 +214,15 @@ def owc_panel():
             ui.button("Save", on_click=lambda: save()).props("outline dense")
             ui.button("Remove", on_click=lambda: remove()).props("flat dense color=negative")
             ui.button("Test", on_click=lambda: test()).props("outline dense")
+            ui.button("Clear OWC info", on_click=lambda: clear()).props("flat dense").tooltip(
+                "Forget what 'Check OWC Feeds' found (kept until now so that only new events are asked for): the "
+                "next check looks every event up again")
         result = ui.label().classes("text-sm")
+
+        def clear():
+            n = O.clear(ROOT)
+            result.text = f"OWC information of {n} event(s) cleared; rebuild the Results page to hide its lines."
+            ui.notify("OWC information cleared")
 
         def show():
             k = O.api_key()
