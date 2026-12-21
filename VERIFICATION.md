@@ -1236,3 +1236,19 @@ Gaia DR4's astrometric satellite candidates (718 asteroids, 8 of them in Johnsto
 separations agree in scale, (1770) Schlesinger 42 km (Johnston) against 55-64 km (Gaia's model), (31450)
 Stevepreston 39 against 60-71 km; (4337) Arecibo, a satellite found in occultations in 2021, is a Gaia candidate too.
 
+
+## 11. Occult elements export (.occelmnt)
+
+Favorites written as Occult's XML elements (occelmnt.py; for OccultWatcher Cloud's "Upload Events" page and Occult).
+Checked 2026-12-20:
+
+- **Against OWC's own elements, same orbit.** (4209) Briggs, HIP 16880, 2026-10-20, JPL#74 (OWC's event page data and
+  our orbit file, kept in the private reference set): x, y at the closest approach +0.63, -0.33 km; dX, dY -0.0003,
+  -0.0005 Earth radii per hour; substellar point +0.0005 deg (0.1 s of rotation), subsolar 0.00 deg; time of the
+  closest approach 0.1 s. Axes of date as OWC's (true equator of date, ERFA pnm06a); in J2000 axes x, y differ by 1.3 km.
+- **The file draws our own path.** The center line computed from the file alone (the cubic of the elements and the
+  substellar point turning with the Earth, intersected with WGS84) lies 0.4 km (median), 0.7 km (max) from the
+  search's center line of the same event.
+- **Each favorite's site from the file.** Seven favorites at Test site 1: the shadow's closest approach to the site
+  computed from the file matches the search's miss distance within 0.11 km and the time within 0.5 s (misses 0.04 to
+  35 km).

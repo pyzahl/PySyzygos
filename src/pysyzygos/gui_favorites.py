@@ -43,6 +43,11 @@ def panel(pg):
                     "Match the favorites with the events you have announced a station for in OccultWatcher Cloud (My "
                     "Events, your API key in the System tab; one request, at most once an hour): the prediction feed "
                     "and all stations on the event, under the asteroid")
+            ui.button("Export .occelmnt", on_click=lambda: pg.fav_occelmnt()).props("outline dense").tooltip(
+                "The ticked favorites (shown rows) as one Occult elements file (.occelmnt), e.g. for OccultWatcher "
+                "Cloud's Upload Events page (by hand; 100 events a month; choose 'Use occultation prediction elements "
+                "computed by OW Cloud' there). Each event's Besselian elements are computed anew from its record and "
+                "the orbit the search used (a few seconds per event)")
             ui.button("Cloud forecast", on_click=lambda: pg.fav_weather()).props("outline dense").tooltip(
                 "Fetch the cloud forecast (Open-Meteo, free, worldwide: the best weather model for each place) for "
                 "every favorite in the next 16 days, one request per site. Shown under the event time (total "
@@ -392,6 +397,51 @@ def handlers(pg):
         pg.f_bin.content = "*computing each body (JPL Horizons) ...*"
         await run_process(PYSYZYGOS + ["binary", key], pg.fav_log, on_done=done, slot="fav")
     pg.fav_binary = fav_binary
+
+    async def checked_fav_keys():
+        """The favorite keys of the ticked rows the page shows (top to bottom), [] when none, None if unreadable."""
+        try:
+            return await ui.run_javascript(
+                f"const f=getHtmlElement({pg.f_frame.id});const d=f&&f.contentDocument;if(!d)return null;"
+                "return [...d.querySelectorAll('tr.favrow')].filter(r=>r.style.display!=='none'&&"
+                "r.querySelector('input.favsel')&&r.querySelector('input.favsel').checked).map(r=>r.dataset.key);",
+                timeout=5.0)
+        except Exception:
+            return None
+    pg.checked_fav_keys = checked_fav_keys
+
+    async def fav_occelmnt():
+        """Favorites tab: the ticked favorites as one .occelmnt file (pysyzygos occelmnt, a subprocess: SPICE), then
+        the download."""
+        from pysyzygos import occelmnt
+        keys = await pg.checked_fav_keys()
+        if keys is None:
+            ui.notify("The favorites page could not be read: wait until it has loaded", type="warning")
+            return
+        if not keys:
+            ui.notify("Tick the favorites to export first (the boxes at the left of the rows)", type="warning")
+            return
+        if len(keys) > occelmnt.MAX_EVENTS:
+            ui.notify(f"{len(keys)} ticked: OccultWatcher takes {occelmnt.MAX_EVENTS} events a month; tick fewer",
+                      type="warning")
+            return
+        folder = os.path.join(pg.config.cache_path, "pysyzygos_exports")
+        os.makedirs(folder, exist_ok=True)
+        name = f"favorites_{today_utc()}_{len(keys)}.occelmnt"
+        out = os.path.join(folder, name)
+        if os.path.exists(out):
+            os.remove(out)
+
+        async def done(rc):
+            if os.path.isfile(out):
+                ui.download(out, name)
+                ui.notify(f"{name}: see the log for each event" + ("; some were left out" if rc else ""),
+                          type="positive" if not rc else "warning", multi_line=True)
+            else:
+                ui.notify("No .occelmnt written: see the log", type="warning")
+        ui.notify(f"Computing the elements of {len(keys)} favorite(s) ...")
+        await run_process(PYSYZYGOS + ["occelmnt"] + keys + ["-o", out], pg.fav_log, on_done=done, slot="fav")
+    pg.fav_occelmnt = fav_occelmnt
 
     def fav_moon_draw(e):
         """The moon picture and the 'Moons at the event' section of a favorite (moonview.py, moonpos.py)."""

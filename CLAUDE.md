@@ -565,6 +565,17 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   Checked live 2026-12-20: key valid, 0 announced events (fields per the docs, untested on real data). Next: import into
   Favorites (memory owc-my-events-plan). The per-asteroid lookup is never made with
   this key. Tests set O.key_file to a temp file (else get('', ...) falls back to the user's real key).
+- `pysyzygos/occelmnt.py` (2026-12-20, user: favorites to OWC Cloud's Upload Events page, which takes .occelmnt; no
+  upload API: by hand): Occult's XML elements (spec: Occult help "FileFormat Occelmnt files", copy in GitHub
+  manvalan/IOccultCalc; number formats as a real OWC file, Astrid docs/Configuration.md). `elements` (closest approach
+  of the axis to the Earth's center `closest`, `date_axes` = ERFA pnm06a true equator of date, cubic fit over +-SPAN_RE
+  1.3 Earth radii, Earth radii WGS84 a, t hours), `sub_points` (star: pointing.apparent - GAST (erfa gst06a, UT1 from
+  astropy), Sun LT+S rotated to date), `orbit_values` (oscelt ECLIPJ2000), `event_parts` (record fields; G for B/V/R;
+  Errors pathwidths = path_sigma1/2r, ellipse from ast_err_*), `export` (remaps.Redraw for orbits: the search's cached
+  file, else today's; MAX_EVENTS 100), CLI `pysyzygos occelmnt`. GUI Favorites "Export .occelmnt" (pg.fav_occelmnt,
+  pg.checked_fav_keys = ticked shown rows; fav slot; download from cache_path/pysyzygos_exports). Checked: Briggs vs OWC
+  0.6 km/0.1 s, file -> center line 0.4 km, 7 favorites' sites 0.11 km/0.5 s (VERIFICATION 11; owc_refs/event_checks/
+  Briggs_2026-10-20_HIP16880/occelmnt_check.py). Substellar longitude decreases with time (east rotation). tests/test_occelmnt.py.
 - `pysyzygos/owc.py` (on by default since 1.3.3, user's decision 2026-10-20: low request volume; config `owc_feeds`
   (template True), GUI button "Check OWC Feeds" in Results and Favorites; the old key `owc_lookup` is ignored, since
   every config copy carried `owc_lookup = False`; still say little about it in public docs until IOTA/OWC agree): OccultWatcher Cloud lookup through the public

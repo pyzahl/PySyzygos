@@ -7,6 +7,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.1] - 2026-12-18
 
 ### Added
+- Favorites "Export .occelmnt" (and `pysyzygos occelmnt KEY... -o FILE`): the ticked favorites as one Occult elements
+  file (Occult's XML format), e.g. for OccultWatcher Cloud's Upload Events page (by hand; 100 events a month) or
+  Occult. Per event the Besselian elements at the closest approach to the Earth's center (axes of date, as OWC and
+  Occult; a cubic over the Earth crossing), the substellar and subsolar points, star, asteroid, orbit and
+  uncertainties, computed anew from the record and the orbit the search used. Checked against OWC's own elements of
+  (4209) Briggs 2026-10-20 (same orbit): 0.6 km, 0.1 s (VERIFICATION 11).
 - System tab "OccultWatcher": your own API key for OccultWatcher Cloud's My Events (the events you have announced a
   station for), as the Observation Manager's IOTA Hub key: kept in the settings folder (owc.json, readable by you
   only), shown masked, Save / Remove / Test (one request).

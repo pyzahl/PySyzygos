@@ -42,7 +42,7 @@ COMMANDS = {"gui": "gui", "gui-observation": "gui_observation", "setup": "setup"
             "path-check": "pathcheck", "offline": "offline", "info": "sysinfo", "occult-data": "occultdata", "star-info": "starinfo",
             "observed": "observed", "obs-check": "obscheck", "chords": "chords", "binary": "components",
             "update": "selfupdate", "sigmas": "sigmatable", "moon": "lunar", "transits": "transit", "hipparcos": "hipparcos", "limb": "limb",
-            "bright": "brightstars", "maps": "remaps"}
+            "bright": "brightstars", "maps": "remaps", "occelmnt": "occelmnt"}
 SCRIPTS = {"search"}            # not import-safe (sets up SPICE at import): executed as a script
 
 
