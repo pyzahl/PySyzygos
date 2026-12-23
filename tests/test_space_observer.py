@@ -85,6 +85,9 @@ r = SC.parse_record(""" Trajectory files                             Start (TDB)
 assert r["kind"] == "navigation" and r["measured_to"] == "2026-12-07T00:01:00" and len(r["files"]) == 3
 r = SC.parse_record("Post-launch trajectory from navigation.\nData fit through 2026-Nov-22, prediction thereafter:", "x")
 assert r["kind"] == "navigation" and r["measured_to"] == "2026-11-22T00:00:00"
+r = SC.parse_record("  Concatenated short-term tag-up predictions, each covering ~3-4 days:\n\n"
+                    "  Last tracking data used is 2026-Dec-07, predicts thereafter.\n", "x")      # TESS (-95)
+assert r["kind"] == "navigation" and r["measured_to"] == "2026-12-07T00:00:00"
 assert SC.parse_record("a reference trajectory", "x")["kind"] == "unknown"
 
 

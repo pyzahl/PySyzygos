@@ -30,7 +30,8 @@ DOWNLOADS = KERNEL_FILES + NAIF_FILES + ("earth_1962_*_combined.bpc", "data/ObsC
                                          "occult_data",                      # occultdata.py add-on
                                          "star_info",                       # starinfo.py: WDS, VSX copies
                                          "hipparcos",                       # hipparcos.py: Hipparcos-2 stars
-                                         "moon")                            # limb.py: lunar kernels, LOLA grid
+                                         "moon",                            # limb.py: lunar kernels, LOLA grid
+                                         "tess")                            # spacecams.py: TESS timing tables
 CACHE_PATTERNS = ("PySyzygos_asteroid_*.bsp", "PySyzygos_body_*.bsp", "PySyzygos_sbdb_cache.json",
                   "PySyzygos_component_*.bsp", "PySyzygos_components.json",      # binaries' bodies (components.py)
                   "PySyzygos_nima_*.bsp", "PySyzygos_nima_index.json",            # NIMA orbits (nima.py)

@@ -1,0 +1,28 @@
+{
+  "about": "Cameras of space telescopes for the archive pick (spacecams.py). Sources per instrument in 'sources'.",
+  "instruments": {
+    "TESS": {
+      "name": "TESS cameras",
+      "spacecraft": "TESS",
+      "cameras": 4,
+      "ccds_per_camera": 4,
+      "sensor": "MIT Lincoln Laboratory CCID-80",
+      "pixels": [2048, 2048],
+      "pixel_um": 15.0,
+      "pixel_arcsec": 21.0,
+      "aperture_cm": 10.5,
+      "focal_mm": 147.0,
+      "f_ratio": 1.4,
+      "field_deg": [24.0, 24.0],
+      "band_nm": [600, 1000],
+      "frame_s": 2.0,
+      "rejection": {"block": 10, "dropped": 2, "note": "per pixel, the highest and the lowest of each 10 frames are dropped (FFIs and 2-min data; not 20-s data)"},
+      "ffi_cadence_s": [[1, 26, 1800.0], [27, 55, 600.0], [56, 99999, 200.0]],
+      "target_cadences_s": [120.0, 20.0],
+      "sources": ["Ricker et al. 2015, JATIS 1, 014003 (the TESS mission)",
+                  "TESS Science Data Products Description Document; TESS Instrument Handbook (MAST)",
+                  "tess.mit.edu/observations: FFI observation times, momentum dumps",
+                  "tess-point (C. Burke, A. Levine, MIT): sector pointings and focal-plane geometry"]
+    }
+  }
+}

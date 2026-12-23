@@ -1184,6 +1184,28 @@ search at Jezero (made-up targets list) draws its path on Mars (planetocentric);
 a limit line, taken as a site on Mars, sees its own offset from the shadow axis to well below 1 mm. Earth results are
 unchanged (owc_refs/observer_baseline: identical).
 
+### 9.6 Archive pick: what TESS may have recorded, (934) Thuringia 2025-05-26
+
+`spacecams.py`, `pick --instrument TESS --sector N` (2026-12-22). A candidate reported in an online forum (2026-12):
+(934) Thuringia in front of Gaia DR3 2607766874976769792 (G 11.7), seen from TESS (Horizons -95) in sector 92, a dip of
+-0.76 % in one 200-s full-frame image (FFI). Our pick of sector 92 (own orbits, H < 10.5, G <= 14; TESS's trajectory
+from Horizons, tracked to 2026-12-07) found it among 3 events of 2,159 asteroids, in 15 s:
+
+| | Reported | Pick |
+|---|---|---|
+| Closest approach (UTC) | near 20:13:51 | 20:13:51 |
+| Distance from the shadow axis | about 14-15 km | 14.7 km |
+| Diameter, shadow speed | 53.7 km, 20.4 km/s | 53.7 km, 20.36 km/s |
+| Chord duration | about 2.2 s | 2.21 s (central 2.64 s) |
+| Camera, CCD | 4, 2 | 4, 2 (tess-point: column 577.2, row 895.4) |
+| FFI | tess2025146201246-s0092-4-2-0289-s_ffic.fits, 20:12:45.9-20:16:05.9 | tess2025146201246-s0092-4-2-*-s_ffic.fits, start 20:12:46.0 |
+| Time into the exposure | about 65 s | 64.8 s |
+
+The FFIs start on a fixed grid from the start of each range in MIT's table of FFI observation times: this exposure is
+the range's start (2025-05-21 04:29:26) + 2443 x 200 s. The dip estimate (1.3 % if the whole star is hidden for the
+chord, 8 of 10 frames kept, no rejection of the dark frame) is an upper bound: the on-board rejection of the highest
+and lowest of each 10 two-second frames removes part of a short dip.
+
 ---
 
 ## 10. Gaia DR4 additions: binary-star motion, sizes, satellites

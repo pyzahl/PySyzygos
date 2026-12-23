@@ -953,6 +953,21 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   paths[key]['tiles'] = URL_MARS_TILES for site_body mars (report main, favorites.write_page); gui_favorites
   `fav_tiles(body)` (pg.FAV_TILES) in draw_fav_map. Site tab map stays visible for space sites (hiding it lost
   Leaflet's tiles; only lat/lon/ele hidden).
+- Archive pick (1.11.1, 2026-12-22, user: find occultations already recorded in spacecraft images; OPTIONAL, nothing
+  to install for ordinary use): `pysyzygos/spacecams.py` + data/space_instruments.json (TESS: cameras, CCID-80, cadences
+  ffi_cadence_s by sector, rejection 8 of 10 frames; cameras.py lists the CCD). `pick --instrument TESS --sector N`:
+  needs tess-point (extra `space`, module tess_stars2px, MIT; else exit 2 with INSTALL_HINT; selfupdate keeps it);
+  window = MIT's FFI times (URL_TESS_FFI_TIMES -> HOME/tess/, MAX_AGE_DAYS 7; gitignored, cleanup DOWNLOADS), observer
+  dict(body space, spacecraft TESS), reach and reach_sigma default 0, prescreen none, no horizon, a.site "TESS S92"
+  (saved picks). `archive_opt` (plain data to the workers: ranges/dumps as ET) -> screen opt 'footprint': `Footprint`
+  (tess-point's TESS_Spacecraft_Pointing_Data(trySector), camera boresights, `coarse` RADIUS_DEG 18 on the grid,
+  `pixels` = radec2pix with SPOC offsets), `exposure` (fixed grid from each range's start), `dump_during`; no ground
+  observability rule (cap/margin skipped); event fields camera, ccd, col, row, exposure_s, ffi_start_et, ffi_offset_s,
+  momentum_dump, chord_s, dip_pct (upper: no frame rejection) -> pick CSV columns (end) + ffi_start_utc, ffi_file
+  (`ffi_name`, camera config '*'), tesscut (URL_TESSCUT). spacecraft.parse_record reads "Last tracking data used is".
+  Checked: Thuringia 2025-05-26 S92 = the forum's numbers (VERIFICATION 9.6). Not yet: GUI, the frame-rejection /
+  noise ranking ("detectable"), K2, MAST ObsCore missions, the search's records (camera/pixel), cutout photometry.
+  tests/test_spacecams.py (footprint part only with tess-point). Manual ch_offearth sec:archivepick.
 - Planet transits from Mars (1.10.4, 2026-12-13): transit.`MARS_PLANETS` (+ P:Earth 399, L:Moon 301), `front()`,
   radius_km via front; conjunctions/solve/search(center=, max_s=) (Earth defaults unchanged: baseline G identical);
   main_mars adds search(targets=MARS_PLANETS, center="MARS", max_s=MARS_MAX_S 16 h) + ev['mars'] = mars.times;

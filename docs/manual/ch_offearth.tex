@@ -124,6 +124,40 @@ Chariklo's center, observed 13:37:42.2\,UT and 132\,km (NIMA's own uncertainty t
 earlier. The shadow's speed, 2.48\,km/s, is the paper's 2.5. Details: \file{VERIFICATION.md}, section~9.5; the formulas:
 math slide SC.
 
+\section{Occultations in archive images: TESS}
+\label{sec:archivepick}
+Space telescopes took images for years. An occultation that happened to fall on one of their stars may sit in the
+archive, unnoticed. The archive pick looks for such events the other way round: not ``where must I go?'', but ``which
+events did this camera record?''.
+\begin{verbatim}
+pysyzygos pick --instrument TESS --sector 92
+\end{verbatim}
+\begin{itemize}
+  \item \raggedright The observer is the spacecraft (TESS, Horizons $-95$, its tracked trajectory); the window is the sector's
+    span of full-frame images (FFIs), from MIT's table of FFI times (downloaded into \file{tess/} of the data folder on
+    the first use).
+  \item An event counts only if, at its time, the star falls on one of the 16 CCDs (4 cameras of $24°\times24°$; the
+    sector's pointing and the focal-plane geometry from tess-point) and an FFI was being taken. The space horizon is
+    the cameras' field, not the Sun's distance.
+  \item Each event in the pick's table gets: camera, CCD, column and row (as in the calibrated FFIs at MAST), the FFI's
+    exposure (1800\,s in sectors 1--26, 600\,s in 27--55, 200\,s from 56), its start and file name, how many seconds
+    into the exposure the event falls, whether a momentum dump hit that exposure, the chord at the miss distance, an
+    upper estimate of the dip in that exposure, and a TESScut link for a cutout of the sector's images.
+  \item The reach is 0 and the n-sigma reach off (a point observer: the nominal path); \cmd{--reach} and
+    \cmd{--reach-sigma} widen it. No ground observability rule: only the star limit (\cmd{--cam-limit}) and the
+    smallest drop.
+  \item The dip estimate leaves out the on-board rejection: TESS sums 2-s frames and drops, per pixel, the highest and
+    the lowest of each 10. A dip shorter than a frame is then mostly removed; one split over two frames keeps more.
+    A short event in a 30-minute FFI is hopeless, in a 200-s FFI of a bright star perhaps measurable.
+\end{itemize}
+\begin{tip}
+The archive pick is optional and needs tess-point (C.~Burke and A.~Levine, MIT), installed with the extra
+\cmd{space}: \cmd{pip install "pysyzygos[space]"}. Without it everything else works as before; the pick says how to
+add it. New sectors come with tess-point's updates.
+\end{tip}
+Checked on (934) Thuringia, 2025 May 26 in sector 92, a candidate reported from TESS's images: time, distance from the
+axis, camera, CCD and FFI as reported (\file{VERIFICATION.md}, section~9.6).
+
 Not modelled yet: the path uncertainty is the one JPL Horizons gives for the view from the Earth (km at the asteroid),
 an approximation for another observer (the run's Warnings line says so); no chart of the observer's track in the
 fundamental plane, no search ``anywhere on Mars'', no Moon search or transits from space.

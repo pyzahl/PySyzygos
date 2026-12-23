@@ -7,6 +7,14 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.1] - 2026-12-18
 
 ### Added
+- Archive pick (optional): `pysyzygos pick --instrument TESS --sector N` finds occultations that TESS's cameras may
+  have recorded: the observer is TESS (its tracked trajectory), the window the sector's full-frame images (MIT's
+  table), and an event counts only if the star was on one of the 16 CCDs while a full-frame image was taken. Each
+  event gets camera, CCD, pixel, the exposure (1800/600/200 s), its file name, the seconds into the exposure, momentum
+  dumps, the chord, an upper dip estimate and a TESScut link. Needs tess-point (MIT), the new optional extra
+  `space` (`pip install "pysyzygos[space]"`); nothing changes without it. Instrument data of space cameras in
+  data/space_instruments.json; the TESS CCD in the Site tab's camera list. Checked on (934) Thuringia 2025-05-26:
+  time, miss, camera, CCD and FFI as reported (VERIFICATION 9.6).
 - Favorites "Export .occelmnt" (and `pysyzygos occelmnt KEY... -o FILE`): the ticked favorites as one Occult elements
   file (Occult's XML format), e.g. for OccultWatcher Cloud's Upload Events page (by hand; 100 events a month) or
   Occult. Per event the Besselian elements at the closest approach to the Earth's center (axes of date, as OWC and
@@ -81,6 +89,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   link: a click computes where the bodies are at that event and opens the picture.
 
 ### Fixed
+- TESS's trajectory from Horizons counted as "how far measured unknown" (a Warnings line on every TESS run):
+  its record's "Last tracking data used is ..." is now read.
 - `report.py` did not compile on Python 3.11 since 1.9.x (a line break and a backslash inside f-string expressions,
   allowed only from Python 3.12): reports, the GUI's result pages and favorites failed there. Fixed, also in the new
   moon picture; a test now compiles every file with Python 3.11 (when one is installed).

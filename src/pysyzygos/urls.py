@@ -87,6 +87,10 @@ URL_OWC_EVENT_PAGE = "https://cloud.occultwatcher.net/event/"                  #
 URL_OWC_MY_EVENTS = "https://www.occultwatcher.net/api/v1/"                   # + events/list, events/details-list (own key)
 URL_OWC_CLOUD = "https://cloud.occultwatcher.net"                             # user profile: Permissions & Settings, API key
 URL_OWC_API_HELP = "https://www.occultwatcher.net/help/my-events-api.html"    # the My Events API and its rules
+URL_TESS_FFI_TIMES = "https://tess.mit.edu/public/files/TESS_FFI_observation_times.csv"   # spacecams: when the
+#                                                       cameras took full-frame images (sector, orbit, start, end)
+URL_TESS_DUMPS = "https://tess.mit.edu/public/files/Table_of_momentum_dumps.csv"   # cadences hit by momentum dumps
+URL_TESSCUT = "https://mast.stsci.edu/tesscut/api/v0.1/astrocut"   # MAST TESScut: a cutout of a sector's FFIs
 
 # --- Open-Meteo weather forecast (pysyzygos/weather.py, GUI Favorites "Cloud forecast"; free, no key)
 URL_OPEN_METEO = "https://api.open-meteo.com/v1/forecast"                    # + ?latitude=&longitude=&hourly=...

@@ -308,7 +308,9 @@ def solve_site(spice, site, g_of_t, sdir, t0, half_bracket, iters=6, dt=5.0):
 def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, progress=None):
     """rows: list of dicts with number, name, H, G, D_km, D_max_km, a, e, i, om, w, ma, epoch (JD TDB).
     opt: reach_km, min_alt, max_sun_alt, min_drop, cam_limit, aperture, frames, mag_adjust (extinction: not used,
-    the search applies it), horizon. Returns a list of event dicts (one per asteroid/star/time).
+    the search applies it), horizon, footprint (the archive pick: spacecams.archive_opt; then the star must be on
+    a camera's CCD while an FFI was exposing, the ground observability criterion is not applied, and the events carry
+    camera, pixel, exposure and dip_pct). Returns a list of event dicts (one per asteroid/star/time).
 
     spice: the SPICE module (spiceypy, or a test stand-in), kernels loaded
     et0, et1: float, ET (TDB seconds past J2000), the window
@@ -335,6 +337,10 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
     hz = opt.get("horizon") or []                 # the site's horizon [(az, alt)]: replaces min_alt (config horizon_limit)
     if hz:
         from pysyzygos import horizon
+    arch = opt.get("footprint")                   # the archive pick (spacecams.py): a camera's sector, e.g. TESS
+    if arch:
+        from pysyzygos import spacecams
+        foot = spacecams.footprint(arch["sector"])
     events, n_searched = [], 0
     for c0 in range(0, len(rows), chunk):
         part = rows[c0:c0 + chunk]
@@ -345,6 +351,8 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
         U = g / delta[..., None]
         visible = (site.visible_grid(U, ets) if space else
                    (np.einsum("ntx,tx->nt", U, up) > sin_min) & dark[None, :])
+        if arch:                                                                      # in a camera's field
+            visible &= foot.coarse(U)
         visible[:, 1:] |= visible[:, :-1].copy()                                      # one sample of slack each side
         visible[:, :-1] |= visible[:, 1:].copy()
         helio = r_b - sun_bary[None]
@@ -363,7 +371,8 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
             # No minimum duration here (user, 2026-10-29): any short dip is kept; the search applies min_dur_s
             # (search.handle_star, since 1.5.6 / 2026-11-23; before, no step applied it).
             dur_max = row["D_max_km"] / np.maximum(speed[k][vis] - 0.5, 0.3)
-            cap = min(opt["cam_limit"], float(m_ast[vis].max()) + dm_drop, float(owc_limit(dur_max.max(), opt)))
+            cap = min(opt["cam_limit"], float(m_ast[vis].max()) + dm_drop,
+                      float(owc_limit(dur_max.max(), opt)) if not arch else 99.0)   # archive: no ground criterion
             if cap < 0:
                 continue
             # the reach from the n-sigma limit (reach.py): a rough allowance (no orbit uncertainties here), the
@@ -412,6 +421,10 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
                     if not site.visible(t[q], sdir[q])[0]:
                         continue
                     star_alt, sun_alt = 90.0, -90.0
+                    if arch:                                          # on a CCD, and an FFI exposing then
+                        extra = spacecams.event_fields(arch, foot, float(t[q]), float(ra[q]), float(de[q]))
+                        if extra is None:
+                            continue
                 else:
                     o, upv = site.at(t[q])
                     star_alt = math.degrees(math.asin(float(sdir[q] @ upv[0])))
@@ -429,8 +442,8 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
                 dur_hi = row["D_max_km"] / max(vrel[q], 1e-6)                         # upper size bound
                 # no extinction here (user, 2026-11-23): the pick and the screens stay a superset, the search
                 # applies the site's extinction at the star's altitude (search.handle_star)
-                margin = float(owc_limit(dur_hi, opt)) - m_s
-                if drop < opt["min_drop"] or margin <= 0:
+                margin = float(owc_limit(dur_hi, opt)) - m_s if not arch else opt["cam_limit"] - m_s
+                if drop < opt["min_drop"] or (margin <= 0 and not arch):
                     continue
                 sig = reach.sigma1_estimate_km(float(np.interp(t[q], ets, delta[k])), row.get("group"), row.get("a"),
                                                row.get("sig1"), row["number"])
@@ -443,6 +456,10 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
                                    mag_margin=margin, cc=row.get("cc"),
                                    star_kind=int(kinds[cands.star.iloc[q]]), star_ruwe=float(ruwes[cands.star.iloc[q]]),
                                    sigma_km=sig, chance=chance(float(miss[q]), row["D_km"] / 2, sig)))
+                if arch:                                                      # camera, pixel, exposure, dip estimate
+                    chord = dur * math.sqrt(max(0.0, 1.0 - (float(miss[q]) / (row["D_km"] / 2)) ** 2))   # at the miss
+                    events[-1].update(extra, chord_s=chord,
+                                      dip_pct=spacecams.dip_pct(drop, chord, arch["cadence_s"], arch["kept"]))
         if progress:
             progress(min(c0 + chunk, len(rows)), len(rows), len(events), n_searched)
     return events

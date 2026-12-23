@@ -47,6 +47,8 @@ dependencies = [
 fast = ["numba>=0.62; sys_platform != 'darwin' or platform_machine != 'x86_64'"]
 # EXPERIMENTAL Gaia DR4 catalog build (src/pysyzygos/starcat_dr4.py): ESA's DR4 files are Parquet
 dr4 = ["pyarrow>=15"]
+# archive pick from space cameras (src/pysyzygos/spacecams.py): TESS sector pointings and CCD geometry
+space = ["tess-point>=0.9.5"]
 
 [project.urls]
 Homepage = "https://github.com/pyzahl/PySyzygos"

@@ -133,7 +133,8 @@ def parse_record(text, fetched):
     if defin:
         return dict(kind="navigation", measured_to=max(f[2] for f in defin), files=files,
                     source="definitive (as-flown) solution, then prediction / planned schedule")
-    m = re.search(r"(?:fit|data|tracking)[^.\n]{0,40}?through\s+(\d{4}-[A-Z][a-z]{2}-\d{1,2})", text, re.I)
+    m = re.search(r"(?:fit|data|tracking)[^.\n]{0,40}?(?:through|used is)\s+(\d{4}-[A-Z][a-z]{2}-\d{1,2})",
+                  text, re.I)                    # TESS: "Last tracking data used is 2026-Dec-07, predicts thereafter."
     if m:
         return dict(kind="navigation", measured_to=_date(m[1]), files=files,
                     source="navigation fit, then prediction / the flight plan with its maneuvers")

@@ -355,6 +355,9 @@ def write_targets(path, best, a):
                 f"{a.aperture:g} cm aperture, {a.frames} frames, MagAdjust {a.mag_adjust:+g}, no extinction, "
                 f"min duration {a.min_dur:g} s, min drop {a.min_drop:g}\n")
         f.write(f"# asteroids screened: {getattr(a, 'screened', '') or 'all'}\n")
+        if getattr(a, "arch", None):
+            f.write(f"# archive pick: {a.instrument} sector {a.sector}, full-frame images {a.arch['cadence_s']:g} s, "
+                    f"observer {a.instrument} (star on a CCD while an FFI was exposing)\n")
         f.write("# star altitude: " + ("above the site's horizon line" if getattr(a, "horizon_used", False)
                                        else f">= {a.min_alt:g} deg") + "\n")
         if a.a_min is not None or a.a_max is not None:
@@ -380,6 +383,8 @@ def write_targets(path, best, a):
                     groups=sorted(getattr(a, "group_set", None) or GROUP_NAMES), a_min=a.a_min, a_max=a.a_max,
                     a_exclude=bool(a.a_exclude), moons=bool(getattr(a, "moons", False)), warnings=list(WARNINGS),
                     min_alt=a.min_alt, horizon=bool(getattr(a, "horizon_used", False)))
+        if getattr(a, "arch", None):
+            meta.update(instrument=a.instrument, sector=a.sector, exposure_s=a.arch["cadence_s"])
         f.write(f"\npick_meta = {meta!r}\n")
 
 
@@ -426,10 +431,11 @@ def main(argv=None):
     ap.add_argument("--lat", type=float, default=c("lat"))
     ap.add_argument("--lon", type=float, default=c("lon"), help="east-positive degrees")
     ap.add_argument("--ele", type=float, default=c("ele", 0.0), help="site height, m")
-    ap.add_argument("--reach", type=float, default=c("reach", 20.0), help="km you can travel from the site (max_shadow_dist)")
-    ap.add_argument("--reach-sigma", type=int, default=c("reach_sigma", 0), choices=range(4),
+    ap.add_argument("--reach", type=float, help="km you can travel from the site (default: config max_shadow_dist; "
+                    "0 with --instrument)")
+    ap.add_argument("--reach-sigma", type=int, choices=range(4),
                     help="the reach counts from the path's n-sigma limit (0 = from the shadow's edge; config "
-                         "reach_sigma); the pick allows 200 mas at the asteroid's distance, the search the real sigma")
+                         "reach_sigma; 0 with --instrument); the pick allows 200 mas at the asteroid's distance, the search the real sigma")
     ap.add_argument("--min-alt", type=float, help="minimum star altitude, deg (default: the site's min_alt; a site "
                     "with a horizon: its lowest point, the horizon line decides; config horizon_limit)")
     ap.add_argument("--no-horizon", action="store_true", help="ignore the site's horizon (the site's min_alt only)")
@@ -464,11 +470,33 @@ def main(argv=None):
                          "events if the pre-screen covers the window and the site and its limits are as loose; "
                          "'auto': the newest fitting one in prescreen/, else all asteroids; 'all' (or none, the "
                          "default): the full screen of all asteroids, pre-screens ignored (they are kept)")
+    ap.add_argument("--instrument", help="archive pick: events a space camera may have recorded (TESS; needs the "
+                    "optional extra 'space': pip install \"pysyzygos[space]\"); the observer is the spacecraft")
+    ap.add_argument("--sector", type=int, help="with --instrument TESS: the sector (window = its full-frame images)")
     ap.add_argument("-o", "--output", default="pick_events.csv")
     ap.add_argument("--targets-file", default="targets.py", help="importable targets list ('' to skip)")
     ap.add_argument("--picks-dir", default=c("picks_dir", "picks"),
                     help="also save this pick per site and window here, for later searches ('' to skip)")
     a = ap.parse_args(argv)
+    a.arch = None
+    if a.instrument:                                    # the archive pick (spacecams.py): a space camera's sector
+        from pysyzygos import spacecams
+        try:
+            inst = spacecams.instrument(a.instrument)
+        except KeyError as ex:
+            ap.error(str(ex))
+        if inst["key"] == "TESS" and not spacecams.available():
+            print(f"pick --instrument TESS needs tess-point (optional): {spacecams.INSTALL_HINT}", file=sys.stderr)
+            return 2
+        if a.sector is None:
+            ap.error("--instrument TESS needs --sector N")
+        a.instrument = inst["key"]
+        a.lat = 0.0 if a.lat is None else a.lat         # not used: the observer is the spacecraft
+        a.lon = 0.0 if a.lon is None else a.lon
+        a.reach = 0.0 if a.reach is None else a.reach
+        a.reach_sigma = 0 if a.reach_sigma is None else a.reach_sigma   # a point observer: the nominal path
+    a.reach = c("reach", 20.0) if a.reach is None else a.reach
+    a.reach_sigma = c("reach_sigma", 0) if a.reach_sigma is None else a.reach_sigma
     if a.lat is None or a.lon is None:
         ap.error("need --lat and --lon (no pysyzygos_config.py found)")
     a.start = a.start or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
@@ -502,11 +530,32 @@ def main(argv=None):
     T["kernels"] = time.time()
     et0 = spice.str2et(a.start + "T00:00:00")
     et1 = et0 + a.days * 86400.0
+    if a.instrument:                                    # the sector's FFIs set the window
+        from pysyzygos import spacecams
+        try:
+            spacecams.footprint(a.sector)               # tess-point knows the sector (else: update it)
+        except ValueError as ex:
+            print(f"pick: {ex}", file=sys.stderr)
+            return 2
+        a.arch = spacecams.archive_opt(a.instrument, a.sector, spice, HOME, log=lambda m: print(m, file=sys.stderr))
+        if not a.arch["window"]:
+            print(f"pick: no full-frame image times for {a.instrument} sector {a.sector} (MIT's table not reachable, "
+                  f"or the sector is still to come)", file=sys.stderr)
+            return 2
+        et0, et1 = (spice.str2et(x) for x in a.arch["window"])
+        a.start, a.days = a.arch["window"][0][:10], round((et1 - et0) / 86400.0, 3)
+        print(f"{a.instrument} sector {a.sector}: full-frame images {a.arch['window'][0]} to {a.arch['window'][1]} UTC "
+              f"in {len(a.arch['ranges'])} part(s), {a.arch['cadence_s']:g} s each; star on a CCD then (tess-point)",
+              file=sys.stderr)
     # the observer off the Earth (site key body: Mars, or "space": a spacecraft / own orbit; observer.py): the
     # workers build it from the site dict; pre-screens are whole-Earth files, so every asteroid is screened
     a.site_obs, a.cache_obs = None, c("cache")
     _sd = c("site_dict")
-    if _sd and str(_sd.get("body", "earth")).lower() != "earth" and (a.lat, a.lon) == (c("lat"), c("lon")):
+    if a.arch:                                          # the spacecraft of the archive pick
+        from pysyzygos import spacecams
+        _sd = dict(body="space", spacecraft=spacecams.instrument(a.instrument)["spacecraft"],
+                   name=f"{a.instrument} S{a.sector}")
+    if _sd and str(_sd.get("body", "earth")).lower() != "earth" and (a.arch or (a.lat, a.lon) == (c("lat"), c("lon"))):
         a.site_obs = _sd
         if a.prescreen not in ("all", "none"):
             print(f"pick off the Earth ({_sd.get('body')}): pre-screens hold events on the Earth only: screening all "
@@ -545,7 +594,9 @@ def main(argv=None):
     opt = dict(reach_km=a.reach, reach_sigma=a.reach_sigma, min_alt=a.min_alt, max_sun_alt=a.max_sun_alt, min_drop=a.min_drop,
                min_dur=a.min_dur, cam_limit=a.cam_limit, aperture=a.aperture, frames=a.frames,
                mag_adjust=a.mag_adjust, extinction=a.extinction)
-    use_hz = bool(c("horizon")) and not a.no_horizon and (a.lat, a.lon) == (c("lat"), c("lon"))
+    use_hz = bool(c("horizon")) and not a.no_horizon and (a.lat, a.lon) == (c("lat"), c("lon")) and not a.arch
+    if a.arch:
+        opt["footprint"] = a.arch                       # screen.screen: on a CCD while an FFI was exposing
     if a.min_alt is None:                               # the horizon's lowest point, else the site's own min_alt
         a.min_alt = c("min_alt", 10.0) if use_hz else c("min_alt_site", c("min_alt", 10.0))
     opt["min_alt"] = a.min_alt
@@ -658,7 +709,10 @@ def main(argv=None):
     T["select"] = time.time()
     N["screened"] = len(rows)
     a.site = c("site") if (a.lat, a.lon) == (c("lat"), c("lon")) else None
-    print(f"{len(rows)} asteroids, {a.start} + {a.days:g} d, site {a.site or ''} {a.lat:.4f} {a.lon:.4f}, reach {a.reach:g} km, "
+    if a.arch:
+        a.site = f"{a.instrument} S{a.sector}"          # saved picks per instrument and sector
+    print(f"{len(rows)} asteroids, {a.start} + {a.days:g} d, site {a.site or ''}"
+          f"{'' if a.arch else f' {a.lat:.4f} {a.lon:.4f}'}, reach {a.reach:g} km, "
           f"G <= {a.cam_limit:g}, {a.workers} workers", file=sys.stderr)
     t0 = time.time()
     ev = run_screen(rows, et0, et1, opt, (a.catalog, a.cam_limit, a.lat, a.lon, a.ele, *site_obs_args(a, et0, et1)), a.workers, mp_start=a.mp_start)
@@ -686,6 +740,14 @@ def main(argv=None):
     cols = ["number", "name", "H", "utc", "star", "star_mag", "drop", "dur_s", "dur_max_s", "mag_margin",
             "miss_km", "inside", "star_alt", "sun_alt", "m_ast", "D_km", "D_est", "speed_kms", "cc", "star_ra",
             "star_dec", "et", "star_kind", "star_ruwe", "class", "pha", "sats", "a_au", "sigma_km", "chance"]   # newer: at the end
+    if a.arch:                                          # the archive pick: where and when the camera recorded it
+        from pysyzygos import spacecams
+        E["ffi_start_utc"] = [spice.et2utc(x, "ISOC", 1) for x in E.ffi_start_et]
+        E["ffi_file"] = [spacecams.ffi_name(u, s_, c_, d_) for u, s_, c_, d_ in
+                         zip(E.ffi_start_utc, E.sector, E.camera, E.ccd)]
+        E["tesscut"] = [spacecams.tesscut_url(r_, d_, s_) for r_, d_, s_ in zip(E.star_ra, E.star_dec, E.sector)]
+        cols += ["instrument", "sector", "camera", "ccd", "col", "row", "exposure_s", "ffi_start_utc", "ffi_offset_s",
+                 "momentum_dump", "chord_s", "dip_pct", "ffi_file", "tesscut"]
     for col in ("star_kind", "star_ruwe"):
         if col not in E:
             E[col] = 0 if col == "star_kind" else float("nan")

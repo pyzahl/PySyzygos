@@ -27,6 +27,8 @@ SENSORS = [
     ("Sony IMX662", 1920, 1080, 2.9, "ZWO ASI662MC"),
     ("Sony IMX678", 3840, 2160, 2.0, "ZWO ASI678MC"),
     ("Sony IMX715", 3840, 2160, 1.45, "ZWO ASI715MC"),
+    # space telescopes (archive pick, spacecams.py; data/space_instruments.json)
+    ("MIT Lincoln Lab CCID-80", 2048, 2048, 15.0, "TESS cameras (space telescope: 4 cameras x 4 CCDs, 10.5 cm f/1.4)"),
     # analog video: the nominal format (the digitized frame shows about this field)
     ("1/2-inch CCD format", None, None, None, "analog video: Watec 910HX, Mintron 12V6HC-EX", 6.4, 4.8),
     ("1/3-inch CCD format", None, None, None, "analog video: PC165DNR", 4.8, 3.6),
