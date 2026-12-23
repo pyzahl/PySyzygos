@@ -71,6 +71,18 @@ def for_spacecraft(spacecraft):
     return [k for k, v in instruments().items() if str(v.get("spacecraft", "")).upper() == sc]
 
 
+def site_equipment(key):
+    """The site keys the camera field sets (the Site tab locks them): aperture, focal length, sensor, frames, ...
+
+    key: str, instrument key ('TESS')
+    Returns: dict (site keys; sensor_mm a tuple), empty when the instrument gives none
+    """
+    eq = dict(instrument(key).get("site") or {})
+    if "sensor_mm" in eq:
+        eq["sensor_mm"] = tuple(float(x) for x in eq["sensor_mm"])
+    return eq
+
+
 def site_text(key, folder="."):
     """The Site tab's line about a camera field: the cameras, the exposures, tess-point, the sectors known.
 
@@ -440,6 +452,32 @@ def tesscut_url(ra_deg, dec_deg, sector, size=15):
     Returns: str
     """
     return f"{U.URL_TESSCUT}?ra={ra_deg:.6f}&dec={dec_deg:.6f}&y={size}&x={size}&sector={int(sector)}"
+
+
+def record_fields(spice, fields, ra_deg, dec_deg, drop_mag, dur_s, miss_km, r_km):
+    """The search's record fields of an event in an archive image (the pick's columns, same names and order).
+
+    spice: the SPICE module (et2utc)
+    fields: dict, Archive.event_fields of the event ('kept' read, not changed)
+    ra_deg, dec_deg: float, deg, the star
+    drop_mag: float, mag, the combined-light drop
+    dur_s: float, s, the central duration
+    miss_km: float, km, the observer's distance from the shadow axis
+    r_km: float, km, the asteroid's radius
+    Returns: dict (instrument, sector, camera, ccd, col, row, exposure_s, ffi_start_utc, ffi_offset_s, momentum_dump,
+        chord_s, dip_pct, ffi_file, tesscut)
+    """
+    f = dict(fields)
+    kept = f.pop("kept", 1.0)
+    start = spice.et2utc(f.pop("ffi_start_et"), "ISOC", 1)
+    x = miss_km / r_km if r_km > 0 else 1.0
+    chord = float(dur_s) * (1.0 - x * x) ** 0.5 if x < 1.0 else 0.0
+    dip = dip_pct(drop_mag, chord, f["exposure_s"], kept) if drop_mag == drop_mag else float("nan")
+    return dict(instrument=f["instrument"], sector=f["sector"], camera=f["camera"], ccd=f["ccd"], col=f["col"],
+                row=f["row"], exposure_s=f["exposure_s"], ffi_start_utc=start, ffi_offset_s=f["ffi_offset_s"],
+                momentum_dump=f["momentum_dump"], chord_s=round(chord, 3), dip_pct=round(dip, 4),
+                ffi_file=ffi_name(start, f["sector"], f["camera"], f["ccd"]),
+                tesscut=tesscut_url(ra_deg, dec_deg, f["sector"]))
 
 
 class Archive:

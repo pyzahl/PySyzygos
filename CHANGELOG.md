@@ -17,7 +17,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   dumps, the chord, an upper dip estimate and a TESScut link. Needs tess-point (MIT), the new optional extra
   `space` (`pip install "pysyzygos[space]"`); nothing changes without it. Instrument data of space cameras in
   data/space_instruments.json; the TESS CCD in the Site tab's camera list. Checked on (934) Thuringia 2025-05-26:
-  time, miss, camera, CCD and FFI as reported (VERIFICATION 9.6).
+  time, miss, camera, CCD and FFI as reported (VERIFICATION 9.6). The camera field also sets the site's equipment to
+  the TESS camera (10.5 cm, 147 mm, one camera's 2 x 2 CCDs, 200-s exposure, stars to G 14), greyed out in the Site
+  tab ('none' frees it), and the Search applies it: a TESS site with the camera field finds only events in TESS's
+  images, each record with the pick's archive fields at its end. Sites in space show a small drawing of the spacecraft
+  in place of the map (schematic, own drawings; the map stood at 0, 0).
 - Favorites "Export .occelmnt" (and `pysyzygos occelmnt KEY... -o FILE`): the ticked favorites as one Occult elements
   file (Occult's XML format), e.g. for OccultWatcher Cloud's Upload Events page (by hand; 100 events a month) or
   Occult. Per event the Besselian elements at the closest approach to the Earth's center (axes of date, as OWC and

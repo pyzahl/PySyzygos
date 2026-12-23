@@ -975,8 +975,17 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   (columns swapped when rows have camera), tesscut slot link, `archive_info` in pre_info (local FFI table only, no
   download), no sigma-table question for archive sites; exports.pick_shown archive fields (cam = sector/camera/ccd).
   Checked: Thuringia 2025-05-26 S92 = the forum's numbers (VERIFICATION 9.6); a throwaway GUI pick of a made-up TESS
-  site (Main belt ticked) found it, columns and cutout link shown. Not yet: the frame-rejection /
-  noise ranking ("detectable"), K2, MAST ObsCore missions, the search's records (camera/pixel), cutout photometry.
+  site (Main belt ticked) found it, columns and cutout link shown. Camera field extras (same day, user): instrument
+  'site' block in the JSON (`spacecams.site_equipment`: aperture, focal, sensor_mm one camera 62 mm, frames 1,
+  max_exp_s 200, mag_limit 14) -> gui_site `pg.equipment_lock(key)` sets + greys the equipment fields and pg.cam_sel
+  (LIMIT_KEYS stay free); collect writes them (removing the camera field drops its mag_limit). Space sites:
+  `pg.show_art` puts `spacecraft_art.svg` (own schematic drawings per preset; others/own orbit: Earth + orbit) in
+  `pg.sc_art` and hides `pg.map_box`/map_hint/occ_sel (shown again: run_map_method invalidateSize redraws the tiles).
+  Search: `ARCHIVE` (after the observer set-up; tess-point missing or no sectors -> exit, skipped -> WARNINGS) ->
+  handle_star drops events not in an image -> record `spacecams.record_fields` (end: the pick's archive columns;
+  test_patch ns ARCHIVE=None). Checked: Thuringia search from a made-up TESS site = the pick (20:13:51.0, 4/2, 65 s).
+  The Results report shows no archive columns yet. Not yet: the frame-rejection / noise ranking ("detectable"), K2,
+  MAST ObsCore missions, cutout photometry.
   tests/test_spacecams.py (footprint part only with tess-point). Manual ch_offearth sec:archivepick.
 - Planet transits from Mars (1.10.4, 2026-12-13): transit.`MARS_PLANETS` (+ P:Earth 399, L:Moon 301), `front()`,
   radius_km via front; conjunctions/solve/search(center=, max_s=) (Earth defaults unchanged: baseline G identical);

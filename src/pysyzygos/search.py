@@ -201,6 +201,24 @@ if SITE_BODY != "earth":
     CENTER = SURFACE.center
     print(f"* observer: {SPACE.name if SPACE else config.site_name + ' on ' + SITE_BODY.capitalize()} "
           f"(SPICE {CENTER})")
+# ---- the camera field (site key instrument, spacecams.py; optional extra 'space'): in space only the events whose
+# star was on one of the spacecraft camera's detectors while it took an image (as the archive pick)
+ARCHIVE = None
+if SPACE is not None and (config.site or {}).get("instrument"):
+    from pysyzygos import spacecams as _SCAM
+    _inst = _SCAM.instrument(config.site["instrument"])
+    if _inst["key"] == "TESS" and not _SCAM.available():
+        sys.exit(f"Site {config.site_name}: the camera field {_inst['key']} needs tess-point (optional): "
+                 f"{_SCAM.INSTALL_HINT}")
+    _arch = _SCAM.archive_opt(_inst["key"], spice, ".", et0=_w0, et1=_w1, fetch=not LOCAL_ONLY)
+    for _sc in _arch["skipped"]:
+        WARNINGS[f"archive_{_sc}"] = (f"{_inst['key']} sector {_sc}: not known to the installed tess-point (update "
+                                      "it): its images were left out")
+    if not _arch["sectors"]:
+        sys.exit(f"Site {config.site_name}: no {_inst['name']} images in the search window "
+                 f"({_SCAM.describe(_arch, False)})")
+    print(f"* camera field: {_SCAM.describe(_arch, False)}: only events in its images")
+    ARCHIVE = _SCAM.archive(_arch)
 _share_state()                                    # the observer, for the helper modules
 
 
@@ -959,6 +977,12 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
     if not ok and not EARTH:                           # anywhere on Earth: kept, with the altitudes at its point
         print (f" --- not visible --- ")
         return False                                   # drop this line to log invisible events too
+    arch_fields = None
+    if ARCHIVE is not None:                            # the camera field: the star on a detector during an image
+        arch_fields = ARCHIVE.event_fields(res['best_et'], float(np.degrees(ra)), float(np.degrees(dec)))
+        if arch_fields is None:
+            print (f" --- not in a camera image --- ")
+            return False
     m_ast = (apparent_mag_HG(res['best_et'], target_id, size['H'], size.get('G') or 0.15)
              if size.get('H') is not None else np.nan)
     met = event_metrics(res['best_et'], star_dir, obs_geo, target_id, size['r_km'], row.phot_g_mean_mag, m_ast)
@@ -1197,6 +1221,10 @@ def handle_star(loc, obs_geo, target_id, size, row, ra_col, dec_col, et_guess, b
                                                          record["extinction_mag"], opt), 2))   # detection frames (end)
         if components.is_component(target_id):            # a binary's body: logged because another body hits (end)
             record.update(companion_of=companion_of or "")
+        if arch_fields is not None:                       # the camera field: sector, CCD, pixel, image (end)
+            record.update(_SCAM.record_fields(spice, arch_fields, record["star_ra"], record["star_dec"],
+                                              record.get("mag_drop", float("nan")), record["max_duration_s"],
+                                              res['min_distance'], size['r_km']))
         print(f"* hit: {record['target_name']} at {record['best_utc'][:19]} UT"
               + (f"  (star: {record['star_flag']}" + (f"; path +-{s_km:.0f} km 1-sigma from the star" if s_km else "")
                  + ")" if record["star_flag"] else "")

@@ -106,4 +106,26 @@ if SC.available():
     print("test_spacecams: footprint checked with tess-point")
 else:
     print("test_spacecams: tess-point not installed: footprint not checked (pip install \"pysyzygos[space]\")")
+# the search's record fields (same names and order as the pick's columns)
+t0 = Spice.str2et("2025-05-26T20:12:46")
+f = dict(instrument="TESS", sector=92, camera=4, ccd=2, col=577.2, row=895.4, exposure_s=200.0, kept=0.8,
+         ffi_start_et=t0, ffi_offset_s=65.0, momentum_dump=False)
+rf = SC.record_fields(Spice, f, 341.398, -10.914, 3.44, 2.81, 13.71, 28.65)
+assert list(rf) == ["instrument", "sector", "camera", "ccd", "col", "row", "exposure_s", "ffi_start_utc",
+                    "ffi_offset_s", "momentum_dump", "chord_s", "dip_pct", "ffi_file", "tesscut"], list(rf)
+assert rf["ffi_start_utc"].startswith("2025-05-26T20:12:46") and "kept" in f, rf
+assert abs(rf["chord_s"] - 2.81 * (1 - (13.71 / 28.65) ** 2) ** 0.5) < 1e-3 and 1.3 < rf["dip_pct"] < 1.6, rf
+assert rf["ffi_file"].startswith("tess2025146201246-s0092-4-2-"), rf
+assert SC.record_fields(Spice, f, 0, 0, 3.0, 2.0, 40.0, 28.65)["chord_s"] == 0.0     # outside the shadow
+# the equipment the camera field sets (Site tab locks it)
+eq = SC.site_equipment("TESS")
+assert eq["aperture_cm"] == 10.5 and eq["focal_mm"] == 147.0 and eq["sensor_mm"] == (62.0, 62.0), eq
+assert eq["mag_limit"] > 0 and eq["frames"] == 1, eq
+
+# the spacecraft drawings (Site tab, in the map's place): valid SVG for every preset and an own orbit
+import xml.etree.ElementTree as ET
+from pysyzygos import spacecraft, spacecraft_art
+for k in list(spacecraft.PRESETS) + ["", "-12345"]:
+    ET.fromstring(spacecraft_art.svg(k, f"{k} <&>", ["a long line " * 12, ""]))
+print("test_spacecams: record fields, equipment, drawings")
 print("test_spacecams: all passed")

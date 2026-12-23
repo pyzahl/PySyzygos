@@ -140,6 +140,12 @@ pysyzygos pick --instrument TESS --start 2025-05-20 --days 10
 pysyzygos pick --instrument TESS --sector 92
 \end{verbatim}
 (the second: one whole sector). A site with the camera field picks so without \cmd{--instrument}.
+The camera field also sets the site's equipment to the TESS camera (aperture 10.5\,cm, focal length 147\,mm, one
+camera's $2\times2$ CCDs, the 200-s exposure, no extinction, stars to G\,14); the Site tab greys these fields out
+(\gui{none} frees them; save the site once so \file{sites.py} holds them). For any site in space the tab shows a small
+drawing of the spacecraft where Earth sites have their map. The \tab{Search} tab applies the camera field too: a
+search from such a site keeps only the events in TESS's images, and each result carries the same fields as the
+pick's table (at the end of the record, in the results CSV).
 \begin{itemize}
   \item \raggedright The observer is the spacecraft (TESS, Horizons $-95$, its tracked trajectory); the sectors are those
     with full-frame images (FFIs) in the window, from MIT's table of FFI times (downloaded into \file{tess/} of the data

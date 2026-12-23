@@ -39,13 +39,18 @@ def panel(pg):
             pg.unsaved = ui.label().classes("text-sm text-amber-700")
         with ui.row().classes("w-full no-wrap gap-4"):
             with ui.column().classes("w-1/2"):
-                pg.m = ui.leaflet(center=(40.7, -74.0), zoom=9).classes("w-full").style("height: 430px")
-                pg.marker = pg.m.marker(latlng=(40.7, -74.0))
-                with ui.row().classes("w-full items-end"):
-                    pg.q = ui.input("Find a place").classes("grow")
-                    ui.button("Search", on_click=lambda: pg.find_place()).props("outline")
-                    ui.button("My IP location", on_click=lambda: pg.ip_loc()).props("outline")
-                pg.hits = ui.column().classes("w-full gap-1")
+                # in space a drawing of the spacecraft in the map's place (spacecraft_art.py: a map at 0, 0 says
+                # nothing); the map is only hidden (shown again: Leaflet's invalidateSize redraws its tiles)
+                pg.sc_art = ui.html("").classes("w-full")
+                pg.sc_art.set_visibility(False)
+                with ui.column().classes("w-full gap-2") as pg.map_box:
+                    pg.m = ui.leaflet(center=(40.7, -74.0), zoom=9).classes("w-full").style("height: 430px")
+                    pg.marker = pg.m.marker(latlng=(40.7, -74.0))
+                    with ui.row().classes("w-full items-end"):
+                        pg.q = ui.input("Find a place").classes("grow")
+                        ui.button("Search", on_click=lambda: pg.find_place()).props("outline")
+                        ui.button("My IP location", on_click=lambda: pg.ip_loc()).props("outline")
+                    pg.hits = ui.column().classes("w-full gap-1")
                 pg.occ = geo.mpc_observatories()               # MPC observatory codes (downloaded once into data/)
                 with ui.row().classes("w-full no-wrap gap-4"):
                     pg.occ_sel = ui.select({i: f"{x['code']} {x['name']}" for i, x in enumerate(pg.occ)},  # searchable:
@@ -67,8 +72,9 @@ def panel(pg):
                 ui.button("Add as new site", on_click=lambda: pg.add_site()).props("outline").tooltip(
                     "Add the current map site (position, description, MPC code and the equipment in the form) as a "
                     "new site to the site selector at the top right, named as in 'New site name'; saved at once")
-                ui.label("Click the map to set the position; the elevation is looked up. "
-                         "Use an exact position (GPS, map) for observing.").classes("text-xs text-slate-500")
+                pg.map_hint = ui.label("Click the map to set the position; the elevation is looked up. "
+                                       "Use an exact position (GPS, map) for observing.").classes(
+                    "text-xs text-slate-500")
             with ui.column().classes("w-1/2"):
                 with ui.row().classes("w-full no-wrap gap-4"):
                     pg.desc = ui.input("Description").classes("grow")
@@ -624,7 +630,15 @@ def handlers(pg):
                 continue
             s[key] = int(v) if key == "frames" else float(v)
         s["sensor_mm"] = (float(pg.fields["sensor_w_mm"].value or 5.6), float(pg.fields["sensor_h_mm"].value or 3.2))
-        keep_other_keys(s, pg.sites.get(pg.state["name"]))      # (reference, landing_utc, mag_limit, sun_elong_min, ...)
+        old = pg.sites.get(pg.state["name"])
+        keep_other_keys(s, old)      # (reference, landing_utc, mag_limit, sun_elong_min, ...)
+        if s.get("instrument"):                               # the camera field sets the equipment (spacecams.py)
+            from pysyzygos import spacecams
+            s.update(spacecams.site_equipment(s["instrument"]))
+        elif old and old.get("instrument") and "mag_limit" in s:  # camera field removed: its star limit goes too
+            from pysyzygos import spacecams
+            if s["mag_limit"] == spacecams.site_equipment(old["instrument"]).get("mag_limit"):
+                del s["mag_limit"]
         from pysyzygos import geoid
         return geoid.fill(s)                              # geoid_m as saving would set it (an older file differs)
     pg.collect = collect
@@ -775,14 +789,68 @@ def handlers(pg):
         return bool(keys)
     pg.camfield_options = camfield_options
 
+    def equipment_lock(key):
+        """The equipment fields set by a camera field and greyed out (key), or free again (None).
+
+        key: str or None, instrument key
+        Returns: None
+        """
+        from pysyzygos import spacecams
+        eq = spacecams.site_equipment(key) if key else {}
+        vals = dict(eq)
+        if "sensor_mm" in vals:
+            vals["sensor_w_mm"], vals["sensor_h_mm"] = vals.pop("sensor_mm")
+        for k, el in pg.fields.items():
+            if k in LIMIT_KEYS:
+                continue
+            if k in vals and el.value != vals[k]:
+                el.value = vals[k]
+            locked = bool(key) and k in vals
+            if locked != (not el.enabled):
+                el.set_enabled(not locked)
+        if bool(key) == pg.cam_sel.enabled:
+            pg.cam_sel.set_enabled(not key)
+            if key:
+                pg.cam_sel.value = None
+    pg.equipment_lock = equipment_lock
+
+    def show_art(space, s):
+        """The spacecraft's drawing in the map's place (space), or the map again.
+
+        space: bool, an observer in space
+        s: dict, the form's site
+        Returns: None
+        """
+        if space:
+            from pysyzygos import spacecraft as _SCR, spacecraft_art
+            lo, hi = _SCR.elong_limits(s)
+            lines = [f"Seen: star {lo:g}-{hi:g}° from the Sun"]
+            if s.get("instrument"):
+                from pysyzygos import spacecams
+                eq = spacecams.site_equipment(s["instrument"])
+                lines.append(f"Camera field {s['instrument']}: equipment from its camera, stars to G "
+                             f"{eq.get('mag_limit', '?'):g}; events only in its images")
+            key = (s.get("spacecraft") or "") if not s.get("orbit") else ""
+            pg.sc_art.content = spacecraft_art.svg(key, _SCR.describe(s), lines)
+        if pg.sc_art.visible != space:
+            pg.sc_art.set_visibility(space)
+            pg.map_box.set_visibility(not space)
+            pg.map_hint.set_visibility(not space)
+            pg.occ_sel.set_visibility(not space)
+            if not space:                                 # (hidden, Leaflet lost its size: redraw the tiles)
+                pg.m.run_map_method("invalidateSize")
+    pg.show_art = show_art
+
     def update_derived(*_):
         mode = alt_sync()
         space_now = pg.body.value == "space"
         has_cam = space_now and (pg.sc_sel.value or "") != "own" and camfield_options(pg.sc_sel.value)
         pg.camfield_box.set_visibility(bool(has_cam))           # in space: the camera field instead of the horizon
         pg.hz_exp.set_visibility(not space_now)
+        equipment_lock(pg.camfield_sel.value if has_cam and pg.camfield_sel.value else None)
         s = pg.collect()
         space = s.get("body") == "space"
+        show_art(space, s)
         if has_cam:
             from pysyzygos import spacecams
             pg.camfield_info.text = (spacecams.site_text(s["instrument"], ROOT) if s.get("instrument") else
@@ -798,6 +866,8 @@ def handlers(pg):
             pg.derived.text = (f"An observer in space: {_SCR.describe(s)}; Pick and Search (no ground track: the sky "
                                f"view only). Seen when the star is {lo:g}-{hi:g} deg from the Sun and not behind the "
                                f"Earth, the Moon or the body it orbits"
+                               + (f" · camera field {s['instrument']}: the equipment above is its camera (greyed "
+                                  "out; 'none' frees it)" if s.get("instrument") else "")
                                + ("" if s.get("spacecraft") or s.get("orbit") else
                                   " · own orbit not understood: centre, epoch, x y z, vx vy vz, two-body|linear"))
             return
