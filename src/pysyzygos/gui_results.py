@@ -143,6 +143,11 @@ def handlers(pg):
             ui.notify(f"All {res['cached']} event(s) were looked up before: no request (System tab, OccultWatcher, "
                       f"'Clear OWC info' to look them up again)", type="info", multi_line=True, timeout=8000)
             return
+        if not res["announced"]:
+            ui.notify("You have no announced events in OccultWatcher: the key shows only events you have announced a "
+                      "station for (OWC Cloud, the event page). Announce, then 'Clear OWC info' (System tab) and check "
+                      "again", type="warning", multi_line=True, timeout=12000)
+            return
         age = "fetched now" if res["fetched"] else f"the copy fetched {res['age_s'] / 60:.0f} min ago"
         ui.notify(f"OccultWatcher My Events ({res['announced']} announced, {age}): {res['missing']} new event(s) "
                   f"looked up, {res['found']} among them; {res['cached']} known from before. OWC shares only your "
