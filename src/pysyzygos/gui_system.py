@@ -284,6 +284,13 @@ def panel(pg):
         pg.upd_new.set_visibility(False)
         with pg.upd_new:
             pg.upd_md = ui.markdown("").classes("text-sm")
+        # the optional extras of pyproject (extras.py): what each gives, installed or not, add/remove on a click
+        pg.ext_exp = ui.expansion("Optional extras").classes("w-full text-sm")
+        with pg.ext_exp:
+            ui.label("Packages PySyzygos can use but does not need: everything works without them. Adding or "
+                     "removing one runs the installer of this installation (shown in the log), then PySyzygos needs "
+                     "a restart.").classes("text-xs text-slate-500")
+            pg.ext_box = ui.column().classes("w-full gap-2")
         with ui.row().classes("gap-2 items-center"):
             ui.button("Setup status", on_click=lambda: pg.sys_status()).props("outline dense").tooltip(
                 "pysyzygos setup --status (in the log below): kernels, Earth orientation, catalogs, supplement, "
@@ -1237,6 +1244,78 @@ def handlers(pg):
     pg.upd_check = upd_check
     pg.upd_checked = False
 
+    def ext_refresh(*_):
+        """Draw the Optional extras block from extras.status() (installed or not, version, what it gives)."""
+        from pysyzygos import extras
+        st = extras.status()
+        _, _, note = extras.command([x["key"] for x in st if x["installed"]])
+        pg.ext_exp.text = f"Optional extras ({sum(x['installed'] for x in st)} of {len(st)} installed)"
+        pg.ext_box.clear()
+        with pg.ext_box:
+            for x in st:
+                with ui.column().classes("w-full gap-0"):
+                    with ui.row().classes("items-center gap-3 no-wrap"):
+                        ui.label(x["title"]).classes("font-semibold text-sm")
+                        ui.label(f"installed {x['version']}" if x["installed"] else "not installed").classes(
+                            "text-xs " + ("text-green-700" if x["installed"] else "text-slate-500"))
+                        ui.label(f"extra '{x['key']}', {x['size']}").classes("text-xs text-slate-500")
+                        k = x["key"]
+                        if x["installed"]:
+                            ui.button("Remove", on_click=lambda k=k: pg.ext_ask(k, False)).props(
+                                "flat dense color=negative")
+                        else:
+                            ui.button("Install", on_click=lambda k=k: pg.ext_ask(k, True)).props(
+                                "outline dense color=primary")
+                    ui.label(x["text"]).classes("text-xs text-slate-600")
+            ui.label(f"This installation: {note}").classes("text-xs text-slate-500")
+    pg.ext_refresh = ext_refresh
+
+    def ext_ask(key, add):
+        """Confirm, then install or remove one extra (pysyzygos extras add|remove KEY) and offer the restart.
+
+        key: str, the extra
+        add: bool, install (True) or remove (False)
+        Returns: None
+        """
+        from pysyzygos import extras
+        x = extras.info(key)
+        want = [k for k in extras.KEYS if (extras.installed(k) or (add and k == key)) and not (not add and k == key)]
+        cmd, _, note = extras.command(want, remove=[] if add else [key])
+        if cmd is None:
+            ui.notify(f"Not from here: {note}", type="warning", timeout=8000)
+            return
+
+        async def go():
+            dlg.close()
+
+            async def done(rc):
+                pg.ext_refresh()
+                if rc != 0:
+                    ui.notify("Not done: see the log", type="warning")
+                    return
+                with ui.dialog() as d2, ui.card().classes("max-w-md"):
+                    ui.label(f"{x['title']}: {'installed' if add else 'removed'}").classes("font-semibold")
+                    ui.label("Restart now to use the change (this page reconnects by itself)?").classes("text-sm")
+                    with ui.row():
+                        ui.button("Restart", on_click=lambda: (d2.close(), pg.restart_app())).props("color=primary")
+                        ui.button("Later", on_click=d2.close).props("flat")
+                d2.open()
+            await run_process(PYSYZYGOS + ["extras", "add" if add else "remove", key], pg.log, on_done=done)
+
+        with ui.dialog() as dlg, ui.card().classes("max-w-lg"):
+            ui.label(f"{'Install' if add else 'Remove'} {x['title']}?").classes("font-semibold")
+            ui.label(x["text"]).classes("text-sm")
+            ui.label(f"{x['size']}; {note}:").classes("text-xs text-slate-600")
+            ui.label(" ".join(cmd)).classes("text-xs font-mono break-all")
+            ui.label("A search or pick running now is not affected; restart PySyzygos afterwards.").classes(
+                "text-xs text-slate-500")
+            with ui.row():
+                ui.button("Install" if add else "Remove", on_click=go).props(
+                    "color=primary" if add else "color=negative")
+                ui.button("Cancel", on_click=dlg.close).props("flat")
+        dlg.open()
+    pg.ext_ask = ext_ask
+
     async def upd_run():
         async def done(rc):
             if rc != 0:
@@ -1517,6 +1596,7 @@ def connect(pg):
     pg.planets_refresh()
     pg.occ_refresh()
     pg.si_refresh()
+    pg.ext_refresh()
     pg.hip_refresh()
     pg.ref_refresh()
     pg.limb_refresh()

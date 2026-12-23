@@ -79,11 +79,30 @@ updates with \cmd{git pull}, a PyPI install with \cmd{uv tool upgrade pysyzygos}
 also names a newer developer version, if there is one, with the command that switches to it. Your data folder is never touched by
 an update.
 
+\section{Optional extras}
+\label{sec:extras}
+Three optional packages add features; PySyzygos works fully without them. \tab{System} lists them under
+\gui{Optional extras}, each with what it provides, its size and whether it is installed; \gui{Install} or
+\gui{Remove} runs the installer of your installation (\cmd{uv sync} in a clone, \cmd{uv tool}, \cmd{pipx} or
+\cmd{pip}; the command is shown before it runs), then PySyzygos asks for a restart. On the command line:
+\cmd{pysyzygos extras} lists them, \cmd{pysyzygos extras add space} and \cmd{pysyzygos extras remove fast} change
+them. Installs made by the Windows setup add extras through the setup instead.
+\begin{itemize}
+  \item \cmd{fast} (Numba, about 200\,MB): faster picks and pre-screen builds, next section.
+  \item \cmd{dr4} (pyarrow, about 150\,MB): building Gaia DR4 catalogs from ESA's files (section~\ref{sec:dr4}).
+  \item \cmd{space} (tess-point, about 1\,MB): the TESS archive pick and Camera field (section~\ref{sec:archivepick}).
+\end{itemize}
+\begin{caution}
+In a clone, a plain \cmd{uv sync} installs only the extras you name and removes the others; use
+\cmd{uv sync --all-extras} or the \tab{System} tab.
+\end{caution}
+
 \section{Optional: faster picks with Numba}
 \label{sec:numba}
 Two of the pick's inner loops have compiled versions (Numba): the site test on a whole-Earth pre-screen (about
 10$\times$ faster) and the candidate scan (about 2$\times$). They give exactly the same events as the standard NumPy
-code, which stays the reference and the fallback. To install the optional part:
+code, which stays the reference and the fallback. To install the optional part (or \tab{System}, \gui{Optional
+extras}):
 \begin{lstlisting}
 uv sync --extra fast                  # in a clone
 pip install "pysyzygos[fast]"         # a pip/PyPI install

@@ -279,7 +279,9 @@ catalogs, results) stays in the PySyzygos folder, see "Your data folder" below.
 (the pick's screen step ~2x; pre-screen builds gain the more the longer the window, as the scan grows with its square:
 a 70-day whole-Earth build took 3 h 46 min instead of 24 h on the same server, a 10-day one gains little), and the
 star lookup along each path (since 1.10.2, ~12x for its star test). Install it once with
-`uv sync --extra fast` (or `pip install "pysyzygos[fast]"`); updates keep it. Without it PySyzygos uses the same NumPy
+`uv sync --extra fast` (or `pip install "pysyzygos[fast]"`, or the System tab's "Optional extras" block, which
+lists all three extras (fast, dr4, space) with what they provide and installs or removes them; CLI `pysyzygos
+extras`); updates keep it. Without it PySyzygos uses the same NumPy
 code as before; the results are identical (tested event for event). The first run compiles it (a few seconds, cached
 in `.numba_cache`). Config `numba` (or env `PYSYZYGOS_NUMBA`): `auto` (default), `off`, or `verify` (runs both and
 reports any difference). Not available on Intel Macs (no current Numba there): they use NumPy.

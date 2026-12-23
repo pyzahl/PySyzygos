@@ -115,8 +115,8 @@ def upgrade_command(prefix=None):
 
 def _extras():
     """The optional extras installed now ('fast': Numba, 'dr4': pyarrow, 'space': tess-point), kept by an update."""
-    import importlib.util
-    return [x for x, mod in (("fast", "numba"), ("dr4", "pyarrow"), ("space", "tess_stars2px")) if importlib.util.find_spec(mod) is not None]
+    from pysyzygos import extras                                   # (the one table of extras)
+    return [k for k in extras.KEYS if extras.installed(k)]
 
 
 def main_spec(commit, extras=None):
@@ -490,9 +490,8 @@ def update(log=print, repo=None, deps=True):
     changed = changed.splitlines()
     if deps and any(f in ("pyproject.toml", "uv.lock") for f in changed):
         uv = shutil.which("uv")
-        import importlib.util                                      # the optional extras ('fast': Numba, 'dr4':
-        extras = [x for x, mod in (("fast", "numba"), ("dr4", "pyarrow"), ("space", "tess_stars2px"))   # pyarrow): kept when installed (a plain
-                  if importlib.util.find_spec(mod) is not None]             # uv sync would remove them)
+        extras = _extras()                                         # the optional extras: kept when installed (a
+                                                                   # plain uv sync would remove them)
         if uv and os.path.isfile(os.path.join(repo, "uv.lock")) and os.path.isdir(os.path.join(repo, ".venv")):
             cmd = [uv, "sync"] + [a for x in extras for a in ("--extra", x)]
         else:

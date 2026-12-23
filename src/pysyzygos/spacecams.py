@@ -33,7 +33,8 @@ FFI_FILE = "TESS_FFI_observation_times.csv"
 DUMP_FILE = "Table_of_momentum_dumps.csv"
 MAX_AGE_DAYS = 7.0                       # timing tables fetched again after this (new sectors)
 RADIUS_DEG = 18.0                        # coarse test: the camera's half diagonal (17.0 deg) + distortion + pad
-INSTALL_HINT = 'pip install "pysyzygos[space]"  (uv: uv tool install "pysyzygos[space]")'
+INSTALL_HINT = ('System tab > Optional extras > tess-point, or: pysyzygos extras add space  (pip install '
+                '"pysyzygos[space]")')
 MODULE = "tess_stars2px"                 # tess-point's module
 # SPOC calibrated FFIs: 44 collateral columns first, pixels 1-based (tess-point's tess_stars2px_function_entry)
 COL_OFFSET, ROW_OFFSET, COL_MIN, COL_MAX, ROW_MAX = 45.0, 1.0, 44.0, 2093.0, 2049.0

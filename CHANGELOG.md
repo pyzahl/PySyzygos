@@ -7,6 +7,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.1] - 2026-12-18
 
 ### Added
+- System tab "Optional extras": the three optional packages (fast: Numba, dr4: pyarrow, space: tess-point) with what
+  each provides, its size and whether it is installed; Install / Remove runs the installer of this installation (uv
+  sync in a clone, uv tool, pipx or pip; shown before it runs), then offers the restart. CLI `pysyzygos extras
+  [status | add NAME | remove NAME] [--dry-run]`. The "not installed" messages point there.
 - Archive pick (optional): occultations that TESS's cameras may have recorded. Site tab: a site in space with the
   spacecraft TESS shows "Camera field (archive pick)" in place of the horizon block; "TESS cameras (archive)" there
   (site key `instrument`) makes its picks archive picks, the Pick tab's dates choosing the sectors (a line names

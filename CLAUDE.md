@@ -1456,6 +1456,16 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   GUI upd_check branch kind 'main'. The script's `# setup-revision: N` (raise it with
   every change of the file): `selfupdate.refresh_setup` replaces an older saved copy (%LOCALAPPDATA%\PySyzygos\setup.ps1)
   before each use; the 1.10.0 setup file's copy has no -Channel (and ignores it silently: the script's param() is no CmdletBinding). pypi_status names a newer main version (text only). tests/test_selfupdate.py. Not yet tested on Windows (VM off): do before 1.11.0.
+- `pysyzygos/extras.py` (1.11.1, 2026-12-23, user: System tab options for the extras): EXTRAS table (key, module,
+  dists, title, text, size) = the one list of pyproject's optional extras (fast/dr4/space; selfupdate._extras reads
+  it); `installed` (invalidate_caches + find_spec), `status`, `command(want, remove)` per install kind: clone/ZIP with
+  its .venv + uv.lock -> uv sync --extra.. (cwd); else pip install -e / pip uninstall; main -> install_command(
+  main_spec); PyPI uv tool / pipx -> install --force pysyzygos[..]==version; pip (or uv pip --python) install/
+  uninstall dists; Windows setup -> None (not from here). `change` (CLI `pysyzygos extras [status|add|remove]
+  [--dry-run]`). GUI System expansion `pg.ext_exp` / `pg.ext_box` (`pg.ext_refresh`, `pg.ext_ask`: dialog with the
+  command -> run_process -> restart dialog). spacecams.INSTALL_HINT and fastkernels.missing_text name it. A new
+  extra: add its row there (tests/test_extras.py checks pyproject has every key). Not pressed for real in tests (the
+  throwaway GUI shares the .venv).
 - `pysyzygos/selfupdate.py` (2026-10-23, `pysyzygos update [--check]`, System tab top line): `repo_dir()` = the
   checkout the code runs from (.git); `status()` = git fetch, rev-list ahead/behind vs @{u}, dirty tracked files
   (porcelain, untracked ignored), commits, remote version.py and `changelog_head` (entries above this version) via

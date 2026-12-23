@@ -80,7 +80,7 @@ def missing_text():
     import platform
     if sys.platform == "darwin" and platform.machine() == "x86_64":
         return "Numba has no current release for Intel Macs"
-    return "Numba not installed; optional: uv sync --extra fast, or pip install \"pysyzygos[fast]\""
+    return "Numba not installed; optional: System tab > Optional extras, or: pysyzygos extras add fast"
 
 
 def available():
