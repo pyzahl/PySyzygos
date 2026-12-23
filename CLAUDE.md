@@ -965,7 +965,17 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   observability rule (cap/margin skipped); event fields camera, ccd, col, row, exposure_s, ffi_start_et, ffi_offset_s,
   momentum_dump, chord_s, dip_pct (upper: no frame rejection) -> pick CSV columns (end) + ffi_start_utc, ffi_file
   (`ffi_name`, camera config '*'), tesscut (URL_TESSCUT). spacecraft.parse_record reads "Last tracking data used is".
-  Checked: Thuringia 2025-05-26 S92 = the forum's numbers (VERIFICATION 9.6). Not yet: GUI, the frame-rejection /
+  Several sectors (same day): `archive_opt(name, spice, folder, sector=None, et0, et1)` -> sectors {s: cadence_s,
+  kept, ranges}, dumps, window, skipped (unknown to tess-point -> WARNINGS); `sectors_in`, `describe(arch, span)`;
+  worker `Archive` (`archive(arch)` cached): sector_at(et), coarse(U, ets, step) per sector's ranges, event_fields.
+  GUI (user: the Site tab's horizon block swapped out): gui_site `pg.camfield_box/_sel/_info` (NOT pg.cam_sel: that is
+  the sensor select), `pg.camfield_options(spacecraft)` (spacecams.for_spacecraft), shown for space + preset with
+  instruments, hz_exp hidden in space; site key `instrument` (FORM_KEYS; collect only for presets); config site dict ->
+  pick: `a.from_site` (archive by the pick's dates, site's reach; reach_sigma 0 unless given); gui_pick ARCHIVE_COLS
+  (columns swapped when rows have camera), tesscut slot link, `archive_info` in pre_info (local FFI table only, no
+  download), no sigma-table question for archive sites; exports.pick_shown archive fields (cam = sector/camera/ccd).
+  Checked: Thuringia 2025-05-26 S92 = the forum's numbers (VERIFICATION 9.6); a throwaway GUI pick of a made-up TESS
+  site (Main belt ticked) found it, columns and cutout link shown. Not yet: the frame-rejection /
   noise ranking ("detectable"), K2, MAST ObsCore missions, the search's records (camera/pixel), cutout photometry.
   tests/test_spacecams.py (footprint part only with tess-point). Manual ch_offearth sec:archivepick.
 - Planet transits from Mars (1.10.4, 2026-12-13): transit.`MARS_PLANETS` (+ P:Earth 399, L:Moon 301), `front()`,

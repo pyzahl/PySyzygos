@@ -4,7 +4,7 @@ pre-screens (build, download shared ones, delete).
 Part of the GUI (gui.py builds the page): panel(pg) adds the tab's controls, handlers(pg) its functions, connect(pg)
 wires them up; pg holds the page's elements and functions shared between the tabs.
 """
-import csv, os
+import csv, datetime as dt, os
 
 from pysyzygos import exports, sigmatable
 from pysyzygos.home import HOME as ROOT
@@ -189,13 +189,24 @@ def panel(pg):
             pg.pick_warn = ui.label().classes("text-sm grow font-semibold").style("color:#ea580c")   # fallbacks
             pg.pick_sigma = sigma_button(pg)
         pg.targets_info = ui.label().classes("text-sm text-slate-600 w-full")
-        cols = [dict(name=k, label=lbl, field=k, sortable=True, align="left") for k, lbl in
-                (("target", "Target"), ("number", "#"), ("name", "Asteroid"), ("H", "H"), ("utc", "UT"),
-                 ("star_mag", "G"), ("drop", "Drop"), ("dur_s", "Dur (s)"), ("mag_margin", "Margin"),
-                 ("miss_km", "Miss (km)"), ("star_alt", "Alt"), ("chance", "Chance"))]
+        cols = [dict(name=k, label=lbl, field=k, sortable=True, align="left") for k, lbl in PICK_COLS]
+        pg.PICK_COLS = cols
         with resizable_box("pick", 55, scroll=True):                # drag the corner to resize (remembered)
             pg.p_table = ui.table(columns=cols, rows=[], row_key="key", pagination=0).classes("w-full").props(
                 "flat dense")
+            pg.p_table.add_slot("body-cell-tesscut", r'''<q-td :props="props"><a v-if="props.value" :href="props.value"
+                target="_blank" title="MAST TESScut: a 15 x 15 pixel cutout of the sector's images (zip of FITS)">cutout</a>
+                </q-td>''')
+
+
+PICK_COLS = (("target", "Target"), ("number", "#"), ("name", "Asteroid"), ("H", "H"), ("utc", "UT"),
+             ("star_mag", "G"), ("drop", "Drop"), ("dur_s", "Dur (s)"), ("mag_margin", "Margin"),
+             ("miss_km", "Miss (km)"), ("star_alt", "Alt"), ("chance", "Chance"))
+# an archive pick (spacecams.py: events a space camera may have recorded): no altitude, no ground margin; where and when
+ARCHIVE_COLS = (("target", "Target"), ("number", "#"), ("name", "Asteroid"), ("H", "H"), ("utc", "UT"),
+                ("star_mag", "G"), ("drop", "Drop"), ("chord_s", "Chord (s)"), ("miss_km", "Miss (km)"),
+                ("chance", "Chance"), ("cam", "Sector/cam/CCD"), ("ffi_offset_s", "s into image"),
+                ("exposure_s", "Image (s)"), ("dip_pct", "Dip ≤ %"), ("momentum_dump", "Dump"), ("tesscut", "TESScut"))
 
 
 def handlers(pg):
@@ -214,6 +225,11 @@ def handlers(pg):
                 with open(p["csv"]) as f:
                     rows = list(csv.DictReader(f))
             rows = [dict(exports.pick_shown(r, p["targets"]), key=f"{r.get('number')}_{r.get('utc')}") for r in rows]
+        archive = any(r.get("camera") not in (None, "") for r in rows)        # an archive pick: its own columns
+        cols = ARCHIVE_COLS if archive else PICK_COLS
+        want = [dict(name=k, label=lbl, field=k, sortable=True, align="left") for k, lbl in cols]
+        if [c["name"] for c in pg.p_table.columns] != [c["name"] for c in want]:
+            pg.p_table.columns = want
             n_ast = len({r.get("number") for r in rows})
             pg.pick_info.text = f"{pg.picks.describe(p)}: {len(rows)} events of {n_ast} asteroids ({p['csv']})"
             pg.pick_warn.text = pg.picks.warnings_text(p)
@@ -295,7 +311,35 @@ def handlers(pg):
         else:
             pg.pre_info.text = ("No pre-screen fits this site and window: screens all asteroids (slower). "
                                 "Build one below for fast picks.")
+        if s.get("body") == "space" and s.get("instrument"):            # the site's camera field (archive pick)
+            pg.pre_info.text = archive_info(s)
     pg.prescreen_options = prescreen_options
+
+    def archive_info(s):
+        """The Pick tab's line for a site with a camera field: the sectors in the pick's dates (local table only).
+
+        s: dict, the site (instrument)
+        Returns: str
+        """
+        from pysyzygos import spacecams
+        try:
+            start = str(pg.p_start.value or "")[:10]
+            end = (dt.date.fromisoformat(start) + dt.timedelta(days=float(pg.p_days.value or 1))).isoformat()
+        except ValueError:
+            return f"Camera field {s['instrument']}: give the window's start date."
+        head = f"Camera field {s['instrument']} (archive pick): screens all asteroids; only events where a star was " \
+               f"on a CCD while an image was taken. "
+        if not spacecams.available():
+            return head + f"Needs tess-point: {spacecams.INSTALL_HINT}"
+        times = spacecams.ffi_times(ROOT, fetch=False, log=lambda m: None)
+        if not times:
+            return head + "Sectors: from MIT's table of image times, downloaded when the pick starts."
+        ss = spacecams.sectors_in(times, start, end)
+        inst = spacecams.instrument(s["instrument"])
+        if not ss:
+            return head + f"No images in {start} to {end} (a gap between sectors, or after the last listed)."
+        return head + f"Sector{'s' if len(ss) > 1 else ''} in {start} to {end}: " + ", ".join(
+            f"{x} ({spacecams.ffi_cadence_s(inst, x):g} s images)" for x in ss)
 
     async def prescreen_shared():
         from pysyzygos import prescreen as PS, prescreen_slices as SL
@@ -527,7 +571,9 @@ def handlers(pg):
     async def run_pick():
         if not pg.catalog_ok():
             return
-        if not sigmatable.exists(ROOT) and not load_ui_state().get("sigma_asked"):
+        _s = pg.sites.get(pg.state["name"], {})
+        archive = _s.get("body") == "space" and bool(_s.get("instrument"))   # (the nominal path: no sigma table)
+        if not archive and not sigmatable.exists(ROOT) and not load_ui_state().get("sigma_asked"):
             if await sigma_ask() == "build":
                 rc = await pg.sys_sigmas()
                 if rc != 0:

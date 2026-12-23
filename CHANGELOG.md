@@ -7,9 +7,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.1] - 2026-12-18
 
 ### Added
-- Archive pick (optional): `pysyzygos pick --instrument TESS --sector N` finds occultations that TESS's cameras may
-  have recorded: the observer is TESS (its tracked trajectory), the window the sector's full-frame images (MIT's
-  table), and an event counts only if the star was on one of the 16 CCDs while a full-frame image was taken. Each
+- Archive pick (optional): occultations that TESS's cameras may have recorded. Site tab: a site in space with the
+  spacecraft TESS shows "Camera field (archive pick)" in place of the horizon block; "TESS cameras (archive)" there
+  (site key `instrument`) makes its picks archive picks, the Pick tab's dates choosing the sectors (a line names
+  them; the table gets the archive columns). Command line: `pysyzygos pick --instrument TESS [--sector N]`. The
+  observer is TESS (its tracked trajectory), the sectors those with full-frame images in the window (MIT's table),
+  and an event counts only if the star was on one of the 16 CCDs while a full-frame image was taken. Each
   event gets camera, CCD, pixel, the exposure (1800/600/200 s), its file name, the seconds into the exposure, momentum
   dumps, the chord, an upper dip estimate and a TESScut link. Needs tess-point (MIT), the new optional extra
   `space` (`pip install "pysyzygos[space]"`); nothing changes without it. Instrument data of space cameras in

@@ -61,6 +61,41 @@ def instrument(name):
     raise KeyError(f"unknown instrument {name!r} (known: {', '.join(sorted(known))})")
 
 
+def for_spacecraft(spacecraft):
+    """The instruments of a spacecraft (by its preset name, case ignored).
+
+    spacecraft: str, e.g. 'TESS' (spacecraft.PRESETS key)
+    Returns: list of str, instrument keys ([] for none)
+    """
+    sc = str(spacecraft or "").strip().upper()
+    return [k for k, v in instruments().items() if str(v.get("spacecraft", "")).upper() == sc]
+
+
+def site_text(key, folder="."):
+    """The Site tab's line about a camera field: the cameras, the exposures, tess-point, the sectors known.
+
+    key: str, instrument key
+    folder: str, the data folder (the local timing table, never downloaded here)
+    Returns: str
+    """
+    inst = instrument(key)
+    cads = ", ".join(f"{c:g} s (sectors {lo}-{hi})" if hi < 9999 else f"{c:g} s (from sector {lo})"
+                     for lo, hi, c in inst["ffi_cadence_s"])
+    t = (f"{inst['cameras']} cameras of {inst['field_deg'][0]:g}° × {inst['field_deg'][1]:g}°, "
+         f"{inst['ccds_per_camera']} CCDs each, {inst['pixel_arcsec']:g}\"/pixel, {inst['aperture_cm']:g} cm "
+         f"f/{inst['f_ratio']:g}; full-frame images {cads}. Pick: only events where a star was on a CCD while an "
+         f"image was taken; the Pick tab's dates choose the sectors.")
+    if inst["key"] == "TESS":
+        if not available():
+            return t + f" Needs tess-point (optional): {INSTALL_HINT}"
+        try:
+            ss = tess_sectors()
+            t += f" tess-point knows sectors {min(ss)}-{max(x for x in ss if x < 1000)}."
+        except Exception:
+            pass
+    return t
+
+
 def available():
     """Whether tess-point is installed (the optional extra 'space').
 
@@ -196,25 +231,71 @@ def sector_window(sector, times):
     return (r[0][0], r[-1][1]) if r else None
 
 
-def archive_opt(name, sector, spice, folder=".", fetch=True, log=print):
-    """Everything the screen workers need for the archive test of one sector (plain data, picklable): instrument,
-    sector, FFI cadence, kept share, the FFI ranges and the momentum dumps as ET.
+def sectors_in(times, start_utc, end_utc):
+    """The sectors with FFIs inside a window (UTC strings compare as text: 'YYYY-MM-DD HH:MM:SS').
+
+    times: dict, ffi_times()
+    start_utc, end_utc: str, 'YYYY-MM-DD[ HH:MM:SS]' (a 'T' is taken as a space)
+    Returns: list of int, sorted
+    """
+    a, b = start_utc.replace("T", " "), end_utc.replace("T", " ")
+    return sorted(s for s, r in times.items() if any(x < b and y > a for x, y in r))
+
+
+def archive_opt(name, spice, folder=".", sector=None, et0=None, et1=None, fetch=True, log=print):
+    """Everything the screen workers need for the archive test (plain data, picklable): per sector its FFI cadence,
+    kept share and FFI ranges (ET), and the momentum dumps (ET). One sector (its whole span), or every sector with
+    FFIs in the window et0..et1 (the pick's dates). Sectors tess-point does not know (newer than its release) are left
+    out and named in 'skipped'.
 
     name: str, instrument ('TESS')
-    sector: int
     spice: the SPICE module, leap seconds loaded
     folder: str, the data folder (tess/ tables)
+    sector: int or None, one sector
+    et0, et1: float or None, ET, the window (without sector)
     fetch: bool, allow downloads
     log: callable(str)
-    Returns: dict (instrument, sector, cadence_s, kept, ranges [(et0, et1)], dumps [et], window (UTC, UTC) or None)
+    Returns: dict (instrument, sectors {int: dict(cadence_s, kept, ranges [(et0, et1)])}, dumps [et], window
+        (UTC, UTC) or None (the span of the sectors' FFIs), skipped [int])
     """
     inst = instrument(name)
-    cad = ffi_cadence_s(inst, sector)
     times = ffi_times(folder, fetch, log)
-    ranges = [(spice.str2et(a), spice.str2et(b)) for a, b in times.get(int(sector), [])]
-    dumps = sorted(spice.str2et(u) for u in momentum_dumps(folder, fetch, log))
-    return dict(instrument=inst["key"], sector=int(sector), cadence_s=cad, kept=kept_fraction(inst, cad),
-                ranges=ranges, dumps=dumps, window=sector_window(sector, times))
+    if sector is not None:
+        want = [int(sector)] if int(sector) in times else []
+    else:
+        u0, u1 = (spice.et2utc(x, "ISOC", 0) for x in (et0, et1))
+        want = sectors_in(times, u0, u1)
+    try:
+        known = set(tess_sectors()) if inst["key"] == "TESS" else set(want)
+    except ImportError:                                    # (without tess-point the pick stops before this)
+        known = set(want)
+    skipped = [x for x in want if x not in known]
+    out = {}
+    for sc in want:
+        if sc in known:
+            cad = ffi_cadence_s(inst, sc)
+            out[sc] = dict(cadence_s=cad, kept=kept_fraction(inst, cad),
+                           ranges=[(spice.str2et(a), spice.str2et(b)) for a, b in times[sc]])
+    dumps = sorted(spice.str2et(u) for u in momentum_dumps(folder, fetch, log)) if out else []
+    span = [r for sc in out for r in times[sc]]
+    return dict(instrument=inst["key"], sectors=out, dumps=dumps, skipped=skipped,
+                window=(min(a for a, _ in span), max(b for _, b in span)) if span else None)
+
+
+def describe(arch, span=True):
+    """One line: which sectors, their exposures (and the span of their images).
+
+    arch: dict, archive_opt()
+    span: bool, add the sectors' span (a pick of one sector: its window)
+    Returns: str
+    """
+    if not arch["sectors"]:
+        return f"{arch['instrument']}: no full-frame images in this window"
+    cads = sorted({v["cadence_s"] for v in arch["sectors"].values()})
+    ss = sorted(arch["sectors"])
+    return (f"{arch['instrument']} sector{'s' if len(ss) > 1 else ''} {', '.join(map(str, ss))}, full-frame images "
+            f"{'/'.join(f'{c:g}' for c in cads)} s" + (f" (window {arch['window'][0]} to {arch['window'][1]} UTC)"
+                                                       if span and arch.get("window") else ""))
 
 
 # ------------------------------------------------------------------------------------------------ the footprint
@@ -361,24 +442,78 @@ def tesscut_url(ra_deg, dec_deg, sector, size=15):
     return f"{U.URL_TESSCUT}?ra={ra_deg:.6f}&dec={dec_deg:.6f}&y={size}&x={size}&sector={int(sector)}"
 
 
-def event_fields(arch, foot, et, ra_deg, dec_deg):
-    """The archive test of one event: the star on a CCD and an FFI exposing then; the fields for the pick's row.
+class Archive:
+    """The archive test in a worker: each moment is tested with the sector exposing then (archive_opt's sectors).
 
     arch: dict, archive_opt()
-    foot: Footprint
-    et: float, ET of the event
-    ra_deg, dec_deg: float, deg, the star
-    Returns: dict (instrument, sector, camera, ccd, col, row, exposure_s, ffi_start_et, ffi_offset_s (s into the
-        exposure), momentum_dump) or
-        None (not on a CCD, or no FFI then)
     """
-    px = foot.pixels(ra_deg, dec_deg)
-    if not px:
+
+    def __init__(self, arch):
+        self.arch = arch
+        self.feet = {sc: footprint(sc) for sc in arch["sectors"]}
+
+    def sector_at(self, et):
+        """The sector whose FFI ranges hold a time, or None.
+
+        et: float, ET
+        Returns: int or None
+        """
+        for sc, v in self.arch["sectors"].items():
+            if any(a <= et < b for a, b in v["ranges"]):
+                return sc
         return None
-    ex = exposure(et, arch["ranges"], arch["cadence_s"])
-    if ex is None:
-        return None
-    p = px[0]
-    return dict(instrument=arch["instrument"], sector=arch["sector"], camera=p["camera"], ccd=p["ccd"], col=p["col"],
-                row=p["row"], exposure_s=arch["cadence_s"], ffi_start_et=ex[0], ffi_offset_s=round(et - ex[0], 1),
-                momentum_dump=dump_during(ex[0], ex[1], arch["dumps"]))
+
+    def coarse(self, U, ets, step_s):
+        """(n, T) bool: in a camera's field of the sector exposing then (one grid step of slack at the ranges' ends);
+        False while no FFI was taken.
+
+        U: (n, T, 3) float, unit vectors observer -> asteroid
+        ets: (T,) float, ET of the grid
+        step_s: float, s, the grid step
+        Returns: (n, T) bool
+        """
+        ets = np.asarray(ets)
+        ok = np.zeros(U.shape[:2], bool)
+        for sc, v in self.arch["sectors"].items():
+            cols = np.zeros(len(ets), bool)
+            for a, b in v["ranges"]:
+                cols |= (ets >= a - step_s) & (ets < b + step_s)
+            if cols.any():
+                ok[:, cols] |= self.feet[sc].coarse(U[:, cols])
+        return ok
+
+    def event_fields(self, et, ra_deg, dec_deg):
+        """The archive test of one event: the star on a CCD of the sector exposing then; the pick's fields.
+
+        et: float, ET of the event
+        ra_deg, dec_deg: float, deg, the star
+        Returns: dict (instrument, sector, camera, ccd, col, row, exposure_s, kept, ffi_start_et, ffi_offset_s (s
+            into the exposure), momentum_dump) or None (no FFI then, or not on a CCD)
+        """
+        sc = self.sector_at(et)
+        if sc is None:
+            return None
+        px = self.feet[sc].pixels(ra_deg, dec_deg)
+        if not px:
+            return None
+        v = self.arch["sectors"][sc]
+        ex = exposure(et, v["ranges"], v["cadence_s"])
+        p = px[0]
+        return dict(instrument=self.arch["instrument"], sector=sc, camera=p["camera"], ccd=p["ccd"], col=p["col"],
+                    row=p["row"], exposure_s=v["cadence_s"], kept=v["kept"], ffi_start_et=ex[0],
+                    ffi_offset_s=round(et - ex[0], 1), momentum_dump=dump_during(ex[0], ex[1], self.arch["dumps"]))
+
+
+_ARCH = {}
+
+
+def archive(arch):
+    """Archive of archive_opt's dict, made once per process (per instrument and sectors).
+
+    arch: dict, archive_opt()
+    Returns: Archive
+    """
+    key = (arch["instrument"], tuple(sorted(arch["sectors"])))
+    if key not in _ARCH:
+        _ARCH[key] = Archive(arch)
+    return _ARCH[key]

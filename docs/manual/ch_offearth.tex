@@ -129,13 +129,21 @@ math slide SC.
 Space telescopes took images for years. An occultation that happened to fall on one of their stars may sit in the
 archive, unnoticed. The archive pick looks for such events the other way round: not ``where must I go?'', but ``which
 events did this camera record?''.
+In the GUI: a site in space with the spacecraft \gui{TESS} (\tab{Site}, \gui{Planet} \gui{Space}) shows the block
+\gui{Camera field (archive pick)} where Earth sites have their horizon; set \gui{Limit events to the camera field} to
+\gui{TESS cameras (archive)} and save the site. The \tab{Pick} tab then needs nothing new: its start date and days
+choose the sectors (a line under the pre-screen choice names them, or says that TESS took no images then), and the
+saved pick shows the archive columns (sector/camera/CCD, seconds into the image, image length, chord, dip, momentum
+dump, a TESScut link). Pick all asteroid groups for it: the main belt is unticked by default. On the command line:
 \begin{verbatim}
+pysyzygos pick --instrument TESS --start 2025-05-20 --days 10
 pysyzygos pick --instrument TESS --sector 92
 \end{verbatim}
+(the second: one whole sector). A site with the camera field picks so without \cmd{--instrument}.
 \begin{itemize}
-  \item \raggedright The observer is the spacecraft (TESS, Horizons $-95$, its tracked trajectory); the window is the sector's
-    span of full-frame images (FFIs), from MIT's table of FFI times (downloaded into \file{tess/} of the data folder on
-    the first use).
+  \item \raggedright The observer is the spacecraft (TESS, Horizons $-95$, its tracked trajectory); the sectors are those
+    with full-frame images (FFIs) in the window, from MIT's table of FFI times (downloaded into \file{tess/} of the data
+    folder on the first use); each moment is tested with the sector exposing then.
   \item An event counts only if, at its time, the star falls on one of the 16 CCDs (4 cameras of $24°\times24°$; the
     sector's pointing and the focal-plane geometry from tess-point) and an FFI was being taken. The space horizon is
     the cameras' field, not the Sun's distance.
@@ -143,8 +151,8 @@ pysyzygos pick --instrument TESS --sector 92
     exposure (1800\,s in sectors 1--26, 600\,s in 27--55, 200\,s from 56), its start and file name, how many seconds
     into the exposure the event falls, whether a momentum dump hit that exposure, the chord at the miss distance, an
     upper estimate of the dip in that exposure, and a TESScut link for a cutout of the sector's images.
-  \item The reach is 0 and the n-sigma reach off (a point observer: the nominal path); \cmd{--reach} and
-    \cmd{--reach-sigma} widen it. No ground observability rule: only the star limit (\cmd{--cam-limit}) and the
+  \item The reach is 0 and the n-sigma reach off (a point observer: the nominal path); on the command line
+    \cmd{--reach} and \cmd{--reach-sigma} widen it (a site with the camera field uses its own \key{reach\_km}). No ground observability rule: only the star limit (\cmd{--cam-limit}) and the
     smallest drop.
   \item The dip estimate leaves out the on-board rejection: TESS sums 2-s frames and drops, per pixel, the highest and
     the lowest of each 10. A dip shorter than a frame is then mostly removed; one split over two frames keeps more.

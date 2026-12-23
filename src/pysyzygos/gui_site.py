@@ -136,6 +136,16 @@ def panel(pg):
                                         "(200 km: up to ~270 km on the ground at 50°, ~690 km at 20°). Never fewer events; just check the driving distance on "
                                         "the map for low events.")
                     pg.derived = ui.label().classes("text-sm font-medium text-amber-900")
+                with ui.column().classes("w-full gap-1 p-2 rounded").style("background:#f1f5f9") as pg.camfield_box:
+                    # in space the horizon block's place: the camera field (spacecams.py; site key instrument)
+                    ui.label("Camera field (archive pick)").classes("text-sm font-semibold")
+                    with ui.row().classes("w-full items-center gap-3 no-wrap"):
+                        pg.camfield_sel = ui.select({"": "none"}, value="", label="Limit events to the camera field"
+                                               ).classes("w-72").tooltip(
+                            "A spacecraft's own cameras: Pick finds only events where the star was on one of the "
+                            "camera's detectors while it took an image: occultations its archive may hold. The Pick "
+                            "tab's dates choose the sectors. none: every event the spacecraft could see")
+                        pg.camfield_info = ui.label().classes("text-sm text-slate-600 grow")
                 with ui.expansion("Horizon (optional): trees, buildings, hills").classes("w-full") as hz_exp:
                     ui.label("Load OccultWatcher's UserHorizon.txt (the same file works in both programs) for "
                              "the site in this form, then save the site. With Star altitude limit 'user horizon' (the "
@@ -191,6 +201,7 @@ def panel(pg):
                         pg.hz_sun_info = ui.label().classes("text-sm text-slate-600")
                     pg.hz_info = ui.label().classes("text-sm text-slate-600")
                     pg.hz_pic = ui.html("")
+                pg.hz_exp = hz_exp
 
 
 def parse_orbit(text):
@@ -221,7 +232,8 @@ def orbit_text(o):
 # site keys the form itself decides (present or left out); every other key of sites.py is kept as it is
 FORM_KEYS = {k for k, *_ in SITE_KEYS} | {
     "name", "lat", "lon", "ele", "ele_ref", "geoid_m", "body", "spacecraft", "orbit", "mpc_code", "automation", "sensor_mm",
-    "alt_limit", "horizon", "horizon_name", "horizon_margin", "horizon_filter", "horizon_image", "horizon_image_az"}
+    "alt_limit", "horizon", "horizon_name", "horizon_margin", "horizon_filter", "horizon_image", "horizon_image_az",
+    "instrument"}
 BODY_KEYS = {"landing_utc": "mars", "sun_elong_min": "space", "sun_elong_max": "space", "step_min": "space"}
 
 
@@ -274,6 +286,8 @@ def handlers(pg):
         o = s.get("orbit") or {}
         pg.sc_sel.value = "own" if o else str(s.get("spacecraft") or "JWST")
         pg.sc_orbit.value = orbit_text(o)
+        pg.camfield_options(s.get("spacecraft"))
+        pg.camfield_sel.value = s.get("instrument") if s.get("instrument") in pg.camfield_sel.options else ""
         pg.set_tiles()
         pg.mpc.value = str(s.get("mpc_code", "") or "")
         for key, _, default, _ in SITE_KEYS:
@@ -594,6 +608,8 @@ def handlers(pg):
                     s["orbit"] = {}
             else:
                 s["spacecraft"] = str(pg.sc_sel.value or "JWST")
+                if pg.camfield_sel.value:                          # the camera field (archive pick, spacecams.py)
+                    s["instrument"] = str(pg.camfield_sel.value)
         elif pg.body.value == "mars":                         # a site on Mars (mars.py): no sea level, no geoid
             s["body"] = "mars"
         elif pg.ele_ref.value == "ellipsoid":
@@ -742,10 +758,35 @@ def handlers(pg):
         pg.TILES["shown"] = want
     pg.set_tiles = set_tiles
 
+    def camfield_options(spacecraft):
+        """The Camera field choices of a spacecraft (none, or its instruments: spacecams.py); False if it has none.
+
+        spacecraft: str or None, preset name
+        Returns: bool
+        """
+        from pysyzygos import spacecams
+        keys = spacecams.for_spacecraft(spacecraft) if spacecraft else []
+        opts = {"": "none", **{k: f"{spacecams.instrument(k)['name']} (archive)" for k in keys}}
+        if pg.camfield_sel.options != opts:
+            pg.camfield_sel.options = opts
+            if pg.camfield_sel.value not in opts:
+                pg.camfield_sel.value = ""
+            pg.camfield_sel.update()
+        return bool(keys)
+    pg.camfield_options = camfield_options
+
     def update_derived(*_):
         mode = alt_sync()
+        space_now = pg.body.value == "space"
+        has_cam = space_now and (pg.sc_sel.value or "") != "own" and camfield_options(pg.sc_sel.value)
+        pg.camfield_box.set_visibility(bool(has_cam))           # in space: the camera field instead of the horizon
+        pg.hz_exp.set_visibility(not space_now)
         s = pg.collect()
         space = s.get("body") == "space"
+        if has_cam:
+            from pysyzygos import spacecams
+            pg.camfield_info.text = (spacecams.site_text(s["instrument"], ROOT) if s.get("instrument") else
+                                "Every event the spacecraft could see (Sun distance, no body in front).")
         pg.space_row.set_visibility(space)
         pg.sc_orbit.set_visibility(space and (pg.sc_sel.value or "") == "own")
         for el in (pg.lat, pg.lon, pg.ele):              # (the map stays: hidden, Leaflet lost its tiles)
@@ -1051,6 +1092,7 @@ def connect(pg):
     pg.body.on_value_change(pg.update_derived)
     pg.sc_sel.on_value_change(pg.update_derived)
     pg.sc_orbit.on_value_change(pg.update_derived)
+    pg.camfield_sel.on_value_change(pg.update_derived)
 
     pg.m.on("map-click", pg.on_click)
 

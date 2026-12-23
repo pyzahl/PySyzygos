@@ -198,6 +198,15 @@ def pick_shown(r, targets):
     if flag:                                                     # no proper motion at all: the strong warning sign
         mark = "\u26a0" if "NO proper motion" in flag else "\u2691"   # (no backslash inside an f-string: Python < 3.12)
         s["star_mag"] = f"{s['star_mag']} {mark} {flag}"
+    if r.get("camera") not in (None, ""):                            # archive pick (spacecams.py): camera and image
+        s["cam"] = f"{r.get('sector')}/{r.get('camera')}/{r.get('ccd')}"
+        for k, f in (("chord_s", "{:.2f}"), ("dip_pct", "{:.2f}"), ("ffi_offset_s", "{:.0f}"), ("exposure_s", "{:g}")):
+            try:
+                s[k] = f.format(float(r[k])) if r.get(k) not in (None, "") else ""
+            except ValueError:
+                s[k] = r.get(k) or ""
+        s["momentum_dump"] = "\u26a0" if str(r.get("momentum_dump")).lower() == "true" else ""
+        return s                                                     # (no Sun or altitude in space)
     from pysyzygos.report import twilight_text                       # Sun above -12 deg at the site: twilight
     try:
         twi = twilight_text(float(r["sun_alt"])) if r.get("sun_alt") not in (None, "") else ""

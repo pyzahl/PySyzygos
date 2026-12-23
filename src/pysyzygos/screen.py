@@ -340,7 +340,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
     arch = opt.get("footprint")                   # the archive pick (spacecams.py): a camera's sector, e.g. TESS
     if arch:
         from pysyzygos import spacecams
-        foot = spacecams.footprint(arch["sector"])
+        foot = spacecams.archive(arch)
     events, n_searched = [], 0
     for c0 in range(0, len(rows), chunk):
         part = rows[c0:c0 + chunk]
@@ -352,7 +352,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
         visible = (site.visible_grid(U, ets) if space else
                    (np.einsum("ntx,tx->nt", U, up) > sin_min) & dark[None, :])
         if arch:                                                                      # in a camera's field
-            visible &= foot.coarse(U)
+            visible &= foot.coarse(U, ets, step_s)
         visible[:, 1:] |= visible[:, :-1].copy()                                      # one sample of slack each side
         visible[:, :-1] |= visible[:, 1:].copy()
         helio = r_b - sun_bary[None]
@@ -422,7 +422,7 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
                         continue
                     star_alt, sun_alt = 90.0, -90.0
                     if arch:                                          # on a CCD, and an FFI exposing then
-                        extra = spacecams.event_fields(arch, foot, float(t[q]), float(ra[q]), float(de[q]))
+                        extra = foot.event_fields(float(t[q]), float(ra[q]), float(de[q]))
                         if extra is None:
                             continue
                 else:
@@ -458,8 +458,9 @@ def screen(spice, rows, et0, et1, site, index, opt, step_s=600.0, chunk=1000, pr
                                    sigma_km=sig, chance=chance(float(miss[q]), row["D_km"] / 2, sig)))
                 if arch:                                                      # camera, pixel, exposure, dip estimate
                     chord = dur * math.sqrt(max(0.0, 1.0 - (float(miss[q]) / (row["D_km"] / 2)) ** 2))   # at the miss
+                    kept = extra.pop("kept")
                     events[-1].update(extra, chord_s=chord,
-                                      dip_pct=spacecams.dip_pct(drop, chord, arch["cadence_s"], arch["kept"]))
+                                      dip_pct=spacecams.dip_pct(drop, chord, extra["exposure_s"], kept))
         if progress:
             progress(min(c0 + chunk, len(rows)), len(rows), len(events), n_searched)
     return events

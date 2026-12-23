@@ -356,8 +356,9 @@ def write_targets(path, best, a):
                 f"min duration {a.min_dur:g} s, min drop {a.min_drop:g}\n")
         f.write(f"# asteroids screened: {getattr(a, 'screened', '') or 'all'}\n")
         if getattr(a, "arch", None):
-            f.write(f"# archive pick: {a.instrument} sector {a.sector}, full-frame images {a.arch['cadence_s']:g} s, "
-                    f"observer {a.instrument} (star on a CCD while an FFI was exposing)\n")
+            from pysyzygos import spacecams
+            f.write(f"# archive pick: {spacecams.describe(a.arch, a.sector is not None)}; observer {a.instrument} "
+                    f"(star on a CCD while an image was taken)\n")
         f.write("# star altitude: " + ("above the site's horizon line" if getattr(a, "horizon_used", False)
                                        else f">= {a.min_alt:g} deg") + "\n")
         if a.a_min is not None or a.a_max is not None:
@@ -384,7 +385,8 @@ def write_targets(path, best, a):
                     a_exclude=bool(a.a_exclude), moons=bool(getattr(a, "moons", False)), warnings=list(WARNINGS),
                     min_alt=a.min_alt, horizon=bool(getattr(a, "horizon_used", False)))
         if getattr(a, "arch", None):
-            meta.update(instrument=a.instrument, sector=a.sector, exposure_s=a.arch["cadence_s"])
+            meta.update(instrument=a.instrument, sectors=sorted(a.arch["sectors"]),
+                        exposure_s=sorted({v["cadence_s"] for v in a.arch["sectors"].values()}))
         f.write(f"\npick_meta = {meta!r}\n")
 
 
@@ -472,14 +474,19 @@ def main(argv=None):
                          "default): the full screen of all asteroids, pre-screens ignored (they are kept)")
     ap.add_argument("--instrument", help="archive pick: events a space camera may have recorded (TESS; needs the "
                     "optional extra 'space': pip install \"pysyzygos[space]\"); the observer is the spacecraft")
-    ap.add_argument("--sector", type=int, help="with --instrument TESS: the sector (window = its full-frame images)")
+    ap.add_argument("--sector", type=int, help="with --instrument TESS: one sector (window = its full-frame images); "
+                    "without it the sectors in --start/--days")
     ap.add_argument("-o", "--output", default="pick_events.csv")
     ap.add_argument("--targets-file", default="targets.py", help="importable targets list ('' to skip)")
     ap.add_argument("--picks-dir", default=c("picks_dir", "picks"),
                     help="also save this pick per site and window here, for later searches ('' to skip)")
     a = ap.parse_args(argv)
-    a.arch = None
-    if a.instrument:                                    # the archive pick (spacecams.py): a space camera's sector
+    a.arch, a.from_site = None, False
+    _site = c("site_dict") or {}
+    if not a.instrument and str(_site.get("body", "")).lower() == "space" and _site.get("instrument") \
+            and (a.lat, a.lon) == (c("lat"), c("lon")):  # the site's Camera field (Site tab): the archive pick
+        a.instrument, a.from_site = str(_site["instrument"]), True
+    if a.instrument:                                    # the archive pick (spacecams.py): a space camera's images
         from pysyzygos import spacecams
         try:
             inst = spacecams.instrument(a.instrument)
@@ -488,8 +495,10 @@ def main(argv=None):
         if inst["key"] == "TESS" and not spacecams.available():
             print(f"pick --instrument TESS needs tess-point (optional): {spacecams.INSTALL_HINT}", file=sys.stderr)
             return 2
-        if a.sector is None:
-            ap.error("--instrument TESS needs --sector N")
+        if a.from_site and spacecams.instrument(a.instrument)["spacecraft"].upper() != \
+                str(_site.get("spacecraft", "")).upper():
+            ap.error(f"the site's camera field {a.instrument} does not belong to its spacecraft "
+                     f"{_site.get('spacecraft')}")
         a.instrument = inst["key"]
         a.lat = 0.0 if a.lat is None else a.lat         # not used: the observer is the spacecraft
         a.lon = 0.0 if a.lon is None else a.lon
@@ -530,31 +539,32 @@ def main(argv=None):
     T["kernels"] = time.time()
     et0 = spice.str2et(a.start + "T00:00:00")
     et1 = et0 + a.days * 86400.0
-    if a.instrument:                                    # the sector's FFIs set the window
+    if a.instrument:                                    # one sector's FFIs, or the sectors in the pick's dates
         from pysyzygos import spacecams
-        try:
-            spacecams.footprint(a.sector)               # tess-point knows the sector (else: update it)
-        except ValueError as ex:
-            print(f"pick: {ex}", file=sys.stderr)
+        a.arch = spacecams.archive_opt(a.instrument, spice, HOME, sector=a.sector, et0=et0, et1=et1,
+                                       log=lambda m: print(m, file=sys.stderr))
+        for sc in a.arch["skipped"]:
+            WARNINGS.append(f"{a.instrument} sector {sc}: not in this tess-point's pointing table (left out; update "
+                            f"tess-point)")
+            print(f"WARNING: {WARNINGS[-1]}", file=sys.stderr)
+        if not a.arch["sectors"]:
+            where = f"sector {a.sector}" if a.sector is not None else f"{a.start} + {a.days:g} d"
+            print(f"pick: no {a.instrument} full-frame images known for {where} (MIT's table: a gap between sectors, a "
+                  f"sector still to come, or the table not reachable)", file=sys.stderr)
             return 2
-        a.arch = spacecams.archive_opt(a.instrument, a.sector, spice, HOME, log=lambda m: print(m, file=sys.stderr))
-        if not a.arch["window"]:
-            print(f"pick: no full-frame image times for {a.instrument} sector {a.sector} (MIT's table not reachable, "
-                  f"or the sector is still to come)", file=sys.stderr)
-            return 2
-        et0, et1 = (spice.str2et(x) for x in a.arch["window"])
-        a.start, a.days = a.arch["window"][0][:10], round((et1 - et0) / 86400.0, 3)
-        print(f"{a.instrument} sector {a.sector}: full-frame images {a.arch['window'][0]} to {a.arch['window'][1]} UTC "
-              f"in {len(a.arch['ranges'])} part(s), {a.arch['cadence_s']:g} s each; star on a CCD then (tess-point)",
-              file=sys.stderr)
+        if a.sector is not None:                        # the sector's span is the window
+            et0, et1 = (spice.str2et(x) for x in a.arch["window"])
+            a.start, a.days = a.arch["window"][0][:10], round((et1 - et0) / 86400.0, 3)
+        print(f"{spacecams.describe(a.arch, a.sector is not None)}: only where a star was on a CCD while an image was "
+              f"taken (tess-point)", file=sys.stderr)
     # the observer off the Earth (site key body: Mars, or "space": a spacecraft / own orbit; observer.py): the
     # workers build it from the site dict; pre-screens are whole-Earth files, so every asteroid is screened
     a.site_obs, a.cache_obs = None, c("cache")
     _sd = c("site_dict")
-    if a.arch:                                          # the spacecraft of the archive pick
+    if a.arch and not a.from_site:                      # the spacecraft of the archive pick (CLI)
         from pysyzygos import spacecams
         _sd = dict(body="space", spacecraft=spacecams.instrument(a.instrument)["spacecraft"],
-                   name=f"{a.instrument} S{a.sector}")
+                   name=f"{a.instrument}" + (f" S{a.sector}" if a.sector is not None else ""))
     if _sd and str(_sd.get("body", "earth")).lower() != "earth" and (a.arch or (a.lat, a.lon) == (c("lat"), c("lon"))):
         a.site_obs = _sd
         if a.prescreen not in ("all", "none"):
@@ -709,8 +719,8 @@ def main(argv=None):
     T["select"] = time.time()
     N["screened"] = len(rows)
     a.site = c("site") if (a.lat, a.lon) == (c("lat"), c("lon")) else None
-    if a.arch:
-        a.site = f"{a.instrument} S{a.sector}"          # saved picks per instrument and sector
+    if a.arch and not a.from_site:                      # saved picks per instrument (and sector)
+        a.site = f"{a.instrument}" + (f" S{a.sector}" if a.sector is not None else "")
     print(f"{len(rows)} asteroids, {a.start} + {a.days:g} d, site {a.site or ''}"
           f"{'' if a.arch else f' {a.lat:.4f} {a.lon:.4f}'}, reach {a.reach:g} km, "
           f"G <= {a.cam_limit:g}, {a.workers} workers", file=sys.stderr)

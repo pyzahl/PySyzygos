@@ -50,8 +50,22 @@ os.makedirs(os.path.join(folder, SC.FOLDER))
 for name, text in ((SC.FFI_FILE, FFI), (SC.DUMP_FILE, DUMPS)):
     with open(os.path.join(folder, SC.FOLDER, name), "w") as f:
         f.write(text)
-arch = SC.archive_opt("TESS", 92, Spice, folder, fetch=False, log=lambda m: None)
-assert arch["cadence_s"] == 200 and arch["kept"] == 0.8 and len(arch["ranges"]) == 2 and len(arch["dumps"]) == 2
+assert SC.sectors_in(t, "2025-05-20", "2025-05-22") == [92] and SC.sectors_in(t, "2025-05-15", "2025-05-20") == []
+assert SC.sectors_in(t, "2025-04-15T00:00:00", "2025-05-08") == [91, 92]
+arch = SC.archive_opt("TESS", Spice, folder, sector=92, fetch=False, log=lambda m: None)
+v = arch["sectors"][92]
+assert v["cadence_s"] == 200 and v["kept"] == 0.8 and len(v["ranges"]) == 2 and len(arch["dumps"]) == 2
+assert arch["window"] == ("2025-05-07 11:09:27", "2025-05-27 10:32:46")
+Spice.et2utc = staticmethod(lambda et, f, p: (dt.datetime(2000, 1, 1, 12) + dt.timedelta(seconds=et)).strftime(
+    "%Y-%m-%dT%H:%M:%S"))
+both = SC.archive_opt("TESS", Spice, folder, et0=Spice.str2et("2025-04-15 00:00:00"),
+                      et1=Spice.str2et("2025-05-08 00:00:00"), fetch=False, log=lambda m: None)
+assert sorted(both["sectors"]) == [91, 92] and both["sectors"][91]["cadence_s"] == 200
+assert "sectors 91, 92" in SC.describe(both)
+none = SC.archive_opt("TESS", Spice, folder, et0=Spice.str2et("2025-05-15 00:00:00"),
+                      et1=Spice.str2et("2025-05-20 00:00:00"), fetch=False, log=lambda m: None)
+assert none["sectors"] == {} and none["window"] is None and "no full-frame" in SC.describe(none)
+arch["ranges"], arch["cadence_s"] = v["ranges"], v["cadence_s"]     # (one sector's, for the functions below)
 ev = Spice.str2et("2025-05-26 20:13:51")
 ex = SC.exposure(ev, arch["ranges"], arch["cadence_s"])
 assert ex[2] == 2443 and abs(ex[0] - Spice.str2et("2025-05-26 20:12:46")) < 0.5, ex   # Thuringia's FFI
@@ -75,6 +89,15 @@ if SC.available():
     away = -fp.boresights[:1]                               # opposite a camera: outside every camera
     assert fp.coarse(star)[0] and not fp.coarse(away)[0]
     assert fp.pixels(0.0, 89.0) == [] or True               # (any position: no exception)
+    A = SC.archive(SC.archive_opt("TESS", Spice, folder, sector=92, fetch=False, log=lambda m: None))
+    assert A.sector_at(ev) == 92 and A.sector_at(Spice.str2et("2025-05-17 00:00:00")) is None
+    f = A.event_fields(ev, 341.398207, -10.913941)
+    assert f["sector"] == 92 and f["camera"] == 4 and f["ccd"] == 2 and abs(f["ffi_offset_s"] - 65.0) < 0.6, f
+    assert f["momentum_dump"] and f["kept"] == 0.8 and f["exposure_s"] == 200
+    assert A.event_fields(Spice.str2et("2025-05-17 00:00:00"), 341.398207, -10.913941) is None   # no images then
+    grid = np.array([ev - 600, ev, Spice.str2et("2025-05-17 00:00:00")])
+    m = A.coarse(np.repeat(star[None], 3, axis=1), grid, 600.0)
+    assert m.tolist() == [[True, True, False]], m
     try:
         SC.Footprint(99999)
         raise AssertionError("unknown sector accepted")
