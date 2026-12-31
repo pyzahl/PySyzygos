@@ -210,6 +210,20 @@ tiny = [dict(name="Speck", east_km=-60.0, north_km=0.0, los_km=0.0, r_km=0.2)]
 pict = SV.svg(recm, [(mp, Vm * 10, Fm)], moons=tiny)
 assert pict.count("<clipPath") == 2 and "moon Speck" in pict and "overview" not in pict, "tiny: model + zoom"
 
+# a Gaia DR4 candidate (orbit known, place not): its orbits and possible places drawn, the band named
+fake = dict(solutions=[dict(name="A", a_km=40.0, rs_km=3.0, band=(-43.0, 43.0),
+                            fp=[[40 * math.cos(t), 10 * math.sin(t)] for t in np.linspace(0, 2 * math.pi, 181)])],
+            observer_across_km=0.0)
+keep_cand = SV.candidate
+SV.candidate = lambda record: fake
+try:
+    picc = SV.svg(recm, [(mp, Vm * 10, Fm)])
+finally:
+    SV.candidate = keep_cand
+words = " ".join(re.findall(r">([^<>]+)</text>", picc))
+assert "possible moon A (Gaia DR4): 40 km out" in words and "inside its shadow band" in words, words[-300:]
+assert picc.count('stroke-dasharray="5 3"') == 1 and picc.count('fill-opacity="0.18"') == SV.CAND_GHOSTS
+
 # the report's '3D' link
 from pysyzygos import report  # noqa: E402
 cwd = os.getcwd()

@@ -19,7 +19,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   a shape picture": the newest two (others named below) or all. Moons drawn with the primary where their places at
   the event are known (a favorite's computed places, JPL's bodies or Occult's elements): one scale, a chord per body,
   the primary at JPL's system point offset; too far apart: an overview of specks with the chord plus a zoom panel of
-  each body; tiny moons get a zoom too. Moons are spheres of their size, or the radar model of the secondary. CLI `pysyzygos shapes
+  each body; tiny moons get a zoom too. Moons are spheres of their size, or the radar model of the secondary. A Gaia
+  DR4 moon candidate (orbit known, place unknown): its orbits A/B and possible places behind the primary, and whether
+  the site's track lies inside its shadow band. CLI `pysyzygos shapes
   [status | add SOURCE | remove SOURCE | fetch NUMBER]`. Own format in HOME/shapes/ (mesh + spin). Slide SM.
 - System tab "Optional extras": the three optional packages (fast: Numba, dr4: pyarrow, space: tess-point) with what
   each provides, its size and whether it is installed; Install / Remove runs the installer of this installation (uv
@@ -42,6 +44,8 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   in place of the map (schematic, own drawings; the map stood at 0, 0).
 
 ### Fixed
+- The picture popup (moon picture, shape picture) showed the previous picture until the new one arrived: it now
+  shows "Drawing …" at once, and the last click wins.
 - TESS's trajectory from Horizons counted as "how far measured unknown" (a Warnings line on every TESS run):
   its record's "Last tracking data used is ..." is now read.
 

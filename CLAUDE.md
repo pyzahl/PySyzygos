@@ -1480,7 +1480,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   '_primary_off'); `project(moons=, center=, primary=)` = one scene, chords tagged per body (`chord(bodies_tri=)`);
   far (moon-primary > SEP_FACTOR 8 x size): overview (half = sep x 1.15, specks MIN_PX) + primary zooms + a zoom per
   moon; near with a moon < TINY_PX 6 px: zoom panels added; clip ids per x and y. None of components.KNOWN has a DAMIT
-  shape; checked with DAMIT + Occult: (87) Sylvia (Romulus, Remus), (22) Kalliope (Linus). Report
+  shape; checked with DAMIT + Occult: (87) Sylvia (Romulus, Remus), (22) Kalliope (Linus). Gaia DR4 candidates
+  (no place known): `candidate` = moonview.geometry(record, binaries.dr4) -> p['cand'] -> orbits + CAND_GHOSTS places
+  behind the primary (CAND_COLORS), half includes a + rs, band text. Popup (report MOONVIEW_JS, also the moon picture):
+  placeholder `pyoNote` at once, fetch -> blob URL, window.pyoPicNo = the last click wins (the old picture stayed). Report
   `shape_mark` (sup.shp '3D', data-moonsrc -> MOONVIEW_JS, hidden on file://), GUI route /api/shape.svg, System tab
   `pg.shp_box`/`shp_refresh`/`shp_toggle` + `pg.shp_light`. cleanup DOWNLOADS shapes, .gitignore /shapes/. Checked:
   sphere chord = 2 sqrt(r^2 - d^2)/v (test), throwaway GUI: 7 real events' 3D links, Eunomia/Parthenope/Iris

@@ -1117,8 +1117,16 @@ MOONVIEW_JS = """<script>
   var d=document.getElementById('prevdlg'),img=document.getElementById('previmg');if(!d)return;
   document.querySelectorAll('sup.bin[data-moonsrc],sup.shp[data-moonsrc]').forEach(function(b){b.classList.add('moonon');
     b.addEventListener('click',function(ev){ev.stopPropagation();ev.preventDefault();
-      d.querySelector('h2').textContent=b.dataset.t;img.src=b.dataset.moonsrc;img.style.maxWidth='min(820px,94vw)';img.style.width='min(820px,94vw)';
-      if(!d.open)d.showModal();});});})();
+      d.querySelector('h2').textContent=b.dataset.t;img.style.maxWidth='min(820px,94vw)';img.style.width='min(820px,94vw)';
+      var n=(window.pyoPicNo=(window.pyoPicNo||0)+1);   /* the last click wins; never the previous picture meanwhile */
+      img.src=pyoNote(b.classList.contains('shp')?'Drawing the shape … (the first picture of an asteroid downloads its models)':'Drawing …');
+      fetch(b.dataset.moonsrc,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.blob();})
+        .then(function(bl){if(n===window.pyoPicNo)img.src=URL.createObjectURL(bl);})
+        .catch(function(e){if(n===window.pyoPicNo)img.src=pyoNote('Not drawn: '+e.message);});
+      if(!d.open)d.showModal();});});
+  function pyoNote(t){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="820" height="60">'
+    +'<text x="12" y="36" font-family="sans-serif" font-size="16" fill="#475569">'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</text></svg>');}
+})();
 </script>"""
 
 DIALOG = """<dialog id="mapdlg" aria-label="Shadow path map">

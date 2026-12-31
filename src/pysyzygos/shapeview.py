@@ -36,6 +36,9 @@ BASE_RGB = (222, 214, 204)               # surface color at full light
 N_CHORD = 1600                           # samples along the chord
 N_CHORD_ENV = 300                        # samples per phase of the envelope
 MIN_PX = 2.5                             # px: smaller bodies are drawn as a marker of this radius
+CAND_COLORS = {"A": "#a78bfa", "B": "#fb923c"}   # Gaia DR4 candidate solutions, as moonview's A/B (lighter on dark)
+CAND_GHOSTS = 8                          # possible places drawn on each candidate orbit
+MIN_W = 640                              # px, the picture's least width
 TINY_PX = 6.0                            # px: a moon drawn smaller than this gets its own zoom panel
 SEP_FACTOR = 8.0                         # moons farther than this x the primary's size: overview + zoom panels
 FAR_FACTOR = 2.5                         # a track farther than this x the picture's half width: arrow only
@@ -457,6 +460,9 @@ def panel_half(p, record):
     r = _f(record.get("r_km")) or p["ext"]
     obs = p["obs"]
     half = max(p["ext"], r) * 1.35
+    for sol in (p.get("cand") or {}).get("solutions", []):       # a Gaia DR4 candidate's orbits in the picture
+        if sol["a_km"] <= SEP_FACTOR * max(p["ext"], r):
+            half = max(half, (sol["a_km"] + sol["rs_km"]) * 1.1)
     across, far = None, False
     if obs is not None and p["mot"] is not None:
         across = float(obs @ np.array([-p["mot"][1], p["mot"][0]]))
@@ -511,6 +517,16 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
         for seg in env["outlines"]:
             d = " ".join(f"M{X(a[0]):.1f},{Y(a[1]):.1f}L{X(b[0]):.1f},{Y(b[1]):.1f}" for a, b in seg)
             out.append(f'<path d="{d}" stroke="#94a3b8" stroke-width="0.6" opacity="0.45" fill="none"/>')
+    cand = p.get("cand")
+    for sol in (cand or {}).get("solutions", []):                 # possible orbits and places: behind the primary
+        col = CAND_COLORS.get(sol["name"], "#a855f7")
+        fp = np.asarray(sol["fp"], float)
+        d = "M" + "L".join(f"{X(e):.1f},{Y(nn):.1f}" for e, nn in fp)
+        out.append(f'<path d="{d}" stroke="{col}" stroke-width="1.2" stroke-dasharray="5 3" fill="none" opacity="0.9"/>')
+        for k in range(CAND_GHOSTS):
+            e, nn = fp[int(k * (len(fp) - 1) / CAND_GHOSTS)]
+            out.append(f'<circle cx="{X(e):.1f}" cy="{Y(nn):.1f}" r="{max(sol["rs_km"] * sc, MIN_PX):.1f}" '
+                       f'fill="{col}" fill-opacity="0.18" stroke="{col}" stroke-width="0.8"/>')
     pts = p["pts"]
     F = p["F"]
     polys = []
@@ -604,6 +620,14 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
         lines.append(f"over all phases: {env['dur_min_s']:.2f}-{env['dur_max_s']:.2f} s")
     if circ and circle:
         lines.append(f"prediction's circle (dashed): central {circ:.2f} s")
+    if cand:
+        oa = cand.get("observer_across_km")
+        for sol in cand["solutions"]:
+            lo, hi = sol["band"]
+            inside = oa is not None and lo <= oa <= hi
+            lines.append(f"possible moon {sol['name']} (Gaia DR4): {sol['a_km']:.0f} km out, ~{2 * sol['rs_km']:.0f} km "
+                         f"across; place on the orbit unknown; your track "
+                         + ("inside" if inside else "outside" if oa is not None else "?") + " its shadow band")
     import textwrap
     lines = [w for x in lines for w in textwrap.wrap(x, WRAP)]
     txt = "".join(f'<text x="{x0 + 8}" y="{top + W + 16 + 15 * i}" font-size="11" fill="#334155">{_esc(s)}</text>'
@@ -630,6 +654,7 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
     models = [m for m in models if m[0].get("component") != "secondary"]   # moons: drawn where moonpos places them
     record = dict(record, _primary_off=primary_offset(record, moons)) if moons else record
     mb, skipped = moon_bodies(record, moons or [], secondary) if moons else ([], [])
+    cand = candidate(record) if not mb else None                 # a Gaia DR4 candidate: orbits, place unknown
     models.sort(key=lambda m: (release(m[0]), m[0].get("units") == "km",       # newest first; on one
                                m[0].get("quality") or 0), reverse=True)    # date: real size, then quality flag
     hidden = models[SHOW_N:] if show != "all" else []
@@ -661,6 +686,8 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
         if p is None:
             continue
         env = envelope(meta, V, F, record, view=view, center=cen) if (p["lost"] or p["phase_sigma"] is None) else None
+        if cand:
+            p["cand"] = cand
         done.append((meta, p, env))
     half = max((panel_half(p, record)[0] for _, p, _ in done), default=None)   # one scale: sizes comparable
     if mb and not far and done and half:                          # near but too small to see: a zoom each
@@ -708,7 +735,7 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
     h = sum(rows) + row_h
     if not panels:
         return None
-    w = PANEL * min(len(panels), PER_ROW)
+    w = max(PANEL * min(len(panels), PER_ROW), MIN_W)          # (one panel: room for the title)
     if skipped:
         h += 16
         extra_moon = (f'<text x="8" y="{h - 4}" font-size="11" fill="#92400e">not drawn (no size known): '
@@ -769,6 +796,25 @@ def find_record(tid, utc="", site="", key="", root="."):
     if rec is None or str(rec.get("target_id", "")).strip() != str(tid).strip():
         return None
     return {k: db._cell(v) for k, v in rec.items()}
+
+
+def candidate(record):
+    """A Gaia DR4 satellite candidate's possible orbits at the event (moonview.geometry: solutions A/B with their
+    orbit on the plane, the moon's radius and the band across the track its shadow can sweep); the moon's place on
+    the orbit is not known.
+
+    record: dict, the event's record
+    Returns: dict (moonview.geometry) or None without a candidate model
+    """
+    from pysyzygos import binaries, components, moonview
+    tid = components.system(str(record.get("target_id", "")).strip())
+    if not tid.isdigit():
+        return None
+    try:
+        g = moonview.geometry(record, binaries.dr4(tid))
+    except Exception:
+        return None
+    return g if g and g.get("solutions") else None
 
 
 MOON_CACHE = {}                          # moons placed at earlier clicks: (tid, utc, site, source) -> compute() result
