@@ -1,0 +1,508 @@
+"""shapeview.py - an asteroid's shape model at an event, seen on the fundamental plane from the observer (telescope
+view) or from the star (planeview.py), shaded inside its outline, with the site's chord across it: where the star
+disappears and reappears for this shape and orientation, and how long, beside the circle of the prediction.
+
+Made on click (GUI /api/shape.svg, report link '3D'); the models come from shapemodels.py. No SPICE: the GUI process
+draws it (the Sun's direction from a low-precision solar formula, enough for shading).
+
+Light (System tab, gui_state 'shape_light', env PYSYZYGOS_SHAPE_LIGHT): 'artificial' (default: from the viewer's
+side, upper left, for the shape's structure) or 'sun' (the real illumination at the event: the terminator, the night
+side dark).
+"""
+import datetime as dt
+import json
+import math
+import os
+
+import numpy as np
+
+from pysyzygos import planeview
+from pysyzygos import shapemodels as SM
+from pysyzygos.constants import AU_KM, C_KM_S, OBLIQUITY_J2000_ARCSEC, SHAPE_PHASES
+from pysyzygos.version import __version__  # noqa: F401  (every module records the version it belongs to)
+
+LIGHTS = {"artificial": "artificial light (shape's structure)", "sun": "the Sun (real illumination)"}
+LIGHT_DEFAULT = "artificial"
+ENV = "PYSYZYGOS_SHAPE_LIGHT"
+STATE_KEY = "shape_light"
+ART_LIGHT = (-0.45, 0.55, 0.70)          # artificial light in screen axes (right, up, toward the viewer)
+AMBIENT = 0.18                           # brightness of facets turned away from the light
+PANEL = 340                              # px per model panel
+BASE_RGB = (222, 214, 204)               # surface color at full light
+N_CHORD = 1600                           # samples along the chord
+N_CHORD_ENV = 300                        # samples per phase of the envelope
+FAR_FACTOR = 2.5                         # a track farther than this x the picture's half width: arrow only
+WRAP = 52                                # characters per text line under a panel
+
+
+def light_mode(folder=None):
+    """The light to draw with: env PYSYZYGOS_SHAPE_LIGHT, else gui_state.json's 'shape_light', else artificial.
+
+    folder: str or None, the data folder holding gui_state.json (None: pysyzygos.home.HOME)
+    Returns: str, 'artificial' or 'sun'
+    """
+    v = os.environ.get(ENV, "").strip().lower()
+    if v in LIGHTS:
+        return v
+    try:
+        if folder is None:
+            from pysyzygos import home
+            folder = home.HOME
+        with open(os.path.join(folder, planeview.STATE_FILE), encoding="utf-8") as f:
+            v = str(json.load(f).get(STATE_KEY) or "")
+    except (OSError, ValueError, AttributeError):
+        v = ""
+    return v if v in LIGHTS else LIGHT_DEFAULT
+
+
+def _f(v):
+    """A float or None (empty, NaN, text).
+
+    v: any
+    Returns: float or None
+    """
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _jd(utc):
+    """Julian date of an ISO UTC time.
+
+    utc: str, 'YYYY-MM-DDTHH:MM:SS[.fff]'
+    Returns: float
+    """
+    t = dt.datetime.fromisoformat(str(utc).strip().replace("Z", "")[:26]).replace(tzinfo=dt.timezone.utc)
+    return 2440587.5 + t.timestamp() / 86400.0
+
+
+# Math: SM.4 (slide SM): the Sun's geocentric ecliptic longitude L = L0 + C (mean longitude, equation of center;
+# Astronomical Almanac low-precision formula, ~0.01 deg), distance R au; J2000 by the obliquity
+def sun_geocentric(jd):
+    """The Sun's geocentric position in J2000 (au), low precision (~0.01 deg): for the shading only.
+
+    jd: float, Julian date
+    Returns: (3,) float, au
+    """
+    n = jd - 2451545.0
+    g = math.radians((357.528 + 0.9856003 * n) % 360.0)
+    lon = math.radians((280.460 + 0.9856474 * n) % 360.0 + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g))
+    r = 1.00014 - 0.01671 * math.cos(g) - 0.00014 * math.cos(2 * g)
+    eps = math.radians(OBLIQUITY_J2000_ARCSEC / 3600.0)
+    return r * np.array([math.cos(lon), math.cos(eps) * math.sin(lon), math.sin(eps) * math.sin(lon)])
+
+
+def plane_axes(ra_deg, dec_deg):
+    """The fundamental plane's axes: z toward the star, x east = (0,0,1) x z, y north = z x x.
+
+    ra_deg, dec_deg: float, deg, the star (corrected direction)
+    Returns: (ex, ny, z) each (3,) float
+    """
+    ra, de = math.radians(ra_deg), math.radians(dec_deg)
+    z = np.array([math.cos(de) * math.cos(ra), math.cos(de) * math.sin(ra), math.sin(de)])
+    ex = np.cross([0.0, 0.0, 1.0], z)
+    ex /= np.linalg.norm(ex)
+    return ex, np.cross(z, ex), z
+
+
+def track(record):
+    """The observer's place and the shadow's motion on the plane at the event.
+
+    record: dict, the event's record (offset_east_km/offset_north_km: axis minus observer, km; motion_ra_ash/
+        motion_dec_ash; speed_kms)
+    Returns: (observer (east, north) km relative to the body's center, motion (east, north) unit, speed km/s) with
+        None where the record lacks the numbers
+    """
+    from pysyzygos import moonpos
+    dx, dy = _f(record.get("offset_east_km")), _f(record.get("offset_north_km"))
+    obs = None if dx is None or dy is None else np.array([-dx, -dy])
+    m = moonpos.track_direction(record)
+    return obs, (np.array(m, float) if m is not None else None), _f(record.get("speed_kms"))
+
+
+def _inside(P, tri):
+    """Which points lie inside any of the triangles (2D).
+
+    P: (n, 2) float, points
+    tri: (m, 3, 2) float, triangles
+    Returns: (n,) bool
+    """
+    out = np.zeros(len(P), bool)
+    for k in range(0, len(tri), 4000):                           # blocks: n x 4000 at a time
+        t = tri[k:k + 4000]
+        a, b, c = t[:, 0], t[:, 1], t[:, 2]
+        v0, v1 = c - a, b - a
+        d00, d01, d11 = (v0 * v0).sum(1), (v0 * v1).sum(1), (v1 * v1).sum(1)
+        den = d00 * d11 - d01 * d01
+        ok = np.abs(den) > 1e-18
+        v2 = P[:, None, :] - a[None, :, :]
+        d02, d12 = (v2 * v0).sum(2), (v2 * v1).sum(2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            u = (d11 * d02 - d01 * d12) / den
+            w = (d00 * d12 - d01 * d02) / den
+        out |= ((u >= -1e-9) & (w >= -1e-9) & (u + w <= 1 + 1e-9) & ok).any(1)
+    return out
+
+
+# Math: SM.5 (slide SM): the observer at time tau after the event: o - m v tau on the plane; D/R where it enters/leaves
+# the projected body (o = observer minus the body's center, m the shadow's motion relative to the observer)
+def chord(tri, obs, mot, speed, span_km, n=N_CHORD):
+    """Where the observer's track crosses the projected body: the in/out points and their times.
+
+    tri: (m, 3, 2) float, the projected facets (east, north) km
+    obs: (2,) float, the observer relative to the center at the event (km)
+    mot: (2,) float, unit motion of the shadow
+    speed: float or None, km/s
+    span_km: float, half length of the track examined
+    n: int, samples
+    Returns: list of dict(enter_km, leave_km (along -mot from obs), dur_s, d_s, r_s (s after the event, None without
+        speed))
+    """
+    s = np.linspace(-span_km, span_km, n)                  # along the observer's motion relative to the body
+    P = obs[None, :] - s[:, None] * mot[None, :]
+    ins = _inside(P, tri)
+    out, i = [], 0
+    step = s[1] - s[0]
+    while i < len(s):
+        if ins[i]:
+            j = i
+            while j + 1 < len(s) and ins[j + 1]:
+                j += 1
+            a = s[i] - (0.5 * step if i > 0 else 0.0)            # the edges halfway between samples
+            b = s[j] + (0.5 * step if j < len(s) - 1 else 0.0)
+            v = speed if speed else None
+            out.append(dict(enter_km=float(a), leave_km=float(b), dur_s=(b - a) / v if v else None,
+                            d_s=a / v if v else None, r_s=b / v if v else None))
+            i = j + 1
+        else:
+            i += 1
+    return out
+
+
+def silhouette(F, vis):
+    """The outline's edges: those between a facet facing the viewer and one facing away.
+
+    F: (m, 3) int, facets
+    vis: (m,) bool, facing the viewer
+    Returns: (k, 2) int, vertex pairs
+    """
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    fv = np.concatenate([vis, vis, vis])
+    key = np.sort(e, axis=1)
+    uniq, inv = np.unique(key, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    nvis = np.bincount(inv, weights=fv.astype(float), minlength=len(uniq))
+    ntot = np.bincount(inv, minlength=len(uniq))
+    return uniq[(nvis > 0) & (nvis < ntot)]
+
+
+def project(meta, V, F, record, light="artificial", view=None, phase_offset_deg=0.0, n_chord=N_CHORD):
+    """One model at the event on the plane: facets, shading, outline, the chord.
+
+    meta: dict, model.json
+    V: (n, 3) float, vertices
+    F: (m, 3) int, facets (counter-clockwise from outside)
+    record: dict, the event's record (star_ra, star_dec, best_utc, dist_au, r_km, offsets, motion, speed_kms)
+    light: str, 'artificial' or 'sun'
+    view: str or None, planeview's view
+    phase_offset_deg: float, deg added to the rotation angle (the envelope)
+    n_chord: int, samples along the chord
+    Returns: dict (pts (n, 2) east/north km, order, shade per visible facet, vis, edges, scale, how, chords, jd, ...)
+        or None when the record lacks the star or the time
+    """
+    ra, de, utc = _f(record.get("star_ra")), _f(record.get("star_dec")), record.get("best_utc")
+    if ra is None or de is None or not utc:
+        return None
+    dist = _f(record.get("dist_au"))
+    jd = _jd(utc) - ((dist or 0.0) * AU_KM / C_KM_S) / 86400.0       # the light time: the body as it was
+    k, how = SM.scale_to_km(meta, V, F, _f(record.get("r_km")))
+    R = SM.body_to_j2000(meta["spin"], jd, phase_offset_deg)
+    W = (V * k) @ R.T                                               # J2000, km, from the body's center
+    ex, ny, z = plane_axes(ra, de)
+    east = planeview.east(view)
+    pts = np.stack([W @ ex, W @ ny], axis=1)
+    a, b, c = W[F[:, 0]], W[F[:, 1]], W[F[:, 2]]
+    n = np.cross(b - a, c - a)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-30)
+    toward = east * (n @ z)                     # telescope (east -1): toward the observer = -z; star view: +z
+    vis = toward > 0
+    ns = np.stack([east * (n @ ex), n @ ny, toward], axis=1)       # normals in screen axes (right, up, to viewer)
+    sun_dir = None
+    if light == "sun":
+        s_geo = sun_geocentric(jd)
+        a_geo = (dist or 1.0) * z                                   # the body lies (almost) on the star's line
+        sv = s_geo - a_geo
+        sun_dir = sv / np.linalg.norm(sv)
+        L = np.array([east * (sun_dir @ ex), sun_dir @ ny, east * (sun_dir @ z)])
+    else:
+        L = np.array(ART_LIGHT, float)
+    L = L / np.linalg.norm(L)
+    lam = np.clip(ns @ L, 0.0, 1.0)
+    shade = AMBIENT + (1.0 - AMBIENT) * lam
+    depth = east * (((a + b + c) / 3.0) @ z)                       # larger = nearer the viewer
+    order = np.argsort(depth)
+    order = order[vis[order]]
+    tri = pts[F[vis]]
+    obs, mot, speed = track(record)
+    ext = float(np.abs(pts).max()) if len(pts) else 1.0
+    chords = []
+    if obs is not None and mot is not None:
+        chords = chord(tri, obs, mot, speed, span_km=float(np.hypot(*obs)) + 2.5 * ext, n=n_chord)
+    return dict(pts=pts, order=order, shade=shade, vis=vis, edges=silhouette(F, vis), scale=k, how=how,
+                chords=chords, jd=jd, obs=obs, mot=mot, speed=speed, ext=ext, sun_dir=sun_dir,
+                phase_sigma=SM.phase_sigma_deg(meta["spin"], jd), lost=SM.phase_lost(meta["spin"], jd))
+
+
+def envelope(meta, V, F, record, view=None, n=SHAPE_PHASES):
+    """The outlines over a whole rotation (the phase not known): one silhouette per phase, and the chords' range.
+
+    meta, V, F, record, view: as project()
+    n: int, phases
+    Returns: dict(outlines [list of (k, 2, 2) segments km], dur_min_s, dur_max_s, miss_all bool)
+    """
+    outs, durs = [], []
+    for i in range(n):
+        p = project(meta, V, F, record, view=view, phase_offset_deg=360.0 * i / n, n_chord=N_CHORD_ENV)
+        if p is None:
+            continue
+        outs.append(p["pts"][p["edges"]])
+        durs.append(sum(c["dur_s"] or 0.0 for c in p["chords"]))
+    return dict(outlines=outs, dur_min_s=min(durs) if durs else None, dur_max_s=max(durs) if durs else None,
+                miss_all=bool(durs) and max(durs) == 0.0)
+
+
+# ------------------------------------------------------------------------------------------------- drawing
+def _esc(s):
+    """Text for SVG.
+
+    s: any
+    Returns: str
+    """
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _fmt_s(x):
+    """Seconds with a sign, or '?'.
+
+    x: float or None
+    Returns: str
+    """
+    return "?" if x is None else f"{x:+.2f} s"
+
+
+def panel_svg(meta, p, env, record, x0, view=None, light="artificial"):
+    """One model's panel.
+
+    meta: dict, model.json
+    p: dict, project()
+    env: dict or None, envelope() when the phase is lost or not known
+    record: dict, the event's record
+    x0: float, px, the panel's left edge
+    view: str or None, planeview's view
+    light: str
+    Returns: (svg str, height px)
+    """
+    east = planeview.east(view)
+    r = _f(record.get("r_km")) or p["ext"]
+    obs = p["obs"]
+    half = max(p["ext"], r) * 1.35
+    across, far = None, False                                     # the track's distance from the body's center
+    if obs is not None and p["mot"] is not None:
+        nrm = np.array([-p["mot"][1], p["mot"][0]])
+        across = float(obs @ nrm)
+        if abs(across) <= FAR_FACTOR * half:                      # near: the picture takes the track in
+            half = max(half, abs(across) + 0.25 * r)
+        else:                                                     # far: the body stays large, an arrow points away
+            far = True
+    W = PANEL
+    sc = (W / 2 - 14) / half
+    cx, cy = x0 + W / 2, 30 + W / 2
+
+    def X(e):
+        return cx + east * e * sc
+
+    def Y(nn):
+        return cy - nn * sc
+    cid = f"sv{int(x0)}"
+    out = [f'<clipPath id="{cid}"><rect x="{x0 + 4}" y="30" width="{W - 8}" height="{W}" rx="4"/></clipPath>',
+           f'<rect x="{x0 + 4}" y="30" width="{W - 8}" height="{W}" fill="#0b0f19" rx="4"/><g clip-path="url(#{cid})">']
+    out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r * sc:.1f}" fill="none" stroke="#64748b" '
+               'stroke-dasharray="4 4" stroke-width="1"/>')
+    if env:
+        for seg in env["outlines"]:
+            d = " ".join(f"M{X(a[0]):.1f},{Y(a[1]):.1f}L{X(b[0]):.1f},{Y(b[1]):.1f}" for a, b in seg)
+            out.append(f'<path d="{d}" stroke="#94a3b8" stroke-width="0.6" opacity="0.45" fill="none"/>')
+    pts = p["pts"]
+    F = p["F"]
+    polys = []
+    for i in p["order"]:
+        t = pts[F[i]]
+        g = p["shade"][i]
+        col = "#%02x%02x%02x" % tuple(int(min(255, c * g)) for c in BASE_RGB)
+        polys.append(f'<path d="M{X(t[0, 0]):.1f},{Y(t[0, 1]):.1f}L{X(t[1, 0]):.1f},{Y(t[1, 1]):.1f}'
+                     f'L{X(t[2, 0]):.1f},{Y(t[2, 1]):.1f}Z" fill="{col}" stroke="{col}" stroke-width="0.4"/>')
+    out += polys
+    d = " ".join(f"M{X(pts[a][0]):.1f},{Y(pts[a][1]):.1f}L{X(pts[b][0]):.1f},{Y(pts[b][1]):.1f}" for a, b in p["edges"])
+    out.append(f'<path d="{d}" stroke="#fde68a" stroke-width="1.1" fill="none"/>')
+    if obs is not None and p["mot"] is not None:                 # the site's chord: observer track, -motion
+        m = p["mot"]
+        a0, a1 = obs + m * 3 * half, obs - m * 3 * half
+        out.append(f'<line x1="{X(a0[0]):.1f}" y1="{Y(a0[1]):.1f}" x2="{X(a1[0]):.1f}" y2="{Y(a1[1]):.1f}" '
+                   'stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="6 3"/>')
+        for c in p["chords"]:
+            e0, e1 = obs - m * c["enter_km"], obs - m * c["leave_km"]
+            out.append(f'<line x1="{X(e0[0]):.1f}" y1="{Y(e0[1]):.1f}" x2="{X(e1[0]):.1f}" y2="{Y(e1[1]):.1f}" '
+                       'stroke="#ef4444" stroke-width="2.4"/>')
+            for q, lab in ((e0, "D"), (e1, "R")):
+                out.append(f'<circle cx="{X(q[0]):.1f}" cy="{Y(q[1]):.1f}" r="3" fill="#ef4444"/>'
+                           f'<text x="{X(q[0]) + 5:.1f}" y="{Y(q[1]) - 4:.1f}" font-size="11" fill="#fecaca">{lab}</text>')
+        if not far:
+            tip = obs - m * 0.9 * half                             # where the site goes (relative to the body)
+            out.append(f'<text x="{X(tip[0]):.1f}" y="{Y(tip[1]):.1f}" font-size="10" fill="#7dd3fc">site →</text>')
+        else:                                                      # an arrow toward the far-off track
+            u = np.array([-m[1], m[0]]) * (1.0 if across > 0 else -1.0)
+            b0, b1 = u * 0.55 * half, u * 0.92 * half
+            out.append(f'<line x1="{X(b0[0]):.1f}" y1="{Y(b0[1]):.1f}" x2="{X(b1[0]):.1f}" y2="{Y(b1[1]):.1f}" '
+                       'stroke="#38bdf8" stroke-width="1.6" marker-end="url(#svarr)"/>'
+                       f'<text x="{X(b1[0] * 0.8):.1f}" y="{Y(b1[1] * 0.8) - 6:.1f}" font-size="10" fill="#7dd3fc" '
+                       f'text-anchor="middle">site track {abs(across):,.0f} km</text>')
+    out.append("</g>")                                            # end of the clipped picture
+    # compass and scale
+    out.append(f'<text x="{x0 + 12}" y="{44}" font-size="10" fill="#cbd5e1">N ↑</text>'
+               f'<text x="{x0 + (W - 40 if east > 0 else 12)}" y="{58}" font-size="10" fill="#cbd5e1">'
+               f'{"E →" if east > 0 else "← E"}</text>')
+    raw = max(half / 2.5, 1e-3)
+    mag = 10 ** math.floor(math.log10(raw))
+    bar = max(x * mag for x in (1, 2, 5) if x * mag <= raw)
+    out.append(f'<line x1="{x0 + W - 18 - bar * sc:.1f}" y1="{30 + W - 12}" x2="{x0 + W - 18}" y2="{30 + W - 12}" '
+               f'stroke="#e2e8f0" stroke-width="2"/><text x="{x0 + W - 18}" y="{30 + W - 16}" font-size="10" '
+               f'fill="#e2e8f0" text-anchor="end">{bar:g} km</text>')
+    sp = meta["spin"]
+    lines = [f"{SM.SOURCES[meta['source']]['credit']}: model {meta['model_id']}"
+             + (f" ({meta['label']})" if meta.get("label") else ""),
+             f"pole λ {sp['lambda_deg']:g}° β {sp['beta_deg']:g}°, P {sp['period_h']:g} h", p["how"]]
+    if p["phase_sigma"] is None:
+        lines.append("rotation phase: uncertainty not given by the source")
+    elif p["lost"]:
+        lines.append(f"rotation phase lost (±{p['phase_sigma']:.0f}°): gray = all phases")
+    else:
+        lines.append(f"rotation phase ±{p['phase_sigma']:.0f}°")
+    dur = sum(c["dur_s"] or 0.0 for c in p["chords"]) if p["speed"] else None
+    circ = _f(record.get("max_duration_s"))
+    if p["chords"]:
+        c0, c1 = p["chords"][0], p["chords"][-1]
+        lines.append(f"site's chord: {dur:.2f} s" if dur is not None else "site's chord: crosses")
+        lines[-1] += f" (D {_fmt_s(c0['d_s'])}, R {_fmt_s(c1['r_s'])} from the event)" if p["speed"] else ""
+    else:
+        lines.append("site's track misses this outline" + (f" ({abs(across):,.0f} km from the center)"
+                                                            if across is not None else ""))
+    if env and env.get("dur_max_s") is not None and not env.get("miss_all"):
+        lines.append(f"over all phases: {env['dur_min_s']:.2f}-{env['dur_max_s']:.2f} s")
+    if circ:
+        lines.append(f"prediction's circle (dashed): central {circ:.2f} s")
+    import textwrap
+    lines = [w for x in lines for w in textwrap.wrap(x, WRAP)]
+    txt = "".join(f'<text x="{x0 + 8}" y="{30 + W + 16 + 15 * i}" font-size="11" fill="#334155">{_esc(s)}</text>'
+                  for i, s in enumerate(lines))
+    return "".join(out) + txt, 30 + W + 16 + 15 * len(lines) + 6
+
+
+def svg(record, models, light="artificial", view=None):
+    """The shape picture: one panel per model, the event's title, light and view named.
+
+    record: dict, the event's record
+    models: list of (meta, V, F), shapemodels.models_for
+    light: str, 'artificial' or 'sun'
+    view: str or None, planeview's view
+    Returns: str (SVG) or None when nothing can be drawn
+    """
+    panels, h = [], 0
+    for meta, V, F in models[:4]:
+        if meta.get("component") == "secondary":                  # a moon: its place around the primary unknown here
+            continue
+        p = project(meta, V, F, record, light=light, view=view)
+        if p is None:
+            continue
+        p["F"] = F
+        env = envelope(meta, V, F, record, view=view) if (p["lost"] or p["phase_sigma"] is None) else None
+        s, hh = panel_svg(meta, p, env, record, len(panels) * PANEL, view=view, light=light)
+        panels.append(s)
+        h = max(h, hh)
+    if not panels:
+        return None
+    w = PANEL * len(panels)
+    name = str(record.get("target_name") or record.get("target_id") or "")
+    h += 16
+    head = (f'<text x="8" y="19" font-size="14" font-weight="600" fill="#0f172a">{_esc(name)} · '
+            f'{_esc(str(record.get("best_utc") or "")[:19])} UT · {_esc(record.get("site_name") or "")}</text>'
+            f'<text x="8" y="{h - 6}" font-size="10" fill="#64748b">'
+            f'{_esc(planeview.caption(view))} · light: {_esc(LIGHTS.get(light, light))} · dashed circle: the '
+            f'prediction\'s size · System tab: Shape models</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
+            f'font-family="sans-serif"><defs><marker id="svarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
+            f'markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10Z" fill="#38bdf8"/></marker></defs>'
+            f'<rect width="{w}" height="{h}" fill="#f8fafc"/>{head}{"".join(panels)}</svg>')
+
+
+def find_record(tid, utc="", site="", key="", root="."):
+    """The event's record: a favorite by key, else the results database's row of that target, time and site.
+
+    tid: str
+    utc: str, best_utc
+    site: str, the site's name ('' any)
+    key: str, a favorite's key ('' none)
+    root: str, the data folder
+    Returns: dict or None
+    """
+    from pysyzygos import db, favorites
+    rec = None
+    if key:
+        fe = next((x for x in favorites.load() if x.get("key") == key), None)
+        rec = fe.get("record") if fe else None
+    if rec is None and utc:
+        try:
+            from pysyzygos import config as cfg
+            res_db = getattr(cfg, "results_db", db.DEFAULT)
+        except Exception:
+            res_db = db.DEFAULT
+        path = os.path.join(root, res_db)
+        if os.path.isfile(path):
+            con = db.connect(path)
+            try:
+                for prefix in (favorites.utc_id(utc), utc[:16]):
+                    rec, _ = db.find_event_run(con, tid, prefix, site=site.strip() or None)
+                    if rec is not None:
+                        break
+            finally:
+                con.close()
+    if rec is None or str(rec.get("target_id", "")).strip() != str(tid).strip():
+        return None
+    return {k: db._cell(v) for k, v in rec.items()}
+
+
+def event_svg(tid, utc="", site="", key="", root=".", log=print):
+    """The shape picture of an event for the GUI's /api/shape.svg (models fetched now where a source allows).
+
+    tid: str, the target id
+    utc: str, best_utc
+    site: str, the site's name
+    key: str, a favorite's key
+    root: str, the data folder
+    log: callable(str)
+    Returns: str (SVG; a one-line note when no model can be drawn) or None when no such event exists
+    """
+    rec = find_record(tid, utc, site, key, root)
+    if rec is None:
+        return None
+    if not rec.get("site_name") and site:
+        rec["site_name"] = site
+    number = str(tid).split("+")[0].strip()
+    models = SM.models_for(root, number, fetch=True, log=log)
+    out = svg(rec, models, light=light_mode(root), view=planeview.current(root)) if models else None
+    if out is None:
+        return ('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="40"><text x="10" y="25" '
+                'font-family="sans-serif" font-size="14">No shape model of this asteroid in the sources switched on '
+                '(System tab, Shape models)</text></svg>')
+    return out

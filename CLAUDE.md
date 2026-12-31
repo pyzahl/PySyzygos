@@ -1456,6 +1456,25 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   GUI upd_check branch kind 'main'. The script's `# setup-revision: N` (raise it with
   every change of the file): `selfupdate.refresh_setup` replaces an older saved copy (%LOCALAPPDATA%\PySyzygos\setup.ps1)
   before each use; the 1.10.0 setup file's copy has no -Channel (and ignores it silently: the script's param() is no CmdletBinding). pypi_status names a newer main version (text only). tests/test_selfupdate.py. Not yet tested on Windows (VM off): do before 1.11.0.
+- Shape models (1.11.1, 2026-12-31, user: Occult-like "sky plane" pictures; sources inventory private-docs/
+  shape_model_sources.md): `pysyzygos/shapemodels.py` (SOURCES jpl_radar (one PDS zip URL_JPL_RADAR_SHAPES: .obj km +
+  spin_state.csv with sigmas) and damit (URL_DAMIT_*: list exports/table/asteroids -> HOME/shapes/damit_asteroids.json;
+  per asteroid the related page -> model ids -> model page (Calibrated Size, D, Nonconvex, Version), spin.txt,
+  shape.obj, fetched on the first picture, PAUSE_S between requests; no period errors); own format HOME/shapes/<source>/
+  <model>/model.json + mesh.npz (facets turned outward by `volume` SM.1); `body_to_j2000` SM.2 (DAMIT's Rz(l) Ry(90-b)
+  Rz(phi), ecliptic -> J2000), `phase_sigma_deg` SM.3, `phase_lost` (constants SHAPE_PHASE_LOST_DEG 90), `scale_to_km`
+  (unit volume -> event's r_km), `has_model` (cached for the report), sources.json switches, CLI `pysyzygos shapes`;
+  ISAM: server down 2026-12-31, not built) + `pysyzygos/shapeview.py` (no SPICE, GUI process: `project` = plane axes,
+  visible facets by planeview east sign, painter order, Lambert shade with ART_LIGHT or the Sun (`sun_geocentric` SM.4
+  low precision, from the body S - dist z), `silhouette` edges, `chord` SM.5 via moonpos.track_direction; `envelope`
+  over SHAPE_PHASES when lost/not given; `svg` panels per model (secondary components skipped), far tracks: arrow
+  (FAR_FACTOR); `light_mode` env PYSYZYGOS_SHAPE_LIGHT / gui_state shape_light; `find_record`, `event_svg`). Report
+  `shape_mark` (sup.shp '3D', data-moonsrc -> MOONVIEW_JS, hidden on file://), GUI route /api/shape.svg, System tab
+  `pg.shp_box`/`shp_refresh`/`shp_toggle` + `pg.shp_light`. cleanup DOWNLOADS shapes, .gitignore /shapes/. Checked:
+  sphere chord = 2 sqrt(r^2 - d^2)/v (test), throwaway GUI: 7 real events' 3D links, Eunomia/Parthenope/Iris
+  pictures (DAMIT fetched on click), Sun light via gui_state. Manual ch_review sec:shapes, fig shape_view.pdf.
+  tests/test_shapes.py. Not yet: PDS spacecraft shapes (IAU frames), Hudson radar (spins from papers), ISAM, timings
+  from the outline in the search.
 - `pysyzygos/extras.py` (1.11.1, 2026-12-23, user: System tab options for the extras): EXTRAS table (key, module,
   dists, title, text, size) = the one list of pyproject's optional extras (fast/dr4/space; selfupdate._extras reads
   it); `installed` (invalidate_caches + find_spec), `status`, `command(want, remove)` per install kind: clone/ZIP with

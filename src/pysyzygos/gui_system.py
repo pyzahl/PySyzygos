@@ -391,6 +391,24 @@ def panel(pg):
                 "Download the installed catalogs again (WDS: GSU's current file; VSX: the VizieR copy, updated "
                 "weekly or so)")
         ui.separator()
+        ui.label("Shape models (3D)").classes("font-semibold")
+        ui.label("Published shapes of asteroids with their spin: rows of an asteroid that has one get a '3D' link in "
+                 "Results and Favorites, which draws the shape at the event's time as seen on the fundamental plane, "
+                 "shaded, with your site's chord across it (where the star disappears and reappears for this shape and "
+                 "orientation). Drawn on click. Rotation phases older than a few years are often uncertain: the "
+                 "picture then shows all phases' outlines in gray.").classes("text-xs text-slate-500")
+        pg.shp_box = ui.column().classes("w-full gap-1")
+        with ui.row().classes("gap-2 items-center"):
+            from pysyzygos import shapeview as _SV
+            ui.label("Light in the shape pictures:").classes("text-sm")
+            pg.shp_light = ui.select(dict(_SV.LIGHTS), value=_SV.light_mode(ROOT)).props("dense").classes(
+                "w-72").tooltip(
+                "Artificial light from the viewer's side (upper left) shows the shape's structure best. The Sun: the "
+                "real illumination at the event, with the terminator; at a large phase angle much of the body is dark")
+            pg.shp_light.on_value_change(lambda e: (save_ui_state(shape_light=e.value),
+                                                    ui.notify("Shape pictures drawn from now on use this light",
+                                                              type="info")))
+        ui.separator()
         ui.label("Hipparcos stars (Moon tab)").classes("font-semibold")
         ui.label("The brightest stars, which Gaia lacks (Aldebaran, Spica, Antares, Regulus, Pollux) or measures "
                  "poorly (many stars brighter than G ~ 5), from Hipparcos: the new reduction (van Leeuwen 2007) "
@@ -1049,6 +1067,50 @@ def handlers(pg):
         dlg.open()
     pg.si_toggle = si_toggle
 
+    def shp_refresh(*_):
+        """Draw the Shape models block: one checkbox per source (shapemodels.SOURCES) with what it holds."""
+        from pysyzygos import shapemodels as SM
+        pg.shp_box.clear()
+        with pg.shp_box:
+            for src, on, text in SM.status(ROOT):
+                info = SM.SOURCES[src]
+                with ui.column().classes("w-full gap-0"):
+                    cb = ui.checkbox(f"{info['title']} ({info['size']})", value=on).props("dense")
+                    cb.on_value_change(lambda e, src=src: pg.shp_toggle(src, e.value))
+                    ui.label(info["text"]).classes("text-xs text-slate-600 ml-8")
+                    ui.label(text.split(": ", 1)[-1]).classes("text-xs text-slate-500 ml-8")
+    pg.shp_refresh = shp_refresh
+
+    async def shp_toggle(src, on):
+        """Switch a shape-model source on (pysyzygos shapes add: downloads what it needs) or off (asks, deletes)."""
+        from pysyzygos import shapemodels as SM
+        if on:
+            ui.notify(f"{SM.SOURCES[src]['title']}: downloading (see the log)")
+
+            async def done(rc):
+                pg.shp_refresh()
+                if rc == 0:
+                    ui.notify("Shape models on: the '3D' links appear in Results and Favorites when their page is "
+                              "built next", type="positive", multi_line=True)
+            await run_process(PYSYZYGOS + ["shapes", "add", src], pg.log, on_done=done)
+            return
+
+        async def go(delete):
+            dlg.close()
+            if delete:
+                await run.io_bound(SM.remove, ROOT, src)
+                ui.notify(f"{SM.SOURCES[src]['title']}: switched off, its models deleted", type="positive")
+            pg.shp_refresh()
+
+        with ui.dialog().props("persistent") as dlg, ui.card().classes("max-w-lg"):
+            ui.label(f"Switch off {SM.SOURCES[src]['title']}?").classes("font-semibold")
+            ui.label("Its models are deleted; switching it on again downloads them anew.").classes("text-sm")
+            with ui.row():
+                ui.button("Delete", on_click=lambda: go(True)).props("color=negative")
+                ui.button("Cancel", on_click=lambda: go(False)).props("flat")
+        dlg.open()
+    pg.shp_toggle = shp_toggle
+
     def hip_refresh(*_):
         from pysyzygos import hipparcos
         pg.hip_box.clear()
@@ -1597,6 +1659,7 @@ def connect(pg):
     pg.occ_refresh()
     pg.si_refresh()
     pg.ext_refresh()
+    pg.shp_refresh()
     pg.hip_refresh()
     pg.ref_refresh()
     pg.limb_refresh()

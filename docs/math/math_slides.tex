@@ -675,6 +675,46 @@
   \end{columns}
 \end{frame}
 
+\begin{frame}{Shape models at the event: orientation and the site's chord}\slideid{SM}
+  \scriptsize\tightdisplays
+  \begin{columns}[T]
+  \begin{column}{0.52\textwidth}
+  \OWN\ A mesh (vertices $\vv{v}_i$, facets counter-clockwise seen from outside) with its spin: pole
+  $(\lambda, \beta)$ ecliptic J2000, sidereal period $P$, epoch $t_0$, angle $\varphi_0$ (DAMIT's convention;
+  Kaasalainen et al. 2001).
+  \[
+    V = \tfrac16 \textstyle\sum_f \vv{v}_0\cdot(\vv{v}_1\times\vv{v}_2) > 0
+    \tag{SM.1}
+  \]
+  Unit-volume models scaled to the event's volume-equivalent radius. At $t = t_{\mathrm{event}} - \Delta/c$:
+  \[
+    \tcbhighmath{\vv{r} = R_\varepsilon\, R_z(\lambda)\, R_y(90^\circ - \beta)\,
+      R_z\!\big(\varphi_0 + 360^\circ\,\tfrac{t - t_0}{P}\big)\,\vv{v}}
+    \tag{SM.2}
+  \]
+  ($R_\varepsilon$: ecliptic to J2000 as MV.1). Phase uncertainty from the period's:
+  \[
+    \sigma_\varphi = 360^\circ\,(t - t_0)\,\sigma_P / P^2
+    \tag{SM.3}
+  \]
+  beyond $90^\circ$: all phases' outlines drawn (gray). \texttt{shapemodels.py}.
+  \end{column}
+  \begin{column}{0.46\textwidth}
+  \OWN\ On the plane: $(\vv{r}\cdot\uv{x},\ \vv{r}\cdot\uv{y})$; facets with $\uv{n}\cdot\uv{z} < 0$ face the observer
+  (telescope view), drawn far to near, Lambert-shaded by an artificial light or the Sun, whose direction from the
+  body is $\vv{S}_\oplus - \Delta\,\uv{z}$ (\eqtag{SM.4} low-precision solar longitude, $\sim0.01^\circ$).
+  Outline: edges between facets facing toward and away. The site $\vv{o} = -(\Delta x, \Delta y)$, the shadow's
+  motion $\uv{m}$ (\texttt{moonpos.track\_direction}), speed $v$:
+  \[
+    \tcbhighmath{\vv{o}(\tau) = \vv{o} - \uv{m}\,v\,\tau}
+    \tag{SM.5}
+  \]
+  D and R where $\vv{o}(\tau)$ enters and leaves the projected facets; $\tau$ = seconds after the predicted event.
+  \texttt{shapeview.py}; the '3D' link in Results and Favorites.
+  \end{column}
+  \end{columns}
+\end{frame}
+
 \begin{frame}{Moons at the event: placed from their own orbits}\slideid{MP}
   \scriptsize\tightdisplays
   \begin{columns}[T]

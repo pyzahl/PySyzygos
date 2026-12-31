@@ -169,3 +169,7 @@ BODY_KERNEL_PAD_DAYS = 2.0   # planets'/moons'/observers' Horizons kernels: the 
 SPACE_LIMB_PAD_DEG = 0.5     # a star this close above the Earth's (or a body's) limb counts as hidden (atmosphere)
 OBSERVER_MAX_AGE_DAYS = 1.0  # a spacecraft's cached trajectory reaching beyond its measured part: fetched again
                              # after this many days (the prediction changes; Hubble's TLEs are renewed often)
+
+# shape models (shapemodels.py, shapeview.py)
+SHAPE_PHASE_LOST_DEG = 90.0                  # rotation phase 1-sigma beyond this: drawn as all phases (envelope)
+SHAPE_PHASES = 12                            # phases drawn for the envelope when the phase is lost or not given

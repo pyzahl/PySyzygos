@@ -7,6 +7,15 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.1] - 2026-12-18
 
 ### Added
+- Shape models (3D): System tab "Shape models (3D)" switches sources on: JPL's radar models (Lawrence & Benner 2020,
+  NASA PDS: 11 near-Earth asteroids, km, with pole and period uncertainties) and DAMIT (Durech et al., CC BY 4.0:
+  ~38,000 lightcurve models of ~24,000 asteroids; each asteroid's models fetched the first time its picture opens).
+  Rows of such an asteroid get a "3D" link in Results and Favorites: the shape turned to the event's time and seen on
+  the fundamental plane (the plane-view setting), shaded inside the outline by artificial light or the Sun (System tab
+  "Light in the shape pictures"), with the site's chord across it: D and R for this shape and orientation, their times
+  from the predicted event, beside the prediction's circle. Rotation phases uncertain by more than 90 deg (or without a
+  given uncertainty) also show the outlines over a whole rotation and the range of durations. CLI `pysyzygos shapes
+  [status | add SOURCE | remove SOURCE | fetch NUMBER]`. Own format in HOME/shapes/ (mesh + spin). Slide SM.
 - System tab "Optional extras": the three optional packages (fast: Numba, dr4: pyarrow, space: tess-point) with what
   each provides, its size and whether it is installed; Install / Remove runs the installer of this installation (uv
   sync in a clone, uv tool, pipx or pip; shown before it runs), then offers the restart. CLI `pysyzygos extras

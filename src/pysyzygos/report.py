@@ -800,6 +800,8 @@ sup.bin .bink{font-weight:400;font-size:.9em;opacity:.85}
 span.cmp{color:#64748b;font-size:.82em;margin-left:4px;cursor:help;white-space:nowrap;border:1px dashed #94a3b8;
  border-radius:4px;padding:0 3px}
 sup.bin.moonon{cursor:pointer;text-decoration:underline dotted}
+sup.shp{color:#a16207;font-weight:600;margin-left:3px;white-space:nowrap;display:none}
+sup.shp.moonon{display:inline;cursor:pointer;text-decoration:underline dotted}
 span.dbl{color:#b26a00;font-weight:600;cursor:help;white-space:nowrap}
 span.swds,span.svar,span.srel{font-size:.78em;border-radius:3px;padding:0 .25em;margin-left:.2em;cursor:help;white-space:nowrap}
 span.swds{color:#6a4c93;border:1px solid #b9a6d6}
@@ -1113,7 +1115,7 @@ MOONVIEW_JS = """<script>
 (function(){            /* '+moon?' with Gaia DR4's model: the picture from the GUI (/api/moonview.svg), http only */
   if(!/^http/.test(location.protocol))return;
   var d=document.getElementById('prevdlg'),img=document.getElementById('previmg');if(!d)return;
-  document.querySelectorAll('sup.bin[data-moonsrc]').forEach(function(b){b.classList.add('moonon');
+  document.querySelectorAll('sup.bin[data-moonsrc],sup.shp[data-moonsrc]').forEach(function(b){b.classList.add('moonon');
     b.addEventListener('click',function(ev){ev.stopPropagation();ev.preventDefault();
       d.querySelector('h2').textContent=b.dataset.t;img.src=b.dataset.moonsrc;img.style.maxWidth='min(820px,94vw)';img.style.width='min(820px,94vw)';
       if(!d.open)d.showModal();});});})();
@@ -1427,6 +1429,31 @@ def sbdb_id(tid):
     """The JPL SBDB lookup of a target: the system's number for a binary's body ('617+S1' -> '617')."""
     from pysyzygos import components
     return components.system(tid)
+
+
+def shape_mark(e):
+    """'<sup class=shp>3D</sup>' after the asteroid when a shape model can be drawn (shapemodels.py: a source switched
+    on in the System tab holds or can fetch one); a click opens the shape at the event with the site's chord
+    (shapeview.py, made by the GUI: /api/shape.svg; over http only, MOONVIEW_JS).
+
+    e: dict, the event (build_event: tid, utc, site_name, label; fav with the favorite's key)
+    Returns: str (HTML), empty without a model or for planets, moons and the Moon list
+    """
+    tid = str(e.get("tid") or "")
+    if e.get("body") or not tid.split("+")[0].isdigit():
+        return ""
+    try:
+        from pysyzygos import shapemodels
+        if not shapemodels.has_model(".", tid):
+            return ""
+    except Exception:
+        return ""
+    q = dict(tid=tid, utc=str(e.get("utc") or ""), site=str(e.get("site_name") or ""))
+    if isinstance(e.get("fav"), dict) and e["fav"].get("key"):
+        q["key"] = e["fav"]["key"]
+    tip = "Click: the asteroid's shape model at this event, with your site's chord (System tab: Shape models)"
+    return (f'<sup class="shp" data-moonsrc="/api/shape.svg?{esc(urllib.parse.urlencode(q))}" '
+            f'data-t="{esc(str(e.get("label") or tid) + " · shape at the event")}" title="{esc(tip)}">3D</sup>')
 
 
 def binary_mark(tid, e=None):
@@ -2177,7 +2204,7 @@ def html_row(e):
             f'{esc(e["label"])} <span class="badge kind">{esc(e["kind"] or "body")}</span>' if e.get("body") else
             f'<a href="{JPL_SBDB}{urllib.parse.quote(sbdb_id(e["tid"]))}" target="_blank" rel="noopener" '
             f'title="{sbdb_title(e)}">{esc(e["label"])}</a>')
-        + binary_mark(e["tid"], e) + companion_mark(e) + group_mark(e)
+        + binary_mark(e["tid"], e) + shape_mark(e) + companion_mark(e) + group_mark(e)
         + (f' <span class="sizeest" title="Size estimated from H with an assumed albedo: diameter, duration and shadow '
            f'width are uncertain by a factor of about 1.7 (no measured diameter in SBDB)">size est.</span>'
            if size_estimated(e) else '')

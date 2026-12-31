@@ -82,6 +82,7 @@ weather_cache.json
 /star_info/
 /hipparcos/
 /tess/
+/shapes/
 /moon/
 /lunar_archive_check/
 /logs/

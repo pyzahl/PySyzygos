@@ -507,6 +507,16 @@ def main():
             raise HTTPException(404, f"no event {tid} {utc[:19]}")
         return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
+    @app.get("/api/shape.svg")
+    def shape_svg(tid: str, utc: str = "", site: str = "", key: str = ""):
+        """The shape model picture of a results row or a favorite (shapeview.event_svg; models fetched now)."""
+        from fastapi import Response
+        from pysyzygos import shapeview
+        out = shapeview.event_svg(tid, utc, site, key, ROOT)
+        if out is None:
+            raise HTTPException(404, f"no event {tid} {utc[:19]}")
+        return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
     @app.get("/api/owc/recheck")
     def owc_recheck(tid: str, utc: str):
         """Right-click on an OWC line (report, favorites): look that one event up in your OWC My Events again."""

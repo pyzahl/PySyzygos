@@ -83,6 +83,34 @@ asteroid stands on the bent ray and how far that moves the shadow.
 \shot{globe}{The globe on its A4 page: the Earth seen from the star with the path, and below it the geometry
 at true scale and the light deflection.}{fig:globe}
 
+\section{The shape at the event (3D)}
+\label{sec:shapes}
+Some asteroids have published shape models: from spacecraft, radar or lightcurve inversion. Switch the sources on
+in \tab{System}, \gui{Shape models (3D)}: \gui{JPL radar models (Lawrence \& Benner 2020)} (11 near-Earth asteroids,
+in km, 0.6\,MB) and \gui{DAMIT lightcurve models (Durech et al.)} (about 38{,}000 models of 24{,}000 asteroids; the
+list is 1.4\,MB, each asteroid's models come the first time you open its picture). Rows of such an asteroid then
+carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a click draws the picture
+(Figure~\ref{fig:shapeview}).
+\begin{itemize}
+  \item One panel per model: many asteroids have two pole solutions, and DAMIT often keeps older versions.
+  \item The shape is turned to the event's time (minus the light time) and seen on the fundamental plane, from the
+    observer (north up, east left) or from the star, as set under \gui{Fundamental plane drawn as}.
+  \item Shading inside the outline: \gui{Light in the shape pictures} chooses artificial light from the viewer's side
+    (shows the structure) or the Sun (the real illumination, with the terminator).
+  \item Your site's track runs across it (blue); the red part is the chord: where the star disappears (D) and
+    reappears (R) for this shape and orientation, with the times relative to the predicted event. The dashed circle
+    is the prediction's size.
+  \item The rotation phase: a small error in the period grows over the years. Where the source gives that error and
+    the phase is uncertain by more than 90°, or where it gives none (DAMIT), the gray lines show the outlines over a
+    whole rotation and the text the range of chord durations.
+  \item Models without a size (most of DAMIT's) are drawn at the event's diameter (volume-equivalent).
+\end{itemize}
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figures/shape_view.pdf}
+\caption{(29) Amphitrite's three DAMIT models at a made-up event, telescope view, artificial light; the site's chord
+(red) with D and R, the gray outlines over a whole rotation (DAMIT gives no period uncertainty).}\label{fig:shapeview}
+\end{figure}
+
 \section{Pointing tools}
 \label{sec:pointing}
 

@@ -1,0 +1,168 @@
+"""test_shapes.py - shape models (shapemodels.py) and the shape picture (shapeview.py) with made-up data, no network."""
+import _testtmp  # noqa: F401  (temporary files in one folder, removed at exit)
+import io
+import math
+import os
+import sys
+import tempfile
+import zipfile
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+os.environ["PYSYZYGOS_PLANE_VIEW"] = "telescope"
+os.environ["PYSYZYGOS_SHAPE_LIGHT"] = "artificial"
+from pysyzygos import shapemodels as SM, shapeview as SV, moonview  # noqa: E402
+
+
+def octahedron(r=1.0):
+    V = r * np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], float)
+    F = np.array([[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]])
+    return V, F
+
+
+def sphere(r=10.0, n=40):
+    """A UV sphere mesh (counter-clockwise from outside)."""
+    th = np.linspace(0, math.pi, n + 1)[1:-1]
+    ph = np.linspace(0, 2 * math.pi, 2 * n, endpoint=False)
+    V = [[0, 0, r]] + [[r * math.sin(t) * math.cos(p), r * math.sin(t) * math.sin(p), r * math.cos(t)]
+                       for t in th for p in ph] + [[0, 0, -r]]
+    m, F = len(ph), []
+    for j in range(m):
+        F.append([0, 1 + j, 1 + (j + 1) % m])
+    for i in range(len(th) - 1):
+        for j in range(m):
+            a, b = 1 + i * m + j, 1 + i * m + (j + 1) % m
+            F += [[a, a + m, b], [b, a + m, b + m]]
+    last = 1 + (len(th) - 1) * m
+    for j in range(m):
+        F.append([last + j, len(V) - 1, last + (j + 1) % m])
+    return np.array(V, float), np.array(F)
+
+
+# OBJ reading: polygons as fans, negative indices, slashes
+V, F = SM.read_obj("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1/1 2/2 3/3 4/4\nf -4 -3 -2\n")
+assert V.shape == (4, 3) and F.tolist() == [[0, 1, 2], [0, 2, 3], [0, 1, 2]], F
+# volume and orientation: the octahedron's volume 4/3; reversed facets are turned outward when stored
+V, F = octahedron()
+assert abs(SM.volume(V, F) - 4.0 / 3.0) < 1e-12 and SM.volume(V, F[:, ::-1]) < 0
+root = tempfile.mkdtemp()
+d = SM.save_model(root, dict(source="damit", model_id="7", target="999", units="unit_volume", component="primary",
+                             spin=dict(lambda_deg=0, beta_deg=90, period_h=10, t0_jd=2451545.0, phi0_deg=0,
+                                       sigma_period_h=None)), V, F[:, ::-1])
+meta, V2, F2 = SM.load_model(d)
+assert SM.volume(V2, F2) > 0 and meta["n_facets"] == 8 and meta["version"]
+
+# radar spin row: pole lat/lon, period, phase, t0 (UTC); JD of 1999-02-03 00:00
+row = SM.radar_spin("10115, -3, 5, 99, 5,7.3182,0.0003,243,1999, 2, 3, 0, 0, 0")
+assert row["target"] == "10115" and abs(row["spin"]["t0_jd"] - 2451212.5) < 1e-9, row
+assert row["spin"]["lambda_deg"] == 99 and row["spin"]["beta_deg"] == -3 and row["spin"]["phi0_deg"] == 243
+# the phase is lost after ~28 years with sigma_P 0.0003 h: 360 (t - t0) sigma_P / P^2
+sig = SM.phase_sigma_deg(row["spin"], 2451212.5 + 28 * 365.25)
+assert 450 < sig < 520 and SM.phase_lost(row["spin"], 2451212.5 + 28 * 365.25), sig
+assert SM.phase_sigma_deg(meta["spin"], 2460000.0) is None and not SM.phase_lost(meta["spin"], 2460000.0)
+
+# JPL radar bundle: a made-up zip with prograde/retrograde spins sharing one shape, and a primary + secondary
+obj = "\n".join(f"v {x} {y} {z}" for x, y, z in octahedron(0.5)[0]) + "\n" + \
+      "\n".join(f"f {a + 1} {b + 1} {c + 1}" for a, b, c in octahedron()[1])
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w") as z:
+    base = "gbo.ast.jpl.radar.shape_models_V1_0/data/"
+    z.writestr(base + "a4486mithra.obj", obj)
+    z.writestr(base + "a4486_prograde_spin_state.csv", "4486, 10, 2, 20, 3, 67.5, 0.1, 0, 2000, 1, 1, 0, 0, 0\n")
+    z.writestr(base + "a4486_retrograde_spin_state.csv", "4486, -10, 2, 200, 3, 67.5, 0.1, 0, 2000, 1, 1, 0, 0, 0\n")
+    z.writestr(base + "a66391_1999kw4_primary.obj", obj)
+    z.writestr(base + "a66391_1999kw4_secondary.obj", obj)
+    z.writestr(base + "a66391_alpha_spin_state.csv", "66391_alpha,-65, 3,326, 3,2.7645,0.0003,195,2001, 5,26, 0, 0, 0\n")
+    z.writestr(base + "a66391_beta_spin_state.csv", "66391_beta,-65, 3,326, 3,17.42,0.01,0,2001, 5,26, 0, 0, 0\n")
+root = tempfile.mkdtemp()
+assert SM.install_jpl_radar(root, data=buf.getvalue(), log=lambda s: None) == 4
+SM._set_enabled(root, "jpl_radar", True)
+got = {m["model_id"]: m for m, _, _ in SM.models_for(root, "4486", fetch=False)}
+assert set(got) == {"a4486mithra_prograde", "a4486mithra_retrograde"}, got.keys()
+assert got["a4486mithra_retrograde"]["spin"]["lambda_deg"] == 200 and got["a4486mithra_prograde"]["units"] == "km"
+kw = {m["label"]: m for m, _, _ in SM.models_for(root, "66391", fetch=False)}
+assert kw["primary"]["component"] == "primary" and kw["secondary"]["component"] == "secondary", kw.keys()
+assert SM.has_model(root, "4486") and SM.has_model(root, "66391") and not SM.has_model(root, "1")
+
+# DAMIT: the list, then one asteroid's models through stand-in pages
+SM.install_damit(root, data="\ufeffid,number,name\n276,934,Thuringia\n5,,\n".encode(), log=lambda s: None)
+SM._set_enabled(root, "damit", True)
+assert SM.damit_list(root) == {"934": 276} and SM.has_model(root, "934")
+PAGES = {
+    SM.U.URL_DAMIT_RELATED.format(id=276): b'<a href="/projects/damit/asteroid_models/view/396">396</a>',
+    SM.U.URL_DAMIT_MODEL.format(id=396): b"<td>Calibrated Size</td><td>0 (No)</td><td>D</td><td></td>"
+                                         b"<td>Nonconvex</td><td>0 (No)</td><td>Version</td><td>2011-04-21</td>",
+    SM.U.URL_DAMIT_FILE.format(id=396, name="spin.txt"): b"120 -52 8.16534\n2451045 0\n0.1 0.72 0.1 -0.68\n",
+    SM.U.URL_DAMIT_FILE.format(id=396, name="shape.obj"): obj.encode(),
+}
+SM.PAUSE_S = 0.0
+paths = SM.damit_fetch(root, "934", log=lambda s: None, get=lambda u: PAGES[u])
+m396, Vd, Fd = SM.load_model(paths[0])
+assert m396["units"] == "unit_volume" and m396["spin"]["period_h"] == 8.16534 and m396["convex"], m396
+assert m396["spin"]["sigma_period_h"] is None and "2011-04-21" in m396["reference"]
+assert SM.damit_fetch(root, "934", log=lambda s: None, get=lambda u: 1 / 0) == paths      # stored: no request
+
+# orientation: the body's z axis is the pole (ecliptic lambda, beta) in J2000, at any rotation angle
+for lam, bet in ((322.0, -28.0), (10.0, 80.0), (200.0, 5.0)):
+    sp = dict(lambda_deg=lam, beta_deg=bet, period_h=5.39, t0_jd=2437962.0, phi0_deg=33.0)
+    R = SM.body_to_j2000(sp, 2461000.3)
+    assert np.allclose(R @ [0, 0, 1], moonview.ecliptic_to_j2000(lam, bet), atol=1e-12)
+    assert np.allclose(R @ R.T, np.eye(3), atol=1e-12)
+# a quarter period turns the body by 90 degrees about the pole
+sp = dict(lambda_deg=0.0, beta_deg=90.0, period_h=4.0, t0_jd=2451545.0, phi0_deg=0.0)
+x0 = SM.body_to_j2000(sp, 2451545.0) @ [1, 0, 0]
+x1 = SM.body_to_j2000(sp, 2451545.0 + 1.0 / 24.0) @ [1, 0, 0]
+assert abs(float(x0 @ x1)) < 1e-6
+
+# unit-volume scaling to the event's radius: volume-equivalent
+k, how = SM.scale_to_km(dict(units="unit_volume"), V, F, 50.0)
+assert abs(k * (3 * SM.volume(V, F) / (4 * math.pi)) ** (1 / 3) - 50.0) < 1e-9 and "event" in how
+
+# the Sun: J2000 direction at 2000-01-01 12:00 is RA ~281.3 deg, dec ~ -23.0 deg, ~0.983 au
+s = SV.sun_geocentric(2451545.0)
+ra, dec = math.degrees(math.atan2(s[1], s[0])) % 360, math.degrees(math.asin(s[2] / np.linalg.norm(s)))
+assert abs(ra - 281.3) < 0.2 and abs(dec + 23.0) < 0.2 and abs(np.linalg.norm(s) - 0.9833) < 0.002, (ra, dec)
+
+# the chord across a sphere of 10 km: 2 sqrt(r^2 - d^2) / v, centered on the event
+Vs, Fs = sphere(10.0, 60)
+meta_s = dict(source="jpl_radar", model_id="s", target="1", units="km", component="primary", label="",
+              spin=dict(lambda_deg=0, beta_deg=90, period_h=7.0, t0_jd=2451545.0, phi0_deg=0, sigma_period_h=0.0))
+rec = dict(target_id="1", target_name="Test", best_utc="2027-01-01T00:00:00", star_ra=100.0, star_dec=10.0,
+           dist_au=2.0, offset_east_km=0.0, offset_north_km=6.0, motion_ra_ash=30.0, motion_dec_ash=0.0,
+           speed_kms=5.0, r_km=10.0, max_duration_s=4.0, site_name="Test site")
+p = SV.project(meta_s, Vs, Fs, rec)
+assert len(p["chords"]) == 1, p["chords"]
+c = p["chords"][0]
+assert abs(c["dur_s"] - 2 * math.sqrt(100 - 36) / 5.0) < 0.06 and abs(c["d_s"] + c["r_s"]) < 0.06, c
+assert p["vis"].sum() > 0.4 * len(Fs) and len(p["edges"]) > 0
+# the star view sees the other side: visibility flips, the plane positions stay
+q = SV.project(meta_s, Vs, Fs, rec, view="star")
+assert np.allclose(p["pts"], q["pts"]) and (p["vis"] != q["vis"]).mean() > 0.9
+# a miss: the track 15 km off
+far = dict(rec, offset_north_km=15.0)
+assert SV.project(meta_s, Vs, Fs, far)["chords"] == []
+# the picture: one panel per model, a secondary left out, clipped, names the light and the view
+svg = SV.svg(rec, [(meta_s, Vs, Fs), (dict(meta_s, component="secondary"), Vs, Fs)], light="sun")
+assert svg.startswith("<svg") and svg.count("<clipPath") == 1 and "the Sun" in svg and "telescope view" in svg
+assert "3.20 s" in svg or "3.19 s" in svg or "3.21 s" in svg, "chord duration in the text"
+lost = dict(meta_s, spin=dict(meta_s["spin"], sigma_period_h=0.01, t0_jd=2440000.0))
+assert "rotation phase lost" in SV.svg(rec, [(lost, Vs, Fs)])
+assert SV.light_mode(root) == "artificial"
+os.environ["PYSYZYGOS_SHAPE_LIGHT"] = "sun"
+assert SV.light_mode(root) == "sun"
+
+# the report's '3D' link
+from pysyzygos import report  # noqa: E402
+cwd = os.getcwd()
+os.chdir(root)
+try:
+    html = report.shape_mark(dict(tid="934", utc="2027-01-01T00:00:00.000", site_name="Test site", label="(934)"))
+    assert 'data-moonsrc="/api/shape.svg?' in html and "tid=934" in html, html
+    assert report.shape_mark(dict(tid="1", utc="x", label="x")) == ""
+    assert report.shape_mark(dict(tid="P:Jupiter", utc="x", label="x", body=True)) == ""
+finally:
+    os.chdir(cwd)
+SM.remove(root, "damit")
+assert not SM.has_model(root, "934") and SM.has_model(root, "4486")
+print("test_shapes: all passed")
