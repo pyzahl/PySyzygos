@@ -35,6 +35,9 @@ PANEL = 340                              # px per model panel
 BASE_RGB = (222, 214, 204)               # surface color at full light
 N_CHORD = 1600                           # samples along the chord
 N_CHORD_ENV = 300                        # samples per phase of the envelope
+MIN_PX = 2.5                             # px: smaller bodies are drawn as a marker of this radius
+TINY_PX = 6.0                            # px: a moon drawn smaller than this gets its own zoom panel
+SEP_FACTOR = 8.0                         # moons farther than this x the primary's size: overview + zoom panels
 FAR_FACTOR = 2.5                         # a track farther than this x the picture's half width: arrow only
 WRAP = 52                                # characters per text line under a panel
 
@@ -182,7 +185,7 @@ def _inside(P, tri):
 
 # Math: SM.5 (slide SM): the observer at time tau after the event: o - m v tau on the plane; D/R where it enters/leaves
 # the projected body (o = observer minus the body's center, m the shadow's motion relative to the observer)
-def chord(tri, obs, mot, speed, span_km, n=N_CHORD):
+def chord(tri, obs, mot, speed, span_km, n=N_CHORD, bodies_tri=None):
     """Where the observer's track crosses the projected body: the in/out points and their times.
 
     tri: (m, 3, 2) float, the projected facets (east, north) km
@@ -191,8 +194,9 @@ def chord(tri, obs, mot, speed, span_km, n=N_CHORD):
     speed: float or None, km/s
     span_km: float, half length of the track examined
     n: int, samples
+    bodies_tri: list of (name, (k, 3, 2) triangles) or None: which body each crossing belongs to
     Returns: list of dict(enter_km, leave_km (along -mot from obs), dur_s, d_s, r_s (s after the event, None without
-        speed))
+        speed), body (name or ''))
     """
     s = np.linspace(-span_km, span_km, n)                  # along the observer's motion relative to the body
     P = obs[None, :] - s[:, None] * mot[None, :]
@@ -207,8 +211,10 @@ def chord(tri, obs, mot, speed, span_km, n=N_CHORD):
             a = s[i] - (0.5 * step if i > 0 else 0.0)            # the edges halfway between samples
             b = s[j] + (0.5 * step if j < len(s) - 1 else 0.0)
             v = speed if speed else None
+            mid = obs - 0.5 * (a + b) * mot
+            body = next((nm for nm, t in (bodies_tri or []) if len(t) and _inside(mid[None, :], t)[0]), "")
             out.append(dict(enter_km=float(a), leave_km=float(b), dur_s=(b - a) / v if v else None,
-                            d_s=a / v if v else None, r_s=b / v if v else None))
+                            d_s=a / v if v else None, r_s=b / v if v else None, body=body))
             i = j + 1
         else:
             i += 1
@@ -232,8 +238,97 @@ def silhouette(F, vis):
     return uniq[(nvis > 0) & (nvis < ntot)]
 
 
-def project(meta, V, F, record, light="artificial", view=None, phase_offset_deg=0.0, n_chord=N_CHORD):
-    """One model at the event on the plane: facets, shading, outline, the chord.
+def sphere_mesh(r_km, n=14):
+    """A UV sphere (counter-clockwise from outside): a moon known by its size only.
+
+    r_km: float, km
+    n: int, latitude bands
+    Returns: (V (k, 3) float km, F (m, 3) int)
+    """
+    th = np.linspace(0.0, math.pi, n + 1)[1:-1]
+    ph = np.linspace(0.0, 2.0 * math.pi, 2 * n, endpoint=False)
+    V = np.vstack([[0.0, 0.0, r_km], np.array([[r_km * math.sin(t) * math.cos(q), r_km * math.sin(t) * math.sin(q),
+                                                  r_km * math.cos(t)] for t in th for q in ph]), [0.0, 0.0, -r_km]])
+    m, F = len(ph), []
+    for k in range(m):
+        F.append([0, 1 + k, 1 + (k + 1) % m])
+    for i in range(len(th) - 1):
+        for k in range(m):
+            a, b = 1 + i * m + k, 1 + i * m + (k + 1) % m
+            F += [[a, a + m, b], [b, a + m, b + m]]
+    last = 1 + (len(th) - 1) * m
+    for k in range(m):
+        F.append([last + k, len(V) - 1, last + (k + 1) % m])
+    return V, np.array(F, int)
+
+
+def _event_time(record):
+    """The event's time minus the light time (the body as it was), JD; None without a time.
+
+    record: dict
+    Returns: float or None
+    """
+    utc = record.get("best_utc")
+    if not utc:
+        return None
+    return _jd(utc) - ((_f(record.get("dist_au")) or 0.0) * AU_KM / C_KM_S) / 86400.0
+
+
+def place(record, moon):
+    """A placed moon's center in J2000 relative to the predicted point (km): east, north on the plane, line of sight.
+
+    record: dict, the event's record (star_ra, star_dec)
+    moon: dict (east_km, north_km, los_km: + away from the observer, toward the star)
+    Returns: (3,) float, km
+    """
+    ex, ny, z = plane_axes(_f(record["star_ra"]), _f(record["star_dec"]))
+    return (_f(moon.get("east_km")) or 0.0) * ex + (_f(moon.get("north_km")) or 0.0) * ny + \
+        (_f(moon.get("los_km")) or 0.0) * z
+
+
+def moon_bodies(record, moons, secondary=None):
+    """The moons as bodies of the scene: a radar model of the secondary when there is one (and one moon), else a
+    sphere of the moon's radius; moons without a radius are left out.
+
+    record: dict, the event's record
+    moons: list of dict (moonpos: name, east_km, north_km, los_km, r_km, note)
+    secondary: (meta, V, F) or None, a stored model of the secondary (shapemodels, component 'secondary')
+    Returns: (bodies [dict(name, W (k, 3) km J2000, F, kind 'moon', r_km, mesh 'model'|'sphere')], skipped [names])
+    """
+    jd = _event_time(record)
+    out, skipped = [], []
+    real = [m for m in moons if not str(m.get("note") or "").startswith("primary")]
+    for m in real:
+        off = place(record, m)
+        if secondary is not None and len(real) == 1:
+            meta, V, F = secondary
+            W = V @ SM.body_to_j2000(meta["spin"], jd).T + off
+            r = (3.0 * abs(SM.volume(V, F)) / (4.0 * math.pi)) ** (1.0 / 3.0)
+            out.append(dict(name=m.get("name") or "moon", W=W, F=F, kind="moon", r_km=r, mesh="model"))
+        elif _f(m.get("r_km")):
+            V, F = sphere_mesh(_f(m["r_km"]))
+            out.append(dict(name=m.get("name") or "moon", W=V + off, F=F, kind="moon", r_km=_f(m["r_km"]),
+                            mesh="sphere"))
+        else:
+            skipped.append(m.get("name") or "moon")
+    return out, skipped
+
+
+def primary_offset(record, moons):
+    """Where the primary is relative to the predicted point: JPL's system point lists the primary among the moons
+    (note 'primary; ...'); else the prediction is the primary itself.
+
+    record: dict
+    moons: list of dict or None
+    Returns: (3,) float, km J2000
+    """
+    pm = next((m for m in (moons or []) if str(m.get("note") or "").startswith("primary")), None)
+    return place(record, pm) if pm is not None else np.zeros(3)
+
+
+def project(meta, V, F, record, light="artificial", view=None, phase_offset_deg=0.0, n_chord=N_CHORD,
+            moons=None, center=None, primary=True):
+    """One model at the event on the plane, with the moons placed around it: facets, shading, outline, the chord.
 
     meta: dict, model.json
     V: (n, 3) float, vertices
@@ -243,62 +338,88 @@ def project(meta, V, F, record, light="artificial", view=None, phase_offset_deg=
     view: str or None, planeview's view
     phase_offset_deg: float, deg added to the rotation angle (the envelope)
     n_chord: int, samples along the chord
-    Returns: dict (pts (n, 2) east/north km, order, shade per visible facet, vis, edges, scale, how, chords, jd, ...)
-        or None when the record lacks the star or the time
+    moons: list of dict or None, moon_bodies() bodies (placed); with JPL's system point the primary moves by
+        primary_offset (record key '_primary_off' set by the caller)
+    center: (2,) float or None, km on the plane: the panel's center (a zoom on one body)
+    primary: bool, draw the primary (False: the moons only)
+    Returns: dict (pts (n, 2) east/north km from the panel center, F, order, shade, vis, edges, scale, how, chords,
+        jd, obs, mot, speed, ext, bodies [dict(name, kind, center (2,), r_km, mesh)], phase_sigma, lost) or None when
+        the record lacks the star or the time
     """
-    ra, de, utc = _f(record.get("star_ra")), _f(record.get("star_dec")), record.get("best_utc")
-    if ra is None or de is None or not utc:
+    ra, de = _f(record.get("star_ra")), _f(record.get("star_dec"))
+    jd = _event_time(record)
+    if ra is None or de is None or jd is None:
         return None
     dist = _f(record.get("dist_au"))
-    jd = _jd(utc) - ((dist or 0.0) * AU_KM / C_KM_S) / 86400.0       # the light time: the body as it was
     k, how = SM.scale_to_km(meta, V, F, _f(record.get("r_km")))
-    R = SM.body_to_j2000(meta["spin"], jd, phase_offset_deg)
-    W = (V * k) @ R.T                                               # J2000, km, from the body's center
     ex, ny, z = plane_axes(ra, de)
+    bodies = []
+    if primary:
+        R = SM.body_to_j2000(meta["spin"], jd, phase_offset_deg)
+        off = np.asarray(record.get("_primary_off", np.zeros(3)), float)
+        r_p = (3.0 * abs(SM.volume(V * k, F)) / (4.0 * math.pi)) ** (1.0 / 3.0)
+        bodies.append(dict(name=str(record.get("target_name") or "primary"), W=(V * k) @ R.T + off, F=F,
+                           kind="primary", r_km=r_p, mesh="model"))
+    bodies += list(moons or [])
+    c0 = np.zeros(2) if center is None else np.asarray(center, float)
+    Ws, Fs, base = [], [], 0
+    for b in bodies:
+        Ws.append(b["W"])
+        Fs.append(np.asarray(b["F"]) + base)
+        base += len(b["W"])
+    W, Fa = np.vstack(Ws), np.vstack(Fs)
     east = planeview.east(view)
-    pts = np.stack([W @ ex, W @ ny], axis=1)
-    a, b, c = W[F[:, 0]], W[F[:, 1]], W[F[:, 2]]
-    n = np.cross(b - a, c - a)
+    pts = np.stack([W @ ex, W @ ny], axis=1) - c0
+    a, b_, c = W[Fa[:, 0]], W[Fa[:, 1]], W[Fa[:, 2]]
+    n = np.cross(b_ - a, c - a)
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-30)
     toward = east * (n @ z)                     # telescope (east -1): toward the observer = -z; star view: +z
     vis = toward > 0
     ns = np.stack([east * (n @ ex), n @ ny, toward], axis=1)       # normals in screen axes (right, up, to viewer)
     sun_dir = None
     if light == "sun":
-        s_geo = sun_geocentric(jd)
-        a_geo = (dist or 1.0) * z                                   # the body lies (almost) on the star's line
-        sv = s_geo - a_geo
+        sv = sun_geocentric(jd) - (dist or 1.0) * z                 # the body lies (almost) on the star's line
         sun_dir = sv / np.linalg.norm(sv)
         L = np.array([east * (sun_dir @ ex), sun_dir @ ny, east * (sun_dir @ z)])
     else:
         L = np.array(ART_LIGHT, float)
     L = L / np.linalg.norm(L)
-    lam = np.clip(ns @ L, 0.0, 1.0)
-    shade = AMBIENT + (1.0 - AMBIENT) * lam
-    depth = east * (((a + b + c) / 3.0) @ z)                       # larger = nearer the viewer
+    shade = AMBIENT + (1.0 - AMBIENT) * np.clip(ns @ L, 0.0, 1.0)
+    depth = east * (((a + b_ + c) / 3.0) @ z)                       # larger = nearer the viewer
     order = np.argsort(depth)
     order = order[vis[order]]
-    tri = pts[F[vis]]
     obs, mot, speed = track(record)
+    if obs is not None:
+        obs = obs - c0
+    info, bt, base = [], [], 0
+    for bd in bodies:
+        nf = len(bd["F"])
+        idx = np.arange(base, base + nf)
+        base += nf
+        cen = np.array([bd["W"].mean(0) @ ex, bd["W"].mean(0) @ ny]) - c0
+        info.append(dict(name=bd["name"], kind=bd["kind"], center=cen, r_km=bd["r_km"], mesh=bd.get("mesh")))
+        bt.append((bd["name"], pts[Fa[idx[vis[idx]]]]))
     ext = float(np.abs(pts).max()) if len(pts) else 1.0
     chords = []
     if obs is not None and mot is not None:
-        chords = chord(tri, obs, mot, speed, span_km=float(np.hypot(*obs)) + 2.5 * ext, n=n_chord)
-    return dict(pts=pts, order=order, shade=shade, vis=vis, edges=silhouette(F, vis), scale=k, how=how,
-                chords=chords, jd=jd, obs=obs, mot=mot, speed=speed, ext=ext, sun_dir=sun_dir,
+        chords = chord(pts[Fa[vis]], obs, mot, speed, span_km=float(np.hypot(*obs)) + 2.5 * ext, n=n_chord,
+                       bodies_tri=bt if len(bodies) > 1 else None)
+    return dict(pts=pts, F=Fa, order=order, shade=shade, vis=vis, edges=silhouette(Fa, vis), scale=k, how=how,
+                chords=chords, jd=jd, obs=obs, mot=mot, speed=speed, ext=ext, sun_dir=sun_dir, bodies=info,
                 phase_sigma=SM.phase_sigma_deg(meta["spin"], jd), lost=SM.phase_lost(meta["spin"], jd))
 
 
-def envelope(meta, V, F, record, view=None, n=SHAPE_PHASES):
+def envelope(meta, V, F, record, view=None, n=SHAPE_PHASES, center=None):
     """The outlines over a whole rotation (the phase not known): one silhouette per phase, and the chords' range.
 
     meta, V, F, record, view: as project()
     n: int, phases
+    center: (2,) float or None, the panel's center (km), as project()
     Returns: dict(outlines [list of (k, 2, 2) segments km], dur_min_s, dur_max_s, miss_all bool)
     """
     outs, durs = [], []
     for i in range(n):
-        p = project(meta, V, F, record, view=view, phase_offset_deg=360.0 * i / n, n_chord=N_CHORD_ENV)
+        p = project(meta, V, F, record, view=view, phase_offset_deg=360.0 * i / n, n_chord=N_CHORD_ENV, center=center)
         if p is None:
             continue
         outs.append(p["pts"][p["edges"]])
@@ -346,7 +467,8 @@ def panel_half(p, record):
     return half, across, far
 
 
-def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None, note="", y0=0.0):
+def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None, note="", y0=0.0, head=None,
+              circle=True):
     """One model's panel.
 
     meta: dict, model.json
@@ -359,6 +481,8 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
     half: float or None, km, the half width shared by all panels (one scale); None: this panel's own
     note: str, a line under the model's name (e.g. 'newest of 2')
     y0: float, px, the panel's top (rows of panels)
+    head: list of str or None, the text lines about the body (None: the model's: source, version, pole, ...)
+    circle: bool, draw the prediction's circle (not in a moon's zoom)
     Returns: (svg str, height px from y0)
     """
     east = planeview.east(view)
@@ -377,11 +501,12 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
 
     def Y(nn):
         return cy - nn * sc
-    cid = f"sv{int(x0)}"
+    cid = f"sv{int(x0)}_{int(y0)}"
     out = [f'<clipPath id="{cid}"><rect x="{x0 + 4}" y="{top}" width="{W - 8}" height="{W}" rx="4"/></clipPath>',
            f'<rect x="{x0 + 4}" y="{top}" width="{W - 8}" height="{W}" fill="#0b0f19" rx="4"/><g clip-path="url(#{cid})">']
-    out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r * sc:.1f}" fill="none" stroke="#64748b" '
-               'stroke-dasharray="4 4" stroke-width="1"/>')
+    if circle:
+        out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r * sc:.1f}" fill="none" stroke="#64748b" '
+                   'stroke-dasharray="4 4" stroke-width="1"/>')
     if env:
         for seg in env["outlines"]:
             d = " ".join(f"M{X(a[0]):.1f},{Y(a[1]):.1f}L{X(b[0]):.1f},{Y(b[1]):.1f}" for a, b in seg)
@@ -398,9 +523,19 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
     out += polys
     d = " ".join(f"M{X(pts[a][0]):.1f},{Y(pts[a][1]):.1f}L{X(pts[b][0]):.1f},{Y(pts[b][1]):.1f}" for a, b in p["edges"])
     out.append(f'<path d="{d}" stroke="#fde68a" stroke-width="1.1" fill="none"/>')
+    for bd in p.get("bodies") or []:                              # specks too small to see: a marker; moons named
+        bx, by = X(bd["center"][0]), Y(bd["center"][1])
+        if (bd["r_km"] or 0.0) * sc < MIN_PX:
+            out.append(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="{MIN_PX}" fill="#fde68a"/>')
+        if bd["kind"] == "moon" or len(p.get("bodies") or []) > 1:
+            gap = max(MIN_PX, (bd["r_km"] or 0) * sc) + 3
+            left = bx > x0 + W - 70                                # near the right edge: the name on the left
+            out.append(f'<text x="{bx - gap if left else bx + gap:.1f}" y="{by - 3:.1f}" font-size="10" '
+                       f'fill="#fef3c7" text-anchor="{"end" if left else "start"}">{_esc(bd["name"])}</text>')
     if obs is not None and p["mot"] is not None:                 # the site's chord: observer track, -motion
         m = p["mot"]
-        a0, a1 = obs + m * 3 * half, obs - m * 3 * half
+        foot = obs - float(obs @ m) * m                           # the track's point nearest the panel's center
+        a0, a1 = foot + m * 3 * half, foot - m * 3 * half
         out.append(f'<line x1="{X(a0[0]):.1f}" y1="{Y(a0[1]):.1f}" x2="{X(a1[0]):.1f}" y2="{Y(a1[1]):.1f}" '
                    'stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="6 3"/>')
         for c in p["chords"]:
@@ -432,7 +567,7 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
                f'stroke="#e2e8f0" stroke-width="2"/><text x="{x0 + W - 18}" y="{top + W - 16}" font-size="10" '
                f'fill="#e2e8f0" text-anchor="end">{bar:g} km</text>')
     sp = meta["spin"]
-    lines = [f"{SM.SOURCES[meta['source']]['credit']}: model {meta['model_id']}"
+    lines = list(head) if head is not None else [f"{SM.SOURCES[meta['source']]['credit']}: model {meta['model_id']}"
              + (f" ({meta['label']})" if meta.get("label") else "")
              + (f", version {release(meta)}" if release(meta) else ""),
              note,
@@ -444,7 +579,9 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
                                    meta.get("d_sigma_km") else "") if x),
              f"pole λ {sp['lambda_deg']:g}° β {sp['beta_deg']:g}°, P {sp['period_h']:g} h", p["how"]]
     lines = [x for x in lines if x]
-    if p["phase_sigma"] is None:
+    if head is not None:
+        pass
+    elif p["phase_sigma"] is None:
         lines.append("rotation phase: uncertainty not given by the source")
     elif p["lost"]:
         lines.append(f"rotation phase lost (±{p['phase_sigma']:.0f}°): gray = all phases")
@@ -452,7 +589,11 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
         lines.append(f"rotation phase ±{p['phase_sigma']:.0f}°")
     dur = sum(c["dur_s"] or 0.0 for c in p["chords"]) if p["speed"] else None
     circ = _f(record.get("max_duration_s"))
-    if p["chords"]:
+    if p["chords"] and any(c.get("body") for c in p["chords"]):     # several bodies: each crossing named
+        for c in p["chords"]:
+            lines.append(f"chord {c.get('body') or ''}: " + (f"{c['dur_s']:.2f} s (D {_fmt_s(c['d_s'])}, R "
+                                                             f"{_fmt_s(c['r_s'])})" if p["speed"] else "crosses"))
+    elif p["chords"]:
         c0, c1 = p["chords"][0], p["chords"][-1]
         lines.append(f"site's chord: {dur:.2f} s" if dur is not None else "site's chord: crosses")
         lines[-1] += f" (D {_fmt_s(c0['d_s'])}, R {_fmt_s(c1['r_s'])} from the event)" if p["speed"] else ""
@@ -461,7 +602,7 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
                                                             if across is not None else ""))
     if env and env.get("dur_max_s") is not None and not env.get("miss_all"):
         lines.append(f"over all phases: {env['dur_min_s']:.2f}-{env['dur_max_s']:.2f} s")
-    if circ:
+    if circ and circle:
         lines.append(f"prediction's circle (dashed): central {circ:.2f} s")
     import textwrap
     lines = [w for x in lines for w in textwrap.wrap(x, WRAP)]
@@ -470,7 +611,7 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
     return "".join(out) + txt, 30 + W + 16 + 15 * len(lines) + 6
 
 
-def svg(record, models, light="artificial", view=None, show="latest"):
+def svg(record, models, light="artificial", view=None, show="latest", moons=None, moon_label=""):
     """The shape picture: one panel per model (newest first; with show 'latest' the newest two and a note naming the
     others), the event's title, light and view named.
 
@@ -479,41 +620,101 @@ def svg(record, models, light="artificial", view=None, show="latest"):
     light: str, 'artificial' or 'sun'
     view: str or None, planeview's view
     show: str, 'latest' or 'all'
+    moons: list of dict or None, the moons placed at the event (moonpos: name, east_km, north_km, los_km, r_km,
+        note); drawn with the primary when near, else an overview with every body as a speck and a zoom panel each
+    moon_label: str, where the moons' places come from (named in the picture)
     Returns: str (SVG) or None when nothing can be drawn
     """
     panels, h, done = [], 0, []
-    models = [m for m in models if m[0].get("component") != "secondary"]   # a moon: its place is not known here
+    secondary = next((m for m in models if m[0].get("component") == "secondary"), None)
+    models = [m for m in models if m[0].get("component") != "secondary"]   # moons: drawn where moonpos places them
+    record = dict(record, _primary_off=primary_offset(record, moons)) if moons else record
+    mb, skipped = moon_bodies(record, moons or [], secondary) if moons else ([], [])
     models.sort(key=lambda m: (release(m[0]), m[0].get("units") == "km",       # newest first; on one
                                m[0].get("quality") or 0), reverse=True)    # date: real size, then quality flag
     hidden = models[SHOW_N:] if show != "all" else []
-    for meta, V, F in (models[:SHOW_N] if show != "all" else models):
-        p = project(meta, V, F, record, light=light, view=view)
+    shown = models[:SHOW_N] if show != "all" else models
+    far = False
+    if mb and shown:                                              # near moons: in the panel; far: overview + zooms
+        p0 = project(*shown[0], record, light=light, view=view)
+        if p0 is not None:
+            size = max(p0["bodies"][0]["r_km"], _f(record.get("r_km")) or 0.0)
+            bs = project(*shown[0], record, view=view, moons=mb)["bodies"]
+            sep = max(float(np.hypot(*(b["center"] - bs[0]["center"]))) for b in bs[1:])   # moon to primary
+            far = sep > SEP_FACTOR * size
+    extra_panels = []
+    if far:
+        meta0, V0, F0 = shown[0]
+        ov = project(meta0, V0, F0, record, light=light, view=view, moons=mb, n_chord=N_CHORD * 4)
+        extra_panels.append(("overview", meta0, ov, None, None))
+        pc = ov["bodies"][0]["center"]
+        for bd, mo in zip(ov["bodies"][1:], mb):
+            pm = project(meta0, V0, F0, record, light=light, view=view, moons=[mo], center=bd["center"],
+                         primary=False)
+            extra_panels.append(("moon", meta0, pm, None, bd))
+    for meta, V, F in shown:
+        cen = None
+        if far:
+            cen = project(meta, V, F, record, view=view)["bodies"][0]["center"] if np.any(record.get(
+                "_primary_off", 0)) else None
+        p = project(meta, V, F, record, light=light, view=view, moons=None if far else mb, center=cen)
         if p is None:
             continue
-        p["F"] = F
-        env = envelope(meta, V, F, record, view=view) if (p["lost"] or p["phase_sigma"] is None) else None
+        env = envelope(meta, V, F, record, view=view, center=cen) if (p["lost"] or p["phase_sigma"] is None) else None
         done.append((meta, p, env))
     half = max((panel_half(p, record)[0] for _, p, _ in done), default=None)   # one scale: sizes comparable
+    if mb and not far and done and half:                          # near but too small to see: a zoom each
+        meta0, V0, F0 = shown[0]
+        bodies0 = done[0][1]["bodies"]
+        for bd, mo in zip(bodies0[1:], mb):
+            if (bd["r_km"] or 0.0) * (PANEL / 2 - 14) / half < TINY_PX:
+                pm = project(meta0, V0, F0, record, light=light, view=view, moons=[mo], center=bd["center"],
+                             primary=False)
+                extra_panels.append(("moon", meta0, pm, None, bd))
     dated = [m for m, _, _ in done if release(m)]
     newest = release(dated[0]) if dated else None
     n_all = len(done) + len(hidden)
     rows, row_h = [], 0
-    for k, (meta, p, env) in enumerate(done):
+    items = []
+    for kind, meta, p, env, bd in [x for x in extra_panels if x[0] == "overview"]:   # the overview first
+        sep = max(float(np.hypot(*b["center"])) + (b["r_km"] or 0) for b in p["bodies"])
+        items.append((meta, p, None, dict(half=sep * 1.15, head=[
+            "overview: every body at one scale (specks)", f"moons' places: {moon_label}" if moon_label else ""])))
+    for meta, p, env in done:
         note = ""
         if n_all > 1 and release(meta):
             note = ("newest" if release(meta) == newest else "older") + f" (of {n_all} models)"
-        col, row = k % PER_ROW, k // PER_ROW
+        items.append((meta, p, env, dict(half=half, note=note)))
+    for kind, meta, p, env, bd in [x for x in extra_panels if x[0] == "moon"]:   # a zoom per moon, own scale
+        mo = next(m for m in mb if m["name"] == bd["name"])
+        items.append((meta, p, None, dict(half=max(bd["r_km"] * 2.2, 0.05), circle=False, head=[
+            f"moon {bd['name']}: " + ("radar model of the secondary" if mo["mesh"] == "model" else
+                                      f"sphere of radius {bd['r_km']:g} km (size only)"),
+            f"place: {moon_label}" if moon_label else ""])))
+    if mb and not far and moon_label:
+        items[0][3]["note"] = ((items[0][3].get("note") or "") + "; " if items[0][3].get("note") else "") + \
+            f"moons' places: {moon_label}"
+    for k, (meta, p, env, kw) in enumerate(items):
+        col = k % PER_ROW
         if col == 0 and k:
             rows.append(row_h)
             row_h = 0
-        s, hh = panel_svg(meta, p, env, record, col * PANEL, view=view, light=light, half=half, note=note,
-                          y0=sum(rows))
+        kw = dict(kw)
+        if kw.get("head") is not None:
+            kw["head"] = [x for x in kw["head"] if x]
+        s, hh = panel_svg(meta, p, env, record, col * PANEL, view=view, light=light, y0=sum(rows), **kw)
         panels.append(s)
         row_h = max(row_h, hh)
     h = sum(rows) + row_h
     if not panels:
         return None
     w = PANEL * min(len(panels), PER_ROW)
+    if skipped:
+        h += 16
+        extra_moon = (f'<text x="8" y="{h - 4}" font-size="11" fill="#92400e">not drawn (no size known): '
+                      f'{_esc(", ".join(skipped))}</text>')
+    else:
+        extra_moon = ""
     name = str(record.get("target_name") or record.get("target_id") or "")
     extra = ""
     if hidden:                                                    # the older ones: named, drawn with 'all models'
@@ -523,7 +724,7 @@ def svg(record, models, light="artificial", view=None, show="latest"):
         extra = (f'<text x="8" y="{h - 4}" font-size="11" fill="#92400e">{len(hidden)} older model(s) not shown: '
                  f'{_esc(names)} · System tab, Shape models: show all models</text>')
     h += 16
-    head = extra + (f'<text x="8" y="19" font-size="14" font-weight="600" fill="#0f172a">{_esc(name)} · '
+    head = extra + extra_moon + (f'<text x="8" y="19" font-size="14" font-weight="600" fill="#0f172a">{_esc(name)} · '
             f'{_esc(str(record.get("best_utc") or "")[:19])} UT · {_esc(record.get("site_name") or "")}</text>'
             f'<text x="8" y="{h - 6}" font-size="10" fill="#64748b">'
             f'{_esc(planeview.caption(view))} · light: {_esc(LIGHTS.get(light, light))} · one scale for all panels · '
@@ -570,6 +771,46 @@ def find_record(tid, utc="", site="", key="", root="."):
     return {k: db._cell(v) for k, v in rec.items()}
 
 
+MOON_CACHE = {}                          # moons placed at earlier clicks: (tid, utc, site, source) -> compute() result
+
+
+def moons_at(record, key="", root=".", log=print):
+    """The moons' places at the event: a favorite's computed places (the first source with moons, moonpos.ORDER),
+    else the source a click may ask now (moonpos.live_source: JPL's bodies, Occult's elements), else none.
+
+    record: dict, the event's record
+    key: str, a favorite's key ('' none)
+    root: str, the data folder
+    log: callable(str)
+    Returns: (moons list of dict, label str) ([] and '' without moons)
+    """
+    from pysyzygos import favorites, moonpos
+    res = None
+    if key:
+        fe = next((x for x in favorites.load() if x.get("key") == key), None)
+        res = (fe or {}).get("moons") or None
+    for src in moonpos.ORDER:
+        r = (res or {}).get(src)
+        if r and r.get("moons"):
+            return r["moons"], r.get("label") or src
+    tid = str(record.get("target_id", "")).strip()
+    try:
+        src = moonpos.live_source(tid)
+    except Exception:
+        src = None
+    if not src:
+        return [], ""
+    ck = (tid, favorites.utc_id(record.get("best_utc")), str(record.get("site_name") or ""), src)
+    if ck not in MOON_CACHE:
+        try:
+            MOON_CACHE[ck] = moonpos.compute(record, src)
+        except Exception as ex:                                     # network, missing data: the primary alone
+            log(f"shapes: moons of {tid} not placed ({type(ex).__name__}: {str(ex)[:100]})")
+            MOON_CACHE[ck] = dict(moons=[], label=src)
+    r = MOON_CACHE[ck]
+    return r.get("moons") or [], r.get("label") or src
+
+
 def event_svg(tid, utc="", site="", key="", root=".", log=print):
     """The shape picture of an event for the GUI's /api/shape.svg (models fetched now where a source allows).
 
@@ -588,8 +829,9 @@ def event_svg(tid, utc="", site="", key="", root=".", log=print):
         rec["site_name"] = site
     number = str(tid).split("+")[0].strip()
     models = SM.models_for(root, number, fetch=True, log=log)
+    moons, label = moons_at(rec, key, root, log) if models else ([], "")
     out = svg(rec, models, light=light_mode(root), view=planeview.current(root),
-              show=show_mode(root)) if models else None
+              show=show_mode(root), moons=moons or None, moon_label=label) if models else None
     if out is None:
         return ('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="40"><text x="10" y="25" '
                 'font-family="sans-serif" font-size="14">No shape model of this asteroid in the sources switched on '

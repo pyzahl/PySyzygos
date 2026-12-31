@@ -3,6 +3,7 @@ import _testtmp  # noqa: F401  (temporary files in one folder, removed at exit)
 import io
 import math
 import os
+import re
 import sys
 import tempfile
 import zipfile
@@ -182,6 +183,32 @@ assert "rotation phase lost" in SV.svg(rec, [(lost, Vs, Fs)])
 assert SV.light_mode(root) == "artificial"
 os.environ["PYSYZYGOS_SHAPE_LIGHT"] = "sun"
 assert SV.light_mode(root) == "sun"
+
+# moons: near (one panel, a chord per body), the primary moved by JPL's system point, far (overview + zooms),
+# tiny moons (zoom panels added), moons without a size named
+Vm, Fm = SV.sphere_mesh(1.0, 12)
+mp = dict(meta_s, spin=dict(meta_s["spin"], sigma_period_h=None))
+recm = dict(rec, offset_north_km=0.0, r_km=10.0)
+near = [dict(name="Moonlet", east_km=-30.0, north_km=0.0, los_km=0.0, r_km=4.0)]
+p = SV.project(mp, Vm * 10, Fm, recm, moons=SV.moon_bodies(recm, near)[0])
+assert [b["name"] for b in p["bodies"]] == ["Test", "Moonlet"] and len(p["chords"]) == 2, p["chords"]
+assert {c["body"] for c in p["chords"]} == {"Test", "Moonlet"}
+dmoon = next(c for c in p["chords"] if c["body"] == "Moonlet")["dur_s"]
+assert abs(dmoon - 8.0 / 5.0) < 0.05, dmoon                       # 2 r / v through the moon's center
+pic = SV.svg(recm, [(mp, Vm * 10, Fm)], moons=near, moon_label="test")
+assert pic.count("<clipPath") == 1 and "chord Moonlet" in pic and "moons' places: test" in pic
+sysp = [dict(name="Test", east_km=5.0, north_km=0.0, los_km=0.0, r_km=10.0, note="primary; the event is the system point")]
+r2 = dict(recm, _primary_off=SV.primary_offset(recm, sysp))
+q = SV.project(mp, Vm * 10, Fm, r2)
+assert abs(q["bodies"][0]["center"][0] - 5.0) < 1e-6
+far_m = [dict(name="Faraway", east_km=-900.0, north_km=0.0, los_km=0.0, r_km=8.0), dict(name="Nosize", east_km=50.0)]
+picf = SV.svg(recm, [(mp, Vm * 10, Fm)], moons=far_m, moon_label="test")
+assert picf.count("<clipPath") == 3 and "overview: every body" in picf and "moon Faraway" in picf, "far: 3 panels"
+assert "not drawn (no size known): Nosize" in picf
+assert len(set(re.findall(r'clipPath id="([^"]+)"', picf))) == 3, "clip ids unique per panel"
+tiny = [dict(name="Speck", east_km=-60.0, north_km=0.0, los_km=0.0, r_km=0.2)]
+pict = SV.svg(recm, [(mp, Vm * 10, Fm)], moons=tiny)
+assert pict.count("<clipPath") == 2 and "moon Speck" in pict and "overview" not in pict, "tiny: model + zoom"
 
 # the report's '3D' link
 from pysyzygos import report  # noqa: E402

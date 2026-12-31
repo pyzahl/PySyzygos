@@ -16,7 +16,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   from the predicted event, beside the prediction's circle. Rotation phases uncertain by more than 90 deg (or without a
   given uncertainty) also show the outlines over a whole rotation and the range of durations. Models newest first with
   their release date, references (DAMIT's references table), quality flag and size, all panels on one scale; "Models in
-  a shape picture": the newest two (others named below) or all. CLI `pysyzygos shapes
+  a shape picture": the newest two (others named below) or all. Moons drawn with the primary where their places at
+  the event are known (a favorite's computed places, JPL's bodies or Occult's elements): one scale, a chord per body,
+  the primary at JPL's system point offset; too far apart: an overview of specks with the chord plus a zoom panel of
+  each body; tiny moons get a zoom too. Moons are spheres of their size, or the radar model of the secondary. CLI `pysyzygos shapes
   [status | add SOURCE | remove SOURCE | fetch NUMBER]`. Own format in HOME/shapes/ (mesh + spin). Slide SM.
 - System tab "Optional extras": the three optional packages (fast: Numba, dr4: pyarrow, space: tess-point) with what
   each provides, its size and whether it is installed; Install / Remove runs the installer of this installation (uv

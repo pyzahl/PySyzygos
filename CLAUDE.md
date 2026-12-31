@@ -1472,7 +1472,15 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   PYSYZYGOS_SHAPE_MODELS / gui_state shape_models latest (SHOW_N 2) | all (PER_ROW 3); newest first by DAMIT 'version'
   (release date), ties: km then quality; one scale (`panel_half` max); `find_record`, `event_svg`). DAMIT meta
   `damit_meta` (version, quality, d_sigma_km, convex, refs from damit_references.json = exports/table/references);
-  model.json 'pysyzygos' = the storing version ('version' is DAMIT's date: never overwrite it; a clash did once). Report
+  model.json 'pysyzygos' = the storing version ('version' is DAMIT's date: never overwrite it; a clash did once).
+  Moons (same day, user): `moons_at` (favorite's moonpos places by ORDER, else moonpos.live_source -> compute, MOON_CACHE;
+  Occult rows need the data folder as occult_base, not occult_data/) -> svg(moons=): `moon_bodies` (radar secondary
+  mesh with its spin when one moon, else `sphere_mesh` of r_km; no r_km -> 'not drawn'), `place` (east ex + north ny +
+  los z, los + away), `primary_offset` (JPL system point: the 'primary; ...' entry moves the primary, record key
+  '_primary_off'); `project(moons=, center=, primary=)` = one scene, chords tagged per body (`chord(bodies_tri=)`);
+  far (moon-primary > SEP_FACTOR 8 x size): overview (half = sep x 1.15, specks MIN_PX) + primary zooms + a zoom per
+  moon; near with a moon < TINY_PX 6 px: zoom panels added; clip ids per x and y. None of components.KNOWN has a DAMIT
+  shape; checked with DAMIT + Occult: (87) Sylvia (Romulus, Remus), (22) Kalliope (Linus). Report
   `shape_mark` (sup.shp '3D', data-moonsrc -> MOONVIEW_JS, hidden on file://), GUI route /api/shape.svg, System tab
   `pg.shp_box`/`shp_refresh`/`shp_toggle` + `pg.shp_light`. cleanup DOWNLOADS shapes, .gitignore /shapes/. Checked:
   sphere chord = 2 sqrt(r^2 - d^2)/v (test), throwaway GUI: 7 real events' 3D links, Eunomia/Parthenope/Iris
