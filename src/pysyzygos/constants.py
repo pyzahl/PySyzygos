@@ -173,3 +173,7 @@ OBSERVER_MAX_AGE_DAYS = 1.0  # a spacecraft's cached trajectory reaching beyond 
 # shape models (shapemodels.py, shapeview.py)
 SHAPE_PHASE_LOST_DEG = 90.0                  # rotation phase 1-sigma beyond this: drawn as all phases (envelope)
 SHAPE_PHASES = 12                            # phases drawn for the envelope when the phase is lost or not given
+DIDYMOS_PERIOD_SIGMA_H = 0.0001              # Didymos's rotation period 2.2600 +- 0.0001 h (Naidu et al. 2020)
+DIMORPHOS_PERIOD_SIGMA_S = 1.5               # Dimorphos's orbit period after DART, 11 h 22 min 3 s +- 1.5 s (Naidu et al. 2024)
+DART_IMPACT_UTC = "2022-09-26T23:14:24.184"  # DART's impact on Dimorphos (NAIF's didymos_system PCK)
+TDB_MINUS_UTC_S = 69.184                     # TT - UTC since 2017 (37 leap seconds + 32.184 s; TDB - TT < 2 ms)

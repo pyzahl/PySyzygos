@@ -1490,6 +1490,19 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   pictures (DAMIT fetched on click), Sun light via gui_state. Manual ch_review sec:shapes, fig shape_view.pdf.
   tests/test_shapes.py. Not yet: PDS spacecraft shapes (IAU frames), Hudson radar (spins from papers), ISAM, timings
   from the outline in the search.
+  DART source (same day, user): `install_dart` (subprocess: SPICE; URL_DART_SPICE + DART_FILES: didymos_system_15.tpc,
+  _008.tf, didymos_system_s542_v01.bsp (49 MB, SPK type 5 in ECLIPJ2000, to 2024-12-30), coarsest DSKs; kernels in a
+  temp folder, deleted) -> `_resample_dsk` (dskxv rays onto `icosphere(DART_ICO 4)`: 5,120 facets; the DSKs have 49k)
+  -> didymos_spc_v003 (spin kind 'iau' SM.6: ra/dec/w0/wdot, t0 J2000 TDB, sigma_t0_jd = impact, constants
+  DIDYMOS_PERIOD_SIGMA_H) + dimorphos_spc_v004 (component secondary, spin kind 'locked' SM.7 `locked_to_j2000`,
+  `pole_vector`; orbit.npz 10-min J2000 states rel. Didymos + model.json orbit: before/after `_kepler_piece` (oscelt
+  with the system GM, n fitted to the true longitude over DART_FIT_DAYS 30), mass_ratio, sigma_period_h from
+  DIMORPHOS_PERIOD_SIGMA_S). `orbit_rel` (Hermite / before / after + phase sigma), `kepler_rel` SM.8; times: JD
+  (UTC) + TDB_MINUS_UTC_S. load_model adds meta['_path'] (not saved). shapeview `dart_moons` (first in moons_at, which
+  now takes models): Didymos row moon at q, Dimorphos row primary at -q (note 'primary'), system -mu q / (1-mu) q;
+  moon_bodies locked rotation; `components_kind` -> record _primary_name (the primary keeps its name on a moon's row).
+  Checked: table 0.3 mm, frames 1e-8 vs SPICE; Kepler carried 60 d 33-64 m; user's 2024-06-30 / 2024-11-07 rows drawn
+  (~3.5 s each).
 - `pysyzygos/extras.py` (1.11.1, 2026-12-23, user: System tab options for the extras): EXTRAS table (key, module,
   dists, title, text, size) = the one list of pyproject's optional extras (fast/dr4/space; selfupdate._extras reads
   it); `installed` (invalidate_caches + find_spec), `status`, `command(want, remove)` per install kind: clone/ZIP with

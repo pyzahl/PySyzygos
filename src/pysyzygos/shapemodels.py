@@ -8,6 +8,10 @@ Sources (private-docs/shape_model_sources.md lists all known ones and what answe
   damit      DAMIT (Durech et al., damit.cuni.cz, CC BY 4.0): ~38,000 lightcurve-inversion models of ~24,000
              asteroids; the list of asteroids (1.4 MB) when switched on, each asteroid's models fetched the first time
              its picture is asked for. Most are scaled to unit volume (drawn at the event's size); no period errors.
+  dart       NASA's DART mission (NAIF's DART SPICE archive, PDS4): the shapes of (65803) Didymos and its moon
+             Dimorphos from the spacecraft's images (SPC), Didymos's rotation, and Dimorphos's orbit around Didymos
+             (solution s542, to 2024-12-30); ~65 MB downloaded once, ~3 MB kept (shapes resampled to 5,120 facets,
+             the orbit as a 10-minute table + Kepler elements before the impact and after the table).
 
 Own format: HOME/shapes/<source>/<model_id>/model.json + mesh.npz (vertices float32 (n, 3), facets int32 (m, 3),
 counter-clockwise seen from outside). model.json: source, model_id, target (number as str), name, label (pole
@@ -15,6 +19,10 @@ solution, component), units 'km' | 'unit_volume', d_km (when the source gives on
 period_h, t0_jd, phi0_deg, sigma_lambda_deg, sigma_beta_deg, sigma_period_h (None when not given), time_scale},
 convex, reference, licence, url, fetched, pysyzygos (the version that stored it); DAMIT models also version (the
 model's release date), quality, d_sigma_km, refs (short citations).
+
+Spin kinds: DAMIT's (no 'kind', below); 'iau' (DART's Didymos: pole ra_deg/dec_deg, prime meridian w0_deg +
+wdot_deg_d per day from t0_jd TDB, SM.6); 'locked' (DART's Dimorphos: x toward the primary, z along the primary's pole,
+SM.7; its place from the model's orbit.npz, orbit_rel, SM.8).
 
 Rotation (DAMIT's convention, Kaasalainen et al. 2001): r_ecl = Rz(lambda) Ry(90 deg - beta) Rz(phi0 + 360 deg
 (t - t0)/P) r_body, at t = the event's time minus the light time; ecliptic J2000 to J2000 by the obliquity. The radar
@@ -37,7 +45,8 @@ import numpy as np
 
 from pysyzygos import net
 from pysyzygos import urls as U
-from pysyzygos.constants import OBLIQUITY_J2000_ARCSEC, SHAPE_PHASE_LOST_DEG
+from pysyzygos.constants import (DART_IMPACT_UTC, DIDYMOS_PERIOD_SIGMA_H, DIMORPHOS_PERIOD_SIGMA_S,
+                                 OBLIQUITY_J2000_ARCSEC, SHAPE_PHASE_LOST_DEG, TDB_MINUS_UTC_S)
 from pysyzygos.version import __version__
 
 FOLDER = "shapes"                         # in the data folder
@@ -61,6 +70,12 @@ SOURCES = {
              "asteroid's models are fetched the first time its shape picture is opened. Most models have no size "
              "(drawn at the event's diameter) and no period uncertainty. CC BY 4.0.",
         size="1.4 MB list, ~0.1 MB per model", credit="DAMIT (CC BY 4.0)"),
+    "dart": dict(
+        title="DART: Didymos and Dimorphos (NASA)",
+        text="The shapes of (65803) Didymos and its moon Dimorphos from NASA's DART spacecraft, with Didymos's "
+             "rotation and Dimorphos's orbit (DART's solution, carried forward after 2024-12-30), so pictures of "
+             "Didymos events show both bodies with your chord. From NAIF's DART SPICE archive (NASA PDS).",
+        size="~65 MB download, ~3 MB kept", credit="NASA DART mission, JHU/APL, NAIF (PDS)"),
 }
 
 
@@ -182,6 +197,7 @@ def save_model(root, meta, V, F):
     tmp = os.path.join(d, "mesh.tmp.npz")
     np.savez_compressed(tmp, vertices=V.astype(np.float32), facets=F.astype(np.int32))
     os.replace(tmp, os.path.join(d, "mesh.npz"))
+    meta = {k: v for k, v in meta.items() if not k.startswith("_")}
     meta = dict(meta, fetched=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), pysyzygos=__version__,
                 n_vertices=int(len(V)), n_facets=int(len(F)))
     _write_json(os.path.join(d, "model.json"), meta)
@@ -196,6 +212,7 @@ def load_model(path):
     """
     with open(os.path.join(path, "model.json"), encoding="utf-8") as f:
         meta = json.load(f)
+    meta["_path"] = path                       # where its other files are (orbit.npz); not stored
     with np.load(os.path.join(path, "mesh.npz")) as z:
         return meta, z["vertices"].astype(float), z["facets"].astype(int)
 
@@ -471,6 +488,249 @@ def damit_fetch(root, number, log=print, get=None):
     return out
 
 
+# ------------------------------------------------------------------------------------------------- DART
+DART_FILES = dict(pck="pck/didymos_system_15.tpc", fk="fk/didymos_system_008.tf",
+                  spk="spk/didymos_system_s542_v01.bsp",
+                  primary="dsk/didymos_g_09309mm_spc_0000n00000_v003.bds",
+                  secondary="dsk/dimorphos_g_01940mm_spc_0000n00000_v004.bds")
+DART_ICO = 4                              # icosphere level of the resampled shapes: 2,562 vertices, 5,120 facets
+DART_STEP_S = 600.0                       # orbit table step (Hermite: < 1 mm against SPICE)
+DART_FIT_DAYS = 30.0                      # mean motion of the Kepler pieces from this span next to them
+DART_PRIMARY, DART_SECONDARY, DART_BARY = 920065803, 120065803, 20065803     # NAIF ids (didymos_system FK)
+
+
+def icosphere(level):
+    """A unit icosphere: the icosahedron's facets split in four `level` times, vertices pushed onto the sphere.
+
+    level: int, splits (0: 12 vertices, 20 facets; 4: 2,562 / 5,120)
+    Returns: (V (n, 3) float unit vectors, F (m, 3) int, counter-clockwise from outside)
+    """
+    t = (1.0 + 5 ** 0.5) / 2.0
+    V = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t),
+         (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
+    F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
+         (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
+         (8, 6, 7), (9, 8, 1)]
+    V = [np.array(v, float) / np.linalg.norm(v) for v in V]
+    for _ in range(level):
+        mid, out = {}, []
+
+        def m(i, j):
+            k = (min(i, j), max(i, j))
+            if k not in mid:
+                v = V[i] + V[j]
+                V.append(v / np.linalg.norm(v))
+                mid[k] = len(V) - 1
+            return mid[k]
+        for a, b, c in F:
+            ab, bc, ca = m(a, b), m(b, c), m(c, a)
+            out += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        F = out
+    return np.array(V), np.array(F, int)
+
+
+def _resample_dsk(sp, body, frame, level=DART_ICO):
+    """A DSK shape as an icosphere mesh: each vertex where the ray from far out toward the center first meets the
+    surface (the outer hull; Didymos and Dimorphos are star-shaped, so it is the shape itself).
+
+    sp: module, spiceypy with the DSK and its frame kernels loaded
+    body: str, the body's name ('DIDYMOS')
+    frame: str, the DSK's body-fixed frame
+    level: int, icosphere level
+    Returns: (V (n, 3) float km in the body frame, F (m, 3) int)
+    """
+    U, F = icosphere(level)
+    far = 20.0                                          # km, outside both bodies
+    pts, found = sp.dskxv(False, body, [], 0.0, frame, (U * far).tolist(), (-U).tolist())
+    found = np.asarray(found, bool)
+    if not found.all():
+        raise ValueError(f"DART shape of {body}: {int((~found).sum())} rays missed the surface")
+    return np.asarray(pts, float), F
+
+
+def _kepler_piece(sp, body, center, et_ref, et_lo, et_hi, mu, step=DART_STEP_S):
+    """Osculating elements of one body around another at et_ref, with the mean motion taken from the body's true
+    longitude in its orbit plane over [et_lo, et_hi] (includes the precession: the mean place stays right).
+
+    sp: module, spiceypy with the kernels loaded
+    body, center: int, NAIF ids
+    et_ref: float, ET of the elements
+    et_lo, et_hi: float, ET span of the mean-motion fit
+    mu: float, km^3/s^2, the system's GM (the orbit's shape; its timing comes from the fitted mean motion)
+    step: float, s
+    Returns: dict(a_km, e, inc, node, argp, m0 (rad), et0, n_rad_s, period_h)
+    """
+    st = np.array(sp.spkgeo(body, et_ref, "J2000", center)[0])
+    el = sp.oscelt(st, et_ref, mu)
+    h = np.cross(st[:3], st[3:])
+    h /= np.linalg.norm(h)
+    e1 = st[:3] / np.linalg.norm(st[:3])
+    e2 = np.cross(h, e1)
+    ts = np.arange(et_lo, et_hi, step)
+    r = np.array([sp.spkgps(body, t, "J2000", center)[0] for t in ts])
+    lon = np.unwrap(np.arctan2(r @ e2, r @ e1))
+    n = float(np.polyfit(ts - et_ref, lon, 1)[0])
+    rp, e = float(el[0]), float(el[1])
+    return dict(a_km=rp / (1.0 - e), e=e, inc=float(el[2]), node=float(el[3]), argp=float(el[4]), m0=float(el[5]),
+                et0=float(et_ref), n_rad_s=n, period_h=2.0 * math.pi / n / 3600.0)
+
+
+# Math: SM.8 (slide SM): r(t) = Rz(node) Rx(inc) Rz(argp) a (cos E - e, sqrt(1 - e^2) sin E, 0), M = m0 + n (t - t0)
+def kepler_rel(el, et):
+    """A Kepler piece's position (kepler_piece's elements) at a time.
+
+    el: dict(a_km, e, inc, node, argp, m0, et0, n_rad_s)
+    et: float, ET (TDB s past J2000)
+    Returns: (3,) float, km J2000 relative to the center body
+    """
+    M = el["m0"] + el["n_rad_s"] * (et - el["et0"])
+    e = el["e"]
+    E = M
+    for _ in range(30):
+        E -= (E - e * math.sin(E) - M) / (1.0 - e * math.cos(E))
+    a = el["a_km"]
+    v = np.array([a * (math.cos(E) - e), a * math.sqrt(1.0 - e * e) * math.sin(E), 0.0])
+    return _rz(el["node"]) @ _rx(el["inc"]) @ _rz(el["argp"]) @ v
+
+
+_ORBITS = {}                              # orbit.npz per model folder
+
+
+def orbit_rel(meta, et):
+    """The secondary's place relative to the primary at a time: the stored table (cubic Hermite between its states),
+    before it the pre-impact Kepler piece, after it the last one carried forward.
+
+    meta: dict, the secondary's model.json (as load_model gives it: orbit, _path)
+    et: float, ET (TDB s past J2000)
+    Returns: (r (3,) float km J2000, how str 'table' | 'before' | 'after', phase sigma float deg or None)
+    """
+    orb = meta["orbit"]
+    p = meta.get("_path")
+    if p not in _ORBITS:
+        with np.load(os.path.join(p, "orbit.npz")) as z:
+            _ORBITS[p] = (float(z["et0"]), float(z["step"]), z["pos"].astype(float), z["vel"].astype(float))
+    et0, h, P, Vv = _ORBITS[p]
+    k = (et - et0) / h
+    if 0.0 <= k < len(P) - 1:
+        i = int(k)
+        t = k - i
+        h00, h10, h01, h11 = 2 * t ** 3 - 3 * t ** 2 + 1, t ** 3 - 2 * t ** 2 + t, -2 * t ** 3 + 3 * t ** 2, t ** 3 - t ** 2
+        return h00 * P[i] + h10 * h * Vv[i] + h01 * P[i + 1] + h11 * h * Vv[i + 1], "table", None
+    if k < 0:
+        return kepler_rel(orb["before"], et), "before", None
+    el = orb["after"]
+    hours = (et - (et0 + h * (len(P) - 1))) / 3600.0
+    sig = 360.0 * hours * float(orb.get("sigma_period_h") or 0.0) / el["period_h"] ** 2
+    return kepler_rel(el, et), "after", abs(sig)
+
+
+# Math: SM.7 (slide SM): x = unit(r_primary - r_moon), z = unit(p - (p.x) x), y = z x x
+def locked_to_j2000(to_primary, pole):
+    """The rotation matrix of a tidally locked moon (DART's DIMORPHOS_FIXED): x toward the primary, z along the
+    primary's pole (made perpendicular to x).
+
+    to_primary: (3,) float, J2000 vector from the moon to the primary
+    pole: (3,) float, J2000 unit vector of the primary's pole
+    Returns: (3, 3) float, body frame -> J2000 (columns x, y, z)
+    """
+    x = np.asarray(to_primary, float)
+    x = x / np.linalg.norm(x)
+    z = np.asarray(pole, float) - np.dot(pole, x) * x
+    z /= np.linalg.norm(z)
+    return np.column_stack([x, np.cross(z, x), z])
+
+
+def pole_vector(spin):
+    """The J2000 unit vector of an 'iau' spin's pole.
+
+    spin: dict (ra_deg, dec_deg)
+    Returns: (3,) float
+    """
+    ra, de = math.radians(float(spin["ra_deg"])), math.radians(float(spin["dec_deg"]))
+    return np.array([math.cos(de) * math.cos(ra), math.cos(de) * math.sin(ra), math.sin(de)])
+
+
+def install_dart(root=".", log=print, base=None, get=None):
+    """Download DART's kernels, store Didymos and Dimorphos as models (shapes resampled, Didymos's IAU rotation,
+    Dimorphos locked with its orbit as a table + Kepler pieces) and delete the kernels again. Uses SPICE: run it as a
+    process (pysyzygos shapes add dart), never in the GUI.
+
+    root: str, the data folder
+    log: callable(str)
+    base: str or None, where the kernels are (tests: file://...); None NAIF's archive
+    get: callable(url) -> bytes or None (tests)
+    Returns: int, models stored (2)
+    """
+    import spiceypy as sp
+    from pysyzygos import kernels
+    base = base or U.URL_DART_SPICE
+    get = get or (lambda u: _get(u, timeout=600))
+    os.makedirs(folder(root), exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=".dart_", dir=folder(root))
+    try:
+        paths = {}
+        for key, rel in DART_FILES.items():
+            log(f"shapes: DART: downloading {os.path.basename(rel)}")
+            paths[key] = os.path.join(tmp, os.path.basename(rel))
+            with open(paths[key], "wb") as f:
+                f.write(get(base + rel))
+            time.sleep(PAUSE_S)
+        sp.kclear()
+        for k in (kernels.lsk_file(root), paths["pck"], paths["fk"], paths["spk"], paths["primary"],
+                  paths["secondary"]):
+            sp.furnsh(k)
+        ref = (f"NASA DART mission, NAIF DART SPICE archive (PDS4): {os.path.basename(DART_FILES['primary'])}, "
+               f"{os.path.basename(DART_FILES['secondary'])}, {os.path.basename(DART_FILES['spk'])}, "
+               f"{os.path.basename(DART_FILES['pck'])}")
+        # Didymos: shape + IAU rotation
+        V, F = _resample_dsk(sp, "DIDYMOS", "DIDYMOS_FIXED")
+        pm = sp.gdpool("BODY920065803_PM", 0, 3)
+        et_imp = sp.str2et(DART_IMPACT_UTC)
+        jd_imp = 2451545.0 + et_imp / 86400.0
+        spin = dict(kind="iau", ra_deg=float(sp.gdpool("BODY920065803_POLE_RA", 0, 1)[0]),
+                    dec_deg=float(sp.gdpool("BODY920065803_POLE_DEC", 0, 1)[0]), w0_deg=float(pm[0]),
+                    wdot_deg_d=float(pm[1]), t0_jd=2451545.0, period_h=360.0 / float(pm[1]) * 24.0,
+                    sigma_period_h=DIDYMOS_PERIOD_SIGMA_H, sigma_t0_jd=jd_imp, time_scale="TDB")
+        common = dict(source="dart", target="65803", units="km", d_km=None, convex=False, reference=ref,
+                      licence="NASA PDS (public domain)", url=base, version="2023-09-21",
+                      refs=["Daly et al. 2023, Nature 616, 443", "Naidu et al. 2024, PSJ 5, 74"])
+        save_model(root, dict(common, model_id="didymos_spc_v003", name="Didymos", label="DART SPC shape",
+                              component="primary", spin=spin), V, F)
+        # Dimorphos: shape, locked rotation, orbit table and Kepler pieces
+        V2, F2 = _resample_dsk(sp, "DIMORPHOS", "DIMORPHOS_FIXED")
+        cov = sp.spkcov(paths["spk"], DART_SECONDARY)
+        et_end = sp.wnfetd(cov, sp.wncard(cov) - 1)[1]
+        t0 = math.ceil((et_imp + 1.0) / DART_STEP_S) * DART_STEP_S
+        ts = np.arange(t0, et_end, DART_STEP_S)
+        log(f"shapes: DART: Dimorphos's orbit, {len(ts):,} states")
+        S = np.array([sp.spkgeo(DART_SECONDARY, t, "J2000", DART_PRIMARY)[0] for t in ts])
+        fit = DART_FIT_DAYS * 86400.0
+        mu = float(sp.gdpool("BODY20065803_GM", 0, 1)[0])
+        before = _kepler_piece(sp, DART_SECONDARY, DART_PRIMARY, et_imp - 3600.0, et_imp - fit, et_imp - 3600.0, mu)
+        after = _kepler_piece(sp, DART_SECONDARY, DART_PRIMARY, float(ts[-1]), float(ts[-1]) - fit, float(ts[-1]), mu)
+        q = float(sp.gdpool("BODY120065803_GM", 0, 1)[0]) / mu
+        orbit = dict(center="primary", start_utc=sp.et2utc(float(ts[0]), "ISOC", 0),
+                     end_utc=sp.et2utc(float(ts[-1]), "ISOC", 0), before=before, after=after, mass_ratio=q,
+                     sigma_period_h=DIMORPHOS_PERIOD_SIGMA_S / 3600.0,
+                     sigma_ref="Naidu et al. 2024 (orbit period after the impact +- 1.5 s)")
+        spin2 = dict(kind="locked", ra_deg=spin["ra_deg"], dec_deg=spin["dec_deg"])
+        d = save_model(root, dict(common, model_id="dimorphos_spc_v004", name="Dimorphos", label="DART SPC shape",
+                                  component="secondary", spin=spin2, orbit=orbit), V2, F2)
+        tmpz = os.path.join(d, "orbit.tmp.npz")
+        np.savez_compressed(tmpz, et0=float(ts[0]), step=DART_STEP_S, pos=S[:, :3].astype(np.float32),
+                            vel=S[:, 3:].astype(np.float32))
+        os.replace(tmpz, os.path.join(d, "orbit.npz"))
+        log(f"shapes: DART: Didymos and Dimorphos stored (orbit table {orbit['start_utc'][:10]} to "
+            f"{orbit['end_utc'][:10]}, then carried forward)")
+        return 2
+    finally:
+        try:
+            sp.kclear()
+        except Exception:
+            pass
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def available(root, target):
     """Whether a shape picture can be made for a target: a stored model, or one DAMIT can deliver.
 
@@ -577,7 +837,7 @@ def remove(root, source):
 
 
 def add(root, source, log=print):
-    """Switch a source on: download what it needs now (JPL radar: all; DAMIT: the list).
+    """Switch a source on: download what it needs now (JPL radar, DART: all; DAMIT: the list).
 
     root: str, the data folder
     source: str
@@ -586,7 +846,7 @@ def add(root, source, log=print):
     """
     if source not in SOURCES:
         raise KeyError(f"unknown source {source!r} (known: {', '.join(SOURCES)})")
-    n = install_jpl_radar(root, log=log) if source == "jpl_radar" else install_damit(root, log=log)
+    n = dict(jpl_radar=install_jpl_radar, damit=install_damit, dart=install_dart)[source](root, log=log)
     _set_enabled(root, source, True)
     return n
 
@@ -646,12 +906,16 @@ def phase_deg(spin, jd):
     jd: float, Julian date of the event minus the light time
     Returns: float, deg (not reduced)
     """
+    if spin.get("kind") == "iau":                    # W = w0 + wdot d, d in TDB days from t0 (SM.6)
+        return float(spin["w0_deg"]) + float(spin["wdot_deg_d"]) * (jd + TDB_MINUS_UTC_S / 86400.0
+                                                                     - float(spin["t0_jd"]))
     days = jd - float(spin["t0_jd"])
     return (float(spin["phi0_deg"]) + 360.0 * days * 24.0 / float(spin["period_h"])
             + math.degrees(0.5 * float(spin.get("yorp_rad_d2") or 0.0) * days * days))
 
 
 # Math: SM.2 (slide SM): r_ecl = Rz(lambda) Ry(90 - beta) Rz(phi) r_body; r_J2000 = Rx(eps) r_ecl
+# Math: SM.6 (slide SM): IAU spin: r_J2000 = Rz(alpha + 90) Rx(90 - delta) Rz(W) r_body
 def body_to_j2000(spin, jd, phase_offset_deg=0.0):
     """The rotation matrix from the body frame to J2000 (equatorial) at a time.
 
@@ -661,6 +925,11 @@ def body_to_j2000(spin, jd, phase_offset_deg=0.0):
     Returns: (3, 3) float
     """
     phi = math.radians(phase_deg(spin, jd) + phase_offset_deg)
+    if spin.get("kind") == "iau":
+        ra, de = math.radians(float(spin["ra_deg"])), math.radians(float(spin["dec_deg"]))
+        return _rz(ra + math.pi / 2.0) @ _rx(math.pi / 2.0 - de) @ _rz(phi)
+    if spin.get("kind") == "locked":
+        raise ValueError("a locked moon's rotation follows its orbit (locked_to_j2000)")
     lam, bet = math.radians(float(spin["lambda_deg"])), math.radians(float(spin["beta_deg"]))
     eps = math.radians(OBLIQUITY_J2000_ARCSEC / 3600.0)
     return _rx(eps) @ _rz(lam) @ _ry(math.pi / 2.0 - bet) @ _rz(phi)
@@ -677,7 +946,7 @@ def phase_sigma_deg(spin, jd):
     sp = spin.get("sigma_period_h")
     if sp is None:
         return None
-    hours = (jd - float(spin["t0_jd"])) * 24.0
+    hours = (jd - float(spin.get("sigma_t0_jd") or spin["t0_jd"])) * 24.0    # from when the period was measured
     return abs(360.0 * hours * float(sp) / float(spin["period_h"]) ** 2)
 
 

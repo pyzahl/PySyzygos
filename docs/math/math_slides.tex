@@ -715,6 +715,44 @@
   \end{columns}
 \end{frame}
 
+\begin{frame}{Shape models at the event: DART's Didymos and Dimorphos}\slideid{SM}
+  \scriptsize\tightdisplays
+  \begin{columns}[T]
+  \begin{column}{0.50\textwidth}
+  \OWN\ From NAIF's DART archive (PDS): both SPC shapes (DSK), resampled at install on an icosphere (5,120 facets:
+  first hit of the ray from far out toward the center); Didymos's IAU rotation (pole $\alpha_p, \delta_p$, prime
+  meridian $W = W_0 + \dot W d$, $d$ TDB days from J2000):
+  \[
+    \tcbhighmath{\vv{r} = R_z(\alpha_p + 90^\circ)\, R_x(90^\circ - \delta_p)\, R_z(W)\,\vv{v}}
+    \tag{SM.6}
+  \]
+  Dimorphos is locked (DART's DIMORPHOS\_FIXED frame): with $\vv{q}$ its offset from Didymos and $\uv{p}$ Didymos's
+  pole,
+  \[
+    \uv{x} = -\vv{q}/|\vv{q}|,\quad \uv{z} \parallel \uv{p} - (\uv{p}\cdot\uv{x})\,\uv{x},\quad
+    \uv{y} = \uv{z}\times\uv{x}
+    \tag{SM.7}
+  \]
+  \end{column}
+  \begin{column}{0.48\textwidth}
+  \OWN\ $\vv{q}(t)$: DART's solution s542 (SPK type 5, to 2024-12-30) kept as a 10-minute table of states, cubic
+  Hermite between them ($< 1$\,mm against SPICE). Before the impact and after the table a Kepler piece:
+  osculating $a, e, i, \Omega, \omega, M_0$ at $t_0$ and the mean motion $n$ fitted to the true longitude over 30 days
+  next to it:
+  \[
+    \begin{gathered}
+    \vv{q} = R_z(\Omega)\,R_x(i)\,R_z(\omega)\,a\,(\cos E - e,\ \sqrt{1-e^2}\sin E,\ 0)\\
+    E - e\sin E = M_0 + n\,(t - t_0)
+    \end{gathered}
+    \tag{SM.8}
+  \]
+  60 days past its start: 33--64\,m off; the place on the orbit $\pm$ as SM.3 with $\sigma_P$ = 1.5\,s (Naidu et
+  al.\ 2024). Event for Didymos: Dimorphos at $\vv{q}$; for Dimorphos: Didymos at $-\vv{q}$; for the system point
+  (barycenter): $-\mu\vv{q}$ and $(1-\mu)\vv{q}$, $\mu = m_2/(m_1+m_2)$. \texttt{shapemodels.py}, \texttt{shapeview.py}.
+  \end{column}
+  \end{columns}
+\end{frame}
+
 \begin{frame}{Moons at the event: placed from their own orbits}\slideid{MP}
   \scriptsize\tightdisplays
   \begin{columns}[T]

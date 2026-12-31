@@ -237,4 +237,62 @@ finally:
     os.chdir(cwd)
 SM.remove(root, "damit")
 assert not SM.has_model(root, "934") and SM.has_model(root, "4486")
+
+# DART: IAU spin, locked moon, orbit table + Kepler pieces, places for the three kinds of rows
+U, Fi = SM.icosphere(2)
+assert len(U) == 162 and len(Fi) == 320 and SM.volume(U, Fi) > 0
+spin = dict(kind="iau", ra_deg=69.3, dec_deg=-72.7, w0_deg=10.0, wdot_deg_d=3823.0, t0_jd=2451545.0,
+            period_h=360.0 / 3823.0 * 24.0, sigma_period_h=0.0001, sigma_t0_jd=2459849.47)
+R = SM.body_to_j2000(spin, 2460492.4)
+assert np.allclose(R @ R.T, np.eye(3), atol=1e-12)
+assert np.allclose(R[:, 2], SM.pole_vector(spin), atol=1e-12)              # body z = the pole
+dW = SM.phase_deg(spin, 2451545.0 + 1.0 - SM.TDB_MINUS_UTC_S / 86400.0) - SM.phase_deg(spin, 2451545.0 -
+                                                                                       SM.TDB_MINUS_UTC_S / 86400.0)
+assert abs(dW - 3823.0) < 1e-6
+assert SM.phase_sigma_deg(spin, 2459849.47) == 0.0                         # counted from when it was measured
+Rl = SM.locked_to_j2000([1.0, 0.0, 0.0], SM.pole_vector(spin))
+assert np.allclose(Rl[:, 0], [1, 0, 0]) and abs(Rl[:, 2] @ SM.pole_vector(spin)) > 0.2
+assert np.allclose(Rl @ Rl.T, np.eye(3), atol=1e-12)
+# a circular orbit: a = 1.2 km, period 11 h, in the J2000 equator
+n = 2 * math.pi / (11 * 3600.0)
+el = dict(a_km=1.2, e=0.0, inc=0.0, node=0.0, argp=0.0, m0=0.0, et0=0.0, n_rad_s=n, period_h=11.0)
+assert np.allclose(SM.kepler_rel(el, 0.0), [1.2, 0, 0], atol=1e-12)
+assert np.allclose(SM.kepler_rel(el, 11 * 900.0), [0, 1.2, 0], atol=1e-12)  # a quarter later
+ddir = os.path.join(root, "shapes", "dart", "dimorphos_test")
+os.makedirs(ddir, exist_ok=True)
+ts = np.arange(0.0, 86400.0, 600.0)
+pos = np.array([SM.kepler_rel(el, t) for t in ts])
+vel = np.array([[-1.2 * n * math.sin(n * t), 1.2 * n * math.cos(n * t), 0.0] for t in ts])
+np.savez(os.path.join(ddir, "orbit.npz"), et0=0.0, step=600.0, pos=pos, vel=vel)
+after = dict(el, et0=float(ts[-1]), m0=n * float(ts[-1]))
+mo = dict(orbit=dict(before=el, after=after, mass_ratio=0.01, sigma_period_h=1.5 / 3600, end_utc="2000-01-02T00:00:00"),
+          _path=ddir, name="Moonlet", source="dart")
+r, how, sig = SM.orbit_rel(mo, 1234.5)
+assert how == "table" and np.linalg.norm(r - SM.kepler_rel(el, 1234.5)) < 1e-6, (r, how)
+r, how, sig = SM.orbit_rel(mo, -5000.0)
+assert how == "before" and sig is None
+r, how, sig = SM.orbit_rel(mo, ts[-1] + 30 * 86400.0)
+assert how == "after" and np.linalg.norm(r - SM.kepler_rel(el, ts[-1] + 30 * 86400.0)) < 1e-9
+assert abs(sig - 360 * 720 * (1.5 / 3600) / 121) < 1e-6
+V1, F1 = sphere(0.4, 10)
+V2, F2 = sphere(0.08, 6)
+models = [(dict(source="dart", component="primary", name="Bigone", units="km", spin=spin, model_id="p"), V1, F1),
+          (dict(mo, component="secondary", units="km", spin=dict(kind="locked", ra_deg=69.3, dec_deg=-72.7),
+                model_id="s"), V2, F2)]
+SM._ORBITS.clear()
+rec = dict(target_id="65803+P", target_name="Bigone", best_utc="2000-01-01T12:20:00.000", dist_au=0.0,
+           star_ra=40.0, star_dec=10.0, r_km=0.4, offset_east_km=0.0, offset_north_km=0.0)
+mp, lab = SV.dart_moons(rec, models)
+assert len(mp) == 1 and mp[0]["name"] == "Moonlet" and "DART's orbit" in lab
+assert abs(math.hypot(mp[0]["east_km"], mp[0]["north_km"]) ** 2 + mp[0]["los_km"] ** 2 - 1.2 ** 2) < 1e-6
+ms, _ = SV.dart_moons(dict(rec, target_id="65803+S1"), models)
+assert ms[0]["note"].startswith("primary") and ms[0]["name"] == "Bigone"
+assert abs(ms[0]["east_km"] + mp[0]["east_km"]) < 1e-9 and ms[1]["east_km"] == 0.0
+msys, _ = SV.dart_moons(dict(rec, target_id="65803"), models)
+assert abs(msys[0]["east_km"] + 0.01 * mp[0]["east_km"]) < 1e-9
+assert abs(msys[1]["east_km"] - 0.99 * mp[0]["east_km"]) < 1e-9
+out = SV.svg(dict(rec, target_id="65803+S1", target_name="Moonlet (Bigone I)"), models, moons=ms, moon_label="x")
+names = re.findall(r">([^<>]+)</text>", out)
+assert "Bigone" in names and "Moonlet" in names, names                    # the primary keeps its own name
+assert SV.moons_at(rec, models=models)[1] == lab                           # the stored orbit comes first
 print("test_shapes: all passed")

@@ -88,7 +88,9 @@ at true scale and the light deflection.}{fig:globe}
 Some asteroids have published shape models: from spacecraft, radar or lightcurve inversion. Switch the sources on
 in \tab{System}, \gui{Shape models (3D)}: \gui{JPL radar models (Lawrence \& Benner 2020)} (11 near-Earth asteroids,
 in km, 0.6\,MB) and \gui{DAMIT lightcurve models (Durech et al.)} (about 38{,}000 models of 24{,}000 asteroids; the
-list is 1.4\,MB, each asteroid's models come the first time you open its picture). Rows of such an asteroid then
+list is 1.4\,MB, each asteroid's models come the first time you open its picture) and \gui{DART: Didymos and
+Dimorphos (NASA)} (the spacecraft's shapes of (65803) Didymos and its moon, with Didymos's rotation and Dimorphos's
+orbit; about 65\,MB downloaded once, 3\,MB kept). Rows of such an asteroid then
 carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a click draws the picture
 (Figure~\ref{fig:shapeview}).
 \begin{itemize}
@@ -114,6 +116,10 @@ carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a
     one scale, an overview shows every body as a speck with the chord, followed by a zoom panel of the primary and of
     each moon; a moon smaller than a few pixels also gets its own zoom. With JPL's seven systems the prediction is the
     system's center of mass: the primary is drawn where it is, off the dashed circle.
+  \item Didymos and Dimorphos (DART source): Dimorphos is placed from DART's own orbit (to the end of 2024; later
+    it is carried forward, and the text gives how uncertain its place on the orbit has become) and keeps its long
+    axis toward Didymos. A Didymos row, a Dimorphos row or the system point: both bodies are drawn, each with its
+    chord.
   \item A possible moon from Gaia DR4 (the \textbf{+moon?} bubble) has a known orbit but no known place on it: its
     orbits (solutions A and B) and possible places are drawn behind the primary, as in the moon picture, and the text
     says whether your track lies inside the band its shadow can sweep.

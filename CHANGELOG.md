@@ -23,6 +23,12 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   DR4 moon candidate (orbit known, place unknown): its orbits A/B and possible places behind the primary, and whether
   the site's track lies inside its shadow band. CLI `pysyzygos shapes
   [status | add SOURCE | remove SOURCE | fetch NUMBER]`. Own format in HOME/shapes/ (mesh + spin). Slide SM.
+- Shape models: a third source, "DART: Didymos and Dimorphos (NASA)": both bodies' spacecraft shapes from NAIF's DART
+  SPICE archive (resampled to 5,120 facets), Didymos's rotation and Dimorphos's orbit around Didymos (DART's solution
+  to 2024-12-30, kept as a 10-minute table; before the impact and after the table carried by Kepler pieces, the place
+  on the orbit with its uncertainty from the period's +- 1.5 s). Dimorphos keeps its long axis toward Didymos. Rows of
+  Didymos (65803+P), Dimorphos (65803+S1) or the system point show both bodies with the site's chord through each;
+  ~65 MB downloaded once, ~3 MB kept. Slide SM.6-SM.8.
 - System tab "Optional extras": the three optional packages (fast: Numba, dr4: pyarrow, space: tess-point) with what
   each provides, its size and whether it is installed; Install / Remove runs the installer of this installation (uv
   sync in a clone, uv tool, pipx or pip; shown before it runs), then offers the restart. CLI `pysyzygos extras

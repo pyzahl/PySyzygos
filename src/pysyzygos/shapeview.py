@@ -18,7 +18,7 @@ import numpy as np
 
 from pysyzygos import planeview
 from pysyzygos import shapemodels as SM
-from pysyzygos.constants import AU_KM, C_KM_S, OBLIQUITY_J2000_ARCSEC, SHAPE_PHASES
+from pysyzygos.constants import AU_KM, C_KM_S, OBLIQUITY_J2000_ARCSEC, SHAPE_PHASES, TDB_MINUS_UTC_S
 from pysyzygos.version import __version__  # noqa: F401  (every module records the version it belongs to)
 
 SHOW = {"latest": "the newest two models", "all": "all models"}
@@ -305,7 +305,12 @@ def moon_bodies(record, moons, secondary=None):
         off = place(record, m)
         if secondary is not None and len(real) == 1:
             meta, V, F = secondary
-            W = V @ SM.body_to_j2000(meta["spin"], jd).T + off
+            if meta["spin"].get("kind") == "locked":                # DART's Dimorphos: long axis to the primary
+                R = SM.locked_to_j2000(np.asarray(record.get("_primary_off", np.zeros(3)), float) - off,
+                                       SM.pole_vector(meta["spin"]))
+            else:
+                R = SM.body_to_j2000(meta["spin"], jd)
+            W = V @ R.T + off
             r = (3.0 * abs(SM.volume(V, F)) / (4.0 * math.pi)) ** (1.0 / 3.0)
             out.append(dict(name=m.get("name") or "moon", W=W, F=F, kind="moon", r_km=r, mesh="model"))
         elif _f(m.get("r_km")):
@@ -315,6 +320,17 @@ def moon_bodies(record, moons, secondary=None):
         else:
             skipped.append(m.get("name") or "moon")
     return out, skipped
+
+
+def components_kind(record):
+    """'primary' / 'satellite I' / ... when the event predicts a binary's body ('617+S1'), else ''.
+
+    record: dict
+    Returns: str
+    """
+    from pysyzygos import components
+    k = components.kind_of(str(record.get("target_id", "")).strip())
+    return k if k and k != "primary" else ""
 
 
 def primary_offset(record, moons):
@@ -361,7 +377,7 @@ def project(meta, V, F, record, light="artificial", view=None, phase_offset_deg=
         R = SM.body_to_j2000(meta["spin"], jd, phase_offset_deg)
         off = np.asarray(record.get("_primary_off", np.zeros(3)), float)
         r_p = (3.0 * abs(SM.volume(V * k, F)) / (4.0 * math.pi)) ** (1.0 / 3.0)
-        bodies.append(dict(name=str(record.get("target_name") or "primary"), W=(V * k) @ R.T + off, F=F,
+        bodies.append(dict(name=str(record.get("_primary_name") or record.get("target_name") or "primary"), W=(V * k) @ R.T + off, F=F,
                            kind="primary", r_km=r_p, mesh="model"))
     bodies += list(moons or [])
     c0 = np.zeros(2) if center is None else np.asarray(center, float)
@@ -587,13 +603,15 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
              + (f" ({meta['label']})" if meta.get("label") else "")
              + (f", version {release(meta)}" if release(meta) else ""),
              note,
-             "; ".join(meta.get("refs") or []) if meta.get("source") == "damit" else "",
+             "; ".join(meta.get("refs") or []) if meta.get("source") in ("damit", "dart") else "",
              ", ".join(x for x in (("non-convex" if meta.get("convex") is False else "convex")
                                    if meta.get("source") == "damit" else "",
                                    f"quality flag {meta['quality']}" if meta.get("quality") is not None else "",
                                    f"D {meta['d_km']:g} ± {meta['d_sigma_km']:g} km" if meta.get("d_km") and
                                    meta.get("d_sigma_km") else "") if x),
-             f"pole λ {sp['lambda_deg']:g}° β {sp['beta_deg']:g}°, P {sp['period_h']:g} h", p["how"]]
+             (f"pole RA {sp['ra_deg']:.1f}° Dec {sp['dec_deg']:.1f}° (J2000), P {sp['period_h']:.4f} h"
+              if sp.get("kind") == "iau" else f"pole λ {sp['lambda_deg']:g}° β {sp['beta_deg']:g}°, "
+              f"P {sp['period_h']:g} h"), p["how"]]
     lines = [x for x in lines if x]
     if head is not None:
         pass
@@ -653,6 +671,9 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
     secondary = next((m for m in models if m[0].get("component") == "secondary"), None)
     models = [m for m in models if m[0].get("component") != "secondary"]   # moons: drawn where moonpos places them
     record = dict(record, _primary_off=primary_offset(record, moons)) if moons else record
+    pm = next((m for m in (moons or []) if str(m.get("note") or "").startswith("primary") and m.get("name")), None)
+    if pm is not None and components_kind(record):                # the event predicts a moon: name the primary
+        record = dict(record, _primary_name=pm["name"])
     mb, skipped = moon_bodies(record, moons or [], secondary) if moons else ([], [])
     cand = candidate(record) if not mb else None                 # a Gaia DR4 candidate: orbits, place unknown
     models.sort(key=lambda m: (release(m[0]), m[0].get("units") == "km",       # newest first; on one
@@ -820,7 +841,55 @@ def candidate(record):
 MOON_CACHE = {}                          # moons placed at earlier clicks: (tid, utc, site, source) -> compute() result
 
 
-def moons_at(record, key="", root=".", log=print):
+def dart_moons(record, models):
+    """The moon's place from a stored orbit (DART's Dimorphos around Didymos), as moonpos gives places: relative to
+    the body the event predicts ('65803+P' Didymos, '65803+S1' Dimorphos, '65803' the system point: then the primary
+    is listed too, by the mass ratio).
+
+    record: dict, the event's record (target_id, best_utc, dist_au, star_ra, star_dec)
+    models: list of (meta, V, F), shapemodels.models_for
+    Returns: (moons list of dict(name, east_km, north_km, los_km, r_km, note), label str) or None without such a model
+    """
+    from pysyzygos import components
+    sec = next((m for m in models if m[0].get("component") == "secondary" and m[0].get("orbit")), None)
+    jd = _event_time(record)
+    if sec is None or jd is None or record.get("star_ra") in (None, "") or record.get("star_dec") in (None, ""):
+        return None
+    meta, V, F = sec
+    et = (jd - 2451545.0) * 86400.0 + TDB_MINUS_UTC_S
+    try:
+        r, how, sig = SM.orbit_rel(meta, et)
+    except (OSError, KeyError, ValueError):
+        return None
+    ex, ny, z = plane_axes(_f(record["star_ra"]), _f(record["star_dec"]))
+
+    def entry(name, v, r_km, note):
+        return dict(name=name, east_km=float(v @ ex), north_km=float(v @ ny), los_km=float(v @ z), r_km=r_km,
+                    note=note)
+    prim = next((m for m in models if m[0].get("component") == "primary" and m[0].get("source") == meta["source"]),
+                None)
+    r_moon = (3.0 * abs(SM.volume(V, F)) / (4.0 * math.pi)) ** (1.0 / 3.0)
+    r_prim = (3.0 * abs(SM.volume(prim[1], prim[2])) / (4.0 * math.pi)) ** (1.0 / 3.0) if prim else None
+    pname, mname = (prim[0].get("name") if prim else "") or "primary", meta.get("name") or "moon"
+    kind = components.kind_of(str(record.get("target_id", "")).strip())
+    q = float(meta["orbit"].get("mass_ratio") or 0.0)
+    if kind == "primary":
+        moons = [entry(mname, r, r_moon, "satellite I, DART's orbit")]
+    elif kind:
+        moons = [entry(pname, -r, r_prim, f"primary; the event is {mname}"), entry(mname, 0 * r, r_moon,
+                                                                                    "satellite I, DART's orbit")]
+    else:
+        moons = [entry(pname, -q * r, r_prim, "primary; the event is the system point"),
+                 entry(mname, (1.0 - q) * r, r_moon, "satellite I, DART's orbit")]
+    orb = meta["orbit"]
+    label = {"table": f"DART's orbit of {mname} (to {orb['end_utc'][:10]})",
+             "before": f"DART's orbit of {mname} before the impact (2022-09-26), carried back",
+             "after": f"DART's orbit of {mname} carried forward from {orb['end_utc'][:10]}"
+                      + (f" (place on the orbit ±{sig:.0f}°)" if sig is not None else "")}[how]
+    return moons, label
+
+
+def moons_at(record, key="", root=".", log=print, models=None):
     """The moons' places at the event: a favorite's computed places (the first source with moons, moonpos.ORDER),
     else the source a click may ask now (moonpos.live_source: JPL's bodies, Occult's elements), else none.
 
@@ -828,9 +897,13 @@ def moons_at(record, key="", root=".", log=print):
     key: str, a favorite's key ('' none)
     root: str, the data folder
     log: callable(str)
+    models: list of (meta, V, F) or None; a stored orbit of the moon among them (DART) comes first
     Returns: (moons list of dict, label str) ([] and '' without moons)
     """
     from pysyzygos import favorites, moonpos
+    got = dart_moons(record, models or [])
+    if got:
+        return got
     res = None
     if key:
         fe = next((x for x in favorites.load() if x.get("key") == key), None)
@@ -875,7 +948,7 @@ def event_svg(tid, utc="", site="", key="", root=".", log=print):
         rec["site_name"] = site
     number = str(tid).split("+")[0].strip()
     models = SM.models_for(root, number, fetch=True, log=log)
-    moons, label = moons_at(rec, key, root, log) if models else ([], "")
+    moons, label = moons_at(rec, key, root, log, models) if models else ([], "")
     out = svg(rec, models, light=light_mode(root), view=planeview.current(root),
               show=show_mode(root), moons=moons or None, moon_label=label) if models else None
     if out is None:

@@ -50,15 +50,15 @@
     SM.3 & SM & \texttt{shapemodels.phase\_sigma\_deg} \\
     SM.4 & SM & \texttt{shapeview.sun\_geocentric} \\
     SM.5 & SM & \texttt{shapeview.chord} \\
+    SM.6 & SM & \texttt{shapemodels.body\_to\_j2000} \\
+    SM.7 & SM & \texttt{shapemodels.locked\_to\_j2000} \\
+    SM.8 & SM & \texttt{shapemodels.kepler\_rel} \\
     MP.1 & MP & \texttt{moonpos.occult\_vector} \\
     MP.2 & MP & \texttt{moonpos.track\_direction} \\
     MP.3 & MP & \texttt{moonpos.site\_pass} \\
     MP.4 & MP & \texttt{moonpos.archive\_moons} \\
     OB.1 & OB & \texttt{chords.\_plane\_fn}, \texttt{components.site\_pass}, \texttt{obscheck.site\_solve}, \texttt{observer.to\_rec}, \texttt{search.observer\_j2000}, \texttt{search.besselian\_offsets} \\
     OB.2 & OB & \texttt{obscheck.site\_solve}, \texttt{search.observer\_j2000}, \texttt{search.besselian\_offsets} \\
-    LT.1 & LT & \texttt{chords.\_plane\_fn}, \texttt{components.site\_pass}, \texttt{lunar.track}, \texttt{obscheck.site\_solve}, \texttt{paths.shadow\_path}, \texttt{search.besselian\_offsets} \\
-    LT.2 & LT & \texttt{search.besselian\_offsets} \\
-    FP.1 & FP & \texttt{chords.\_plane\_fn}, \texttt{components.site\_pass}, \texttt{obscheck.predict}, \texttt{obscheck.site\_solve}, \texttt{search.besselian\_offsets}, \texttt{search.earth\_point} \\
   \end{tabular}
 \end{frame}
 
@@ -66,6 +66,9 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    LT.1 & LT & \texttt{chords.\_plane\_fn}, \texttt{components.site\_pass}, \texttt{lunar.track}, \texttt{obscheck.site\_solve}, \texttt{paths.shadow\_path}, \texttt{search.besselian\_offsets} \\
+    LT.2 & LT & \texttt{search.besselian\_offsets} \\
+    FP.1 & FP & \texttt{chords.\_plane\_fn}, \texttt{components.site\_pass}, \texttt{obscheck.predict}, \texttt{obscheck.site\_solve}, \texttt{search.besselian\_offsets}, \texttt{search.earth\_point} \\
     FP.2 & FP & \texttt{chords.\_plane\_fn}, \texttt{components.site\_pass}, \texttt{obscheck.predict}, \texttt{obscheck.site\_solve}, \texttt{search.besselian\_offsets}, \texttt{search.get\_besselian\_miss\_distance}, \texttt{search.earth\_point} \\
     FP.3 & FP & \texttt{paths.ground\_scale}, \texttt{search.ground\_distance} \\
     CA.1 & CA & \texttt{components.site\_pass}, \texttt{lunar.closest}, \texttt{search.star\_test} \\
@@ -77,9 +80,6 @@
     OV.3 & OV & \texttt{search.event\_metrics}, \texttt{search.handle\_star} \\
     PT.1 & PT & \texttt{paths.shadow\_path} \\
     PT.2 & PT & \texttt{paths.shadow\_path} \\
-    PT.3 & PT & \texttt{paths.shadow\_path} \\
-    PT.4 & PT & \texttt{paths.shadow\_path} \\
-    PL.1 & PL & \texttt{paths.shadow\_path} \\
   \end{tabular}
 \end{frame}
 
@@ -87,6 +87,9 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    PT.3 & PT & \texttt{paths.shadow\_path} \\
+    PT.4 & PT & \texttt{paths.shadow\_path} \\
+    PL.1 & PL & \texttt{paths.shadow\_path} \\
     PL.2 & PL & \texttt{paths.ground\_point}, \texttt{paths.shadow\_path}, \texttt{search.earth\_point} \\
     PL.3 & PL & \texttt{paths.ground\_point}, \texttt{paths.shadow\_path}, \texttt{search.earth\_point} \\
     PL.4 & PL & \texttt{paths.shadow\_path} \\
@@ -98,9 +101,6 @@
     CH.3 & CH & \texttt{chords.\_fit} \\
     CH.4 & CH & \texttt{chords.\_fit} \\
     CH.5 & CH & \texttt{chords.\_fit} \\
-    CH.6 & CH & \texttt{chords.\_fit} \\
-    CH.7 & CH & \texttt{chords.crossing} \\
-    MO.1 & MO & \texttt{lunar.track} \\
   \end{tabular}
 \end{frame}
 
@@ -108,6 +108,9 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    CH.6 & CH & \texttt{chords.\_fit} \\
+    CH.7 & CH & \texttt{chords.crossing} \\
+    MO.1 & MO & \texttt{lunar.track} \\
     MO.2 & MO & \texttt{lunar.limb\_offset} \\
     MO.3 & MO & \texttt{lunar.contacts} \\
     MO.4 & MO & \texttt{lunar.approach} \\
@@ -119,9 +122,6 @@
     ML.1 & ML & \texttt{limb.profile} \\
     ML.2 & ML & \texttt{limb.profile} \\
     ML.3 & ML & \texttt{lunar.profile\_crossings}, \texttt{lunar.on\_profile} \\
-    GZ.1 & GZ & \texttt{graze.limit\_point} \\
-    GZ.2 & GZ & \texttt{graze.analyse} \\
-    GZ.3 & GZ & \texttt{lunar.graze\_near} \\
   \end{tabular}
 \end{frame}
 
@@ -129,6 +129,9 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    GZ.1 & GZ & \texttt{graze.limit\_point} \\
+    GZ.2 & GZ & \texttt{graze.analyse} \\
+    GZ.3 & GZ & \texttt{lunar.graze\_near} \\
     MB.1 & MB & \texttt{moonbodies.state} \\
     MB.2 & MB & \texttt{eclipse.solve}, \texttt{moonbodies.solve} \\
     MB.3 & MB & \texttt{moonbodies.solve} \\
@@ -140,9 +143,6 @@
     EC.2 & EC & \texttt{eclipse.magnitude} \\
     EC.3 & EC & \texttt{eclipse.contact} \\
     BB.1 & BB & \texttt{beads.gap} \\
-    BB.2 & BB & \texttt{beads.real\_contact} \\
-    BB.3 & BB & \texttt{beads.exposures} \\
-    EP.1 & EP & \texttt{eclipse.central\_point}, \texttt{eclipse.path} \\
   \end{tabular}
 \end{frame}
 
@@ -150,6 +150,9 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    BB.2 & BB & \texttt{beads.real\_contact} \\
+    BB.3 & BB & \texttt{beads.exposures} \\
+    EP.1 & EP & \texttt{eclipse.central\_point}, \texttt{eclipse.path} \\
     EP.2 & EP & \texttt{eclipse.\_limit}, \texttt{eclipse.path} \\
     EP.3 & EP & \texttt{eclipse.path} \\
     MM.1 & MM & \texttt{moonmap.fields} \\
@@ -161,9 +164,6 @@
     TR.4 & TR & \texttt{transit.alt\_range} \\
     MA.1 & MA & \texttt{mars.msd} \\
     MA.2 & MA & \texttt{mars.ltst\_h} \\
-    MA.3 & MA & \texttt{mars.outline\_km} \\
-    MA.4 & MA & \texttt{mars.windows} \\
-    SC.1 & SC & \texttt{spacecraft.own\_states} \\
   \end{tabular}
 \end{frame}
 
@@ -171,6 +171,9 @@
   \scriptsize\renewcommand{\arraystretch}{0.92}
   \begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
     \textbf{Formula} & \textbf{Slide} & \textbf{Code (src/pysyzygos)} \\ \midrule
+    MA.3 & MA & \texttt{mars.outline\_km} \\
+    MA.4 & MA & \texttt{mars.windows} \\
+    SC.1 & SC & \texttt{spacecraft.own\_states} \\
     SC.2 & SC & \texttt{observer.sky\_clear} \\
     LE.1 & LE & \texttt{lunareclipse.state} \\
     LE.2 & LE & \texttt{lunareclipse.solve} \\

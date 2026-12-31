@@ -99,6 +99,7 @@ URL_DAMIT_REFERENCES = URL_DAMIT + "exports/table/references"                   
 URL_DAMIT_RELATED = URL_DAMIT + "asteroid_models/related?showAsteroidColumn=0&showStoredFileColumn=1&asteroidId={id}"
 URL_DAMIT_MODEL = URL_DAMIT + "asteroid_models/view/{id}"
 URL_DAMIT_FILE = URL_DAMIT + "generated_files/open/AsteroidModel/{id}/{name}"           # shape.obj, spin.txt
+URL_DART_SPICE = "https://naif.jpl.nasa.gov/pub/naif/pds/pds4/dart/dart_spice/spice_kernels/"  # + dsk/ spk/ fk/ pck/
 
 # --- Open-Meteo weather forecast (pysyzygos/weather.py, GUI Favorites "Cloud forecast"; free, no key)
 URL_OPEN_METEO = "https://api.open-meteo.com/v1/forecast"                    # + ?latitude=&longitude=&hourly=...
