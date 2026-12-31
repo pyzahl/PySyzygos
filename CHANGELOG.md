@@ -4,7 +4,7 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 [semantic versioning](https://semver.org) (MAJOR.MINOR.PATCH). The version and its code name live in
 `src/pysyzygos/version.py`; the code name changes at major milestones. Details of the computations: `ABOUT.md`.
 
-## [1.11.1] - 2026-12-18
+## [1.11.2] - 2026-12-31
 
 ### Added
 - Shape models (3D): System tab "Shape models (3D)" switches sources on: JPL's radar models (Lawrence & Benner 2020,
@@ -40,6 +40,14 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   tab ('none' frees it), and the Search applies it: a TESS site with the camera field finds only events in TESS's
   images, each record with the pick's archive fields at its end. Sites in space show a small drawing of the spacecraft
   in place of the map (schematic, own drawings; the map stood at 0, 0).
+
+### Fixed
+- TESS's trajectory from Horizons counted as "how far measured unknown" (a Warnings line on every TESS run):
+  its record's "Last tracking data used is ..." is now read.
+
+## [1.11.1] - 2026-12-18
+
+### Added
 - Favorites "Export .occelmnt" (and `pysyzygos occelmnt KEY... -o FILE`): the ticked favorites as one Occult elements
   file (Occult's XML format), e.g. for OccultWatcher Cloud's Upload Events page (by hand; 100 events a month) or
   Occult. Per event the Besselian elements at the closest approach to the Earth's center (axes of date, as OWC and
@@ -105,7 +113,6 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   Checked: Menoetius from JPL against the search's own prediction of that body (2026-12-04), middle 3 ms and miss
   0.3 km apart; JPL and Miriade 4 km apart for Patroclus-Menoetius; Occult's elements and Miriade 8 km apart for
   Daphne-Peneius after 6,000 orbits, older orbits much more (Sylvia-Romulus ~1,000 km). Manual and slide MP.
-
 - Binaries searched body by body (Patroclus, Quaoar, Orcus, Salacia, Haumea, Eris, ...): when one body covers your
   site, the system's other bodies on that star are listed too, marked "other body, misses your site by N km" (e.g.
   Patroclus 2026-01-04 at a site under its moon Menoetius' shadow: Patroclus' own shadow passes ~700 km away on the
@@ -114,8 +121,6 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   link: a click computes where the bodies are at that event and opens the picture.
 
 ### Fixed
-- TESS's trajectory from Horizons counted as "how far measured unknown" (a Warnings line on every TESS run):
-  its record's "Last tracking data used is ..." is now read.
 - `report.py` did not compile on Python 3.11 since 1.9.x (a line break and a backslash inside f-string expressions,
   allowed only from Python 3.12): reports, the GUI's result pages and favorites failed there. Fixed, also in the new
   moon picture; a test now compiles every file with Python 3.11 (when one is installed).
@@ -2429,6 +2434,7 @@ show it). It collects the work since the first commit:
 - 2026-10-04: GPL-3.0-or-later licence, `CITATION.cff`, `CONTRIBUTING.md`, references and acknowledgements.
 
 [Unreleased]: https://github.com/pyzahl/PySyzygos/compare/v1.11.0...main
+[1.11.2]: https://github.com/pyzahl/PySyzygos/compare/v1.11.0...main
 [1.11.1]: https://github.com/pyzahl/PySyzygos/compare/v1.11.0...main
 [1.11.0]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
 [1.10.6]: https://github.com/pyzahl/PySyzygos/compare/v1.10.0...v1.11.0
