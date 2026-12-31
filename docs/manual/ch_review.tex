@@ -92,7 +92,10 @@ list is 1.4\,MB, each asteroid's models come the first time you open its picture
 carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a click draws the picture
 (Figure~\ref{fig:shapeview}).
 \begin{itemize}
-  \item One panel per model: many asteroids have two pole solutions, and DAMIT often keeps older versions.
+  \item One panel per model, newest first, each with its release date, references, DAMIT's quality flag and size
+    (when calibrated). All panels share one scale, so sizes compare directly. Many asteroids have two pole solutions
+    (two models of one study); DAMIT also keeps older versions. \gui{Models in a shape picture} draws the newest two
+    and names the others under the picture, or all of them.
   \item The shape is turned to the event's time (minus the light time) and seen on the fundamental plane, from the
     observer (north up, east left) or from the star, as set under \gui{Fundamental plane drawn as}.
   \item Shading inside the outline: \gui{Light in the shape pictures} chooses artificial light from the viewer's side
@@ -107,8 +110,9 @@ carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a
 \end{itemize}
 \begin{figure}[htbp]\centering
 \includegraphics[width=\linewidth]{figures/shape_view.pdf}
-\caption{(29) Amphitrite's three DAMIT models at a made-up event, telescope view, artificial light; the site's chord
-(red) with D and R, the gray outlines over a whole rotation (DAMIT gives no period uncertainty).}\label{fig:shapeview}
+\caption{(29) Amphitrite at a made-up event: the newest two of its three DAMIT models (2021 from VLT/SPHERE images,
+in km; 2017), telescope view, artificial light, one scale; the site's chord (red) with D and R, the gray outlines over
+a whole rotation (DAMIT gives no period uncertainty); the third model is named below.}\label{fig:shapeview}
 \end{figure}
 
 \section{Pointing tools}

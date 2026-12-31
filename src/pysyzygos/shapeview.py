@@ -21,6 +21,10 @@ from pysyzygos import shapemodels as SM
 from pysyzygos.constants import AU_KM, C_KM_S, OBLIQUITY_J2000_ARCSEC, SHAPE_PHASES
 from pysyzygos.version import __version__  # noqa: F401  (every module records the version it belongs to)
 
+SHOW = {"latest": "the newest two models", "all": "all models"}
+SHOW_DEFAULT = "latest"
+SHOW_N = 2                               # models drawn with 'latest' (DAMIT's mirror pole pair is often two)
+PER_ROW = 3                              # panels per row with 'all'
 LIGHTS = {"artificial": "artificial light (shape's structure)", "sun": "the Sun (real illumination)"}
 LIGHT_DEFAULT = "artificial"
 ENV = "PYSYZYGOS_SHAPE_LIGHT"
@@ -53,6 +57,36 @@ def light_mode(folder=None):
     except (OSError, ValueError, AttributeError):
         v = ""
     return v if v in LIGHTS else LIGHT_DEFAULT
+
+
+def show_mode(folder=None):
+    """Which models a picture shows: env PYSYZYGOS_SHAPE_MODELS, else gui_state.json's 'shape_models', else latest.
+
+    folder: str or None, the data folder (None: pysyzygos.home.HOME)
+    Returns: str, 'latest' or 'all'
+    """
+    v = os.environ.get("PYSYZYGOS_SHAPE_MODELS", "").strip().lower()
+    if v in SHOW:
+        return v
+    try:
+        if folder is None:
+            from pysyzygos import home
+            folder = home.HOME
+        with open(os.path.join(folder, planeview.STATE_FILE), encoding="utf-8") as f:
+            v = str(json.load(f).get("shape_models") or "")
+    except (OSError, ValueError, AttributeError):
+        v = ""
+    return v if v in SHOW else SHOW_DEFAULT
+
+
+def release(meta):
+    """A model's release date (DAMIT's 'version', YYYY-MM-DD), '' when it has none.
+
+    meta: dict, model.json
+    Returns: str
+    """
+    v = str(meta.get("version") or "")
+    return v if len(v) == 10 and v[4] == "-" and v[7] == "-" else ""
 
 
 def _f(v):
@@ -292,7 +326,27 @@ def _fmt_s(x):
     return "?" if x is None else f"{x:+.2f} s"
 
 
-def panel_svg(meta, p, env, record, x0, view=None, light="artificial"):
+def panel_half(p, record):
+    """The half width (km) a panel needs: the body, the prediction's circle and a near track.
+
+    p: dict, project()
+    record: dict, the event's record
+    Returns: (half km, across km or None: the track's distance from the center, far bool: the track off the picture)
+    """
+    r = _f(record.get("r_km")) or p["ext"]
+    obs = p["obs"]
+    half = max(p["ext"], r) * 1.35
+    across, far = None, False
+    if obs is not None and p["mot"] is not None:
+        across = float(obs @ np.array([-p["mot"][1], p["mot"][0]]))
+        if abs(across) <= FAR_FACTOR * half:                      # near: the picture takes the track in
+            half = max(half, abs(across) + 0.25 * r)
+        else:                                                     # far: the body stays large, an arrow points away
+            far = True
+    return half, across, far
+
+
+def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None, note="", y0=0.0):
     """One model's panel.
 
     meta: dict, model.json
@@ -302,23 +356,21 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial"):
     x0: float, px, the panel's left edge
     view: str or None, planeview's view
     light: str
-    Returns: (svg str, height px)
+    half: float or None, km, the half width shared by all panels (one scale); None: this panel's own
+    note: str, a line under the model's name (e.g. 'newest of 2')
+    y0: float, px, the panel's top (rows of panels)
+    Returns: (svg str, height px from y0)
     """
     east = planeview.east(view)
+    top = y0 + 30
     r = _f(record.get("r_km")) or p["ext"]
     obs = p["obs"]
-    half = max(p["ext"], r) * 1.35
-    across, far = None, False                                     # the track's distance from the body's center
-    if obs is not None and p["mot"] is not None:
-        nrm = np.array([-p["mot"][1], p["mot"][0]])
-        across = float(obs @ nrm)
-        if abs(across) <= FAR_FACTOR * half:                      # near: the picture takes the track in
-            half = max(half, abs(across) + 0.25 * r)
-        else:                                                     # far: the body stays large, an arrow points away
-            far = True
+    own, across, far = panel_half(p, record)
+    half = half or own
+    far = across is not None and abs(across) > FAR_FACTOR * half
     W = PANEL
     sc = (W / 2 - 14) / half
-    cx, cy = x0 + W / 2, 30 + W / 2
+    cx, cy = x0 + W / 2, top + W / 2
 
     def X(e):
         return cx + east * e * sc
@@ -326,8 +378,8 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial"):
     def Y(nn):
         return cy - nn * sc
     cid = f"sv{int(x0)}"
-    out = [f'<clipPath id="{cid}"><rect x="{x0 + 4}" y="30" width="{W - 8}" height="{W}" rx="4"/></clipPath>',
-           f'<rect x="{x0 + 4}" y="30" width="{W - 8}" height="{W}" fill="#0b0f19" rx="4"/><g clip-path="url(#{cid})">']
+    out = [f'<clipPath id="{cid}"><rect x="{x0 + 4}" y="{top}" width="{W - 8}" height="{W}" rx="4"/></clipPath>',
+           f'<rect x="{x0 + 4}" y="{top}" width="{W - 8}" height="{W}" fill="#0b0f19" rx="4"/><g clip-path="url(#{cid})">']
     out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r * sc:.1f}" fill="none" stroke="#64748b" '
                'stroke-dasharray="4 4" stroke-width="1"/>')
     if env:
@@ -370,19 +422,28 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial"):
                        f'text-anchor="middle">site track {abs(across):,.0f} km</text>')
     out.append("</g>")                                            # end of the clipped picture
     # compass and scale
-    out.append(f'<text x="{x0 + 12}" y="{44}" font-size="10" fill="#cbd5e1">N ↑</text>'
-               f'<text x="{x0 + (W - 40 if east > 0 else 12)}" y="{58}" font-size="10" fill="#cbd5e1">'
+    out.append(f'<text x="{x0 + 12}" y="{top + 14}" font-size="10" fill="#cbd5e1">N ↑</text>'
+               f'<text x="{x0 + (W - 40 if east > 0 else 12)}" y="{top + 28}" font-size="10" fill="#cbd5e1">'
                f'{"E →" if east > 0 else "← E"}</text>')
     raw = max(half / 2.5, 1e-3)
     mag = 10 ** math.floor(math.log10(raw))
     bar = max(x * mag for x in (1, 2, 5) if x * mag <= raw)
-    out.append(f'<line x1="{x0 + W - 18 - bar * sc:.1f}" y1="{30 + W - 12}" x2="{x0 + W - 18}" y2="{30 + W - 12}" '
-               f'stroke="#e2e8f0" stroke-width="2"/><text x="{x0 + W - 18}" y="{30 + W - 16}" font-size="10" '
+    out.append(f'<line x1="{x0 + W - 18 - bar * sc:.1f}" y1="{top + W - 12}" x2="{x0 + W - 18}" y2="{top + W - 12}" '
+               f'stroke="#e2e8f0" stroke-width="2"/><text x="{x0 + W - 18}" y="{top + W - 16}" font-size="10" '
                f'fill="#e2e8f0" text-anchor="end">{bar:g} km</text>')
     sp = meta["spin"]
     lines = [f"{SM.SOURCES[meta['source']]['credit']}: model {meta['model_id']}"
-             + (f" ({meta['label']})" if meta.get("label") else ""),
+             + (f" ({meta['label']})" if meta.get("label") else "")
+             + (f", version {release(meta)}" if release(meta) else ""),
+             note,
+             "; ".join(meta.get("refs") or []) if meta.get("source") == "damit" else "",
+             ", ".join(x for x in (("non-convex" if meta.get("convex") is False else "convex")
+                                   if meta.get("source") == "damit" else "",
+                                   f"quality flag {meta['quality']}" if meta.get("quality") is not None else "",
+                                   f"D {meta['d_km']:g} ± {meta['d_sigma_km']:g} km" if meta.get("d_km") and
+                                   meta.get("d_sigma_km") else "") if x),
              f"pole λ {sp['lambda_deg']:g}° β {sp['beta_deg']:g}°, P {sp['period_h']:g} h", p["how"]]
+    lines = [x for x in lines if x]
     if p["phase_sigma"] is None:
         lines.append("rotation phase: uncertainty not given by the source")
     elif p["lost"]:
@@ -404,42 +465,69 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial"):
         lines.append(f"prediction's circle (dashed): central {circ:.2f} s")
     import textwrap
     lines = [w for x in lines for w in textwrap.wrap(x, WRAP)]
-    txt = "".join(f'<text x="{x0 + 8}" y="{30 + W + 16 + 15 * i}" font-size="11" fill="#334155">{_esc(s)}</text>'
+    txt = "".join(f'<text x="{x0 + 8}" y="{top + W + 16 + 15 * i}" font-size="11" fill="#334155">{_esc(s)}</text>'
                   for i, s in enumerate(lines))
     return "".join(out) + txt, 30 + W + 16 + 15 * len(lines) + 6
 
 
-def svg(record, models, light="artificial", view=None):
-    """The shape picture: one panel per model, the event's title, light and view named.
+def svg(record, models, light="artificial", view=None, show="latest"):
+    """The shape picture: one panel per model (newest first; with show 'latest' the newest two and a note naming the
+    others), the event's title, light and view named.
 
     record: dict, the event's record
     models: list of (meta, V, F), shapemodels.models_for
     light: str, 'artificial' or 'sun'
     view: str or None, planeview's view
+    show: str, 'latest' or 'all'
     Returns: str (SVG) or None when nothing can be drawn
     """
-    panels, h = [], 0
-    for meta, V, F in models[:4]:
-        if meta.get("component") == "secondary":                  # a moon: its place around the primary unknown here
-            continue
+    panels, h, done = [], 0, []
+    models = [m for m in models if m[0].get("component") != "secondary"]   # a moon: its place is not known here
+    models.sort(key=lambda m: (release(m[0]), m[0].get("units") == "km",       # newest first; on one
+                               m[0].get("quality") or 0), reverse=True)    # date: real size, then quality flag
+    hidden = models[SHOW_N:] if show != "all" else []
+    for meta, V, F in (models[:SHOW_N] if show != "all" else models):
         p = project(meta, V, F, record, light=light, view=view)
         if p is None:
             continue
         p["F"] = F
         env = envelope(meta, V, F, record, view=view) if (p["lost"] or p["phase_sigma"] is None) else None
-        s, hh = panel_svg(meta, p, env, record, len(panels) * PANEL, view=view, light=light)
+        done.append((meta, p, env))
+    half = max((panel_half(p, record)[0] for _, p, _ in done), default=None)   # one scale: sizes comparable
+    dated = [m for m, _, _ in done if release(m)]
+    newest = release(dated[0]) if dated else None
+    n_all = len(done) + len(hidden)
+    rows, row_h = [], 0
+    for k, (meta, p, env) in enumerate(done):
+        note = ""
+        if n_all > 1 and release(meta):
+            note = ("newest" if release(meta) == newest else "older") + f" (of {n_all} models)"
+        col, row = k % PER_ROW, k // PER_ROW
+        if col == 0 and k:
+            rows.append(row_h)
+            row_h = 0
+        s, hh = panel_svg(meta, p, env, record, col * PANEL, view=view, light=light, half=half, note=note,
+                          y0=sum(rows))
         panels.append(s)
-        h = max(h, hh)
+        row_h = max(row_h, hh)
+    h = sum(rows) + row_h
     if not panels:
         return None
-    w = PANEL * len(panels)
+    w = PANEL * min(len(panels), PER_ROW)
     name = str(record.get("target_name") or record.get("target_id") or "")
+    extra = ""
+    if hidden:                                                    # the older ones: named, drawn with 'all models'
+        names = ", ".join(f"{m.get('model_id')}" + (f" ({release(m)})" if release(m) else "")
+                          for m, _, _ in hidden)
+        h += 16
+        extra = (f'<text x="8" y="{h - 4}" font-size="11" fill="#92400e">{len(hidden)} older model(s) not shown: '
+                 f'{_esc(names)} · System tab, Shape models: show all models</text>')
     h += 16
-    head = (f'<text x="8" y="19" font-size="14" font-weight="600" fill="#0f172a">{_esc(name)} · '
+    head = extra + (f'<text x="8" y="19" font-size="14" font-weight="600" fill="#0f172a">{_esc(name)} · '
             f'{_esc(str(record.get("best_utc") or "")[:19])} UT · {_esc(record.get("site_name") or "")}</text>'
             f'<text x="8" y="{h - 6}" font-size="10" fill="#64748b">'
-            f'{_esc(planeview.caption(view))} · light: {_esc(LIGHTS.get(light, light))} · dashed circle: the '
-            f'prediction\'s size · System tab: Shape models</text>')
+            f'{_esc(planeview.caption(view))} · light: {_esc(LIGHTS.get(light, light))} · one scale for all panels · '
+            f'dashed circle: the prediction\'s size</text>')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
             f'font-family="sans-serif"><defs><marker id="svarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
             f'markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10Z" fill="#38bdf8"/></marker></defs>'
@@ -500,7 +588,8 @@ def event_svg(tid, utc="", site="", key="", root=".", log=print):
         rec["site_name"] = site
     number = str(tid).split("+")[0].strip()
     models = SM.models_for(root, number, fetch=True, log=log)
-    out = svg(rec, models, light=light_mode(root), view=planeview.current(root)) if models else None
+    out = svg(rec, models, light=light_mode(root), view=planeview.current(root),
+              show=show_mode(root)) if models else None
     if out is None:
         return ('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="40"><text x="10" y="25" '
                 'font-family="sans-serif" font-size="14">No shape model of this asteroid in the sources switched on '

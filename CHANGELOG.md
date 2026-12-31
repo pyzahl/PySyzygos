@@ -14,7 +14,9 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   the fundamental plane (the plane-view setting), shaded inside the outline by artificial light or the Sun (System tab
   "Light in the shape pictures"), with the site's chord across it: D and R for this shape and orientation, their times
   from the predicted event, beside the prediction's circle. Rotation phases uncertain by more than 90 deg (or without a
-  given uncertainty) also show the outlines over a whole rotation and the range of durations. CLI `pysyzygos shapes
+  given uncertainty) also show the outlines over a whole rotation and the range of durations. Models newest first with
+  their release date, references (DAMIT's references table), quality flag and size, all panels on one scale; "Models in
+  a shape picture": the newest two (others named below) or all. CLI `pysyzygos shapes
   [status | add SOURCE | remove SOURCE | fetch NUMBER]`. Own format in HOME/shapes/ (mesh + spin). Slide SM.
 - System tab "Optional extras": the three optional packages (fast: Numba, dr4: pyarrow, space: tess-point) with what
   each provides, its size and whether it is installed; Install / Remove runs the installer of this installation (uv

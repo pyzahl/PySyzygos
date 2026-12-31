@@ -51,7 +51,7 @@ d = SM.save_model(root, dict(source="damit", model_id="7", target="999", units="
                              spin=dict(lambda_deg=0, beta_deg=90, period_h=10, t0_jd=2451545.0, phi0_deg=0,
                                        sigma_period_h=None)), V, F[:, ::-1])
 meta, V2, F2 = SM.load_model(d)
-assert SM.volume(V2, F2) > 0 and meta["n_facets"] == 8 and meta["version"]
+assert SM.volume(V2, F2) > 0 and meta["n_facets"] == 8 and meta["pysyzygos"] and "version" not in meta
 
 # radar spin row: pole lat/lon, period, phase, t0 (UTC); JD of 1999-02-03 00:00
 row = SM.radar_spin("10115, -3, 5, 99, 5,7.3182,0.0003,243,1999, 2, 3, 0, 0, 0")
@@ -91,17 +91,48 @@ SM._set_enabled(root, "damit", True)
 assert SM.damit_list(root) == {"934": 276} and SM.has_model(root, "934")
 PAGES = {
     SM.U.URL_DAMIT_RELATED.format(id=276): b'<a href="/projects/damit/asteroid_models/view/396">396</a>',
-    SM.U.URL_DAMIT_MODEL.format(id=396): b"<td>Calibrated Size</td><td>0 (No)</td><td>D</td><td></td>"
-                                         b"<td>Nonconvex</td><td>0 (No)</td><td>Version</td><td>2011-04-21</td>",
+    SM.U.URL_DAMIT_MODEL.format(id=396): "<td>Calibrated Size</td><td>1 (Yes)</td><td>D</td><td>147</td><td>σ D</td>"
+                                         "<td>14</td><td>Quality Flag</td><td>4</td><td>Nonconvex</td><td>1 (Yes)</td>"
+                                         "<td>Version</td><td>2017-09-21</td>"
+                                         '<a href="/projects/damit/references/view/171">ref</a>'.encode(),
     SM.U.URL_DAMIT_FILE.format(id=396, name="spin.txt"): b"120 -52 8.16534\n2451045 0\n0.1 0.72 0.1 -0.68\n",
     SM.U.URL_DAMIT_FILE.format(id=396, name="shape.obj"): obj.encode(),
 }
 SM.PAUSE_S = 0.0
+SM.install_damit_refs(root, data=('\ufeff"id","bibcode","author","author_short","year","title","journal","volume","page"\n'
+                                  '171,"x","V.","Viikinkoski et al.",2017,"T","Astronomy & Astrophysics 607, A117",,\n'
+                                  ).encode())
 paths = SM.damit_fetch(root, "934", log=lambda s: None, get=lambda u: PAGES[u])
 m396, Vd, Fd = SM.load_model(paths[0])
-assert m396["units"] == "unit_volume" and m396["spin"]["period_h"] == 8.16534 and m396["convex"], m396
-assert m396["spin"]["sigma_period_h"] is None and "2011-04-21" in m396["reference"]
+assert m396["units"] == "km" and m396["d_km"] == 147 and m396["d_sigma_km"] == 14 and not m396["convex"], m396
+assert m396["spin"]["period_h"] == 8.16534 and m396["spin"]["sigma_period_h"] is None and m396["quality"] == 4
+assert m396["version"] == "2017-09-21" and m396["refs"] == ["Viikinkoski et al. 2017, Astronomy & Astrophysics 607, A117"]
+# a model stored before versions were kept gets them at the next look (one page request)
+mj = os.path.join(paths[0], "model.json")
+old = SM.json.load(open(mj))
+for k in ("version", "refs", "quality"):
+    old.pop(k)
+SM._write_json(mj, old)
+SM.damit_fetch(root, "934", log=lambda s: None, get=lambda u: PAGES[u])
+assert SM.load_model(paths[0])[0]["version"] == "2017-09-21"
 assert SM.damit_fetch(root, "934", log=lambda s: None, get=lambda u: 1 / 0) == paths      # stored: no request
+# the picture: newest version first, its date and reference shown, one scale for all panels
+older = dict(m396, model_id="196", version="2008-11-14", refs=["Michalowski 2006"], units="unit_volume", d_km=None)
+rec9 = dict(target_id="934", target_name="Test", best_utc="2027-01-01T00:00:00", star_ra=100.0, star_dec=10.0,
+            dist_au=2.0, offset_east_km=0.0, offset_north_km=0.1, motion_ra_ash=30.0, motion_dec_ash=0.0,
+            speed_kms=5.0, r_km=40.0, max_duration_s=16.0, site_name="Test site")
+pic = SV.svg(rec9, [(older, Vd, Fd), (m396, Vd * 147 / 2, Fd)])
+assert "version 2017-09-21" in pic
+assert "older (of 2 models)" in pic and "Viikinkoski et al. 2017" in pic and "one scale for all panels" in pic
+assert pic.index("model 396") < pic.index("model 196") and "newest (of 2 models)" in pic
+# three models: the newest two drawn, the third named; on one date the model with a real size first
+mid = dict(older, model_id="200", version="2008-11-14", units="km")
+pic3 = SV.svg(rec9, [(older, Vd, Fd), (m396, Vd * 147 / 2, Fd), (mid, Vd * 40, Fd)])
+assert "model 200" in pic3 and "1 older model(s) not shown: 196 (2008-11-14)" in pic3, "hidden note"
+assert pic3.count("<clipPath") == 2
+picall = SV.svg(rec9, [(older, Vd, Fd), (m396, Vd * 147 / 2, Fd), (mid, Vd * 40, Fd)], show="all")
+assert picall.count("<clipPath") == 3 and "not shown" not in picall
+assert SV.release(dict(version="1.11.1")) == "" and SV.release(dict(version="2017-09-21")) == "2017-09-21"
 
 # orientation: the body's z axis is the pole (ecliptic lambda, beta) in J2000, at any rotation angle
 for lam, bet in ((322.0, -28.0), (10.0, 80.0), (200.0, 5.0)):

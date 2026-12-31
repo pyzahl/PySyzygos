@@ -408,6 +408,13 @@ def panel(pg):
             pg.shp_light.on_value_change(lambda e: (save_ui_state(shape_light=e.value),
                                                     ui.notify("Shape pictures drawn from now on use this light",
                                                               type="info")))
+        with ui.row().classes("gap-2 items-center"):
+            ui.label("Models in a shape picture:").classes("text-sm")
+            pg.shp_show = ui.select(dict(_SV.SHOW), value=_SV.show_mode(ROOT)).props("dense").classes(
+                "w-72").tooltip(
+                "The newest two (often the two mirror pole solutions of one study); older versions are named under "
+                "the picture. All models: every version, three panels per row, newest first")
+            pg.shp_show.on_value_change(lambda e: save_ui_state(shape_models=e.value))
         ui.separator()
         ui.label("Hipparcos stars (Moon tab)").classes("font-semibold")
         ui.label("The brightest stars, which Gaia lacks (Aldebaran, Spica, Antares, Regulus, Pollux) or measures "

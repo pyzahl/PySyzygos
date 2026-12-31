@@ -95,6 +95,7 @@ URL_TESSCUT = "https://mast.stsci.edu/tesscut/api/v0.1/astrocut"   # MAST TESScu
 URL_JPL_RADAR_SHAPES = "https://sbnarchive.psi.edu/pds4/non_mission/gbo.ast.jpl.radar.shape_models_V1_0.zip"
 URL_DAMIT = "https://damit.cuni.cz/projects/damit/"                                       # + the paths below
 URL_DAMIT_ASTEROIDS = URL_DAMIT + "exports/table/asteroids"                               # CSV: id, number, name
+URL_DAMIT_REFERENCES = URL_DAMIT + "exports/table/references"                             # CSV: id, author_short, ...
 URL_DAMIT_RELATED = URL_DAMIT + "asteroid_models/related?showAsteroidColumn=0&showStoredFileColumn=1&asteroidId={id}"
 URL_DAMIT_MODEL = URL_DAMIT + "asteroid_models/view/{id}"
 URL_DAMIT_FILE = URL_DAMIT + "generated_files/open/AsteroidModel/{id}/{name}"           # shape.obj, spin.txt

@@ -13,7 +13,8 @@ Own format: HOME/shapes/<source>/<model_id>/model.json + mesh.npz (vertices floa
 counter-clockwise seen from outside). model.json: source, model_id, target (number as str), name, label (pole
 solution, component), units 'km' | 'unit_volume', d_km (when the source gives one), spin {lambda_deg, beta_deg,
 period_h, t0_jd, phi0_deg, sigma_lambda_deg, sigma_beta_deg, sigma_period_h (None when not given), time_scale},
-convex, reference, licence, url, fetched, version.
+convex, reference, licence, url, fetched, pysyzygos (the version that stored it); DAMIT models also version (the
+model's release date), quality, d_sigma_km, refs (short citations).
 
 Rotation (DAMIT's convention, Kaasalainen et al. 2001): r_ecl = Rz(lambda) Ry(90 deg - beta) Rz(phi0 + 360 deg
 (t - t0)/P) r_body, at t = the event's time minus the light time; ecliptic J2000 to J2000 by the obliquity. The radar
@@ -42,6 +43,7 @@ from pysyzygos.version import __version__
 FOLDER = "shapes"                         # in the data folder
 STATE = "sources.json"                    # which sources are switched on
 DAMIT_LIST = "damit_asteroids.json"       # {number: DAMIT asteroid id}
+DAMIT_REFS = "damit_references.json"      # {reference id: 'Author et al. 2017, Journal 607, A117'}
 PAUSE_S = 1.0                             # between requests to one server (DAMIT, PDS answer 429 to bursts)
 USER_AGENT = f"PySyzygos/{__version__}"
 
@@ -180,7 +182,7 @@ def save_model(root, meta, V, F):
     tmp = os.path.join(d, "mesh.tmp.npz")
     np.savez_compressed(tmp, vertices=V.astype(np.float32), facets=F.astype(np.int32))
     os.replace(tmp, os.path.join(d, "mesh.npz"))
-    meta = dict(meta, fetched=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__,
+    meta = dict(meta, fetched=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), pysyzygos=__version__,
                 n_vertices=int(len(V)), n_facets=int(len(F)))
     _write_json(os.path.join(d, "model.json"), meta)
     return d
@@ -304,6 +306,7 @@ def install_damit(root=".", data=None, log=print):
     log: callable(str)
     Returns: int, asteroids listed
     """
+    data_given = data is not None
     data = data if data is not None else _get(U.URL_DAMIT_ASTEROIDS, timeout=120)
     out = {}
     for r in csv.DictReader(io.StringIO(data.decode("utf-8-sig", "replace"))):
@@ -314,7 +317,71 @@ def install_damit(root=".", data=None, log=print):
         raise ValueError("DAMIT's list of asteroids is empty or unreadable")
     _write_json(os.path.join(folder(root), DAMIT_LIST), out)
     log(f"shapes: DAMIT list: {len(out)} numbered asteroids with models")
+    if not data_given:
+        install_damit_refs(root)
     return len(out)
+
+
+def install_damit_refs(root=".", data=None):
+    """Download DAMIT's references table as short citations (best effort: the models work without it).
+
+    root: str, the data folder
+    data: bytes or None, the CSV itself (tests)
+    Returns: int, references stored (0 on failure)
+    """
+    try:
+        data = data if data is not None else _get(U.URL_DAMIT_REFERENCES, timeout=120)
+        out = {}
+        for r in csv.DictReader(io.StringIO(data.decode("utf-8-sig", "replace"))):
+            rid = (r.get("id") or "").strip()
+            if not rid.isdigit():
+                continue
+            who = (r.get("author_short") or r.get("author") or "").strip()
+            j = " ".join(x for x in ((r.get("journal") or "").strip(), (r.get("volume") or "").strip()) if x)
+            pg = (r.get("page") or "").strip()
+            out[rid] = f"{who} {(r.get('year') or '').strip()}".strip() + (f", {j}" if j else "") + \
+                (f", {pg}" if pg and j else "")
+        if out:
+            _write_json(os.path.join(folder(root), DAMIT_REFS), out)
+        return len(out)
+    except (OSError, ValueError):
+        return 0
+
+
+def damit_refs(root="."):
+    """DAMIT's references as short citations.
+
+    root: str, the data folder
+    Returns: dict {id str: citation str}, empty when not downloaded
+    """
+    try:
+        with open(os.path.join(folder(root), DAMIT_REFS), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def damit_meta(page_html, refs=None):
+    """What a DAMIT model page says beyond spin.txt: size, version, quality, convexity, its references.
+
+    page_html: str, the model's page
+    refs: dict or None, damit_refs()
+    Returns: dict (units, d_km, d_sigma_km, convex, version, quality, ref_ids, refs)
+    """
+    text = _page_text(page_html)
+    cal = re.search(r"Calibrated Size (\d)", text)
+    dm = re.search(r"Calibrated Size \d \((?:Yes|No)\) D ([0-9.]+)(?: σ D ([0-9.]+))?", text)
+    nonconvex = re.search(r"Nonconvex (\d)", text)
+    ver = re.search(r"Version (\d{4}-\d{2}-\d{2})", text)
+    qf = re.search(r"Quality Flag (\d)", text)
+    ids = sorted(set(re.findall(r"references/view/(\d+)", page_html)), key=int)
+    refs = refs or {}
+    return dict(units="km" if cal and cal.group(1) == "1" else "unit_volume",
+                d_km=float(dm.group(1)) if dm else None,
+                d_sigma_km=float(dm.group(2)) if dm and dm.group(2) else None,
+                convex=not (nonconvex and nonconvex.group(1) == "1"), version=ver.group(1) if ver else "",
+                quality=int(qf.group(1)) if qf else None, ref_ids=ids,
+                refs=[refs.get(i, f"DAMIT reference {i}") for i in ids])
 
 
 def damit_list(root="."):
@@ -367,7 +434,20 @@ def damit_fetch(root, number, log=print, get=None):
     get = get or _get
     number = str(number).strip()
     have = [p for p in local_models(root, number) if os.sep + "damit" + os.sep in p]
-    if have:
+    if have:                                     # stored; models stored before 2026-12-31 lack version/references
+        for p in have:
+            try:
+                meta, _, _ = load_model(p)
+                if "refs" in meta:
+                    continue
+                if not damit_refs(root) and get is _get:
+                    install_damit_refs(root)
+                m = damit_meta(get(U.URL_DAMIT_MODEL.format(id=meta["model_id"])).decode("utf-8", "replace"),
+                               damit_refs(root))
+                meta.update(m, reference="; ".join(m["refs"]) or meta.get("reference", ""))
+                _write_json(os.path.join(p, "model.json"), meta)
+            except (OSError, ValueError, KeyError):
+                continue
         return have
     aid = damit_list(root).get(number)
     if aid is None:
@@ -375,21 +455,17 @@ def damit_fetch(root, number, log=print, get=None):
     page = get(U.URL_DAMIT_RELATED.format(id=aid)).decode("utf-8", "replace")
     ids = sorted({int(x) for x in re.findall(r"asteroid_models/view/(\d+)", page)})
     out = []
+    if not damit_refs(root) and get is _get:
+        install_damit_refs(root)
+    refs = damit_refs(root)
     for mid in ids:
         time.sleep(PAUSE_S)
-        text = _page_text(get(U.URL_DAMIT_MODEL.format(id=mid)).decode("utf-8", "replace"))
-        cal = re.search(r"Calibrated Size (\d)", text)
-        dm = re.search(r"Calibrated Size \d \((?:Yes|No)\) D ([0-9.]+)", text)
-        nonconvex = re.search(r"Nonconvex (\d)", text)
-        ver = re.search(r"Version (\d{4}-\d{2}-\d{2})", text)
+        m = damit_meta(get(U.URL_DAMIT_MODEL.format(id=mid)).decode("utf-8", "replace"), refs)
         spin = damit_spin(get(U.URL_DAMIT_FILE.format(id=mid, name="spin.txt")).decode("utf-8", "replace"))
         V, F = read_obj(get(U.URL_DAMIT_FILE.format(id=mid, name="shape.obj")).decode("utf-8", "replace"))
-        km = bool(cal and cal.group(1) == "1")
         out.append(save_model(root, dict(
-            source="damit", model_id=str(mid), target=number, name="", label="", component="primary",
-            units="km" if km else "unit_volume", d_km=float(dm.group(1)) if dm else None, spin=spin,
-            convex=not (nonconvex and nonconvex.group(1) == "1"),
-            reference=f"DAMIT model {mid}" + (f" ({ver.group(1)})" if ver else ""), licence="CC BY 4.0",
+            m, source="damit", model_id=str(mid), target=number, name="", label="", component="primary", spin=spin,
+            reference="; ".join(m["refs"]) or f"DAMIT model {mid}", licence="CC BY 4.0",
             url=U.URL_DAMIT_MODEL.format(id=mid)), V, F))
     log(f"shapes: DAMIT ({number}): {len(out)} model(s) stored")
     return out

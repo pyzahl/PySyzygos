@@ -1468,7 +1468,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   visible facets by planeview east sign, painter order, Lambert shade with ART_LIGHT or the Sun (`sun_geocentric` SM.4
   low precision, from the body S - dist z), `silhouette` edges, `chord` SM.5 via moonpos.track_direction; `envelope`
   over SHAPE_PHASES when lost/not given; `svg` panels per model (secondary components skipped), far tracks: arrow
-  (FAR_FACTOR); `light_mode` env PYSYZYGOS_SHAPE_LIGHT / gui_state shape_light; `find_record`, `event_svg`). Report
+  (FAR_FACTOR); `light_mode` env PYSYZYGOS_SHAPE_LIGHT / gui_state shape_light; `show_mode` env
+  PYSYZYGOS_SHAPE_MODELS / gui_state shape_models latest (SHOW_N 2) | all (PER_ROW 3); newest first by DAMIT 'version'
+  (release date), ties: km then quality; one scale (`panel_half` max); `find_record`, `event_svg`). DAMIT meta
+  `damit_meta` (version, quality, d_sigma_km, convex, refs from damit_references.json = exports/table/references);
+  model.json 'pysyzygos' = the storing version ('version' is DAMIT's date: never overwrite it; a clash did once). Report
   `shape_mark` (sup.shp '3D', data-moonsrc -> MOONVIEW_JS, hidden on file://), GUI route /api/shape.svg, System tab
   `pg.shp_box`/`shp_refresh`/`shp_toggle` + `pg.shp_light`. cleanup DOWNLOADS shapes, .gitignore /shapes/. Checked:
   sphere chord = 2 sqrt(r^2 - d^2)/v (test), throwaway GUI: 7 real events' 3D links, Eunomia/Parthenope/Iris
