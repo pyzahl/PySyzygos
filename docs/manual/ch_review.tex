@@ -96,7 +96,11 @@ carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a
 \begin{itemize}
   \item One panel per model, newest first, each with its release date, references, DAMIT's quality flag and size
     (when calibrated). All panels share one scale, so sizes compare directly. Many asteroids have two pole solutions
-    (two models of one study); DAMIT also keeps older versions. \gui{Models in a shape picture} draws the newest two
+    (two models of one study): lightcurves often fit two orientations of the pole equally well, about 180° apart in
+    ecliptic longitude, with near mirror-image shapes, and only one of them is the real asteroid. Such panels are
+    labeled \emph{pole solution 1 of 2}, and a line under the picture says so; when your site gets a chord with one
+    solution and a miss with the other at any rotation phase, it says that the event can decide between them. DAMIT
+    also keeps older versions. \gui{Models in a shape picture} draws the newest two
     and names the others under the picture, or all of them.
   \item The shape is turned to the event's time (minus the light time) and seen on the fundamental plane, from the
     observer (north up, east left) or from the star, as set under \gui{Fundamental plane drawn as}.

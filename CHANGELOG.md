@@ -14,6 +14,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   at every start, keep, and "Remove now" (asks first); config `maps_autoclean` False: never. Files younger than a day
   and names without an event stamp stay. `pysyzygos cleanup --maps [--yes]`.
 - Shape pictures: a body's name is put beside it where it covers no D/R mark, the site's track or another name.
+- Shape pictures: alternative pole solutions of one study (one source, release date and period, poles > 60 deg
+  apart: lightcurve inversion's near-mirror pair) are labeled "pole solution k of n (one study; only one is real)"
+  instead of "newest", with a line under the picture explaining them; when the site gets a chord with one solution
+  and a miss with another at any rotation phase, it says this event can decide between them.
 - Shape models from recipes: further sources as small JSON files in shapes/recipes/ (shipped ones in
   data/shape_recipes/): the asteroid list, the mesh, spin and info pages as URL templates and which parser reads them;
   no code. New `shapeformats.py`: OBJ, DAMIT's shape.txt, bare vertex/facet tables, ASCII PLY, Gaskell's ICQ, found by

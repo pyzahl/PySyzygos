@@ -295,4 +295,26 @@ out = SV.svg(dict(rec, target_id="65803+S1", target_name="Moonlet (Bigone I)"), 
 names = re.findall(r">([^<>]+)</text>", out)
 assert "Bigone" in names and "Moonlet" in names, names                    # the primary keeps its own name
 assert SV.moons_at(rec, models=models)[1] == lab                           # the stored orbit comes first
+# alternative pole solutions of one study (DAMIT's mirror pair): labeled, explained once
+def damit_m(mid, lam, bet, per=3.012735, ver="2026-10-19"):
+    return dict(source="damit", model_id=mid, target="1", units="unit_volume", component="primary", label="",
+                version=ver, quality=1, convex=True, refs=["Test 2026"],
+                spin=dict(lambda_deg=lam, beta_deg=bet, period_h=per, t0_jd=2451545.0, phi0_deg=0.0,
+                          sigma_lambda_deg=None, sigma_beta_deg=None, sigma_period_h=None))
+a, b = damit_m("16628", 331, 60), damit_m("16629", 160, 48)
+sol = SV.pole_solutions([b, a])
+assert sol == {id(a): (1, 2), id(b): (2, 2)}, sol
+assert SV.pole_solutions([a, damit_m("3", 331, 60)]) == {}                     # same pole: two versions, no pair
+assert SV.pole_solutions([a, damit_m("4", 160, 48, per=3.5)]) == {}            # other period: another study
+assert SV.pole_solutions([a, damit_m("5", 160, 48, ver="2019-01-01")]) == {}   # other release
+assert SV.pole_solutions([a, dict(b, source="jpl_radar")]) == {}
+picp = SV.svg(rec, [(a, Vs / 10, Fs), (b, Vs / 10, Fs)])
+assert "pole solution 1 of 2" in picp and "pole solution 2 of 2" in picp and "Pole solutions:" in picp
+assert "newest (of 2" not in picp
+assert "Pole solutions:" not in SV.svg(rec, [(a, Vs / 10, Fs), (damit_m("3", 331, 60, ver="2020-01-01"), Vs / 10, Fs)])
+assert SV.site_result(dict(chords=[1]), None) == "hit" and SV.site_result(dict(chords=[]), None) == "miss"
+assert SV.site_result({}, dict(miss_all=True)) == "miss"
+assert SV.site_result({}, dict(miss_all=False, dur_min_s=0.2)) == "hit"
+assert SV.site_result({}, dict(miss_all=False, dur_min_s=0.0)) == "depends"
+
 print("test_shapes: all passed")

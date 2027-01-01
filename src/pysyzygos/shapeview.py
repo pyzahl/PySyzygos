@@ -707,6 +707,67 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
     return "".join(out) + txt, 30 + W + 16 + 15 * len(lines) + 6
 
 
+def site_result(p, env):
+    """The site's result for one model: a chord at every rotation phase, a miss at every phase, or it depends.
+
+    p: dict, project's result (chords at the drawn phase)
+    env: dict or None, envelope's result (None: the phase is known, the drawn one counts)
+    Returns: str 'hit' | 'miss' | 'depends'
+    """
+    if env is None:
+        return "hit" if p.get("chords") else "miss"
+    if env.get("miss_all"):
+        return "miss"
+    return "hit" if (env.get("dur_min_s") or 0.0) > 0.0 else "depends"
+
+
+POLE_PAIR_DEG = 60.0                      # poles further apart than this with one study's period: alternative solutions
+PERIOD_SAME = 1e-4                        # relative: periods this close count as the same study's
+
+
+def pole_solutions(metas):
+    """Alternative pole solutions of one study (lightcurve inversion often fits two poles about 180 deg apart in
+    ecliptic longitude equally well): models of one source, one release date and one period whose poles are more than
+    POLE_PAIR_DEG apart.
+
+    metas: list of dict, model.json of each model
+    Returns: dict {id(meta): (k int, n int)}: solution k of n (by model id); models without such a twin left out
+    """
+    groups = {}
+    for m in metas:
+        sp = m.get("spin") or {}
+        if sp.get("lambda_deg") is None or sp.get("beta_deg") is None or not sp.get("period_h"):
+            continue
+        groups.setdefault((m.get("source"), release(m)), []).append(m)
+    out = {}
+    for ms in groups.values():
+        ms = sorted(ms, key=lambda m: str(m.get("model_id")))
+        used = set()
+        for i, a in enumerate(ms):
+            if id(a) in used:
+                continue
+            sol = [a]
+            for b in ms[i + 1:]:
+                pa, pb = float(a["spin"]["period_h"]), float(b["spin"]["period_h"])
+                if id(b) in used or abs(pa - pb) > PERIOD_SAME * pa:
+                    continue
+                if all(_pole_sep(c, b) > POLE_PAIR_DEG for c in sol):
+                    sol.append(b)
+            if len(sol) > 1:
+                for k, m in enumerate(sol, 1):
+                    out[id(m)] = (k, len(sol))
+                    used.add(id(m))
+    return out
+
+
+def _pole_sep(a, b):
+    """Angle between two models' poles (ecliptic), deg."""
+    def vec(m):
+        lam, bet = math.radians(m["spin"]["lambda_deg"]), math.radians(m["spin"]["beta_deg"])
+        return np.array([math.cos(bet) * math.cos(lam), math.cos(bet) * math.sin(lam), math.sin(bet)])
+    return math.degrees(math.acos(max(-1.0, min(1.0, float(vec(a) @ vec(b))))))
+
+
 def svg(record, models, light="artificial", view=None, show="latest", moons=None, moon_label=""):
     """The shape picture: one panel per model (newest first; with show 'latest' the newest two and a note naming the
     others), the event's title, light and view named.
@@ -776,6 +837,7 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
     dated = [m for m, _, _ in done if release(m)]
     newest = release(dated[0]) if dated else None
     n_all = len(done) + len(hidden)
+    sols = pole_solutions([m for m, _, _ in done] + [m for m, _, _ in hidden])
     rows, row_h = [], 0
     items = []
     for kind, meta, p, env, bd in [x for x in extra_panels if x[0] == "overview"]:   # the overview first
@@ -786,6 +848,10 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
         note = ""
         if n_all > 1 and release(meta):
             note = ("newest" if release(meta) == newest else "older") + f" (of {n_all} models)"
+        if id(meta) in sols:
+            k, n = sols[id(meta)]
+            note = f"pole solution {k} of {n} (one study; only one is real)" + (
+                "" if release(meta) == newest or not release(meta) else ", older study")
         items.append((meta, p, env, dict(half=half, note=note)))
     for kind, meta, p, env, bd in [x for x in extra_panels if x[0] == "moon"]:   # a zoom per moon, own scale
         mo = next(m for m in mb if m["name"] == bd["name"])
@@ -825,6 +891,25 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
         h += 16
         extra = (f'<text x="8" y="{h - 4}" font-size="11" fill="#92400e">{len(hidden)} older model(s) not shown: '
                  f'{_esc(names)} · System tab, Shape models: show all models</text>')
+    shown_sols = [(sols[id(m)], site_result(p, env)) for m, p, env in done if id(m) in sols]
+    if shown_sols:                                                # explain the alternative poles once
+        import textwrap
+        res = {k: r for (k, n), r in shown_sols}
+        txt = ("Pole solutions: lightcurve inversion often fits two (or more) orientations of the pole equally well, "
+               "about 180° apart in ecliptic longitude, with near mirror-image shapes; the source publishes each. "
+               "Only one is the real asteroid; chords of an occultation (or other data) tell them apart.")
+        hits = [k for k, r in sorted(res.items()) if r == "hit"]
+        misses = [k for k, r in sorted(res.items()) if r == "miss"]
+        if hits and misses:
+            txt += (f" At your site: a chord with solution {', '.join(map(str, hits))}, a miss with solution "
+                    f"{', '.join(map(str, misses))} (at any rotation phase): this event can decide between them.")
+        elif len(set(res.values())) > 1:
+            txt += (" At your site a chord or a miss depends on the solution and on the rotation phase: this event "
+                    "may tell them apart.")
+        h += 4
+        for ln in textwrap.wrap(txt, max(60, int(w / 6.3))):
+            h += 15
+            extra += f'<text x="8" y="{h - 4}" font-size="11" fill="#1e3a8a">{_esc(ln)}</text>'
     h += 16
     head = extra + extra_moon + (f'<text x="8" y="19" font-size="14" font-weight="600" fill="#0f172a">{_esc(name)} · '
             f'{_esc(str(record.get("best_utc") or "")[:19])} UT · {_esc(record.get("site_name") or "")}</text>'

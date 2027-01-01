@@ -1503,6 +1503,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   moon_bodies locked rotation; `components_kind` -> record _primary_name (the primary keeps its name on a moon's row).
   Checked: table 0.3 mm, frames 1e-8 vs SPICE; Kepler carried 60 d 33-64 m; user's 2024-06-30 / 2024-11-07 rows drawn
   (~3.5 s each). Manual fig:shapedidymos (figures/shape_didymos.pdf, the user's test site LS-Test: user's OK, made up).
+  Pole solutions (2027-01-01, user was confused by (985) Rosina's two same-date DAMIT models): `pole_solutions(metas)`
+  (same source + release + period within PERIOD_SAME 1e-4, poles > POLE_PAIR_DEG 60) -> note "pole solution k of n",
+  a blue explanation under the picture; `site_result(p, env)` hit/miss/depends (envelope over phases when the phase
+  is lost) -> "this event can decide" only for hit vs miss at every phase.
   Body names: `shapeview.name_spot` (right, left, above, below ... clear of D/R marks + letters, the track, other names).
   Recipes (2027-01-01, user: "prepare for generic new data parsing and discovery"; no runtime AI: recipes are data,
   parsers are ours): `pysyzygos/shapeformats.py` (PARSERS obj/tri/vertfacet/ply (ASCII)/icq (faces merged + each
