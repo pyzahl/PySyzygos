@@ -133,6 +133,8 @@ results_new_series = False     # True: this run starts a fresh results list (the
 
 write_maps = True
 map_dir = "maps"
+maps_autoclean = True       # at GUI start remove map files no result uses (not in a current results list, a
+                            # favorite or a saved list; older than a day): `pysyzygos cleanup --maps`
 write_globes = True         # whole-Earth view (globe) per event (<stem>_globe.svg in map_dir; needs write_maps)
 globe_style = "color"       # "color" (sea, land, night side) or "lines" (black on white)
 globe_page = "A4"           # "A4": the whole-Earth view and the geometry panels on an A4 page; "square": the view only

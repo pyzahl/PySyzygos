@@ -7,6 +7,21 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
 ## [1.11.2] - 2026-12-31
 
 ### Added
+- Unused map files removed: the KML, preview, globe and path files in map_dir of events in no current results list
+  (any list: results, planets, Earth, Moon, transits, OWC check), no favorite and no saved list (older lists and
+  reruns left them: 5.9 of 7.4 GB in one data folder). At each GUI start in the background (config `maps_autoclean`,
+  template True; files younger than a day and names without an event stamp stay), System tab "Remove unused map
+  files", `pysyzygos cleanup --maps [--yes]`.
+- Shape pictures: a body's name is put beside it where it covers no D/R mark, the site's track or another name.
+- Shape models from recipes: further sources as small JSON files in shapes/recipes/ (shipped ones in
+  data/shape_recipes/): the asteroid list, the mesh, spin and info pages as URL templates and which parser reads them;
+  no code. New `shapeformats.py`: OBJ, DAMIT's shape.txt, bare vertex/facet tables, ASCII PLY, Gaskell's ICQ, found by
+  their content; spin from DAMIT's spin.txt, key = value lines or values on a page; checks before a model is stored
+  (closed, centered, volume; unit km / m / unit volume guessed); large meshes thinned for the picture. A recipe source
+  gets its switch in the System tab and its models in the shape picture like the built-in ones. `pysyzygos shapes
+  discover URL` drafts a recipe from a page, a shape file or a zip (shapes/recipes/<key>.draft.json, never used until
+  renamed), `shapes check FILE|URL [--diameter KM]`, `shapes recipes`.
+- Manual: the DART figure (Didymos and Dimorphos, one chord each) in the shape section.
 - Shape models (3D): System tab "Shape models (3D)" switches sources on: JPL's radar models (Lawrence & Benner 2020,
   NASA PDS: 11 near-Earth asteroids, km, with pole and period uncertainties) and DAMIT (Durech et al., CC BY 4.0:
   ~38,000 lightcurve models of ~24,000 asteroids; each asteroid's models fetched the first time its picture opens).

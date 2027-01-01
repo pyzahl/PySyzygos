@@ -119,7 +119,17 @@ carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a
   \item Didymos and Dimorphos (DART source): Dimorphos is placed from DART's own orbit (to the end of 2024; later
     it is carried forward, and the text gives how uncertain its place on the orbit has become) and keeps its long
     axis toward Didymos. A Didymos row, a Dimorphos row or the system point: both bodies are drawn, each with its
-    chord.
+    chord (Figure~\ref{fig:shapedidymos}).
+  \item More sources: a \emph{recipe}, a small JSON file in \cmd{shapes/recipes/} of the data folder, describes
+    another collection: where its list of asteroids, its shape files and spin files are, and which of PySyzygos's
+    readers takes them (OBJ, DAMIT's \cmd{shape.txt}, bare vertex and facet tables, ASCII PLY, Gaskell's ICQ). It
+    carries no program code. Such a source then appears in the list with its own switch. Every model passes the
+    same checks before it is kept (a closed surface, centered, its unit in km, m or unit volume).
+    \cmd{pysyzygos shapes discover <address>} reads a web page, a shape file or a zip archive, tries every reader on
+    the files it finds and writes a draft recipe with a report (\cmd{shapes/recipes/<name>.draft.json}); drafts are
+    never used: read it, fill in what it asks for, and rename it to \cmd{<name>.json}.
+    \cmd{pysyzygos shapes check <file>} reports the format, size, unit and checks of one file;
+    \cmd{pysyzygos shapes recipes} lists the recipes in use.
   \item A possible moon from Gaia DR4 (the \textbf{+moon?} bubble) has a known orbit but no known place on it: its
     orbits (solutions A and B) and possible places are drawn behind the primary, as in the moon picture, and the text
     says whether your track lies inside the band its shadow can sweep.
@@ -129,6 +139,13 @@ carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a
 \caption{(29) Amphitrite at a made-up event: the newest two of its three DAMIT models (2021 from VLT/SPHERE images,
 in km; 2017), telescope view, artificial light, one scale; the site's chord (red) with D and R, the gray outlines over
 a whole rotation (DAMIT gives no period uncertainty); the third model is named below.}\label{fig:shapeview}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.8\linewidth]{figures/shape_didymos.pdf}
+\caption{Dimorphos's row of 2024-07-02 19:49:31 UT from a test site whose track crosses both bodies (DART source,
+light from the Sun): Didymos and Dimorphos at one scale, each with its own chord of a few hundredths of a second;
+Dimorphos placed from DART's orbit, Didymos's rotation phase counted from the impact and no longer known (gray outlines over all
+phases).}\label{fig:shapedidymos}
 \end{figure}
 
 \section{Pointing tools}

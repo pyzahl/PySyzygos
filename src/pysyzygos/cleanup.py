@@ -6,6 +6,7 @@ large local Gaia catalogs (their star files, as from Zenodo or a build).
     pysyzygos cleanup --keep-results     ... but keep the run outputs (results database, picks, pre-screens, maps, ...)
     pysyzygos cleanup --orbits           only the cached orbit files (the next search downloads them again)
     pysyzygos cleanup --cache            only the caches (orbit files, the asteroid list, size data, exports)
+    pysyzygos cleanup --maps [--yes]     only the map files no result uses any more (mapclean.py)
     pysyzygos cleanup --all --yes        also your settings: sites.py, pysyzygos_config.py, csv_exports.py, GUI state,
                                         favorites, and the data-folder setting of `pysyzygos setup --home`: a start like
                                         a first install (setup asks for your site again; without --all it keeps it)
@@ -67,6 +68,20 @@ def cache_path():
         except Exception:
             pass
     return "/dev/shm" if os.path.isdir("/dev/shm") else tempfile.gettempdir()
+
+
+def map_settings():
+    """map_dir and results_db of the user's config (read only if there is one, as cache_path), else the defaults.
+
+    Returns: (map_dir str, results_db str)
+    """
+    if (os.path.isfile("pysyzygos_config.py") or os.path.isfile("pyoccult_config.py")) and os.path.isfile("sites.py"):
+        try:
+            from pysyzygos import config as C
+            return getattr(C, "map_dir", "maps"), getattr(C, "results_db", "pysyzygos.db")
+        except Exception:
+            pass
+    return "maps", "pysyzygos.db"
 
 
 def _size(p):
@@ -162,7 +177,16 @@ def main(argv=None):
                     help="also your settings (sites.py, pysyzygos_config.py, favorites, ...) and the data-folder setting")
     ap.add_argument("--orbits", action="store_true", help="only delete the cached orbit files (no --yes needed)")
     ap.add_argument("--cache", action="store_true", help="only delete the caches in cache_path (no --yes needed)")
+    ap.add_argument("--maps", action="store_true",
+                    help="only the map files (KML, previews, globes) of events in no current results list, favorite or "
+                         "saved list (with --yes: delete them)")
     a = ap.parse_args(argv)
+    if a.maps:
+        from pysyzygos import mapclean
+        md, rdb = map_settings()
+        r = mapclean.run(".", md, rdb, yes=a.yes)
+        print(f"{md}: " + mapclean.text(r) + ("" if a.yes or not r["files"] else "; nothing deleted: add --yes"))
+        return 0
     if a.orbits or a.cache:
         n, size = empty_cache(orbits_only=a.orbits)
         print(f"{cache_path()}: deleted {n} {'orbit files' if a.orbits else 'cache files'} ({_gb(size)})")

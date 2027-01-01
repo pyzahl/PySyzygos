@@ -762,6 +762,9 @@ pysyzygos                 # opens http://127.0.0.1:8080 in your browser (local o
    at all, not even a try: cached orbits and sizes (or the offline copies), cached path uncertainties, the local
    catalog's double-star checks and local WDS/VSX copies; no Gaia archive, VizieR or kernel refresh. *Download orbits again* deletes the cached orbit files at once, *Empty
    cache* also the asteroid list and size data (`pysyzygos cleanup --orbits` / `--cache`; the offline copies stay).
+   *Remove unused map files* deletes the maps, previews and globes of events in no current results list, no favorite
+   and no saved list (left by older lists and reruns); the GUI does this at each start (config `maps_autoclean`,
+   `pysyzygos cleanup --maps [--yes]`).
    **Orbits of TNOs and Centaurs**: JPL Horizons (default), *NIMA when it has newer data*, or *NIMA whenever it has the
    object*. NIMA is the Lucky Star project's ephemeris (LESIA, Paris Observatory; [list](https://lesia.obspm.fr/lucky-star/nima.php))
    of ~400 TNOs, Centaurs and some Trojans, fitted with stellar-occultation positions and unpublished astrometry; for

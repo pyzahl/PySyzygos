@@ -458,6 +458,17 @@ def main():
     favorites.backfill_event()                                  # OWC-style event data for older favorites (Horizons)
     import threading                                            # error ellipses (Horizons, one Gaia job): may be slow
     threading.Thread(target=favorites.backfill_errors, daemon=True).start()
+    if getattr(config, "maps_autoclean", True):                 # map files no result uses (after the globe backfill)
+        def _mapclean():
+            from pysyzygos import mapclean
+            try:
+                r = mapclean.run(ROOT, config.map_dir, getattr(config, "results_db", "pysyzygos.db"),
+                                 favorites.DIR, yes=True)
+                if r["deleted"]:
+                    print("maps: " + mapclean.text(r))
+            except Exception as e:                              # never stops the GUI
+                print(f"maps: unused map files not removed ({e})")
+        threading.Thread(target=_mapclean, daemon=True).start()
     favorites.write_csv()
     from pysyzygos import report as _report                     # the shadow distance shown (System tab)
     _report.DISTANCE = load_ui_state().get("shadow_distance") or "ground"

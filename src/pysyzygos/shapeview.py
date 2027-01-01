@@ -489,6 +489,50 @@ def panel_half(p, record):
     return half, across, far
 
 
+def name_spot(bx, by, gap, width, marks, track, taken, x0, top, W):
+    """A place for a body's name beside it that covers no chord mark (D/R and their letters), not the site's track
+    and no other name; the first free of right, left, above, below (else right).
+
+    bx, by: float, px, the body's center on the screen
+    gap: float, px, from the center to the name (the body's radius + a margin)
+    width: float, px, the name's estimated width
+    marks: list of (x, y), px, chord points (their letters sit up right of them)
+    track: ((x, y), (x, y)) or None, two points of the site's track line
+    taken: list of (x0, y0, x1, y1), boxes of names already placed (the new one is added)
+    x0, top, W: float, px, the panel's left, top and size
+    Returns: (x, y, text-anchor)
+    """
+    def box(x, y, anchor):
+        lo = x - width if anchor == "end" else x - width / 2 if anchor == "middle" else x
+        return (lo, y - 10, lo + width, y + 2)
+
+    def free(b):
+        if b[0] < x0 + 6 or b[2] > x0 + W - 6 or b[1] < top + 30 or b[3] > top + W - 20:
+            return False
+        for mx, my in marks:                                      # point r 3 and its letter (12 x 12 up right)
+            if b[0] - 4 < mx + 17 and mx - 4 < b[2] and b[1] - 4 < my + 4 and my - 17 < b[3]:
+                return False
+        for t in taken:
+            if b[0] < t[2] and t[0] < b[2] and b[1] < t[3] and t[1] < b[3]:
+                return False
+        if track is not None:                                     # the track's distance from the box's corners
+            (ax, ay), (cx, cy) = track
+            dx, dy = cx - ax, cy - ay
+            n = math.hypot(dx, dy) or 1.0
+            ds = [((px - ax) * dy - (py - ay) * dx) / n for px in (b[0], b[2]) for py in (b[1], b[3])]
+            if min(ds) < 3 and max(ds) > -3:                      # the line passes through (or touches) the box
+                return False
+        return True
+    for x, y, a in ((bx + gap, by - 3, "start"), (bx - gap, by - 3, "end"), (bx, by - gap - 2, "middle"),
+                    (bx, by + gap + 10, "middle"), (bx + gap, by + 12, "start"), (bx - gap, by + 12, "end"),
+                    (bx + gap, by - 14, "start"), (bx - gap, by - 14, "end")):
+        if free(box(x, y, a)):
+            taken.append(box(x, y, a))
+            return x, y, a
+    taken.append(box(bx + gap, by - 3, "start"))
+    return bx + gap, by - 3, "start"
+
+
 def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None, note="", y0=0.0, head=None,
               circle=True):
     """One model's panel.
@@ -555,15 +599,25 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
     out += polys
     d = " ".join(f"M{X(pts[a][0]):.1f},{Y(pts[a][1]):.1f}L{X(pts[b][0]):.1f},{Y(pts[b][1]):.1f}" for a, b in p["edges"])
     out.append(f'<path d="{d}" stroke="#fde68a" stroke-width="1.1" fill="none"/>')
+    marks = []                                                    # the chord's D/R points on the screen
+    track = None                                                  # the site's track: two screen points
+    if obs is not None and p["mot"] is not None:
+        m = p["mot"]
+        foot = obs - float(obs @ m) * m
+        track = ((X(foot[0]), Y(foot[1])), (X((foot - m * half)[0]), Y((foot - m * half)[1])))
+        for c in p["chords"]:
+            for q in (obs - m * c["enter_km"], obs - m * c["leave_km"]):
+                marks.append((X(q[0]), Y(q[1])))
+    names = []
     for bd in p.get("bodies") or []:                              # specks too small to see: a marker; moons named
         bx, by = X(bd["center"][0]), Y(bd["center"][1])
         if (bd["r_km"] or 0.0) * sc < MIN_PX:
             out.append(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="{MIN_PX}" fill="#fde68a"/>')
         if bd["kind"] == "moon" or len(p.get("bodies") or []) > 1:
             gap = max(MIN_PX, (bd["r_km"] or 0) * sc) + 3
-            left = bx > x0 + W - 70                                # near the right edge: the name on the left
-            out.append(f'<text x="{bx - gap if left else bx + gap:.1f}" y="{by - 3:.1f}" font-size="10" '
-                       f'fill="#fef3c7" text-anchor="{"end" if left else "start"}">{_esc(bd["name"])}</text>')
+            tx, ty, anchor = name_spot(bx, by, gap, len(bd["name"]) * 5.6, marks, track, names, x0, top, W)
+            out.append(f'<text x="{tx:.1f}" y="{ty:.1f}" font-size="10" '
+                       f'fill="#fef3c7" text-anchor="{anchor}">{_esc(bd["name"])}</text>')
     if obs is not None and p["mot"] is not None:                 # the site's chord: observer track, -motion
         m = p["mot"]
         foot = obs - float(obs @ m) * m                           # the track's point nearest the panel's center

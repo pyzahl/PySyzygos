@@ -12,6 +12,8 @@ Sources (private-docs/shape_model_sources.md lists all known ones and what answe
              Dimorphos from the spacecraft's images (SPC), Didymos's rotation, and Dimorphos's orbit around Didymos
              (solution s542, to 2024-12-30); ~65 MB downloaded once, ~3 MB kept (shapes resampled to 5,120 facets,
              the orbit as a 10-minute table + Kepler elements before the impact and after the table).
+  recipes    any further source described by a JSON recipe (shaperecipes.py): where the files are and which of
+             shapeformats.py's parsers reads them; no code. `pysyzygos shapes discover URL` drafts one.
 
 Own format: HOME/shapes/<source>/<model_id>/model.json + mesh.npz (vertices float32 (n, 3), facets int32 (m, 3),
 counter-clockwise seen from outside). model.json: source, model_id, target (number as str), name, label (pole
@@ -79,6 +81,25 @@ SOURCES = {
 }
 
 
+BUILTIN = tuple(SOURCES)                  # the sources with their own code; the rest come from recipes
+
+
+def sync_recipes(root="."):
+    """Put the usable recipes of the data folder into SOURCES (and take out those no longer there).
+
+    root: str, the data folder
+    Returns: None
+    """
+    from pysyzygos import shaperecipes
+    try:
+        rec = shaperecipes.sources(root)
+    except OSError:
+        rec = {}
+    for k in [k for k, v in SOURCES.items() if v.get("recipe") and k not in rec]:
+        del SOURCES[k]
+    SOURCES.update(rec)
+
+
 def folder(root="."):
     """The shape models' folder in the data folder.
 
@@ -94,6 +115,7 @@ def enabled(root="."):
     root: str, the data folder
     Returns: dict {source: bool}
     """
+    sync_recipes(root)
     try:
         with open(os.path.join(folder(root), STATE), encoding="utf-8") as f:
             st = json.load(f)
@@ -146,27 +168,11 @@ def _get(url, timeout=60):
 def read_obj(text):
     """Vertices and triangular facets of a Wavefront OBJ (or the PDS radar 'v x y z' / 'f i j k' tables).
 
-    text: str
+    text: str or bytes
     Returns: (V (n, 3) float, F (m, 3) int, 0-based); raises ValueError without vertices or facets
     """
-    v, f = [], []
-    for line in text.splitlines():
-        p = line.split()
-        if not p:
-            continue
-        if p[0] == "v" and len(p) >= 4:
-            v.append([float(p[1]), float(p[2]), float(p[3])])
-        elif p[0] == "f" and len(p) >= 4:
-            idx = [int(x.split("/")[0]) for x in p[1:]]
-            for k in range(1, len(idx) - 1):                     # polygons as fans of triangles
-                f.append([idx[0], idx[k], idx[k + 1]])
-    if not v or not f:
-        raise ValueError("no vertices or facets")
-    V, F = np.array(v, float), np.array(f, int)
-    F = np.where(F < 0, F + len(V) + 1, F) - 1                   # negative indices count from the end
-    if F.min() < 0 or F.max() >= len(V):
-        raise ValueError("facet index out of range")
-    return V, F
+    from pysyzygos import shapeformats
+    return shapeformats.read_obj(text)
 
 
 # Math: SM.1 (slide SM): volume = sum over facets of v0 . (v1 x v2) / 6 (counter-clockwise seen from outside: > 0)
@@ -226,6 +232,7 @@ def local_models(root, target):
     """
     out = []
     target = str(target).strip()
+    sync_recipes(root)
     for src in SOURCES:
         base = os.path.join(folder(root), src)
         if not os.path.isdir(base):
@@ -744,6 +751,9 @@ def available(root, target):
     st = enabled(root)
     if st.get("damit") and target in damit_list(root):
         return True
+    from pysyzygos import shaperecipes
+    if any(st.get(k) and target in shaperecipes.index(root, k) for k in SOURCES if SOURCES[k].get("recipe")):
+        return True
     return bool([p for p in local_models(root, target)
                  if any(st.get(s) and os.sep + s + os.sep in p for s in SOURCES)])
 
@@ -759,7 +769,9 @@ def _signature(root):
     """
     base = folder(root)
     sig = [root]
-    for name in [STATE, DAMIT_LIST] + list(SOURCES):
+    sync_recipes(root)
+    extra = [f"{k}_index.json" for k in SOURCES if SOURCES[k].get("recipe")] + ["recipes"]
+    for name in [STATE, DAMIT_LIST] + list(SOURCES) + extra:
         try:
             sig.append(os.stat(os.path.join(base, name)).st_mtime_ns)
         except OSError:
@@ -779,6 +791,10 @@ def has_model(root, target):
         _AVAIL.clear()
         st = enabled(root)
         nums = set(damit_list(root)) if st.get("damit") else set()
+        from pysyzygos import shaperecipes
+        for k in SOURCES:
+            if SOURCES[k].get("recipe") and st.get(k):
+                nums |= set(shaperecipes.index(root, k))
         for src in SOURCES:
             base = os.path.join(folder(root), src)
             if not st.get(src) or not os.path.isdir(base):
@@ -810,6 +826,13 @@ def models_for(root, target, fetch=True, log=print):
             damit_fetch(root, target, log=log)
         except (OSError, ValueError) as ex:
             log(f"shapes: DAMIT ({target}) not fetched: {ex}")
+    if fetch:
+        from pysyzygos import shaperecipes
+        for k in [k for k in SOURCES if SOURCES[k].get("recipe") and st.get(k)]:
+            try:
+                shaperecipes.fetch(root, k, str(target).split("+")[0].strip(), log=log)
+            except (OSError, ValueError, KeyError) as ex:
+                log(f"shapes: {k} ({target}) not fetched: {ex}")
     out = []
     for p in local_models(root, target):
         if any(st.get(s) and os.sep + s + os.sep in p for s in SOURCES):
@@ -834,6 +857,12 @@ def remove(root, source):
             os.remove(os.path.join(folder(root), DAMIT_LIST))
         except OSError:
             pass
+    if SOURCES.get(source, {}).get("recipe"):
+        from pysyzygos import shaperecipes
+        try:
+            os.remove(shaperecipes._index_file(root, source))
+        except OSError:
+            pass
 
 
 def add(root, source, log=print):
@@ -844,9 +873,14 @@ def add(root, source, log=print):
     log: callable(str)
     Returns: int, models (JPL radar) or asteroids (DAMIT) available
     """
+    sync_recipes(root)
     if source not in SOURCES:
         raise KeyError(f"unknown source {source!r} (known: {', '.join(SOURCES)})")
-    n = dict(jpl_radar=install_jpl_radar, damit=install_damit, dart=install_dart)[source](root, log=log)
+    if SOURCES[source].get("recipe"):
+        from pysyzygos import shaperecipes
+        n = shaperecipes.install(root, source, log=log)
+    else:
+        n = dict(jpl_radar=install_jpl_radar, damit=install_damit, dart=install_dart)[source](root, log=log)
     _set_enabled(root, source, True)
     return n
 
@@ -864,6 +898,12 @@ def status(root="."):
         n = len([x for x in os.listdir(base) if os.path.isfile(os.path.join(base, x, "model.json"))]) \
             if os.path.isdir(base) else 0
         extra = f"; {len(damit_list(root))} asteroids listed" if s == "damit" and st[s] else ""
+        if info.get("recipe") and st[s]:
+            from pysyzygos import shaperecipes
+            k = len(shaperecipes.index(root, s))
+            extra = f"; {k} asteroids listed" if k else ""
+        if info.get("recipe"):
+            extra += " (recipe)"
         out.append((s, st[s], f"{info['title']}: {'on' if st[s] else 'off'}, {n} model(s) stored{extra}"))
     return out
 
@@ -974,7 +1014,8 @@ def scale_to_km(meta, V, F, r_km):
         return 1.0, "model in km"
     if meta.get("d_km"):
         r_eq = (3.0 * abs(volume(V, F)) / (4.0 * math.pi)) ** (1.0 / 3.0)
-        return float(meta["d_km"]) / 2.0 / r_eq, f"scaled to DAMIT's D {float(meta['d_km']):g} km"
+        src = "DAMIT's" if meta.get("source") == "damit" else "the model's"
+        return float(meta["d_km"]) / 2.0 / r_eq, f"scaled to {src} D {float(meta['d_km']):g} km"
     if not r_km:
         return 1.0, "no size"
     r_eq = (3.0 * abs(volume(V, F)) / (4.0 * math.pi)) ** (1.0 / 3.0)
@@ -983,20 +1024,62 @@ def scale_to_km(meta, V, F, r_km):
 
 # ------------------------------------------------------------------------------------------------- CLI
 def main(argv=None):
-    """CLI: pysyzygos shapes [status | add SOURCE | remove SOURCE | fetch NUMBER]."""
+    """CLI: pysyzygos shapes [status | add SOURCE | remove SOURCE | fetch NUMBER | recipes | discover URL |
+    check FILE-OR-URL [--diameter KM]]."""
     import argparse
     import sys
     from pysyzygos.home import HOME
     ap = argparse.ArgumentParser(prog="pysyzygos shapes", description=__doc__.split("\n\n")[0])
     ap.add_argument("--version", action="version", version=f"PySyzygos {__version__}")
-    ap.add_argument("action", nargs="?", default="status", choices=("status", "add", "remove", "fetch"))
-    ap.add_argument("name", nargs="?", help=f"source ({', '.join(SOURCES)}) or asteroid number (fetch)")
+    ap.add_argument("action", nargs="?", default="status",
+                    choices=("status", "add", "remove", "fetch", "recipes", "discover", "check"))
+    ap.add_argument("name", nargs="?", help=f"source ({', '.join(SOURCES)}, or a recipe's key), asteroid number "
+                                            "(fetch), address (discover) or file / address (check)")
+    ap.add_argument("--diameter", type=float, help="check: the asteroid's diameter in km (for the unit guess)")
     a = ap.parse_args(argv)
     root = HOME
+    from pysyzygos import shaperecipes as SR
     if a.action == "status":
         for _, _, text in status(root):
             print(text)
         return 0
+    if a.action == "recipes":
+        rec = SR.load(root, log=print)
+        print(f"recipes in {SR.folder(root)} (and shipped): {len(rec)} usable"
+              + "".join(f"\n  {k}: {r['title']} ({r['kind']}; {os.path.basename(r['_file'])})" for k, r in rec.items()))
+        for d in SR.drafts(root):
+            print(f"  draft (not used): {d}")
+        return 0
+    if a.action in ("discover", "check") and not a.name:
+        ap.error("name an address (discover) or a file or address (check)")
+    if a.action == "discover":
+        try:
+            res = SR.discover(a.name)
+        except OSError as e:
+            print(f"shapes: {a.name} not fetched: {e}", file=sys.stderr)
+            return 1
+        path = SR.save_draft(root, res)
+        print(f"draft recipe: {path}\nRead it, fill in what it asks for and compare it with the source's documentation;"
+              f" then rename it to {res['recipe']['key']}.json to see the source in the System tab.")
+        return 0 if res["ok"] else 3
+    if a.action == "check":
+        try:
+            data = open(a.name, "rb").read() if os.path.isfile(a.name) else _get(a.name)
+        except (OSError, ValueError) as e:
+            print(f"shapes: {a.name} not read: {e}", file=sys.stderr)
+            return 1
+        c = SR.check_file(data, os.path.basename(a.name), a.diameter / 2 if a.diameter else None)
+        if not c["format"]:
+            print(f"{a.name}: not readable as a mesh ({c['error']})")
+            return 3
+        k = c["check"]
+        print(f"{a.name}: {c['format']}, {c['n_vertices']:,} vertices, {c['n_facets']:,} facets\n"
+              f"  volume-equivalent diameter {2 * k['r_eq']:.4g} (file's unit), unit guess: {k['units']}\n"
+              f"  closed: {'yes' if not k['open_edges'] else str(k['open_edges']) + ' open edges'}; "
+              f"centered: {'yes' if k['center_off'] < 0.1 else 'off by %.2f radii' % k['center_off']}"
+              + "".join(f"\n  problem: {x}" for x in k["problems"]) + "".join(f"\n  note: {x}" for x in k["notes"])
+              + f"\n  {'passes the checks' if c['ok'] else 'fails the checks'}")
+        return 0 if c["ok"] else 3
     if not a.name:
         ap.error("name a source (add/remove) or an asteroid number (fetch)")
     try:

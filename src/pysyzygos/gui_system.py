@@ -362,6 +362,9 @@ def panel(pg):
             ui.button("Empty cache", on_click=lambda: pg.sys_cache_ask()).props("flat dense color=negative").tooltip(
                 f"Delete PySyzygos's files in {pg.config.cache_path}: orbit files, the pick's asteroid list (the next "
                 "pick downloads it again, ~100 MB), size data, CSV exports. The offline copies stay")
+            ui.button("Remove unused map files", on_click=lambda: pg.sys_maps_ask()).props("flat dense").tooltip(
+                "Map files (KML, previews, globes) of events in no current results list, no favorite and no saved "
+                "list: left by older lists and reruns. Done at each GUI start when config maps_autoclean is True")
         ui.separator()
         with ui.row().classes("items-center gap-2"):
             ui.label("Star catalog").classes("font-semibold")
@@ -576,6 +579,28 @@ def handlers(pg):
                 ui.button("Cancel", on_click=d.close).props("flat")
         d.open()
     pg.sys_cache_ask = sys_cache_ask
+
+    async def sys_maps_ask():
+        from pysyzygos import favorites, mapclean
+        args = (ROOT, pg.config.map_dir, getattr(pg.config, "results_db", "pysyzygos.db"), favorites.DIR)
+        r = await run.io_bound(mapclean.run, *args)
+        if not r["files"]:
+            ui.notify(mapclean.text(r).capitalize(), type="info")
+            return
+
+        async def go():
+            d.close()
+            done = await run.io_bound(lambda: mapclean.run(*args, yes=True))
+            ui.notify(mapclean.text(done).capitalize(), type="positive")
+
+        with ui.dialog() as d, ui.card():
+            ui.label(f"{mapclean.text(r).capitalize()}. Delete them? Files of the current results lists, the "
+                     "favorites and the saved lists stay.")
+            with ui.row():
+                ui.button("Delete", on_click=go).props("color=negative")
+                ui.button("Cancel", on_click=d.close).props("flat")
+        d.open()
+    pg.sys_maps_ask = sys_maps_ask
 
     def cat_refresh(*_):
         """The System tab's catalog section: parts of a format-2 catalog (checkboxes), or the upgrade of an old one."""
@@ -1082,10 +1107,16 @@ def handlers(pg):
             for src, on, text in SM.status(ROOT):
                 info = SM.SOURCES[src]
                 with ui.column().classes("w-full gap-0"):
-                    cb = ui.checkbox(f"{info['title']} ({info['size']})", value=on).props("dense")
+                    cb = ui.checkbox(info["title"] + (f" ({info['size']})" if info.get("size") else ""),
+                                     value=on).props("dense")
                     cb.on_value_change(lambda e, src=src: pg.shp_toggle(src, e.value))
-                    ui.label(info["text"]).classes("text-xs text-slate-600 ml-8")
+                    if info.get("text"):
+                        ui.label(info["text"]).classes("text-xs text-slate-600 ml-8")
                     ui.label(text.split(": ", 1)[-1]).classes("text-xs text-slate-500 ml-8")
+            ui.label(f"More sources: a recipe (JSON: where the files are, which format) in "
+                     f"{os.path.join(ROOT, 'shapes', 'recipes')} shows up here; `pysyzygos shapes discover <address>` "
+                     "drafts one from a web page, `pysyzygos shapes check <file>` tests a shape file"
+                     ).classes("text-xs text-slate-500")
     pg.shp_refresh = shp_refresh
 
     async def shp_toggle(src, on):

@@ -1502,7 +1502,22 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   now takes models): Didymos row moon at q, Dimorphos row primary at -q (note 'primary'), system -mu q / (1-mu) q;
   moon_bodies locked rotation; `components_kind` -> record _primary_name (the primary keeps its name on a moon's row).
   Checked: table 0.3 mm, frames 1e-8 vs SPICE; Kepler carried 60 d 33-64 m; user's 2024-06-30 / 2024-11-07 rows drawn
-  (~3.5 s each).
+  (~3.5 s each). Manual fig:shapedidymos (figures/shape_didymos.pdf, the user's test site LS-Test: user's OK, made up).
+  Body names: `shapeview.name_spot` (right, left, above, below ... clear of D/R marks + letters, the track, other names).
+  Recipes (2027-01-01, user: "prepare for generic new data parsing and discovery"; no runtime AI: recipes are data,
+  parsers are ours): `pysyzygos/shapeformats.py` (PARSERS obj/tri/vertfacet/ply (ASCII)/icq (faces merged + each
+  oriented outward), `sniff` by content, `read_mesh`, `zip_members`, SPIN_PARSERS damit/keyvalue + `spin_fields`
+  (SPIN_ALIASES), `check_mesh` (volume, r_eq, open edges, degenerate, centered, flipped, units guess km/m/unit_volume
+  with optional r_km), `thin` (grid clustering to KEEP_FACETS 20k)); `pysyzygos/shaperecipes.py` (FORMAT 1 JSON,
+  `validate`, `load` (PACKAGE data/shape_recipes/ then HOME/shapes/recipes/, *.draft.json never), `sources` ->
+  shapemodels.`sync_recipes` (SOURCES entries recipe=True; called by enabled, local_models, _signature, add),
+  kinds per_object (index -> shapes/<key>_index.json at add; `fetch` on the first picture: models page, mesh, spin
+  url+format or page regexes, meta page regexes d_km/version/reference) and archive (zip members by regex), `store`
+  (check_mesh must pass; m -> km; thin; model_id <number>_<model>), `discover(url)` (zip / shape file / HTML links:
+  tries parsers, `guess_number` (dates and v003 skipped), `template_of`, draft + report) -> `save_draft`). CLI shapes
+  recipes | discover URL | check FILE|URL [--diameter]. System tab hint line. Checked live: ASV page (no meshes,
+  spin table only), a DAMIT shape.obj (obj, unit_volume, closed). tests/test_shaperecipes.py. First real recipe:
+  ISAM when its server is back; ASV (spin table, 2014) could give ellipsoids (not built).
 - `pysyzygos/extras.py` (1.11.1, 2026-12-23, user: System tab options for the extras): EXTRAS table (key, module,
   dists, title, text, size) = the one list of pyproject's optional extras (fast/dr4/space; selfupdate._extras reads
   it); `installed` (invalidate_caches + find_spec), `status`, `command(want, remove)` per install kind: clone/ZIP with
@@ -1696,6 +1711,15 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   --all also SETTINGS + home.POINTER; NEVER: owc_refs/, owc_reference.*, private-docs/, release/, run.sh, .venv, git,
   catalog star files. Dry run unless --yes; `--orbits` / `--cache` (`empty_cache`, ORBIT_PATTERNS; System tab buttons) delete at once. Reads cache_path from the config only if pysyzygos_config.py exists (loading
   it would create one). Keep its lists in step when new downloads/outputs are added. `tests/test_cleanup.py`.
+  Unused map files (2027-01-01, user: files of dropped lists pile up; 5.9 of 7.4 GB here): `pysyzygos/mapclean.py`
+  (stdlib): in use = events of every list's CURRENT series (meta 'series%') in results_db + OTHER_DBS owc_check.db,
+  db favorites, favorites.json, saved lists' list.json: keys (file_id(target), minute stamp of every *_utc field;
+  L:/S: targets and kind moon/transit also MOON_FILE_ID 'L-Moon') + base names any record names (FILE_EXT); stale =
+  STAMP-named files in map_dir older than MIN_AGE_S 1 day not in use, + old *.tmp; names without a stamp kept.
+  `run(root, map_dir, results_db, favorites_dir, yes)`, `text`. cleanup `--maps [--yes]` (`map_settings`), GUI start
+  daemon thread when config `maps_autoclean` (template True), System tab `pg.sys_maps_ask` ("Remove unused map
+  files", dialog). A new kind of map file: name it by report.map_stem (or store its path in the record), else it is
+  deleted a day later. tests/test_mapclean.py.
 - GETTING_STARTED.md was retired 2026-12-13 (user): the manual's chapters "Installing PySyzygos" and "Your first
   prediction" replace it; README (top, Quick start) and PYPI_README link the manual (releases/latest/download).
 - `docs/math/` (2026-10-20, tracked): the math slides on their own (beamer): `pysyzygos_math.tex` (main),
