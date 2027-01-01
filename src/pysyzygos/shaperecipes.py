@@ -93,6 +93,17 @@ def validate(r):
     for k in ("title", "credit"):
         if not str(r.get(k, "")).strip():
             p.append(f"{k} missing")
+    holes = []
+
+    def walk(v, where):
+        if isinstance(v, str) and "(fill in" in v:
+            holes.append(where)
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                walk(x, f"{where}.{k}" if where else k)
+    walk({k: v for k, v in r.items() if not str(k).startswith("_")}, "")
+    if holes:
+        p.append("still to fill in: " + ", ".join(holes))
     if r.get("kind") not in KINDS:
         p.append(f"kind must be one of {', '.join(KINDS)}")
     if r.get("units", "auto") not in UNITS:

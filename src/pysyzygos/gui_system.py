@@ -362,9 +362,14 @@ def panel(pg):
             ui.button("Empty cache", on_click=lambda: pg.sys_cache_ask()).props("flat dense color=negative").tooltip(
                 f"Delete PySyzygos's files in {pg.config.cache_path}: orbit files, the pick's asteroid list (the next "
                 "pick downloads it again, ~100 MB), size data, CSV exports. The offline copies stay")
-            ui.button("Remove unused map files", on_click=lambda: pg.sys_maps_ask()).props("flat dense").tooltip(
+        with ui.row().classes("gap-2 items-center"):
+            ui.label("Unused map files").classes("text-sm")
+            pg.maps_mode = ui.select({"ask": "ask at start", "auto": "delete at every start", "off": "keep"},
+                                     value=load_ui_state().get("maps_clean", "ask")).props("dense").classes("w-52")
+            pg.maps_mode.on_value_change(lambda e: save_ui_state(maps_clean=e.value))
+            ui.button("Remove now", on_click=lambda: pg.sys_maps_ask()).props("flat dense").tooltip(
                 "Map files (KML, previews, globes) of events in no current results list, no favorite and no saved "
-                "list: left by older lists and reruns. Done at each GUI start when config maps_autoclean is True")
+                "list: left by older lists and reruns. Asks first")
         ui.separator()
         with ui.row().classes("items-center gap-2"):
             ui.label("Star catalog").classes("font-semibold")
@@ -601,6 +606,42 @@ def handlers(pg):
                 ui.button("Cancel", on_click=d.close).props("flat")
         d.open()
     pg.sys_maps_ask = sys_maps_ask
+
+    def sys_maps_start(pending):
+        """The question at a GUI start while gui_state maps_clean is not answered (unused map files were found).
+
+        pending: dict from mapclean.run (dry run), empty when there is nothing to ask
+        Returns: None
+        """
+        from pysyzygos import favorites, mapclean
+        if not pending or load_ui_state().get("maps_clean", "ask") != "ask":
+            return
+        args = (ROOT, pg.config.map_dir, getattr(pg.config, "results_db", "pysyzygos.db"), favorites.DIR)
+
+        async def answer(mode):
+            d.close()
+            pending.clear()                                       # asked once per start (other pages too)
+            if mode in ("auto", "off"):                           # 'once' and 'later': asked again next start
+                save_ui_state(maps_clean=mode)
+                pg.maps_mode.value = mode
+            if mode in ("auto", "once"):
+                done = await run.io_bound(lambda: mapclean.run(*args, yes=True))
+                ui.notify(mapclean.text(done).capitalize(), type="positive")
+
+        with ui.dialog().props("persistent") as d, ui.card().classes("max-w-xl"):
+            ui.label("Unused map files").classes("text-lg font-semibold")
+            ui.label(f"The maps folder holds {mapclean.text(pending)}: maps, previews and globes of events that are "
+                     "in no current results list, no favorite and no saved list (older lists and reruns). "
+                     "Files of the current lists, the favorites and the saved lists always stay.")
+            with ui.column().classes("gap-1"):
+                ui.button("Delete them, and from now on at every start", on_click=lambda: answer("auto")
+                          ).props("color=negative")
+                ui.button("Delete them now, ask again next time", on_click=lambda: answer("once")).props("outline")
+                ui.button("Keep them, never delete by itself", on_click=lambda: answer("off")).props("flat")
+                ui.button("Decide later", on_click=lambda: answer("later")).props("flat dense")
+            ui.label("Changed later in the System tab (Unused map files)").classes("text-xs text-slate-500")
+        d.open()
+    pg.sys_maps_start = sys_maps_start
 
     def cat_refresh(*_):
         """The System tab's catalog section: parts of a format-2 catalog (checkboxes), or the upgrade of an old one."""
@@ -1113,11 +1154,108 @@ def handlers(pg):
                     if info.get("text"):
                         ui.label(info["text"]).classes("text-xs text-slate-600 ml-8")
                     ui.label(text.split(": ", 1)[-1]).classes("text-xs text-slate-500 ml-8")
-            ui.label(f"More sources: a recipe (JSON: where the files are, which format) in "
-                     f"{os.path.join(ROOT, 'shapes', 'recipes')} shows up here; `pysyzygos shapes discover <address>` "
-                     "drafts one from a web page, `pysyzygos shapes check <file>` tests a shape file"
-                     ).classes("text-xs text-slate-500")
+            ui.label("More sources: a recipe (JSON: where the files are, which format; no program code) makes a "
+                     "collection a source here. Discover reads a web page, a shape file or a zip and drafts one; a "
+                     "draft is used only after you check and save it.").classes("text-xs text-slate-500 mt-2")
+            with ui.row().classes("items-center gap-2 w-full"):
+                addr = ui.input("Address of a shape collection, file or zip").props("dense clearable").classes(
+                    "grow")
+                ui.button("Discover", on_click=lambda: pg.shp_discover(addr.value)).props("outline dense")
+            from pysyzygos import shaperecipes as SR
+            for path in SR.drafts(ROOT):
+                with ui.row().classes("items-center gap-2"):
+                    ui.label(f"draft: {os.path.basename(path)}").classes("text-xs")
+                    ui.button("Edit", on_click=lambda p=path: pg.shp_recipe_edit(p)).props("flat dense")
     pg.shp_refresh = shp_refresh
+
+    async def shp_discover(address):
+        """Draft a recipe from an address (network only, no SPICE: in this process) and open it in the editor."""
+        from pysyzygos import shaperecipes as SR
+        address = (address or "").strip()
+        if not address.startswith(("https://", "http://")):
+            ui.notify("An https or http address, please", type="warning")
+            return
+        ui.notify(f"Reading {address} ...")
+        try:
+            res = await run.io_bound(SR.discover, address, None, lambda s: None)
+        except (OSError, ValueError) as e:
+            ui.notify(f"Not read: {e}", type="negative", timeout=8000)
+            return
+        path = SR.save_draft(ROOT, res)
+        with pg.shp_box.parent_slot.parent:                      # the block is redrawn: its buttons go away
+            pg.shp_refresh()
+            pg.shp_recipe_edit(path)
+    pg.shp_discover = shp_discover
+
+    def shp_recipe_edit(path):
+        """The draft editor: discover's report, the recipe as JSON; Check (validate), Save as recipe (when valid:
+        <key>.json, the draft removed), Delete draft."""
+        from pysyzygos import shaperecipes as SR, shapemodels as SM
+        try:
+            with open(path, encoding="utf-8") as f:
+                draft = json.load(f)
+        except (OSError, ValueError) as e:
+            ui.notify(f"{os.path.basename(path)} not read: {e}", type="negative")
+            return
+        report = draft.pop("_report", [])
+        anchor = pg.shp_box.parent_slot.parent                   # stays when the block is redrawn
+
+        def parsed():
+            try:
+                r = json.loads(box.value)
+            except ValueError as e:
+                msg.set_text(f"Not valid JSON: {e}")
+                return None, ["JSON"]
+            return r, SR.validate(r)
+
+        def check():
+            r, bad = parsed()
+            if r is not None:
+                msg.set_text("Usable." if not bad else "To fix: " + "; ".join(bad))
+
+        def save():
+            r, bad = parsed()
+            if r is None or bad:
+                msg.set_text("To fix first: " + "; ".join(bad))
+                return
+            r = {k: v for k, v in r.items() if not k.startswith("_")}
+            SM._write_json(os.path.join(SR.folder(ROOT), f"{r['key']}.json"), r)
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            d.close()
+            with anchor:
+                pg.shp_refresh()
+                ui.notify(f"Recipe {r['key']} saved: switch it on in the list", type="positive")
+
+        def delete():
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            d.close()
+            with anchor:
+                pg.shp_refresh()
+
+        with anchor, ui.dialog() as d, ui.card().classes("w-[56rem] max-w-full"):
+            ui.label(f"Draft recipe {os.path.basename(path)}").classes("text-lg font-semibold")
+            if report:
+                ui.html("<pre style='white-space:pre-wrap;font-size:12px;margin:0'>"
+                        + html.escape("\n".join(report)) + "</pre>").classes("w-full bg-slate-50 p-2 rounded")
+            ui.label("Fill in what it asks for ('(fill in ...)'), and compare units, spin convention and time scale "
+                     "with the source's own documentation. URLs may hold {number}, {id}, {model}.").classes("text-xs")
+            box = ui.textarea(value=json.dumps(draft, indent=1)).props("outlined autogrow").classes(
+                "w-full font-mono text-xs")
+            msg = ui.label("").classes("text-sm text-amber-800")
+            with ui.row():
+                ui.button("Check", on_click=check).props("outline")
+                ui.button("Save as recipe", on_click=save).props("color=primary")
+                ui.button("Delete draft", on_click=delete).props("flat color=negative")
+                ui.button("Close", on_click=d.close).props("flat")
+        check()
+        d.open()
+    pg.shp_recipe_edit = shp_recipe_edit
 
     async def shp_toggle(src, on):
         """Switch a shape-model source on (pysyzygos shapes add: downloads what it needs) or off (asks, deletes)."""

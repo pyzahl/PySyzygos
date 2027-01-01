@@ -125,9 +125,11 @@ carry a small \textbf{3D} after its name in \tab{Results} and \tab{Favorites}; a
     readers takes them (OBJ, DAMIT's \cmd{shape.txt}, bare vertex and facet tables, ASCII PLY, Gaskell's ICQ). It
     carries no program code. Such a source then appears in the list with its own switch. Every model passes the
     same checks before it is kept (a closed surface, centered, its unit in km, m or unit volume).
-    \cmd{pysyzygos shapes discover <address>} reads a web page, a shape file or a zip archive, tries every reader on
-    the files it finds and writes a draft recipe with a report (\cmd{shapes/recipes/<name>.draft.json}); drafts are
-    never used: read it, fill in what it asks for, and rename it to \cmd{<name>.json}.
+    \gui{Discover} (below the list; or \cmd{pysyzygos shapes discover <address>}) reads a web page, a shape file or a
+    zip archive, tries every reader on the files it finds and writes a draft recipe with a report
+    (\cmd{shapes/recipes/<name>.draft.json}). The draft opens in an editor: fill in what it asks for, compare units,
+    spin convention and time scale with the source's documentation, \gui{Check}, then \gui{Save as recipe} (only a
+    recipe without gaps is saved); drafts are never used. \gui{Edit} beside a draft opens it again.
     \cmd{pysyzygos shapes check <file>} reports the format, size, unit and checks of one file;
     \cmd{pysyzygos shapes recipes} lists the recipes in use.
   \item A possible moon from Gaia DR4 (the \textbf{+moon?} bubble) has a known orbit but no known place on it: its

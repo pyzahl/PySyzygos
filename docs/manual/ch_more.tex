@@ -98,8 +98,10 @@ predicts the event at each observer's site with PySyzygos and compares it with t
     asteroid data in the cache, offline copies, saved picks, pre-screens, planets and moons, the results database \\
   \gui{Download orbits again}, \gui{Empty cache} & delete the cached orbit files, or also the asteroid list and
     size data \\
-  \gui{Remove unused map files} & maps, previews and globes of events in no current results list, no favorite and
-    no saved list (older lists, reruns); done by itself at each GUI start (\key{maps\_autoclean}) \\
+  \gui{Unused map files} & maps, previews and globes of events in no current results list, no favorite and no
+    saved list (older lists, reruns): \gui{ask at start} (the first start with such files asks: delete them and from
+    now on at every start, delete them now, keep them), \gui{delete at every start} or \gui{keep};
+    \gui{Remove now} asks first \\
   \textbf{Star catalog} & its parts, ready-made catalogs, and deeper builds (Section~\ref{sec:catalog}) \\
   \textbf{Planets and moons offline} & a NAIF kernel per planet system \\
   \textbf{Double and variable stars} & \gui{Look up the result stars in the WDS and VSX after each search}; local

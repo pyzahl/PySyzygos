@@ -226,6 +226,7 @@ try:
     assert SR.parse_index(WEB["https://shapes.example.org/list.html"]
                           .replace('href="models', 'href="https://shapes.example.org/models'), r["index"]["regex"])
     assert "spin" in r["spin"]["url"] and any("asteroid numbers seen" in x for x in res["report"])
+    assert any("still to fill in: credit" in x for x in SR.validate(r)), SR.validate(r)
     path = SR.save_draft(root, res)
     assert path.endswith("shapes.draft.json") and "shapes" not in SR.load(root)     # drafts are never used
     one = SR.discover("https://shapes.example.org/models/433/433_shape.obj", log=lambda s: None)

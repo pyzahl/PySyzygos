@@ -12,8 +12,9 @@ of the same event a minute off. In use (kept):
     minute, and every file name the record names (Moon previews, maps, beads, graze pictures);
   - favorites and the entries of saved lists (they have their own copies; kept anyway: later backfills look here);
   - files younger than MIN_AGE_S (a run still writing), and any file whose name has no event stamp.
-Old .tmp files (an interrupted write) are removed. The GUI does this at its start when config maps_autoclean is True
-(template: True), in a background thread; System tab, "Remove unused map files" at any time.
+Old .tmp files (an interrupted write) are removed. The GUI looks at its start when config maps_autoclean is True
+(template: True), in a background thread, and asks once what to do (gui_state maps_clean: ask / auto / off; System
+tab "Unused map files", "Remove now" at any time).
 """
 from pysyzygos.version import __version__
 import glob, json, os, re, sqlite3, time
@@ -211,7 +212,7 @@ def text(r):
     Returns: str
     """
     def gb(b):
-        return f"{b / 1e9:.2f} GB" if b >= 1e8 else f"{b / 1e6:.1f} MB"
+        return f"{b / 1e9:.2f} GB" if b >= 1e8 else f"{b / 1e6:.1f} MB" if b >= 1e5 else f"{b / 1e3:.0f} kB"
     def files(n):
         return f"{n} unused map file{'' if n == 1 else 's'}"
     if r["deleted"]:

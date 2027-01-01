@@ -202,8 +202,9 @@ solar eclipses.
     list}) \\
   \key{write\_maps} & True & a map (KML) per event \\
   \key{map\_dir} & maps & folder of the maps, previews and globes \\
-  \key{maps\_autoclean} & True & at each GUI start remove map files no result uses (in no current results list,
-    favorite or saved list; older than a day) \\
+  \key{maps\_autoclean} & True & at each GUI start look for map files no result uses (in no current results list,
+    favorite or saved list; older than a day); the GUI asks once what to do (\tab{System}, \gui{Unused map files});
+    False: never \\
   \key{write\_globes} & True & a whole-Earth view per event (needs \key{write\_maps}) \\
   \key{globe\_style} & color & \cmd{"color"} (sea, land, night side) or \cmd{"lines"} (black on white) \\
   \key{globe\_page} & A4 & \cmd{"A4"}: the globe with the geometry panels; \cmd{"square"}: the globe only \\

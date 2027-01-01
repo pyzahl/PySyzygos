@@ -69,6 +69,9 @@ def restart_app():
 
 
 # ---------------------------------------------------------------- page
+MAPS_PENDING = {}                  # unused map files found at start while the question is not answered (mapclean.run)
+
+
 @ui.page("/")
 def index():
     pg = SimpleNamespace()          # the page: its elements and functions, shared with the tab modules (gui_<tab>.py)
@@ -332,6 +335,14 @@ def index():
     gui_automation.connect(pg)
     gui_results.connect(pg)
     gui_favorites.connect(pg)
+    maps_ticks = [0]                                             # asks about unused map files once the count is
+
+    def maps_tick():                                             # there (the start's thread; up to a minute)
+        maps_ticks[0] += 1
+        if MAPS_PENDING or maps_ticks[0] > 20:
+            maps_timer.deactivate()
+            pg.sys_maps_start(MAPS_PENDING)
+    maps_timer = ui.timer(3.0, maps_tick)
 
 
 def local_star_names(config):
@@ -459,13 +470,18 @@ def main():
     import threading                                            # error ellipses (Horizons, one Gaia job): may be slow
     threading.Thread(target=favorites.backfill_errors, daemon=True).start()
     if getattr(config, "maps_autoclean", True):                 # map files no result uses (after the globe backfill)
-        def _mapclean():
-            from pysyzygos import mapclean
+        def _mapclean():                                        # gui_state maps_clean: 'auto' deletes; 'ask' (not
+            from pysyzygos import mapclean                      # answered yet) only counts, the page asks once
+            mode = load_ui_state().get("maps_clean", "ask")
+            if mode == "off":
+                return
             try:
                 r = mapclean.run(ROOT, config.map_dir, getattr(config, "results_db", "pysyzygos.db"),
-                                 favorites.DIR, yes=True)
+                                 favorites.DIR, yes=(mode == "auto"))
                 if r["deleted"]:
                     print("maps: " + mapclean.text(r))
+                elif r["files"]:
+                    MAPS_PENDING.update(r)
             except Exception as e:                              # never stops the GUI
                 print(f"maps: unused map files not removed ({e})")
         threading.Thread(target=_mapclean, daemon=True).start()

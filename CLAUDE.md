@@ -1514,8 +1514,11 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   kinds per_object (index -> shapes/<key>_index.json at add; `fetch` on the first picture: models page, mesh, spin
   url+format or page regexes, meta page regexes d_km/version/reference) and archive (zip members by regex), `store`
   (check_mesh must pass; m -> km; thin; model_id <number>_<model>), `discover(url)` (zip / shape file / HTML links:
-  tries parsers, `guess_number` (dates and v003 skipped), `template_of`, draft + report) -> `save_draft`). CLI shapes
-  recipes | discover URL | check FILE|URL [--diameter]. System tab hint line. Checked live: ASV page (no meshes,
+  tries parsers, `guess_number` (dates and v003 skipped), `template_of`, draft + report) -> `save_draft`;
+  validate: any '(fill in' left is a problem). CLI shapes recipes | discover URL | check FILE|URL [--diameter].
+  System tab: address + Discover (`pg.shp_discover`, run.io_bound: network only) -> `pg.shp_recipe_edit` (report,
+  JSON textarea, Check, Save as recipe -> <key>.json + draft removed, Delete draft), Edit per draft; dialogs and
+  notifies inside `pg.shp_box.parent_slot.parent` (shp_refresh deletes the buttons' slots). Checked live: ASV page (no meshes,
   spin table only), a DAMIT shape.obj (obj, unit_volume, closed). tests/test_shaperecipes.py. First real recipe:
   ISAM when its server is back; ASV (spin table, 2014) could give ellipsoids (not built).
 - `pysyzygos/extras.py` (1.11.1, 2026-12-23, user: System tab options for the extras): EXTRAS table (key, module,
@@ -1717,8 +1720,10 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   L:/S: targets and kind moon/transit also MOON_FILE_ID 'L-Moon') + base names any record names (FILE_EXT); stale =
   STAMP-named files in map_dir older than MIN_AGE_S 1 day not in use, + old *.tmp; names without a stamp kept.
   `run(root, map_dir, results_db, favorites_dir, yes)`, `text`. cleanup `--maps [--yes]` (`map_settings`), GUI start
-  daemon thread when config `maps_autoclean` (template True), System tab `pg.sys_maps_ask` ("Remove unused map
-  files", dialog). A new kind of map file: name it by report.map_stem (or store its path in the record), else it is
+  daemon thread when config `maps_autoclean` (template True): gui_state `maps_clean` 'auto' deletes, 'off' nothing,
+  'ask' (default, user: "a GUI question to confirm once") only counts -> gui.MAPS_PENDING -> index's 3-s timer (<= 1
+  min) -> `pg.sys_maps_start` (persistent dialog: auto / once / off / later; once and later ask again next start);
+  System tab `pg.maps_mode` select + "Remove now" `pg.sys_maps_ask` (dialog). A new kind of map file: name it by report.map_stem (or store its path in the record), else it is
   deleted a day later. tests/test_mapclean.py.
 - GETTING_STARTED.md was retired 2026-12-13 (user): the manual's chapters "Installing PySyzygos" and "Your first
   prediction" replace it; README (top, Quick start) and PYPI_README link the manual (releases/latest/download).
