@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import math
 import os
+import re
 
 import numpy as np
 
@@ -495,9 +496,34 @@ def panel_half(p, record):
     return half, across, far
 
 
+def short_name(name):
+    """A body's name for labels: Horizons' part names such as '(PRIMARY BODY center)' left out.
+
+    name: str, e.g. '65803 Didymos (PRIMARY BODY center)'
+    Returns: str, e.g. '65803 Didymos'
+    """
+    return re.sub(r"\s*\((?:PRIMARY|SECONDARY|SATELLITE)\b[^)]*\)", "", str(name), flags=re.I).strip() or str(name)
+
+
+def site_text(record):
+    """The place named in a picture's title: the site, or for an anywhere-on-Earth event its own ground point.
+
+    record: dict, the event's record (scope, ground_lat, ground_lon, site_name)
+    Returns: str
+    """
+    if str(record.get("scope") or "") == "earth":
+        lat, lon = _f(record.get("ground_lat")), _f(record.get("ground_lon"))
+        if lat is not None and lon is not None:
+            from pysyzygos import geo
+            return f"anywhere on Earth (best at {geo.earth_site(lat, lon)['name']})"
+        return "anywhere on Earth"
+    return str(record.get("site_name") or "")
+
+
 def name_spot(bx, by, gap, width, marks, track, taken, x0, top, W):
     """A place for a body's name beside it that covers no chord mark (D/R and their letters), not the site's track
-    and no other name; the first free of right, left, above, below (else right).
+    and no other name; the first free of right, left, above, below, then the same a little farther out (else the
+    least covered of them: the panel's edge and letters count most, the track least).
 
     bx, by: float, px, the body's center on the screen
     gap: float, px, from the center to the name (the body's radius + a margin)
@@ -512,31 +538,36 @@ def name_spot(bx, by, gap, width, marks, track, taken, x0, top, W):
         lo = x - width if anchor == "end" else x - width / 2 if anchor == "middle" else x
         return (lo, y - 10, lo + width, y + 2)
 
-    def free(b):
-        if b[0] < x0 + 6 or b[2] > x0 + W - 6 or b[1] < top + 30 or b[3] > top + W - 20:
-            return False
+    def cost(b):                                                  # 0 = free; edges and letters weigh most
+        c = 100 if (b[0] < x0 + 6 or b[2] > x0 + W - 6 or b[1] < top + 30 or b[3] > top + W - 20) else 0
         for mx, my in marks:                                      # point r 3 and its letter (12 x 12 up right)
             if b[0] - 4 < mx + 17 and mx - 4 < b[2] and b[1] - 4 < my + 4 and my - 17 < b[3]:
-                return False
+                c += 10
         for t in taken:
             if b[0] < t[2] and t[0] < b[2] and b[1] < t[3] and t[1] < b[3]:
-                return False
+                c += 10
         if track is not None:                                     # the track's distance from the box's corners
             (ax, ay), (cx, cy) = track
             dx, dy = cx - ax, cy - ay
             n = math.hypot(dx, dy) or 1.0
             ds = [((px - ax) * dy - (py - ay) * dx) / n for px in (b[0], b[2]) for py in (b[1], b[3])]
             if min(ds) < 3 and max(ds) > -3:                      # the line passes through (or touches) the box
-                return False
-        return True
-    for x, y, a in ((bx + gap, by - 3, "start"), (bx - gap, by - 3, "end"), (bx, by - gap - 2, "middle"),
-                    (bx, by + gap + 10, "middle"), (bx + gap, by + 12, "start"), (bx - gap, by + 12, "end"),
-                    (bx + gap, by - 14, "start"), (bx - gap, by - 14, "end")):
-        if free(box(x, y, a)):
-            taken.append(box(x, y, a))
-            return x, y, a
-    taken.append(box(bx + gap, by - 3, "start"))
-    return bx + gap, by - 3, "start"
+                c += 1
+        return c
+    best = None
+    for g in (gap, gap + 14, gap + 30):                           # nearest first, then a little farther out
+        for x, y, a in ((bx + g, by - 3, "start"), (bx - g, by - 3, "end"), (bx, by - g - 2, "middle"),
+                        (bx, by + g + 10, "middle"), (bx + g, by + 12, "start"), (bx - g, by + 12, "end"),
+                        (bx + g, by - 14, "start"), (bx - g, by - 14, "end")):
+            c = cost(box(x, y, a))
+            if c == 0:
+                taken.append(box(x, y, a))
+                return x, y, a
+            if best is None or c < best[0]:
+                best = (c, x, y, a)
+    _, x, y, a = best                                             # nothing free: the least covered spot
+    taken.append(box(x, y, a))
+    return x, y, a
 
 
 def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None, note="", y0=0.0, head=None,
@@ -621,9 +652,10 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
             out.append(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="{MIN_PX}" fill="#fde68a"/>')
         if bd["kind"] == "moon" or len(p.get("bodies") or []) > 1:
             gap = max(MIN_PX, (bd["r_km"] or 0) * sc) + 3
-            tx, ty, anchor = name_spot(bx, by, gap, len(bd["name"]) * 5.6, marks, track, names, x0, top, W)
+            label = short_name(bd["name"])
+            tx, ty, anchor = name_spot(bx, by, gap, len(label) * 5.6, marks, track, names, x0, top, W)
             out.append(f'<text x="{tx:.1f}" y="{ty:.1f}" font-size="10" '
-                       f'fill="#fef3c7" text-anchor="{anchor}">{_esc(bd["name"])}</text>')
+                       f'fill="#fef3c7" text-anchor="{anchor}">{_esc(label)}</text>')
     if obs is not None and p["mot"] is not None:                 # the site's chord: observer track, -motion
         m = p["mot"]
         foot = obs - float(obs @ m) * m                           # the track's point nearest the panel's center
@@ -689,7 +721,7 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
     circ = _f(record.get("max_duration_s"))
     if p["chords"] and any(c.get("body") for c in p["chords"]):     # several bodies: each crossing named
         for c in p["chords"]:
-            lines.append(f"chord {c.get('body') or ''}: " + (f"{c['dur_s']:.2f} s (D {_fmt_s(c['d_s'])}, R "
+            lines.append(f"chord {short_name(c.get('body') or '')}: " + (f"{c['dur_s']:.2f} s (D {_fmt_s(c['d_s'])}, R "
                                                              f"{_fmt_s(c['r_s'])})" if p["speed"] else "crosses"))
     elif p["chords"]:
         c0, c1 = p["chords"][0], p["chords"][-1]
@@ -893,7 +925,7 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
                       f'{_esc(", ".join(skipped))}</text>')
     else:
         extra_moon = ""
-    name = str(record.get("target_name") or record.get("target_id") or "")
+    name = short_name(record.get("target_name") or record.get("target_id") or "")
     extra = ""
     if hidden:                                                    # the older ones: named, drawn with 'all models'
         names = ", ".join(f"{m.get('model_id')}" + (f" ({release(m)})" if release(m) else "")
@@ -921,8 +953,10 @@ def svg(record, models, light="artificial", view=None, show="latest", moons=None
             h += 15
             extra += f'<text x="8" y="{h - 4}" font-size="11" fill="#1e3a8a">{_esc(ln)}</text>'
     h += 16
-    head = extra + extra_moon + (f'<text x="8" y="19" font-size="14" font-weight="600" fill="#0f172a">{_esc(name)} · '
-            f'{_esc(str(record.get("best_utc") or "")[:19])} UT · {_esc(record.get("site_name") or "")}</text>'
+    title = f'{name} · {str(record.get("best_utc") or "")[:19]} UT · {site_text(record)}'
+    fs = max(9.0, min(14.0, (w - 16) / (0.6 * max(len(title), 1))))     # a long title: smaller, never cut
+    head = extra + extra_moon + (f'<text x="8" y="19" font-size="{fs:.1f}" font-weight="600" fill="#0f172a">'
+            f'{_esc(title)}</text>'
             f'<text x="8" y="{h - 6}" font-size="10" fill="#64748b">'
             f'{_esc(planeview.caption(view))} · light: {_esc(LIGHTS.get(light, light))} · one scale for all panels · '
             f'dashed circle: the prediction\'s size</text>')
@@ -1094,7 +1128,7 @@ def event_svg(tid, utc="", site="", key="", root=".", log=print, view=None):
     rec = find_record(tid, utc, site, key, root)
     if rec is None:
         return None
-    if not rec.get("site_name") and site:
+    if not rec.get("site_name") and site and str(rec.get("scope") or "") != "earth":
         rec["site_name"] = site
     number = str(tid).split("+")[0].strip()
     models = SM.models_for(root, number, fetch=True, log=log)

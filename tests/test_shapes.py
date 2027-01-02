@@ -334,4 +334,17 @@ arrows = [("← site" in x, "site →" in x) for x in (SV.svg(rc0, [(meta_s, Vs,
                                                    SV.svg(rc0, [(meta_s, Vs, Fs)], view="star"))]
 assert arrows[0] != arrows[1] and all(a != b for a, b in arrows), arrows
 
+# picture titles and labels: an anywhere-on-Earth event names its own point, not the page's site
+assert SV.short_name("65803 Didymos (PRIMARY BODY center)") == "65803 Didymos"
+assert SV.short_name("Dimorphos") == "Dimorphos"
+assert SV.site_text(dict(site_name="Test site")) == "Test site"
+t = SV.site_text(dict(scope="earth", ground_lat=-17.83, ground_lon=-166.1, site_name=""))
+assert t.startswith("anywhere on Earth (best at 17.83° S, 166.10° W"), t
+rce = dict(rec, scope="earth", ground_lat=10.0, ground_lon=20.0, site_name="")
+out = SV.svg(rce, [(meta_s, Vs, Fs)], view="telescope")
+assert "anywhere on Earth (best at 10.00° N, 20.00° E" in out and "Test site" not in out
+taken = []                                                        # nothing free: the least covered spot, still placed
+x, y, a = SV.name_spot(50, 50, 10, 400, [(60, 50), (40, 50)], None, taken, 0, 0, 100)
+assert taken and a in ("start", "end", "middle")
+
 print("test_shapes: all passed")

@@ -76,6 +76,10 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   in place of the map (schematic, own drawings; the map stood at 0, 0).
 
 ### Fixed
+- Shape and moon pictures: an anywhere-on-Earth event named the report page's site in the title; now "anywhere on
+  Earth (best at <its ground point>)". Body labels leave out Horizons' '(PRIMARY BODY center)' and, when no spot
+  beside a body is free, take one a little farther out or the least covered one (a long name ran off the panel).
+  A long title gets a smaller font instead of being cut.
 - The picture popup (moon picture, shape picture) showed the previous picture until the new one arrived: it now
   shows "Drawing …" at once, and the last click wins.
 - TESS's trajectory from Horizons counted as "how far measured unknown" (a Warnings line on every TESS run):
