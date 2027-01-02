@@ -29,6 +29,7 @@ LIGHTS = {"artificial": "artificial light (shape's structure)", "sun": "the Sun 
 LIGHT_DEFAULT = "artificial"
 ENV = "PYSYZYGOS_SHAPE_LIGHT"
 STATE_KEY = "shape_light"
+NIGHT_FRAC = 0.25                        # star view with Sun light: less of the visible side lit -> artificial light
 ART_LIGHT = (-0.45, 0.55, 0.70)          # artificial light in screen axes (right, up, toward the viewer)
 AMBIENT = 0.18                           # brightness of facets turned away from the light
 PANEL = 340                              # px per model panel
@@ -362,8 +363,9 @@ def project(meta, V, F, record, light="artificial", view=None, phase_offset_deg=
     center: (2,) float or None, km on the plane: the panel's center (a zoom on one body)
     primary: bool, draw the primary (False: the moons only)
     Returns: dict (pts (n, 2) east/north km from the panel center, F, order, shade, vis, edges, scale, how, chords,
-        jd, obs, mot, speed, ext, bodies [dict(name, kind, center (2,), r_km, mesh)], phase_sigma, lost) or None when
-        the record lacks the star or the time
+        jd, obs, mot, speed, ext, bodies [dict(name, kind, center (2,), r_km, mesh)], phase_sigma, lost, night (star
+        view with Sun light: its night side drawn in artificial light)) or None when the record lacks the star or the
+        time
     """
     ra, de = _f(record.get("star_ra")), _f(record.get("star_dec"))
     jd = _event_time(record)
@@ -403,6 +405,10 @@ def project(meta, V, F, record, light="artificial", view=None, phase_offset_deg=
     else:
         L = np.array(ART_LIGHT, float)
     L = L / np.linalg.norm(L)
+    night = False
+    if sun_dir is not None and east > 0 and vis.any() and (ns[vis] @ L > 0.05).mean() < NIGHT_FRAC:
+        L = np.array(ART_LIGHT, float) / np.linalg.norm(ART_LIGHT)      # the star side is (mostly) night
+        night = True
     shade = AMBIENT + (1.0 - AMBIENT) * np.clip(ns @ L, 0.0, 1.0)
     depth = east * (((a + b_ + c) / 3.0) @ z)                       # larger = nearer the viewer
     order = np.argsort(depth)
@@ -425,7 +431,7 @@ def project(meta, V, F, record, light="artificial", view=None, phase_offset_deg=
                        bodies_tri=bt if len(bodies) > 1 else None)
     return dict(pts=pts, F=Fa, order=order, shade=shade, vis=vis, edges=silhouette(Fa, vis), scale=k, how=how,
                 chords=chords, jd=jd, obs=obs, mot=mot, speed=speed, ext=ext, sun_dir=sun_dir, bodies=info,
-                phase_sigma=SM.phase_sigma_deg(meta["spin"], jd), lost=SM.phase_lost(meta["spin"], jd))
+                phase_sigma=SM.phase_sigma_deg(meta["spin"], jd), lost=SM.phase_lost(meta["spin"], jd), night=night)
 
 
 def envelope(meta, V, F, record, view=None, n=SHAPE_PHASES, center=None):
@@ -633,7 +639,9 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
                            f'<text x="{X(q[0]) + 5:.1f}" y="{Y(q[1]) - 4:.1f}" font-size="11" fill="#fecaca">{lab}</text>')
         if not far:
             tip = obs - m * 0.9 * half                             # where the site goes (relative to the body)
-            out.append(f'<text x="{X(tip[0]):.1f}" y="{Y(tip[1]):.1f}" font-size="10" fill="#7dd3fc">site →</text>')
+            left = X(tip[0]) < X(obs[0])                           # where the site goes on the screen
+            out.append(f'<text x="{X(tip[0]):.1f}" y="{Y(tip[1]):.1f}" font-size="10" fill="#7dd3fc" '
+                       f'text-anchor="{"start" if left else "end"}">{"← site" if left else "site →"}</text>')
         else:                                                      # an arrow toward the far-off track
             u = np.array([-m[1], m[0]]) * (1.0 if across > 0 else -1.0)
             b0, b1 = u * 0.55 * half, u * 0.92 * half
@@ -666,6 +674,8 @@ def panel_svg(meta, p, env, record, x0, view=None, light="artificial", half=None
              (f"pole RA {sp['ra_deg']:.1f}° Dec {sp['dec_deg']:.1f}° (J2000), P {sp['period_h']:.4f} h"
               if sp.get("kind") == "iau" else f"pole λ {sp['lambda_deg']:g}° β {sp['beta_deg']:g}°, "
               f"P {sp['period_h']:g} h"), p["how"]]
+    if p.get("night"):
+        lines.append("seen from the star: its night side (the Sun is behind the observer), drawn in artificial light")
     lines = [x for x in lines if x]
     if head is not None:
         pass
@@ -1069,7 +1079,7 @@ def moons_at(record, key="", root=".", log=print, models=None):
     return r.get("moons") or [], r.get("label") or src
 
 
-def event_svg(tid, utc="", site="", key="", root=".", log=print):
+def event_svg(tid, utc="", site="", key="", root=".", log=print, view=None):
     """The shape picture of an event for the GUI's /api/shape.svg (models fetched now where a source allows).
 
     tid: str, the target id
@@ -1078,6 +1088,7 @@ def event_svg(tid, utc="", site="", key="", root=".", log=print):
     key: str, a favorite's key
     root: str, the data folder
     log: callable(str)
+    view: str or None, 'telescope' or 'star' (the popup's switch); None: planeview.current
     Returns: str (SVG; a one-line note when no model can be drawn) or None when no such event exists
     """
     rec = find_record(tid, utc, site, key, root)
@@ -1088,7 +1099,7 @@ def event_svg(tid, utc="", site="", key="", root=".", log=print):
     number = str(tid).split("+")[0].strip()
     models = SM.models_for(root, number, fetch=True, log=log)
     moons, label = moons_at(rec, key, root, log, models) if models else ([], "")
-    out = svg(rec, models, light=light_mode(root), view=planeview.current(root),
+    out = svg(rec, models, light=light_mode(root), view=view or planeview.current(root),
               show=show_mode(root), moons=moons or None, moon_label=label) if models else None
     if out is None:
         return ('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="40"><text x="10" y="25" '

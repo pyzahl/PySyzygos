@@ -525,24 +525,30 @@ def main():
     MOON_LIVE = {}                                          # moon places computed at a click: (tid, utc, site, src)
 
     @app.get("/api/moonview.svg")
-    def moonview_svg(tid: str, utc: str = "", site: str = "", key: str = ""):
-        """The moon picture of a results row, a favorite or an Occult archive row (moonview.event_svg)."""
+    def moonview_svg(tid: str, utc: str = "", site: str = "", key: str = "", view: str = ""):
+        """The moon picture of a results row, a favorite or an Occult archive row (moonview.event_svg); view
+        telescope|star from the popup's switch (else the System tab's), sent back as X-Plane-View."""
         from fastapi import Response
-        from pysyzygos import moonview
-        out = moonview.event_svg(tid, utc, site, key, ROOT, MOON_LIVE)
+        from pysyzygos import moonview, planeview
+        v = view if view in planeview.VIEWS else planeview.current(ROOT)
+        out = moonview.event_svg(tid, utc, site, key, ROOT, MOON_LIVE, view=v)
         if out is None:
             raise HTTPException(404, f"no event {tid} {utc[:19]}")
-        return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+        return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store",
+                                                                          "X-Plane-View": v})
 
     @app.get("/api/shape.svg")
-    def shape_svg(tid: str, utc: str = "", site: str = "", key: str = ""):
-        """The shape model picture of a results row or a favorite (shapeview.event_svg; models fetched now)."""
+    def shape_svg(tid: str, utc: str = "", site: str = "", key: str = "", view: str = ""):
+        """The shape model picture of a results row or a favorite (shapeview.event_svg; models fetched now); view
+        telescope|star from the popup's switch (else the System tab's), sent back as X-Plane-View."""
         from fastapi import Response
-        from pysyzygos import shapeview
-        out = shapeview.event_svg(tid, utc, site, key, ROOT)
+        from pysyzygos import planeview, shapeview
+        v = view if view in planeview.VIEWS else planeview.current(ROOT)
+        out = shapeview.event_svg(tid, utc, site, key, ROOT, view=v)
         if out is None:
             raise HTTPException(404, f"no event {tid} {utc[:19]}")
-        return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+        return Response(content=out, media_type="image/svg+xml", headers={"Cache-Control": "no-store",
+                                                                          "X-Plane-View": v})
 
     @app.get("/api/owc/recheck")
     def owc_recheck(tid: str, utc: str):

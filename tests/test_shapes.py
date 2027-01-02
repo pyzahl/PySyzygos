@@ -317,4 +317,21 @@ assert SV.site_result({}, dict(miss_all=True)) == "miss"
 assert SV.site_result({}, dict(miss_all=False, dur_min_s=0.2)) == "hit"
 assert SV.site_result({}, dict(miss_all=False, dur_min_s=0.0)) == "depends"
 
+# the star side: the far hemisphere (its own facets), night side drawn in artificial light, the site's arrow mirrored
+rec = dict(target_id="1", target_name="Test", best_utc="2027-01-01T00:00:00", star_ra=100.0, star_dec=10.0,
+           dist_au=2.0, offset_east_km=0.0, offset_north_km=6.0, motion_ra_ash=30.0, motion_dec_ash=0.0,
+           speed_kms=5.0, r_km=10.0, max_duration_s=4.0, site_name="Test site")
+pt = SV.project(meta_s, Vs, Fs, rec, light="sun", view="telescope")
+ps = SV.project(meta_s, Vs, Fs, rec, light="sun", view="star")
+assert not pt["night"] and ps["night"]                           # star opposite the Sun: the star side is night
+assert not np.any(pt["vis"] & ps["vis"])                         # no facet seen from both sides
+assert abs(pt["pts"][:, 0].max() + ps["pts"][:, 0].min()) < 1e-9 # east mirrored
+sv_star = SV.svg(rec, [(meta_s, Vs, Fs)], light="sun", view="star")
+assert "its night side" in sv_star and "its night side" not in SV.svg(rec, [(meta_s, Vs, Fs)], light="sun")
+assert not SV.project(meta_s, Vs, Fs, rec, light="artificial", view="star")["night"]
+rc0 = dict(rec, offset_north_km=3.0)                              # a track across: the "site" arrow is drawn
+arrows = [("← site" in x, "site →" in x) for x in (SV.svg(rc0, [(meta_s, Vs, Fs)], view="telescope"),
+                                                   SV.svg(rc0, [(meta_s, Vs, Fs)], view="star"))]
+assert arrows[0] != arrows[1] and all(a != b for a, b in arrows), arrows
+
 print("test_shapes: all passed")

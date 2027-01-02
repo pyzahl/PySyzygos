@@ -476,12 +476,13 @@ def svg(g, view=None):
     return "".join(out)
 
 
-def picture(record, moons=None):
+def picture(record, moons=None, view=None):
     """The satellite picture of an event (favorites panel, the '+moon?' bubble), or None when there is nothing to
     draw: neither a Gaia DR4 model nor moons placed at the event.
 
     record: dict, the event's record
     moons: dict or None, the favorite's computed moon places {source: moonpos.compute() result}
+    view: str or None, 'telescope' / 'star' (None: planeview.current())
     Returns: str (SVG) or None
     """
     from pysyzygos import binaries, components, moonpos
@@ -489,10 +490,10 @@ def picture(record, moons=None):
     if not tid.isdigit():
         return None
     g = geometry(record, binaries.dr4(tid), moonpos.known_for_picture(moons))
-    return svg(g) if g else None
+    return svg(g, view) if g else None
 
 
-def event_svg(tid, utc="", site="", key="", root=".", cache=None):
+def event_svg(tid, utc="", site="", key="", root=".", cache=None, view=None):
     """The moon picture of an event found by the GUIs' /api/moonview.svg: a favorite by key (with its computed moon
     places), else the event of that target, time (to the ms: that prediction) and site in the results database, else an
     Occult archive row (its observed moon, the motion from JPL Horizons: moonpos.archive_moons); places from a source
@@ -504,6 +505,7 @@ def event_svg(tid, utc="", site="", key="", root=".", cache=None):
     key: str, a favorite's key ('' none)
     root: str, the data folder
     cache: dict or None, results computed at earlier clicks (kept by the caller)
+    view: str or None, 'telescope' / 'star' (the popup's switch; None: planeview.current())
     Returns: str (SVG; a one-line note when there is nothing to draw), or None when no such event exists
     """
     import os
@@ -552,7 +554,7 @@ def event_svg(tid, utc="", site="", key="", root=".", cache=None):
             if ck not in cache:
                 cache[ck] = moonpos.compute(rec, src)
             moons[src] = cache[ck]
-    out = picture(rec, moons or None)
+    out = picture(rec, moons or None, view=view)
     if out is None:
         out = (f'<svg xmlns="http://www.w3.org/2000/svg" width="620" height="60"><rect width="620" height="60" '
                f'fill="#ffffff"/>' + _txt(10, 34, f"No moon to draw for {tid}: no source places its moons, and Gaia "

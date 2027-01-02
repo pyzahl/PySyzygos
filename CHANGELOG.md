@@ -14,6 +14,11 @@ All notable changes to PySyzygos. Newest first. Format: [Keep a Changelog](https
   at every start, keep, and "Remove now" (asks first); config `maps_autoclean` False: never. Files younger than a day
   and names without an event stamp stay. `pysyzygos cleanup --maps [--yes]`.
 - Shape pictures: a body's name is put beside it where it covers no D/R mark, the site's track or another name.
+- Shape and moon pictures: a "View from the star side" button in the picture's window redraws it from the star: the
+  far hemisphere with its own shading, east right, a moon behind the asteroid in front; "View from the telescope"
+  back (each opening starts in the System tab's plane view; /api/shape.svg and /api/moonview.svg take view= and
+  answer X-Plane-View). The star side's night half (Sun behind the observer) is drawn in artificial light, said in the
+  panel. The site's arrow ("← site" / "site →") now points the way the site moves on the screen (it always said →).
 - Shape pictures: alternative pole solutions of one study (one source, release date and period, poles > 60 deg
   apart: lightcurve inversion's near-mirror pair) are labeled "pole solution k of n (one study; only one is real)"
   instead of "newest", with a line under the picture explaining them; when the site gets a chord with one solution

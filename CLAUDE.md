@@ -1503,6 +1503,12 @@ rodluger/pysyzygy (transit code) owns that PyPI/import name. Read `ABOUT.md` for
   moon_bodies locked rotation; `components_kind` -> record _primary_name (the primary keeps its name on a moon's row).
   Checked: table 0.3 mm, frames 1e-8 vs SPICE; Kepler carried 60 d 33-64 m; user's 2024-06-30 / 2024-11-07 rows drawn
   (~3.5 s each). Manual fig:shapedidymos (figures/shape_didymos.pdf, the user's test site LS-Test: user's OK, made up).
+  Star side (2027-01-01, user: "view from star side ... the 3d shade rendering from the other side"; default
+  telescope): report PREVIEW_DIALOG `#prevview` (hidden for .prevbtn previews), MOONVIEW_JS `cur` {src, view, shp} +
+  `load()` (&view=, reads X-Plane-View for the label: the OTHER view); gui.py /api/shape.svg + /api/moonview.svg and
+  gui_observation /api/moonview.svg take view (planeview.VIEWS, else planeview.current) -> shapeview.event_svg(view=),
+  moonview.event_svg/picture(view=). project: star view + Sun light with < NIGHT_FRAC 0.25 of the visible facets lit
+  -> ART_LIGHT, p['night'] -> panel line. Site arrow by screen direction (was always "site →").
   Pole solutions (2027-01-01, user was confused by (985) Rosina's two same-date DAMIT models): `pole_solutions(metas)`
   (same source + release + period within PERIOD_SAME 1e-4, poles > POLE_PAIR_DEG 60) -> note "pole solution k of n",
   a blue explanation under the picture; `site_result(p, env)` hit/miss/depends (envelope over phases when the phase

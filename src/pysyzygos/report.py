@@ -1099,13 +1099,15 @@ fetch('/api/stellarium/status').then(function(r){return r.json();}).then(functio
 </script>"""
 
 PREVIEW_DIALOG = """<dialog id="prevdlg" aria-label="Event preview" style="width:auto;height:auto;max-width:96vw;max-height:96vh">
-<div class="dh"><h2>Preview</h2><button id="prevclose" type="button" aria-label="Close preview">✕</button></div>
+<div class="dh"><h2>Preview</h2><button class="tb" id="prevview" type="button" hidden
+ title="The fundamental plane seen from the star's side: the far hemisphere, east to the right; a moon behind the asteroid comes to the front">View from the star side</button><button id="prevclose" type="button" aria-label="Close preview">✕</button></div>
 <img id="previmg" alt="Event preview" style="display:block;max-width:min(560px,94vw);max-height:84vh;margin:0 auto">
 </dialog>
 <script>
 (function(){var d=document.getElementById('prevdlg'),img=document.getElementById('previmg');
 document.querySelectorAll('.prevbtn').forEach(function(b){b.addEventListener('click',function(){
   d.querySelector('h2').textContent=b.dataset.t;img.src=b.dataset.src;img.style.width='';
+  var vb=document.getElementById('prevview');if(vb)vb.hidden=true;
   img.style.maxWidth=b.dataset.wide?'min(1024px,94vw)':'min(560px,94vw)';if(!d.open)d.showModal();});});
 document.getElementById('prevclose').addEventListener('click',function(){d.close();});
 d.addEventListener('click',function(ev){if(ev.target===d)d.close();});})();
@@ -1115,14 +1117,23 @@ MOONVIEW_JS = """<script>
 (function(){            /* '+moon?' with Gaia DR4's model: the picture from the GUI (/api/moonview.svg), http only */
   if(!/^http/.test(location.protocol))return;
   var d=document.getElementById('prevdlg'),img=document.getElementById('previmg');if(!d)return;
+  var vb=document.getElementById('prevview'),cur={src:'',view:'',shp:false};
+  function load(){              /* the last click wins; never the previous picture meanwhile */
+    var n=(window.pyoPicNo=(window.pyoPicNo||0)+1);
+    img.src=pyoNote(cur.shp?'Drawing the shape … (the first picture of an asteroid downloads its models)':'Drawing …');
+    fetch(cur.src+(cur.view?'&view='+cur.view:''),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);
+        var v=r.headers.get('X-Plane-View');if(v&&n===window.pyoPicNo&&vb){cur.view=v;
+          vb.textContent=v==='star'?'View from the telescope':'View from the star side';vb.hidden=false;}
+        return r.blob();})
+      .then(function(bl){if(n===window.pyoPicNo)img.src=URL.createObjectURL(bl);})
+      .catch(function(e){if(n===window.pyoPicNo)img.src=pyoNote('Not drawn: '+e.message);});}
+  if(vb)vb.addEventListener('click',function(ev){ev.stopPropagation();if(!cur.src)return;
+    cur.view=cur.view==='star'?'telescope':'star';load();});
   document.querySelectorAll('sup.bin[data-moonsrc],sup.shp[data-moonsrc]').forEach(function(b){b.classList.add('moonon');
     b.addEventListener('click',function(ev){ev.stopPropagation();ev.preventDefault();
       d.querySelector('h2').textContent=b.dataset.t;img.style.maxWidth='min(820px,94vw)';img.style.width='min(820px,94vw)';
-      var n=(window.pyoPicNo=(window.pyoPicNo||0)+1);   /* the last click wins; never the previous picture meanwhile */
-      img.src=pyoNote(b.classList.contains('shp')?'Drawing the shape … (the first picture of an asteroid downloads its models)':'Drawing …');
-      fetch(b.dataset.moonsrc,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.blob();})
-        .then(function(bl){if(n===window.pyoPicNo)img.src=URL.createObjectURL(bl);})
-        .catch(function(e){if(n===window.pyoPicNo)img.src=pyoNote('Not drawn: '+e.message);});
+      cur={src:b.dataset.moonsrc,view:'',shp:b.classList.contains('shp')};   /* opens in the System tab's view */
+      if(vb)vb.hidden=true;load();
       if(!d.open)d.showModal();});});
   function pyoNote(t){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="820" height="60">'
     +'<text x="12" y="36" font-family="sans-serif" font-size="16" fill="#475569">'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</text></svg>');}
